@@ -17,7 +17,7 @@
 
 * **lint:** own deprecations are a struck-through hint, not hidden ([f9b162b](https://github.com/TGIANN/cfx-lua-ls/commit/f9b162b2b19faff9ab91d294b96275cbfe398e3b))
 * **lint:** placeholders, own deprecations and directive notes ([588607a](https://github.com/TGIANN/cfx-lua-ls/commit/588607aef4deaab7fb09a5d5ff1013167475e18c))
-* **types:** a global, local or table with `---[@class](https://github.com/class)` on its assignment has the class's fields in other files ([0f9a2d8](https://github.com/TGIANN/cfx-lua-ls/commit/0f9a2d8f77021da4d55e4c5dfb7e86053f9197b5))
+* **types:** a global, local or table with `---@class` on its assignment has the class's fields in other files ([0f9a2d8](https://github.com/TGIANN/cfx-lua-ls/commit/0f9a2d8f77021da4d55e4c5dfb7e86053f9197b5))
 * **workspace:** `check .` inside a resource names it after its folder ([9f9b11c](https://github.com/TGIANN/cfx-lua-ls/commit/9f9b11c74b630c0c4a6214beef1e9049b4302695))
 
 
