@@ -26,7 +26,7 @@ pub struct Rule {
 }
 
 /// A built-in plugin.
-pub trait Plugin: Send + Sync {
+pub(crate) trait Plugin: Send + Sync {
     /// The system's name (`ox_lib`, `tgiann-inventory`).
     fn name(&self) -> &'static str;
     /// Its data, in the JSON plugin format.
@@ -37,6 +37,10 @@ pub trait Plugin: Send + Sync {
     fn rules(&self) -> &'static [Rule] {
         &[]
     }
+
+    /// Lints a node of the tree walk (every node, in order; the plugin checks
+    /// whether it applies to the file: `l.ctx`).
+    fn lint_node(&self, _l: &mut crate::lint::Linter<'_>, _n: &cfx_lua_syntax::SyntaxNode) {}
 }
 
 /// An inventory export that takes an item name: its argument on each side, and

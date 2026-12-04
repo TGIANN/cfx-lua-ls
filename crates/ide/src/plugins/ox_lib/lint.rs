@@ -7,7 +7,7 @@
 //! `cache.resource` and `cache.game` exist on both sides. Rewrites are offered
 //! only where the value is the same.
 
-use super::{Fix, Linter};
+use crate::lint::{Fix, Linter};
 use crate::manifest::FileSide;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
@@ -17,7 +17,7 @@ use cfx_lua_syntax::SyntaxNode;
 fn path(l: &Linter, expr: &SyntaxNode) -> Option<String> {
     match expr.kind() {
         NAME_EXPR => Some(l.src(expr.text_range()).to_string()),
-        INDEX_EXPR => Some(format!("{}.{}", path(l, &expr.first_child()?)?, super::field_name(expr)?.text())),
+        INDEX_EXPR => Some(format!("{}.{}", path(l, &expr.first_child()?)?, crate::lint::field_name(expr)?.text())),
         _ => None,
     }
 }

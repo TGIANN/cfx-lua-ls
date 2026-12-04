@@ -3,7 +3,6 @@
 //! results then pass through the off switches: `---@diagnostic disable*` comments
 //! in the file and the configured disabled codes / severities.
 
-mod ai;
 mod docs;
 mod fivem;
 mod flow;
@@ -13,7 +12,6 @@ mod lua55;
 mod luals;
 pub mod name_style;
 mod spell;
-mod ox;
 mod signature;
 mod style;
 
@@ -164,10 +162,6 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/readdir-pairs", Some(Severity::Error)),
     ("fivem/sandbox-setlocale", Some(Severity::Warning)),
     ("security/sql-concatenation", Some(Severity::Warning)),
-    ("ox/missing-locale", Some(Severity::Warning)),
-    ("esx/missing-locale", Some(Severity::Warning)),
-    ("esx/incomplete-locale", Some(Severity::Hint)),
-    ("qb/missing-locale", Some(Severity::Warning)),
     ("fivem/missing-translation", Some(Severity::Warning)),
     ("fivem/incomplete-translation", Some(Severity::Warning)),
     ("fivem/unknown-item", Some(Severity::Warning)),
@@ -183,9 +177,6 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/export-wrong-side", Some(Severity::Error)),
     ("fivem/export-dot-call", Some(Severity::Warning)),
     ("fivem/nui-message-encoded", Some(Severity::Information)),
-    ("qb/unchecked-player", Some(Severity::Information)),
-    ("qb/core-object-event", Some(Severity::Warning)),
-    ("esx/shared-object-event", Some(Severity::Information)),
     ("fivem/net-event-same-side", Some(Severity::Information)),
     ("fivem/event-argument-count", Some(Severity::Warning)),
     ("fivem/event-missing-arguments", Some(Severity::Warning)),
@@ -194,29 +185,6 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/manifest-path-case", Some(Severity::Warning)),
     ("fivem/manifest-no-match", Some(Severity::Warning)),
     ("fivem/manifest-missing-import", Some(Severity::Error)),
-    // ox_lib (only where the manifest loads `@ox_lib/init.lua` for the file's side)
-    ("ox/cache-ped", Some(Severity::Information)),
-    ("ox/cache-playerid", Some(Severity::Information)),
-    ("ox/cache-serverid", Some(Severity::Information)),
-    ("ox/cache-vehicle", Some(Severity::Information)),
-    ("ox/cache-weapon", Some(Severity::Hint)),
-    ("ox/cache-resource", Some(Severity::Information)),
-    ("ox/request-asset", Some(Severity::Information)),
-    ("ox/callback", Some(Severity::Hint)),
-    ("ox/notify", Some(Severity::Hint)),
-    ("ox/text-ui", Some(Severity::Hint)),
-    ("ox/progress", Some(Severity::Hint)),
-    ("ox/closest", Some(Severity::Hint)),
-    ("ox/keybind", Some(Severity::Hint)),
-    ("ox/add-command", Some(Severity::Hint)),
-    ("ox/raycast", Some(Severity::Hint)),
-    // ai-lib (where a resource loads `@ai-lib/init.lua` or carries a copy)
-    ("ai/wrong-side", Some(Severity::Error)),
-    ("ai/cache-ped", Some(Severity::Information)),
-    ("ai/cache-playerid", Some(Severity::Information)),
-    ("ai/cache-serverid", Some(Severity::Information)),
-    ("ai/cache-vehicle", Some(Severity::Information)),
-    ("ai/cache-weapon", Some(Severity::Hint)),
     // Lua performance
     ("perf/concat-in-loop", Some(Severity::Warning)),
     ("perf/table-insert-append", Some(Severity::Hint)),
@@ -629,8 +597,9 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                 luals::node(&mut l, &n);
                 flow::node(&mut l, &n);
                 fivem::node(&mut l, &n);
-                ox::node(&mut l, &n);
-                ai::node(&mut l, &n);
+                for p in crate::plugins::ALL {
+                    p.lint_node(&mut l, &n);
+                }
                 style::node(&mut l, &n);
                 framework::node(&mut l, &n);
             }

@@ -1,6 +1,7 @@
 //! The `qb-core` plugin: its locale and item calls.
 
-use crate::plugin::Plugin;
+use crate::lint::Severity;
+use crate::plugin::{Plugin, Rule};
 
 pub(crate) struct QbCore;
 
@@ -12,4 +13,14 @@ impl Plugin for QbCore {
     fn data(&self) -> &'static str {
         include_str!("plugin.json")
     }
+
+    fn rules(&self) -> &'static [Rule] {
+        RULES
+    }
 }
+
+const RULES: &[Rule] = &[
+    Rule { code: "qb/missing-locale", severity: Some(Severity::Warning), doc: "`Lang:t('key')` with a key none of the resource's `Locale:new` phrases has: qb-core prints a warning and returns the key itself." },
+    Rule { code: "qb/unchecked-player", severity: Some(Severity::Information), doc: "A QBCore / Qbox player from `Functions.GetPlayer`, `GetPlayerByCitizenId` or the qbx_core exports, used before a nil check: both return `nil` for a player who is not loaded or has left." },
+    Rule { code: "qb/core-object-event", severity: Some(Severity::Warning), doc: "`TriggerEvent('QBCore:GetObject', cb)` where the workspace's `qb-core` (qbx_core on Qbox) is fully known and no file handles the event: the callback never runs." },
+];
