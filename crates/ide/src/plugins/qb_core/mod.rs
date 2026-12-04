@@ -1,6 +1,8 @@
 //! The `qb-core` plugin: its locale and item calls.
 
-use crate::lint::Severity;
+mod lint;
+
+use crate::lint::{Linter, Severity};
 use crate::plugin::{Plugin, Rule};
 
 pub(crate) struct QbCore;
@@ -16,6 +18,10 @@ impl Plugin for QbCore {
 
     fn rules(&self) -> &'static [Rule] {
         RULES
+    }
+
+    fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
+        lint::node(l, n);
     }
 }
 
