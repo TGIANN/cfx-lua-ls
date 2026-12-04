@@ -82,10 +82,11 @@ system needs one.
 A built-in plugin is a module in `crates/ide/src/plugins/<system>/` that
 implements the `Plugin` trait ([plugin.rs](../crates/ide/src/plugin.rs)) and is
 listed in `plugins::ALL`. Every hook has a default that does nothing, so a
-plugin implements only what its system needs. The core never names a library:
-[`tests/plugin_boundary.rs`](../crates/ide/tests/plugin_boundary.rs) fails when
-a library's name appears in core code, so a new system's names belong in its
-plugin.
+plugin implements only what its system needs. The core does not name a
+library: [`tests/plugin_boundary.rs`](../crates/ide/tests/plugin_boundary.rs)
+fails when one of the names it lists appears in core code beyond the few
+documented examples it allows, so a new system's names belong in its plugin
+(and in that list).
 
 | Hook | What it gives the core |
 |---|---|
@@ -105,6 +106,7 @@ plugin.
 | `file_lints` | Rules over a whole file that need the workspace (other files, exports, locale keys). |
 | `translation` | The lint for a translation call's key (`_U('key')`, `Lang:t('key')`). |
 | `item_lists` | The item lists the system keeps in Lua files (`QBShared.Items`, ox_inventory's returned tables), from its file facts, and names registered at run time. |
+| `item_methods` | The player object's methods that take an item name (`addInventoryItem`): a resource that defines one itself calls its own, not the framework's. |
 | `item_files`, `read_item_file` | Non-Lua files of a resource that are the system's own item list (tgiann-inventory's JSON), and how to read them. |
 | `loads_code`, `sql_query` | Whether a file calls the system's code loader, and the query argument of a call that runs SQL (`security/sql-concatenation`). |
 

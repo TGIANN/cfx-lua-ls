@@ -34,7 +34,8 @@ fixtures are built in code.
 - The core knows FiveM and Lua only. Anything about a library, framework, core or
   inventory lives in its plugin (`crates/ide/src/plugins/<system>/`) behind a
   `Plugin` hook (`docs/PLUGINS.md`); `tests/plugin_boundary.rs` fails when a
-  library's name shows up in core code. Its per-file allowances only go down.
+  library name from its list shows up in core code. Its per-file allowances
+  (documentation examples) only go down; a new system's names join the list.
 - Compile-time rules follow `ref/cfxlua/lparser.c`; LuaLS fixtures decide only the
   error range. A LuaLS case that disagrees goes to the test's `SKIP` list with the reason.
 - `Parse` must be the last owner of a tree: it frees deep trees without recursion,
