@@ -16,7 +16,7 @@ const NAMES: &[&str] = &[
 
 /// Uses left in a file, and why they stay.
 const ALLOWED: &[(&str, usize)] = &[
-    ("cfx-lua-ls/src/mcp.rs", 25),
+    ("cfx-lua-ls/src/mcp.rs", 21),
     // Examples in the docs of core rules (`tgiCore.addItem`, `aiLib.onClientEvent`).
     ("ide/src/lint/docs.rs", 13),
 ];

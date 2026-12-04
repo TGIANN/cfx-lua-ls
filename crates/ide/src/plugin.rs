@@ -405,6 +405,21 @@ pub struct Plugins {
     pub data: Data,
 }
 
+/// Every built-in plugin's name, in plugin order.
+pub fn builtin_names() -> Vec<&'static str> {
+    crate::plugins::ALL.iter().map(|p| p.name()).collect()
+}
+
+/// The globals a built-in plugin's library gives the files that import it
+/// (its `imports` data, every file together): what a snippet run with the
+/// plugin sees.
+pub fn import_globals(name: &str) -> Vec<String> {
+    let Some(p) = crate::plugins::ALL.iter().find(|p| p.name() == name) else { return Vec::new() };
+    let Ok(v) = serde_json::from_str::<Value>(p.data()) else { return Vec::new() };
+    let files = v["imports"].as_object().into_iter().flat_map(|m| m.values());
+    files.filter_map(Value::as_array).flatten().filter_map(|g| g.as_str().map(String::from)).collect()
+}
+
 /// Every built-in plugin's rules, in plugin order.
 pub fn builtin_rules() -> impl Iterator<Item = &'static Rule> {
     crate::plugins::ALL.iter().flat_map(|p| p.rules().iter())
