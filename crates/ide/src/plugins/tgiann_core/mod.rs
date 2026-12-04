@@ -2,8 +2,11 @@
 
 use crate::plugin::{Plugin, TranslationCall};
 use crate::workspace::Workspace;
-use crate::workspace::locale::{OwnLang, lacking_message};
+use crate::workspace::locale::lacking_message;
+use locale::OwnLang;
 use std::any::Any;
+
+mod locale;
 
 pub(crate) struct TgiannCore;
 
@@ -16,13 +19,17 @@ impl Plugin for TgiannCore {
         include_str!("plugin.json")
     }
 
+    fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode) -> Option<Box<dyn crate::plugin::FileFacts>> {
+        Some(Box::new(locale::Facts::read(text, root)?))
+    }
+
     /// The resource's own `t('key')` (or a wrapper of it) over its
     /// `<config>.langs.<lang>` tables.
     fn translation(&self, ws: &Workspace, call: &TranslationCall<'_>, state: &mut Option<Box<dyn Any>>) -> Option<Option<(&'static str, String)>> {
         if call.method_call {
             return None;
         }
-        let own = state.get_or_insert_with(|| Box::new(ws.own_lang(call.res)));
+        let own = state.get_or_insert_with(|| Box::new(locale::own_lang(ws, call.res)));
         let own = own.downcast_ref::<Option<OwnLang>>()?.as_ref().filter(|own| own.takes_key(call.name, call.side))?;
         let key = call.key;
         Some(if own.keys.contains(key) {

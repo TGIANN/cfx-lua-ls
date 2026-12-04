@@ -9,6 +9,8 @@ use std::any::Any;
 use std::collections::HashSet;
 use crate::workspace::locale::{LangKeys, lacking_message};
 
+mod locale;
+
 pub(crate) struct EsExtended;
 
 impl Plugin for EsExtended {
@@ -20,6 +22,10 @@ impl Plugin for EsExtended {
         include_str!("plugin.json")
     }
 
+    fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode) -> Option<Box<dyn crate::plugin::FileFacts>> {
+        Some(Box::new(locale::Facts::read(text, root)?))
+    }
+
     fn rules(&self) -> &'static [Rule] {
         RULES
     }
@@ -29,7 +35,7 @@ impl Plugin for EsExtended {
         if call.method_call || !matches!(call.name, "_U" | "_" | "Translate" | "TranslateCap") {
             return None;
         }
-        let tables = state.get_or_insert_with(|| Box::new(ws.esx_locale_keys(call.res)));
+        let tables = state.get_or_insert_with(|| Box::new(locale::locale_keys(ws, call.res)));
         let Some(Some((keys, by_lang))) = tables.downcast_ref::<Option<(HashSet<String>, LangKeys)>>() else { return Some(None) };
         let key = call.key;
         Some(if keys.contains(key) {

@@ -118,7 +118,7 @@ struct FileEntry {
     uses: HashSet<String>,
     escrow: bool,
     api: FileApi,
-    locale: locale::Facts,
+    facts: crate::plugin::PluginFacts,
     items: items::Facts,
     load: load_order::Facts,
 }
@@ -433,7 +433,7 @@ struct Summary {
     /// Loads Lua code at run time (`load`, `require`, `lib.load`, `lib.require`):
     /// files its manifest does not list may still run.
     loader: bool,
-    locale: locale::Facts,
+    facts: crate::plugin::PluginFacts,
     items: items::Facts,
     load: load_order::Facts,
 }
@@ -446,7 +446,7 @@ fn summarize(text: &str) -> Summary {
             escrow: true,
             loader: false,
             api: FileApi::default(),
-            locale: locale::Facts::default(),
+            facts: crate::plugin::PluginFacts::default(),
             items: items::Facts::default(),
             load: load_order::Facts::default(),
         };
@@ -457,7 +457,7 @@ fn summarize(text: &str) -> Summary {
     // `load` / `require`, or a plugin's loader (`Plugin::loads_code`).
     let loader = uses.contains("load") || uses.contains("require") || crate::plugins::ALL.iter().any(|p| p.loads_code(text));
     let api = crate::api::file_api(&parse, text, &names);
-    let locale = locale::Facts::read(text, &parse.syntax());
+    let facts = crate::plugin::PluginFacts::read(text, &parse.syntax());
     let items = items::Facts::read(text, &parse.syntax());
     let load = load_order::Facts::read(&parse.syntax(), text, &names);
     Summary {
@@ -466,7 +466,7 @@ fn summarize(text: &str) -> Summary {
         escrow: false,
         loader,
         api,
-        locale,
+        facts,
         items,
         load,
     }
@@ -692,7 +692,7 @@ impl Workspace {
     }
 
     fn insert(&mut self, path: &Path, s: Summary) {
-        let Summary { globals, uses, escrow, loader, api, locale, items, load } = s;
+        let Summary { globals, uses, escrow, loader, api, facts, items, load } = s;
         self.load_order = Default::default();
         let k = key(path);
         let old = self.files.remove(&k);
@@ -747,7 +747,7 @@ impl Workspace {
             side = r.manifest.side(&rel);
         }
         self.files
-            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, locale, items, load });
+            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load });
     }
 
     /// A deleted file; `true` when other files' diagnostics may change. A deleted
@@ -925,7 +925,7 @@ impl Workspace {
                     || e.uses != s.uses
                     || e.escrow != s.escrow
                     || !e.api.same_shape(&s.api)
-                    || e.locale != s.locale
+                    || e.facts != s.facts
                     || e.items != s.items
                     || !e.load.same_shape(&s.load)
             });

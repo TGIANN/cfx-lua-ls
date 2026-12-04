@@ -64,6 +64,12 @@ pub(crate) trait Plugin: Send + Sync {
         false
     }
 
+    /// What the plugin reads from a file's text, once per edit, for its
+    /// resource-wide rules (`Workspace::resource_facts`). `None`: nothing.
+    fn file_facts(&self, _text: &str, _root: &cfx_lua_syntax::SyntaxNode) -> Option<Box<dyn FileFacts>> {
+        None
+    }
+
     /// Rules over a whole file that need the workspace (other files, exports,
     /// resources); `push(code, range, message)`.
     fn file_lints(&self, _f: &crate::workspace::query::FileCx<'_>, _push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {}
@@ -116,6 +122,51 @@ pub(crate) fn trigger_event_calls<'a>(
                 .filter(|a| a.kind() == LITERAL_EXPR)
                 .is_some_and(|a| crate::util::unquote(f.text[a.text_range()].trim()) == Some(event))
     })
+}
+
+/// What a plugin reads from one file, kept with the file's summary
+/// (`Plugin::file_facts`): any type that compares, so an edit that changes
+/// nothing a plugin reads does not count as a change.
+pub(crate) trait FileFacts: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe {
+    fn as_any(&self) -> &dyn std::any::Any;
+    fn same(&self, other: &dyn FileFacts) -> bool;
+}
+
+impl<T: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe + PartialEq> FileFacts for T {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn same(&self, other: &dyn FileFacts) -> bool {
+        other.as_any().downcast_ref::<T>() == Some(self)
+    }
+}
+
+/// Each built-in plugin's facts of a file, by its place in [`crate::plugins::ALL`].
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PluginFacts(Vec<Option<std::sync::Arc<dyn FileFacts>>>);
+
+impl PartialEq for PluginFacts {
+    fn eq(&self, other: &Self) -> bool {
+        let get = |v: &Self, i: usize| v.0.get(i).cloned().flatten();
+        (0..self.0.len().max(other.0.len())).all(|i| match (get(self, i), get(other, i)) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same(&*b),
+            _ => false,
+        })
+    }
+}
+
+impl PluginFacts {
+    pub(crate) fn read(text: &str, root: &cfx_lua_syntax::SyntaxNode) -> PluginFacts {
+        let facts: Vec<_> = crate::plugins::ALL.iter().map(|p| p.file_facts(text, root).map(std::sync::Arc::from)).collect();
+        if facts.iter().all(Option::is_none) { PluginFacts::default() } else { PluginFacts(facts) }
+    }
+
+    /// The facts of type `T` (each plugin has its own type).
+    pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
+        self.0.iter().flatten().find_map(|f| f.as_any().downcast_ref::<T>())
+    }
 }
 
 /// A call that may be a translation (`Plugin::translation`).
