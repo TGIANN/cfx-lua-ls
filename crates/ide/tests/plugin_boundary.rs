@@ -19,7 +19,6 @@ const ALLOWED: &[(&str, usize)] = &[
     ("cfx-lua-ls/src/mcp.rs", 25),
     // Examples in the docs of core rules (`tgiCore.addItem`, `aiLib.onClientEvent`).
     ("ide/src/lint/docs.rs", 13),
-    ("ide/src/workspace/items.rs", 9),
     ("ide/src/workspace/query.rs", 6),
 ];
 

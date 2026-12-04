@@ -6,7 +6,7 @@
 //! both) and through the manifest's `@resource/file.lua` imports. Closed files keep
 //! only this summary, never a tree.
 
-mod items;
+pub(crate) mod items;
 mod load_order;
 pub(crate) mod locale;
 pub(crate) mod query;
@@ -699,7 +699,8 @@ impl Workspace {
         if let Some(old) = &old {
             self.forget(&k, &old.api);
         }
-        if old.map_or(items != items::Facts::default(), |o| o.items != items) {
+        // Item lists are plugin facts.
+        if old.map_or(items != items::Facts::default() || facts != crate::plugin::PluginFacts::default(), |o| o.items != items || o.facts != facts) {
             self.item_index = Default::default();
         }
         for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
@@ -764,7 +765,7 @@ impl Workspace {
         let Some(e) = self.files.remove(&k) else { return false };
         self.load_order = Default::default();
         self.forget(&k, &e.api);
-        if e.items != items::Facts::default() {
+        if e.items != items::Facts::default() || e.facts != crate::plugin::PluginFacts::default() {
             self.item_index = Default::default();
         }
         if let Some(id) = e.resource {

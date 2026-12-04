@@ -94,8 +94,22 @@ pub(crate) trait Plugin: Send + Sync {
     }
 
     /// What the plugin reads from a file's text, once per edit, for its
-    /// resource-wide rules (`Workspace::resource_facts`). `None`: nothing.
-    fn file_facts(&self, _text: &str, _root: &cfx_lua_syntax::SyntaxNode) -> Option<Box<dyn FileFacts>> {
+    /// resource-wide rules (`Workspace::resource_facts`); one value per kind
+    /// of fact, each of its own type.
+    fn file_facts(&self, _text: &str, _root: &cfx_lua_syntax::SyntaxNode, _out: &mut Vec<Box<dyn FileFacts>>) {}
+
+    /// The item lists the system reads from the workspace's files
+    /// (`QBShared.Items`, an inventory's data files), from its file facts.
+    fn item_lists<'a>(&self, _ws: &'a crate::workspace::Workspace, _out: &mut crate::workspace::items::ItemLists<'a>) {}
+
+    /// The files of a resource named `resource` that are the system's own item
+    /// list, read at scan and when they change.
+    fn item_files(&self, _resource: &str) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The items of one of [`Plugin::item_files`].
+    fn read_item_file(&self, _text: &str) -> Option<Vec<crate::workspace::items::Item>> {
         None
     }
 
@@ -171,30 +185,29 @@ impl<T: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSaf
     }
 }
 
-/// Each built-in plugin's facts of a file, by its place in [`crate::plugins::ALL`].
+/// The built-in plugins' facts of a file, in the order of
+/// [`crate::plugins::ALL`].
 #[derive(Debug, Clone, Default)]
-pub(crate) struct PluginFacts(Vec<Option<std::sync::Arc<dyn FileFacts>>>);
+pub(crate) struct PluginFacts(Vec<std::sync::Arc<dyn FileFacts>>);
 
 impl PartialEq for PluginFacts {
     fn eq(&self, other: &Self) -> bool {
-        let get = |v: &Self, i: usize| v.0.get(i).cloned().flatten();
-        (0..self.0.len().max(other.0.len())).all(|i| match (get(self, i), get(other, i)) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.same(&*b),
-            _ => false,
-        })
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.same(&**b))
     }
 }
 
 impl PluginFacts {
     pub(crate) fn read(text: &str, root: &cfx_lua_syntax::SyntaxNode) -> PluginFacts {
-        let facts: Vec<_> = crate::plugins::ALL.iter().map(|p| p.file_facts(text, root).map(std::sync::Arc::from)).collect();
-        if facts.iter().all(Option::is_none) { PluginFacts::default() } else { PluginFacts(facts) }
+        let mut out = Vec::new();
+        for p in crate::plugins::ALL {
+            p.file_facts(text, root, &mut out);
+        }
+        PluginFacts(out.into_iter().map(std::sync::Arc::from).collect())
     }
 
     /// The facts of type `T` (each plugin has its own type).
     pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
-        self.0.iter().flatten().find_map(|f| f.as_any().downcast_ref::<T>())
+        self.0.iter().find_map(|f| f.as_any().downcast_ref::<T>())
     }
 }
 

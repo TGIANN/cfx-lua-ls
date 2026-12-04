@@ -1,6 +1,7 @@
 //! The `qb-core` plugin: its locale and item calls.
 
 mod lint;
+mod items;
 mod locale;
 
 use crate::lint::{Linter, Severity};
@@ -22,8 +23,17 @@ impl Plugin for QbCore {
         include_str!("plugin.json")
     }
 
-    fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode) -> Option<Box<dyn crate::plugin::FileFacts>> {
-        Some(Box::new(locale::Facts::read(text, root)?))
+    fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode, out: &mut Vec<Box<dyn crate::plugin::FileFacts>>) {
+        if let Some(f) = locale::Facts::read(text, root) {
+            out.push(Box::new(f));
+        }
+        if let Some(f) = items::Facts::read(text, root) {
+            out.push(Box::new(f));
+        }
+    }
+
+    fn item_lists<'a>(&self, ws: &'a crate::workspace::Workspace, out: &mut crate::workspace::items::ItemLists<'a>) {
+        items::item_lists(ws, out);
     }
 
     fn rules(&self) -> &'static [Rule] {
