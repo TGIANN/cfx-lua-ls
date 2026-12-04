@@ -42,21 +42,54 @@ pub(crate) trait Plugin: Send + Sync {
     /// whether it applies to the file: `l.ctx.active`).
     fn lint_node(&self, _l: &mut crate::lint::Linter<'_>, _n: &cfx_lua_syntax::SyntaxNode) {}
 
-    /// The globals whose members [`Plugin::global_members`] adjusts (`aiLib`).
+    /// The globals whose files and members the system shapes (`lib`,
+    /// `aiLib`): [`Plugin::global_files`], [`Plugin::lazy_fields`] and
+    /// [`Plugin::filter_members`] are asked only for these.
     fn member_globals(&self) -> &'static [&'static str] {
         &[]
     }
 
-    /// Adds to or takes from the members listed for one of
-    /// [`Plugin::member_globals`] in a state (`res`, `side`).
-    fn global_members(
+    /// More files that may define one of the system's globals at `path` in a
+    /// state (`res`, `side`), whose files are `files`; with the state each
+    /// runs in (`lib` falls back to ox_lib's own, `lib.x` to its module).
+    #[allow(clippy::too_many_arguments)]
+    fn global_files<'a>(
+        &self,
+        _q: &crate::workspace::query::Q<'a>,
+        _path: &[String],
+        _res: Option<usize>,
+        _side: crate::manifest::FileSide,
+        _files: &[&'a str],
+        _out: &mut Vec<(&'a str, crate::workspace::query::Cx)>,
+    ) {
+    }
+
+    /// Fields of one of the system's globals loaded on first use, with the
+    /// file each loads from (`lib.<module>`), sorted by name, given the files
+    /// that may define the global.
+    fn lazy_fields<'a>(&self, _q: &crate::workspace::query::Q<'a>, _side: crate::manifest::FileSide, _files: &[&'a str]) -> Vec<(&'a str, &'a str)> {
+        Vec::new()
+    }
+
+    /// Takes from the members listed for one of the system's globals in a
+    /// state (`res`, `side`).
+    fn filter_members(
         &self,
         _q: &crate::workspace::query::Q<'_>,
-        _global: &str,
         _res: Option<usize>,
         _side: crate::manifest::FileSide,
         _out: &mut Vec<crate::workspace::query::Member>,
     ) {
+    }
+
+    /// More files a state sees, given the ones it does (`files`): what a
+    /// library runs at start in every resource that loads it.
+    fn state_files<'a>(&self, _q: &crate::workspace::query::Q<'a>, _files: &mut Vec<&'a str>) {}
+
+    /// The files (relative to the resource at `root`) an `@res/init.lua`
+    /// import runs at start, whose globals the importer sees.
+    fn init_runs(&self, _root: &std::path::Path) -> Vec<String> {
+        Vec::new()
     }
 
     /// What a call of one of the system's event functions does, by its callee
@@ -209,6 +242,17 @@ impl PluginFacts {
     pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
         self.0.iter().find_map(|f| f.as_any().downcast_ref::<T>())
     }
+}
+
+/// The plugins that shape a global ([`Plugin::member_globals`]). A short
+/// list, scanned: this runs for every global a query resolves.
+pub(crate) fn hooked(name: &str) -> impl Iterator<Item = &'static dyn Plugin> + '_ {
+    static HOOKS: std::sync::OnceLock<Vec<(&'static str, &'static dyn Plugin)>> = std::sync::OnceLock::new();
+    HOOKS
+        .get_or_init(|| crate::plugins::ALL.iter().flat_map(|p| p.member_globals().iter().map(move |g| (*g, *p))).collect())
+        .iter()
+        .filter(move |(g, _)| *g == name)
+        .map(|(_, p)| *p)
 }
 
 /// What a call of a system's event function does ([`Plugin::event_call`]).

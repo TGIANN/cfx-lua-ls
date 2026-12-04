@@ -3,13 +3,14 @@
 
 mod lint;
 mod locale;
+mod modules;
 
 use crate::lint::{Context, Linter, Severity};
 use crate::manifest::FileSide;
 use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
 use crate::plugin::{Plugin, Rule};
-use crate::workspace::query::FileCx;
+use crate::workspace::query::{Cx, FileCx, Q};
 use std::collections::HashSet;
 
 pub(crate) struct OxLib;
@@ -29,6 +30,44 @@ impl Plugin for OxLib {
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
+    }
+
+    fn member_globals(&self) -> &'static [&'static str] {
+        &["lib"]
+    }
+
+    /// What ox_lib sets on its own `lib` (`resource/**`) is exported, and an
+    /// importer's `lib.x` falls back to that export; `lib.<module>` is also its
+    /// module's files.
+    fn global_files<'a>(&self, q: &Q<'a>, path: &[String], res: Option<usize>, side: FileSide, files: &[&'a str], out: &mut Vec<(&'a str, Cx)>) {
+        let Some(ox) = modules::ox_lib(q, files) else { return };
+        if Some(ox) != res {
+            let module = |f: &&str| q.file_place(f).is_some_and(|(_, rel)| rel.starts_with("imports/"));
+            for f in q.state_files(Some(ox), side).iter().copied().filter(|f| !module(f)) {
+                out.push((f, Cx { file: f.to_string(), res: Some(ox), side }));
+            }
+        }
+        if let Some(module) = path.first() {
+            for f in modules::module_files(q, ox, module, side) {
+                out.push((f, Cx { file: f.to_string(), res, side }));
+            }
+        }
+    }
+
+    /// ox_lib's lazily loaded modules.
+    fn lazy_fields<'a>(&self, q: &Q<'a>, side: FileSide, files: &[&'a str]) -> Vec<(&'a str, &'a str)> {
+        modules::ox_lib(q, files).map(|ox| modules::modules(q, ox, side)).unwrap_or_default()
+    }
+
+    /// ox_lib's start modules (`Class`) in every state that loads it.
+    fn state_files<'a>(&self, q: &Q<'a>, files: &mut Vec<&'a str>) {
+        if let Some(ox) = modules::ox_lib(q, files) {
+            files.extend(modules::startup_modules(q, ox));
+        }
+    }
+
+    fn init_runs(&self, root: &Path) -> Vec<String> {
+        modules::startup_paths(root)
     }
 
     /// `ox/missing-locale`: `locale('key')` with a key none of the

@@ -19,11 +19,13 @@ const ALLOWED: &[(&str, usize)] = &[
     ("cfx-lua-ls/src/mcp.rs", 25),
     // Examples in the docs of core rules (`tgiCore.addItem`, `aiLib.onClientEvent`).
     ("ide/src/lint/docs.rs", 13),
-    ("ide/src/workspace/query.rs", 6),
 ];
 
 fn count(code: &str) -> usize {
-    let code = code.split("#[cfg(test)]").next().unwrap_or(code);
+    // The test module at the end of the file (`#[cfg(test)]` also marks single
+    // items higher up, which count).
+    let code = code.replace("\r\n", "\n");
+    let code = code.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(&code);
     code.lines()
         .map(|l| match l.find("//") {
             // `//` inside a string (`https://`) is rare in the scanned files; a

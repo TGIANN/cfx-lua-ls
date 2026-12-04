@@ -1171,7 +1171,7 @@ impl Workspace {
                     }
                     (k, w) => k.or(w),
                 };
-                let startup = self.ox_startup_globals(p);
+                let startup = self.startup_globals(p);
                 match found {
                     Some(mut k) => {
                         k.extend(startup);
@@ -1184,9 +1184,10 @@ impl Workspace {
             .collect()
     }
 
-    /// The globals the module v2 files ox_lib's `init.lua` requires at start define (`Class`), for the
-    /// workspace's copy of the resource an `@res/init.lua` entry names; empty for any other entry.
-    fn ox_startup_globals(&self, entry: &str) -> HashSet<String> {
+    /// The globals the files an `@res/init.lua` entry runs at start define
+    /// (`Plugin::init_runs`: ox_lib's `Class`), for the workspace's copy of the
+    /// resource; empty for any other entry.
+    fn startup_globals(&self, entry: &str) -> HashSet<String> {
         let mut out = HashSet::new();
         let Some((res, file)) = entry[1..].split_once('/') else { return out };
         let Some(&id) = self.by_name.get(&res.to_lowercase()) else { return out };
@@ -1194,7 +1195,7 @@ impl Workspace {
             return out;
         }
         let rr = &self.resources[id];
-        for path in ox_startup_module_paths(&rr.root) {
+        for path in crate::plugins::ALL.iter().flat_map(|p| p.init_runs(&rr.root)) {
             if let Some(e) = self.files.get(&key(&rr.root.join(path))).filter(|e| !e.escrow) {
                 out.extend(e.globals.iter().cloned());
             }
@@ -1315,21 +1316,6 @@ const MANIFEST_RULES: &[&str] = &[
 ];
 
 /// The files under a resource folder, relative with `/`, in their real case.
-/// The files ox_lib's `require.lua` loads at start in every resource that loads `init.lua` (`require 'Ox.Class'`
-/// -> `modules/Class.lua`), read from the resource's own `require.lua`; empty when it has none.
-pub(crate) fn ox_startup_module_paths(root: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(root.join("require.lua")) else { return Vec::new() };
-    let mut out = Vec::new();
-    for line in text.lines().map(str::trim).filter(|l| !l.starts_with("--")) {
-        let Some(rest) = line.strip_prefix("require") else { continue };
-        let rest = rest.trim_start().trim_start_matches('(').trim_start();
-        let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') else { continue };
-        let Some(name) = rest[1..].split(quote).next().and_then(|n| n.strip_prefix("Ox.")) else { continue };
-        out.push(format!("modules/{}.lua", name.replace('.', "/")));
-    }
-    out
-}
-
 pub(crate) fn resource_files(root: &Path) -> Vec<String> {
     const MAX: usize = 50_000;
     fn go(dir: &Path, rel: &str, out: &mut Vec<String>) {

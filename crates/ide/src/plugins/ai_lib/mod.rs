@@ -67,7 +67,7 @@ impl Plugin for AiLib {
     }
 
     /// ai-lib's modules of the other side raise an error there.
-    fn global_members(&self, q: &Q<'_>, _global: &str, res: Option<usize>, side: FileSide, out: &mut Vec<Member>) {
+    fn filter_members(&self, q: &Q<'_>, res: Option<usize>, side: FileSide, out: &mut Vec<Member>) {
         if matches!(side, FileSide::Client | FileSide::Server)
             && let Some(lib) = modules::ai_lib(q, res, side)
         {

@@ -498,7 +498,7 @@ impl Workspace {
             }
             (k, w) => k.or(w),
         }?;
-        found.extend(self.ox_startup_globals(entry));
+        found.extend(self.startup_globals(entry));
         Some(found)
     }
 }

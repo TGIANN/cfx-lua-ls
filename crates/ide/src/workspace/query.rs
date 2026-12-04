@@ -325,6 +325,16 @@ impl<'a> Q<'a> {
         self.ws.resources[id].files.iter().filter_map(|f| self.entry(f)).map(|e| e.rel.as_str())
     }
 
+    /// A resource's files: key and path relative to the resource.
+    pub(crate) fn resource_files(&self, id: usize) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        self.ws.resources[id].files.iter().filter_map(|f| Some((f.as_str(), self.entry(f)?.rel.as_str())))
+    }
+
+    /// A resource's folder.
+    pub(crate) fn resource_root(&self, id: usize) -> &'a Path {
+        &self.ws.resources[id].root
+    }
+
     /// The state a file's own code runs in.
     fn cx_of(&self, file: &str, fallback: FileSide) -> Cx {
         match self.entry(file).and_then(|e| Some((e.resource?, e.side))) {
@@ -377,52 +387,10 @@ impl<'a> Q<'a> {
                 }
             }
         }
-        if let Some(ox) = self.ox_modules(&out) {
-            out.extend(self.ox_startup_modules(ox));
+        for p in crate::plugins::ALL {
+            p.state_files(self, &mut out);
         }
         out
-    }
-
-    /// The module v2 files ox_lib's `init.lua` runs in every resource that loads it: its `require.lua` does
-    /// `require 'Ox.Class'`, which defines the global `Class` (ox_lib 3.43). Read from `require.lua` itself, so a
-    /// module ox_lib adds there later comes with it.
-    fn ox_startup_modules(&self, ox: usize) -> Vec<&'a str> {
-        let r = &self.ws.resources[ox];
-        let names = crate::workspace::ox_startup_module_paths(&r.root);
-        r.files
-            .iter()
-            .filter(|f| self.entry(f).is_some_and(|e| names.iter().any(|n| e.rel.eq_ignore_ascii_case(n))))
-            .map(String::as_str)
-            .collect()
-    }
-
-    /// ox_lib loads `lib.<name>` from `imports/<name>/<side>.lua` on first use.
-    fn ox_modules(&self, files: &[&str]) -> Option<usize> {
-        files.iter().find_map(|f| {
-            let e = self.entry(f)?;
-            let id = e.resource?;
-            (e.rel.eq_ignore_ascii_case("init.lua")
-                && self.ws.resources[id].files.iter().any(|g| self.entry(g).is_some_and(|x| x.rel.starts_with("imports/"))))
-            .then_some(id)
-        })
-    }
-
-    fn module_files(&self, ox: usize, name: &str, side: FileSide) -> Vec<&'a str> {
-        let prefix = format!("imports/{name}/");
-        self.ws.resources[ox]
-            .files
-            .iter()
-            .filter(|f| {
-                self.entry(f).is_some_and(|e| {
-                    e.rel.strip_prefix(&prefix).is_some_and(|file| match file {
-                        "client.lua" => side_sees(side, FileSide::Client),
-                        "server.lua" => side_sees(side, FileSide::Server),
-                        _ => !file.contains('/'),
-                    })
-                })
-            })
-            .map(String::as_str)
-            .collect()
     }
 
     /// The files that may define the anchor or its fields, with their state.
@@ -447,22 +415,8 @@ impl<'a> Q<'a> {
                 {
                     out.push((k, Cx { file: k.to_string(), res: *res, side: *side }));
                 }
-                if name == "lib"
-                    && let Some(ox) = self.ox_modules(&files)
-                {
-                    // What ox_lib sets on its own `lib` (`resource/**`) is exported,
-                    // and an importer's `lib.x` falls back to that export.
-                    if Some(ox) != *res {
-                        let modules = |f: &&str| self.entry(f).is_some_and(|e| e.rel.starts_with("imports/"));
-                        for f in self.state_files(Some(ox), *side).iter().copied().filter(|f| !modules(f)) {
-                            out.push((f, Cx { file: f.to_string(), res: Some(ox), side: *side }));
-                        }
-                    }
-                    if let Some(module) = a.path.first() {
-                        for f in self.module_files(ox, module, *side) {
-                            out.push((f, Cx { file: f.to_string(), res: *res, side: *side }));
-                        }
-                    }
+                for p in crate::plugin::hooked(name) {
+                    p.global_files(self, &a.path, *res, *side, &files, &mut out);
                 }
                 out
             }
@@ -879,31 +833,14 @@ impl<'a> Q<'a> {
                 }
             }
         }
-        // ox_lib's lazily loaded modules.
+        // Fields a system loads on first use (`lib.<module>`).
         if let Base::Global { name, side, .. } = &a.base
-            && name == "lib"
             && a.path.is_empty()
+            && crate::plugin::hooked(name).next().is_some()
         {
             let files: Vec<&str> = self.anchor_files(a).into_iter().map(|(f, _)| f).collect();
-            if let Some(ox) = self.ox_modules(&files) {
-                let mut names: Vec<(&str, &str)> = self.ws.resources[ox]
-                    .files
-                    .iter()
-                    .filter_map(|f| {
-                        let e = self.entry(f)?;
-                        let rest = e.rel.strip_prefix("imports/")?;
-                        let (module, file) = rest.split_once('/')?;
-                        let fits = match file {
-                            "client.lua" => side_sees(*side, FileSide::Client),
-                            "server.lua" => side_sees(*side, FileSide::Server),
-                            _ => true,
-                        };
-                        fits.then_some((module, f.as_str()))
-                    })
-                    .collect();
-                names.sort();
-                names.dedup_by_key(|(m, _)| *m);
-                for (module, file) in names {
+            for p in crate::plugin::hooked(name) {
+                for (module, file) in p.lazy_fields(self, *side, &files) {
                     if !out.iter().any(|m| m.name == module) {
                         let mut m = Member { name: module.to_string(), values: Vec::new(), doc: String::new(), location: Some((file.to_string(), 0)) };
                         // `function lib.name()` in the module file gives the doc and value.
@@ -921,12 +858,12 @@ impl<'a> Q<'a> {
         for alias in self.aliases(a, true) {
             self.members(&alias, out, seen);
         }
-        // What a system adds to or takes from its global's members.
+        // What a system takes from its global's members.
         if let Base::Global { name, res, side } = &a.base
             && a.path.is_empty()
         {
-            for p in crate::plugins::ALL.iter().filter(|p| p.member_globals().contains(&name.as_str())) {
-                p.global_members(self, name, *res, *side, out);
+            for p in crate::plugin::hooked(name) {
+                p.filter_members(self, *res, *side, out);
             }
         }
     }
