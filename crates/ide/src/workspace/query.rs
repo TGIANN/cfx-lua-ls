@@ -3069,6 +3069,64 @@ mod tests {
     }
 
     #[test]
+    fn a_user_pack_teaches_a_system() {
+        let root = std::env::temp_dir().join(format!("cfx-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let hits = |ws: &Workspace, file: &str, code: &str| {
+            let text = std::fs::read_to_string(root.join(file)).unwrap();
+            let p = crate::parse(&text);
+            let n = crate::names(&p, &text);
+            crate::workspace::lint_file(ws, &root.join(file), &p, &text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code == code)
+                .map(|l| text[l.range].to_string())
+                .collect::<Vec<_>>()
+        };
+        write(&root, "shop/fxmanifest.lua", "server_scripts { '@my-core/import.lua', 's.lua' }
+");
+        write(
+            &root,
+            "shop/s.lua",
+            "print(MyCore, Nope)
+MyCore.giveItem(1, 'fishh')
+MyCore.giveItem(1, 'fish')
+exports['my-inv']:Give(1, 'nope')
+RegisterNetEvent('a', function(amount)
+  MyCore.player(source).grantCash(amount)
+end)
+",
+        );
+        write(&root, "my-inv/fxmanifest.lua", "server_script 'x.lua'
+");
+        write(&root, "qb-core/fxmanifest.lua", "shared_script 'shared/items.lua'
+");
+        write(&root, "qb-core/shared/items.lua", "QBShared = {}
+QBShared.Items = { ['fish'] = { label = 'Fish' } }
+");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        // Unknown to the built-in packs: an import whose globals are unknown, calls with no item argument.
+        assert!(hits(&ws, "shop/s.lua", "undefined-global").is_empty());
+        assert!(hits(&ws, "shop/s.lua", "fivem/unknown-item").is_empty());
+        assert!(hits(&ws, "shop/s.lua", "fivem/unchecked-net-arg").is_empty());
+        // The same system taught by a pack, no code.
+        let pack = r#"{ "format": 1, "name": "my-core",
+            "imports": { "@my-core/import.lua": ["MyCore"] },
+            "itemCalls": { "MyCore.giveItem": 1 },
+            "inventories": { "my-inv": { "Give": { "server": 1 } } },
+            "netArgSinks": ["grantCash"] }"#;
+        assert!(crate::packs::set_user(&[("my-core.json".into(), pack.into())]).is_empty());
+        ws.packs_changed();
+        let undefined = hits(&ws, "shop/s.lua", "undefined-global");
+        let items = hits(&ws, "shop/s.lua", "fivem/unknown-item");
+        let sinks = hits(&ws, "shop/s.lua", "fivem/unchecked-net-arg");
+        crate::packs::set_user(&[]);
+        assert_eq!(undefined, ["Nope"]);
+        assert_eq!(items, ["fishh", "nope"]);
+        assert_eq!(sinks, ["amount"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn translation_keys_of_esx_qb_and_own_tables() {
         let root = std::env::temp_dir().join(format!("cfx-translate-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "ox_lib",
+  "description": "ox_lib's init.lua globals (its start modules, such as Class, are read from ox_lib's own require.lua).",
+  "imports": {
+    "@ox_lib/init.lua": [
+      "lib",
+      "cache",
+      "locale",
+      "SetInterval",
+      "ClearInterval",
+      "noop",
+      "require"
+    ]
+  }
+}

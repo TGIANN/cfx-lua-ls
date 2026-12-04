@@ -19,6 +19,7 @@ mod inlay;
 pub mod luacats;
 mod luapat;
 pub mod manifest;
+pub mod packs;
 pub mod workspace;
 mod names;
 mod selection;

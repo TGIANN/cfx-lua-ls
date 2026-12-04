@@ -357,19 +357,6 @@ pub struct FileInfo {
     pub loaded: bool,
 }
 
-/// Globals these files are known to define, added to what the workspace's copy
-/// shows (and used alone when the resource is not in the workspace). ox_lib's
-/// `locale` comes from a module `init.lua` loads when the manifest asks for it.
-const KNOWN_IMPORTS: &[(&str, &[&str])] = &[
-    ("@ox_lib/init.lua", &["lib", "cache", "locale", "SetInterval", "ClearInterval", "noop", "require"]),
-    ("@ai-lib/init.lua", &["aiLib"]),
-    ("@oxmysql/lib/mysql.lua", &["MySQL"]),
-    ("@es_extended/imports.lua", &["ESX"]),
-    ("@es_extended/locale.lua", &["_U", "_", "Translate", "TranslateCap", "Locales"]),
-    ("@qb-core/shared/locale.lua", &["Locale"]),
-    ("@qbx_core/modules/lib.lua", &["qbx"]),
-    ("@qbx_core/modules/playerdata.lua", &["QBX"]),
-];
 
 /// A TypeScript source by its name (`.ts`, `.tsx`, `.mts`, `.cts`).
 fn is_ts(name: &str) -> bool {
@@ -947,6 +934,13 @@ impl Workspace {
         changed
     }
 
+    /// Drops what was worked out from the packs (`crate::packs::set_user`).
+    pub fn packs_changed(&self) {
+        if let Ok(mut m) = self.load_order.lock() {
+            m.clear();
+        }
+    }
+
     pub fn info(&self, path: &Path) -> FileInfo {
         let entry = self.files.get(&key(path));
         let Some((r, rel)) = entry.and_then(|e| Some((&self.resources[e.resource?], e.rel.as_str()))) else {
@@ -1135,10 +1129,9 @@ impl Workspace {
             .filter(|p| p.starts_with('@'))
             .map(|p| {
                 let lower = p.to_lowercase();
-                let known: Option<HashSet<String>> = KNOWN_IMPORTS
-                    .iter()
-                    .find(|(f, _)| *f == lower)
-                    .map(|(_, names)| names.iter().map(|n| n.to_string()).collect());
+                // What the packs know a file defines, added to what the workspace's
+                // copy shows (and used alone when the resource is not here).
+                let known: Option<HashSet<String>> = crate::packs::current().imports.get(&lower).cloned();
                 let found = match (known, self.import_globals(p)) {
                     (Some(mut k), Some(w)) => {
                         k.extend(w);

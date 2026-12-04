@@ -348,16 +348,48 @@ pub(crate) fn luarc(folders: &[PathBuf]) -> Option<(PathBuf, Value)> {
     })
 }
 
-/// `.luarc.json` settings, then the client's `Lua` section.
+/// `.luarc.json` settings, then the client's `Lua` section. Also puts the packs
+/// they name in force.
 pub(crate) fn load(folders: &[PathBuf], client: Option<&Value>) -> Diagnostics {
     let mut d = Diagnostics { folders: folders.to_vec(), ..Diagnostics::default() };
-    if let Some((_, v)) = luarc(folders) {
+    let mut packs = Vec::new();
+    if let Some((path, v)) = luarc(folders) {
         apply(&mut d, &v);
+        pack_paths(&v, path.parent(), &mut packs);
     }
     if let Some(v) = client {
         apply(&mut d, v);
+        pack_paths(v, folders.first().map(PathBuf::as_path), &mut packs);
+    }
+    let texts: Vec<(String, String)> = packs
+        .iter()
+        .filter_map(|p| match std::fs::read_to_string(p) {
+            Ok(text) => Some((p.display().to_string(), text)),
+            Err(e) => {
+                eprintln!("cfx-lua-ls: pack {}: {e}", p.display());
+                None
+            }
+        })
+        .collect();
+    for e in cfx_lua_ide::packs::set_user(&texts) {
+        eprintln!("cfx-lua-ls: pack {e}");
     }
     d
+}
+
+/// `cfx.packs`: pack files (`docs/PACKS.md`), relative to `base` (the
+/// `.luarc.json`'s folder, or the first workspace folder for client settings).
+fn pack_paths(v: &Value, base: Option<&Path>, out: &mut Vec<PathBuf>) {
+    for p in get(v, "cfx", "packs").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        let path = Path::new(p);
+        let full = match base {
+            Some(b) if path.is_relative() => b.join(path),
+            _ => path.to_path_buf(),
+        };
+        if !out.contains(&full) {
+            out.push(full);
+        }
+    }
 }
 
 /// Settings for a path outside an editor session: the nearest `.luarc.json` in it
@@ -458,5 +490,15 @@ mod tests {
         assert!(!d.lint.lua_name_patterns);
         apply(&mut d, &serde_json::json!({ "doc.regengine": "lua" }));
         assert!(d.lint.lua_name_patterns);
+    }
+
+    #[test]
+    fn packs_are_named_relative_to_the_luarc() {
+        // Paths only: `load` puts packs in force for the whole process, and tests run side by side.
+        let base = Path::new("C:/srv");
+        let mut out = Vec::new();
+        pack_paths(&serde_json::json!({ "cfx.packs": ["packs/mine.json", "D:/other.json"] }), Some(base), &mut out);
+        pack_paths(&serde_json::json!({ "cfx": { "packs": ["packs/mine.json"] } }), Some(base), &mut out);
+        assert_eq!(out, [base.join("packs/mine.json"), PathBuf::from("D:/other.json")]);
     }
 }

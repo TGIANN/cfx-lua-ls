@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "name": "ai-lib",
+  "description": "ai-lib's init.lua global.",
+  "imports": {
+    "@ai-lib/init.lua": [
+      "aiLib"
+    ]
+  }
+}

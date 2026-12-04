@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "es_extended",
+  "description": "ESX: imports, locale and usable items.",
+  "imports": {
+    "@es_extended/imports.lua": [
+      "ESX"
+    ],
+    "@es_extended/locale.lua": [
+      "_U",
+      "_",
+      "Translate",
+      "TranslateCap",
+      "Locales"
+    ]
+  },
+  "itemCalls": {
+    "ESX.RegisterUsableItem": 0
+  }
+}

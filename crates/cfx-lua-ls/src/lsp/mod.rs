@@ -1030,6 +1030,8 @@ impl Server<'_> {
 
     fn reload_config(&mut self) -> Result<(), Error> {
         self.diagnostics = crate::config::load(&self.workspace, self.client_settings.as_ref());
+        // The packs may have changed what the imports define.
+        self.ws.packs_changed();
         self.publish_all()
     }
 

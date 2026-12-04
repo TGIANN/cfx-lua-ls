@@ -309,6 +309,10 @@ LuaLS by default; `"cfx.lualsCompat": true` restores LuaLS's behaviour
 as Lua 5.5. Rule levels,
 groups, LuaLS's type switches, `Lua.workspace.library` and the `check` options: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+Your own framework, core or inventory: describe its imports, item calls and
+money setters in a JSON pack and name it in `"cfx.packs"`, no code change
+([docs/PACKS.md](docs/PACKS.md)).
+
 ## Build from source
 
 ```sh

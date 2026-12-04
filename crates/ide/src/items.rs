@@ -23,45 +23,11 @@ pub struct ItemAt {
     pub closed: bool,
 }
 
-/// Functions by their full name, with the position of the item argument.
-const CALLS: &[(&str, usize)] = &[
-    ("tgiCore.addItem", 1),
-    ("tgiCore.removeItem", 1),
-    ("tgiCore.getItemByName", 1),
-    ("tgiCore.addItemToStash", 1),
-    ("tgiCore.removeItemFromStash", 1),
-    ("tgiCore.getStashItemByName", 1),
-    ("tgiCore.itemName", 0),
-    ("tgiCore.CreateUseableItem", 0),
-    ("tgiCore.search", 2),
-    ("QBCore.Functions.CreateUseableItem", 0),
-    ("QBCore.Functions.HasItem", 0),
-    ("ESX.RegisterUsableItem", 0),
-];
-
 /// ESX player methods (`xPlayer.addInventoryItem('bread', 1)`), item first.
 const ESX_PLAYER: &[&str] = &["addInventoryItem", "removeInventoryItem", "getInventoryItem", "canCarryItem", "hasItem"];
 
 /// qb-core player functions (`Player.Functions.AddItem('bread', 1)`), item first.
 const QB_PLAYER: &[&str] = &["AddItem", "RemoveItem", "GetItemByName", "HasItem"];
-
-/// Inventories whose exports take item names.
-const INVENTORIES: &[&str] = &["ox_inventory", "tgiann-inventory", "qb-inventory"];
-
-/// Their exports: name, item position on the server and on the client.
-const EXPORTS: &[(&str, Option<usize>, Option<usize>)] = &[
-    ("AddItem", Some(1), None),
-    ("RemoveItem", Some(1), None),
-    ("CanCarryItem", Some(1), None),
-    ("GetItem", Some(1), None),
-    ("GetItemByName", Some(1), None),
-    ("GetItemCount", Some(1), Some(0)),
-    ("HasItem", Some(1), Some(0)),
-    ("Search", Some(2), Some(1)),
-];
-
-/// Calls that also take a table of items (names as values or as keys).
-const LISTS: &[&str] = &["HasItem", "GetItemCount", "Search", "QBCore.Functions.HasItem"];
 
 /// A local variable (the player objects come from `local xPlayer = ...`).
 fn is_local(names: &Names, n: &SyntaxNode) -> bool {
@@ -81,8 +47,9 @@ fn item_position(
         CALL_EXPR => {
             let callee = call.first_child().filter(|c| matches!(c.kind(), NAME_EXPR | INDEX_EXPR))?;
             let full = &text[callee.text_range()];
-            if let Some((_, at)) = CALLS.iter().find(|(n, _)| *n == full) {
-                return Some((*at, LISTS.contains(&full)));
+            // Item calls and inventory exports come from the packs (`crate::packs`).
+            if let Some(&found) = crate::packs::current().item_calls.get(full) {
+                return Some(found);
             }
             let field = crate::lint::field_name(&callee)?;
             let base = callee.first_child()?;
@@ -99,17 +66,19 @@ fn item_position(
         METHOD_CALL_EXPR => {
             let receiver = call.first_child()?;
             let res = exports_resource(text, names, &receiver)?;
-            if !INVENTORIES.iter().any(|i| i.eq_ignore_ascii_case(&res)) || !ws.has_resource(&res) {
+            let packs = crate::packs::current();
+            let exports = packs.inventories.get(&res.to_lowercase())?;
+            if !ws.has_resource(&res) {
                 return None;
             }
             let method = method_name(call)?;
-            let (_, server, client) = EXPORTS.iter().find(|(n, ..)| *n == method.text())?;
+            let e = exports.get(method.text())?;
             let at = match side {
-                FileSide::Server => *server,
-                FileSide::Client => *client,
+                FileSide::Server => e.server,
+                FileSide::Client => e.client,
                 _ => None,
             }?;
-            Some((at, LISTS.contains(&method.text())))
+            Some((at, e.list))
         }
         _ => None,
     }

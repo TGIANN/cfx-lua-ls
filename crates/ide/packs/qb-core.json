@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "qb-core",
+  "description": "QBCore: locale and item calls.",
+  "imports": {
+    "@qb-core/shared/locale.lua": [
+      "Locale"
+    ]
+  },
+  "itemCalls": {
+    "QBCore.Functions.CreateUseableItem": 0,
+    "QBCore.Functions.HasItem": {
+      "arg": 0,
+      "list": true
+    }
+  }
+}

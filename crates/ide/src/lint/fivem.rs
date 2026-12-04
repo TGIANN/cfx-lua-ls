@@ -9,23 +9,6 @@ use crate::TextRange;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 
-/// Calls that give a player money, items, weapons, a job or permissions: a
-/// value the client chose must not reach them unchecked (lower case).
-const SENSITIVE: &[&str] = &[
-    "addmoney",
-    "addaccountmoney",
-    "setmoney",
-    "setaccountmoney",
-    "addinventoryitem",
-    "additem",
-    "addweapon",
-    "giveweapon",
-    "setjob",
-    "setgroup",
-    "addpermission",
-    "setpermission",
-];
-
 /// The name a call reaches: `x:addMoney()`, `x.addMoney()`, `exports.ox_inventory:AddItem()`.
 fn called_name(call: &SyntaxNode) -> Option<String> {
     let tok = match call.kind() {
@@ -88,7 +71,8 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
     let mut found = Vec::new();
     for c in func.descendants().filter(|c| matches!(c.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
         let Some(name) = called_name(&c) else { continue };
-        if !SENSITIVE.contains(&name.to_ascii_lowercase().as_str()) {
+        // Money, item, weapon, job and permission setters: the packs' `netArgSinks`.
+        if !crate::packs::current().net_arg_sinks.contains(&name.to_ascii_lowercase()) {
             continue;
         }
         // `setJob(name, grade, onDuty)`: the duty flag is the player's own choice.
