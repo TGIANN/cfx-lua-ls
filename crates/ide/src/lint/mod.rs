@@ -76,7 +76,7 @@ pub(crate) fn diagnostic_names() -> impl Iterator<Item = &'static str> {
     luadoc::LUALS_CODES.iter().copied().chain(RULES.iter().map(|(c, _)| *c))
 }
 
-pub const RULES: &[(&str, Option<Severity>)] = &[
+const CORE_RULES: &[(&str, Option<Severity>)] = &[
     // LuaLS
     ("unused-local", Some(Severity::Hint)),
     ("unused-vararg", Some(Severity::Hint)),
@@ -231,6 +231,11 @@ pub const RULES: &[(&str, Option<Severity>)] = &[
     ("naming/local", Some(Severity::Information)),
     ("naming/const", Some(Severity::Information)),
 ];
+/// Every rule: the core's, then the built-in plugins' (`crate::plugin::Rule`).
+pub static RULES: std::sync::LazyLock<Vec<(&'static str, Option<Severity>)>> = std::sync::LazyLock::new(|| {
+    CORE_RULES.iter().copied().chain(crate::plugin::builtin_rules().map(|r| (r.code, r.severity))).collect()
+});
+
 
 /// A library function surely there when this file runs: in this game, in Lua 5.4
 /// (not `unpack`), not written by the file itself, and a native of this file's
@@ -367,6 +372,8 @@ pub struct Context<'a> {
     pub ox_lib: bool,
     /// `aiLib` is ai-lib's in this file's state (`@ai-lib/init.lua` or a copy).
     pub ai_lib: bool,
+    /// The plugins in force (`crate::plugin`).
+    pub plugins: &'a crate::plugin::Plugins,
     /// Whether a global is defined by another file the file can see (its resource
     /// on the same side, the manifest's `@res/file.lua` imports).
     pub defined_elsewhere: &'a dyn Fn(&str) -> bool,
@@ -395,6 +402,7 @@ impl Default for Context<'_> {
             resource: None,
             ox_lib: false,
             ai_lib: false,
+            plugins: crate::plugin::Plugins::builtin(),
             defined_elsewhere: &NO,
             used_elsewhere: &NO,
             globals_unknown: false,

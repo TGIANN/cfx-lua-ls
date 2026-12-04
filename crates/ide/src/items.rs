@@ -47,8 +47,8 @@ fn item_position(
         CALL_EXPR => {
             let callee = call.first_child().filter(|c| matches!(c.kind(), NAME_EXPR | INDEX_EXPR))?;
             let full = &text[callee.text_range()];
-            // Item calls and inventory exports come from the packs (`crate::packs`).
-            if let Some(&found) = crate::packs::current().item_calls.get(full) {
+            // Item calls and inventory exports come from the plugins (`crate::plugin`).
+            if let Some(&found) = ws.plugins().data.item_calls.get(full) {
                 return Some(found);
             }
             let field = crate::lint::field_name(&callee)?;
@@ -66,8 +66,7 @@ fn item_position(
         METHOD_CALL_EXPR => {
             let receiver = call.first_child()?;
             let res = exports_resource(text, names, &receiver)?;
-            let packs = crate::packs::current();
-            let exports = packs.inventories.get(&res.to_lowercase())?;
+            let exports = ws.plugins().data.inventories.get(&res.to_lowercase())?;
             if !ws.has_resource(&res) {
                 return None;
             }

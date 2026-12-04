@@ -3069,7 +3069,7 @@ mod tests {
     }
 
     #[test]
-    fn a_user_pack_teaches_a_system() {
+    fn a_json_plugin_teaches_a_system() {
         let root = std::env::temp_dir().join(format!("cfx-pack-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let hits = |ws: &Workspace, file: &str, code: &str| {
@@ -3103,23 +3103,21 @@ end)
         write(&root, "qb-core/shared/items.lua", "QBShared = {}
 QBShared.Items = { ['fish'] = { label = 'Fish' } }
 ");
-        let ws = Workspace::scan(std::slice::from_ref(&root));
-        // Unknown to the built-in packs: an import whose globals are unknown, calls with no item argument.
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        // Unknown to the built-in plugins: an import whose globals are unknown, calls with no item argument.
         assert!(hits(&ws, "shop/s.lua", "undefined-global").is_empty());
         assert!(hits(&ws, "shop/s.lua", "fivem/unknown-item").is_empty());
         assert!(hits(&ws, "shop/s.lua", "fivem/unchecked-net-arg").is_empty());
-        // The same system taught by a pack, no code.
+        // The same system taught by a JSON plugin, no code.
         let pack = r#"{ "format": 1, "name": "my-core",
             "imports": { "@my-core/import.lua": ["MyCore"] },
             "itemCalls": { "MyCore.giveItem": 1 },
             "inventories": { "my-inv": { "Give": { "server": 1 } } },
             "netArgSinks": ["grantCash"] }"#;
-        assert!(crate::packs::set_user(&[("my-core.json".into(), pack.into())]).is_empty());
-        ws.packs_changed();
+        assert!(ws.set_plugins(&[("my-core.json".into(), pack.into())]).is_empty());
         let undefined = hits(&ws, "shop/s.lua", "undefined-global");
         let items = hits(&ws, "shop/s.lua", "fivem/unknown-item");
         let sinks = hits(&ws, "shop/s.lua", "fivem/unchecked-net-arg");
-        crate::packs::set_user(&[]);
         assert_eq!(undefined, ["Nope"]);
         assert_eq!(items, ["fishh", "nope"]);
         assert_eq!(sinks, ["amount"]);

@@ -310,6 +310,8 @@ pub struct Workspace {
     /// `fivem/load-order` results per (resource, server side), built on first use;
     /// reset when a file or a manifest changes.
     load_order: std::sync::Mutex<HashMap<(usize, bool), std::sync::Arc<load_order::Results>>>,
+    /// The plugins in force (`crate::plugin`).
+    plugins: std::sync::Arc<crate::plugin::Plugins>,
 }
 
 /// A `.ydr`, `.yft` or `.ycd` file a resource streams.
@@ -934,11 +936,18 @@ impl Workspace {
         changed
     }
 
-    /// Drops what was worked out from the packs (`crate::packs::set_user`).
-    pub fn packs_changed(&self) {
-        if let Ok(mut m) = self.load_order.lock() {
-            m.clear();
-        }
+    /// The plugins in force.
+    pub fn plugins(&self) -> &crate::plugin::Plugins {
+        &self.plugins
+    }
+
+    /// Puts the built-in plugins and the user's JSON plugins (a label, the text)
+    /// in force; returns what was wrong with the latter.
+    pub fn set_plugins(&mut self, user: &[(String, String)]) -> Vec<String> {
+        let (plugins, errors) = crate::plugin::Plugins::with_user(user);
+        self.plugins = std::sync::Arc::new(plugins);
+        self.load_order = Default::default();
+        errors
     }
 
     pub fn info(&self, path: &Path) -> FileInfo {
@@ -1129,9 +1138,9 @@ impl Workspace {
             .filter(|p| p.starts_with('@'))
             .map(|p| {
                 let lower = p.to_lowercase();
-                // What the packs know a file defines, added to what the workspace's
+                // What the plugins know a file defines, added to what the workspace's
                 // copy shows (and used alone when the resource is not here).
-                let known: Option<HashSet<String>> = crate::packs::current().imports.get(&lower).cloned();
+                let known: Option<HashSet<String>> = self.plugins.data.imports.get(&lower).cloned();
                 let found = match (known, self.import_globals(p)) {
                     (Some(mut k), Some(w)) => {
                         k.extend(w);
@@ -1423,6 +1432,7 @@ pub fn lint_file(
         resource: info.resource.as_deref(),
         ox_lib: info.ox_lib,
         ai_lib: !info.manifest && ws.uses_ai_lib(path),
+        plugins: ws.plugins(),
         defined_elsewhere: &defined,
         used_elsewhere: &used,
         globals_unknown: info.globals_unknown,

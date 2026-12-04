@@ -71,8 +71,8 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
     let mut found = Vec::new();
     for c in func.descendants().filter(|c| matches!(c.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
         let Some(name) = called_name(&c) else { continue };
-        // Money, item, weapon, job and permission setters: the packs' `netArgSinks`.
-        if !crate::packs::current().net_arg_sinks.contains(&name.to_ascii_lowercase()) {
+        // Money, item, weapon, job and permission setters: the plugins' `netArgSinks`.
+        if !l.ctx.plugins.data.net_arg_sinks.contains(&name.to_ascii_lowercase()) {
             continue;
         }
         // `setJob(name, grade, onDuty)`: the duty flag is the player's own choice.

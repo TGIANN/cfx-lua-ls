@@ -1,7 +1,7 @@
 //! One line per rule: what it flags and why. Shown by `check --format sarif`, the
 //! MCP `rules` tool and docs/RULES.md.
 
-pub const RULE_DOCS: &[(&str, &str)] = &[
+const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("unused-local", "A local variable, function or parameter that is never read (LuaLS)."),
     ("unused-vararg", "A function takes `...` and never uses it (LuaLS)."),
     ("unused-label", "A `::label::` no `goto` jumps to (LuaLS)."),
@@ -364,6 +364,11 @@ pub const RULE_DOCS: &[(&str, &str)] = &[
     ("naming/const", "A `<const>` local holding a literal not in UPPER_SNAKE_CASE."),
 ];
 
+/// Every rule's description: the core's, then the built-in plugins'.
+pub static RULE_DOCS: std::sync::LazyLock<Vec<(&'static str, &'static str)>> = std::sync::LazyLock::new(|| {
+    CORE_RULE_DOCS.iter().copied().chain(crate::plugin::builtin_rules().map(|r| (r.code, r.doc))).collect()
+});
+
 pub fn describe(code: &str) -> Option<&'static str> {
     RULE_DOCS.iter().find(|(c, _)| *c == code).map(|(_, d)| *d)
 }
@@ -372,7 +377,7 @@ pub fn describe(code: &str) -> Option<&'static str> {
 mod tests {
     #[test]
     fn every_rule_is_described() {
-        for (code, _) in super::super::RULES {
+        for (code, _) in super::super::RULES.iter() {
             assert!(super::describe(code).is_some(), "{code}");
         }
         assert_eq!(super::RULE_DOCS.len(), super::super::RULES.len());
@@ -381,7 +386,7 @@ mod tests {
     #[test]
     fn rules_md_lists_every_rule() {
         let md = include_str!("../../../../docs/RULES.md");
-        for (code, _) in super::super::RULES {
+        for (code, _) in super::super::RULES.iter() {
             assert!(md.contains(&format!("| `{code}` |")), "docs/RULES.md has no row for {code}");
         }
     }

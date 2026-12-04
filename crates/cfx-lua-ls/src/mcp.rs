@@ -413,6 +413,7 @@ fn tool_check(args: &Value) -> Result<Value, String> {
         ws.ensure(&path);
         (ws, vec![path.clone()])
     };
+    crate::config::use_plugins(&mut ws, &config);
     if path.is_dir() {
         files.retain(|f| ws.info(f).loaded);
     }
@@ -591,7 +592,8 @@ fn with_folder<T>(args: &Value, f: impl FnOnce(&Path, &mut Workspace) -> Result<
             if scanned.len() >= MAX_SCANNED {
                 scanned.remove(0);
             }
-            let ws = Workspace::scan(std::slice::from_ref(&folder));
+            let mut ws = Workspace::scan(std::slice::from_ref(&folder));
+            crate::config::use_plugins(&mut ws, &crate::config::load_for(&folder));
             scanned.push(Scanned { folder: folder.clone(), stamp, ws });
             scanned.len() - 1
         }

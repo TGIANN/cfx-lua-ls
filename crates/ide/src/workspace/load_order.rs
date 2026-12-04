@@ -490,7 +490,7 @@ impl Workspace {
     /// when they cannot be read.
     fn imports_entry(&self, entry: &str) -> Option<HashSet<String>> {
         let lower = entry.to_lowercase();
-        let known: Option<HashSet<String>> = crate::packs::current().imports.get(&lower).cloned();
+        let known: Option<HashSet<String>> = self.plugins.data.imports.get(&lower).cloned();
         let mut found = match (known, self.import_globals(entry)) {
             (Some(mut k), Some(w)) => {
                 k.extend(w);

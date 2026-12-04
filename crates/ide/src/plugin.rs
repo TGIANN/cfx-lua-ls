@@ -1,29 +1,43 @@
-//! Packs: what the linter knows about a framework or library as plain data, so a
-//! system can be taught without changing the server. A pack is a JSON file
-//! (`docs/PACKS.md`); the built-in ones (`crates/ide/packs`) go through the same
-//! reader as the ones a `.luarc.json` names in `cfx.packs`. A pack is data only:
-//! it never runs code. Rules that need logic stay in the server.
+//! Plugins: everything the server knows about a library, framework, core or
+//! inventory. The core knows FiveM and Lua only; ox_lib, ESX, QB, an inventory
+//! come in as plugins (`crate::plugins`), each a module of its own with its data
+//! (`plugin.json`) and its rules. A server owner adds a system of their own with
+//! a JSON plugin (`docs/PLUGINS.md`), named in `.luarc.json` `cfx.plugins`; it is
+//! read by the same reader as the built-in data and never runs code.
+//!
+//! The plugins in force travel with the workspace ([`Plugins`]), never through a
+//! global: two workspaces (tests, the MCP server) can hold different sets.
 
+use crate::lint::Severity;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::LazyLock;
 
-/// The pack format this build reads.
+/// The JSON plugin format this build reads.
 pub const FORMAT: u64 = 1;
 
-const BUILTIN: &[(&str, &str)] = &[
-    ("ox_lib", include_str!("../packs/ox_lib.json")),
-    ("ai-lib", include_str!("../packs/ai-lib.json")),
-    ("oxmysql", include_str!("../packs/oxmysql.json")),
-    ("es_extended", include_str!("../packs/es_extended.json")),
-    ("qb-core", include_str!("../packs/qb-core.json")),
-    ("qbx_core", include_str!("../packs/qbx_core.json")),
-    ("tgiann-core", include_str!("../packs/tgiann-core.json")),
-    ("ox_inventory", include_str!("../packs/ox_inventory.json")),
-    ("tgiann-inventory", include_str!("../packs/tgiann-inventory.json")),
-    ("qb-inventory", include_str!("../packs/qb-inventory.json")),
-    ("common", include_str!("../packs/common.json")),
-];
+/// A rule a plugin adds: its code (the group prefix included, `ox/cache-ped`),
+/// default severity (`None`: off unless turned on) and one-line description.
+#[derive(Debug, Clone, Copy)]
+pub struct Rule {
+    pub code: &'static str,
+    pub severity: Option<Severity>,
+    pub doc: &'static str,
+}
+
+/// A built-in plugin.
+pub trait Plugin: Send + Sync {
+    /// The system's name (`ox_lib`, `tgiann-inventory`).
+    fn name(&self) -> &'static str;
+    /// Its data, in the JSON plugin format.
+    fn data(&self) -> &'static str {
+        ""
+    }
+    /// The rules it adds.
+    fn rules(&self) -> &'static [Rule] {
+        &[]
+    }
+}
 
 /// An inventory export that takes an item name: its argument on each side, and
 /// whether a table of names is accepted too.
@@ -34,9 +48,9 @@ pub struct ItemExport {
     pub list: bool,
 }
 
-/// Every pack in force, merged.
+/// The data of every plugin in force, merged.
 #[derive(Debug, Default)]
-pub struct Packs {
+pub struct Data {
     /// `@res/file` (lowercase) -> the globals it defines.
     pub imports: HashMap<String, HashSet<String>>,
     /// `A.b` -> the item name's argument, and whether a table of names is accepted.
@@ -47,67 +61,63 @@ pub struct Packs {
     pub net_arg_sinks: HashSet<String>,
 }
 
-fn builtin() -> &'static Vec<(String, Value)> {
-    static B: OnceLock<Vec<(String, Value)>> = OnceLock::new();
-    B.get_or_init(|| {
-        BUILTIN
-            .iter()
-            .map(|(name, text)| (format!("built-in {name}"), serde_json::from_str(text).unwrap_or(Value::Null)))
-            .collect()
-    })
+/// The plugins in force: the built-in ones and the user's JSON plugins.
+#[derive(Debug)]
+pub struct Plugins {
+    pub data: Data,
 }
 
-static CURRENT: RwLock<Option<Arc<Packs>>> = RwLock::new(None);
-
-/// The packs in force: the built-in ones and the ones [`set_user`] gave last.
-pub fn current() -> Arc<Packs> {
-    if let Some(p) = CURRENT.read().ok().and_then(|c| c.clone()) {
-        return p;
-    }
-    let p = Arc::new(merge(builtin().iter(), &mut Vec::new()));
-    if let Ok(mut c) = CURRENT.write() {
-        c.get_or_insert_with(|| p.clone());
-    }
-    p
+/// Every built-in plugin's rules, in plugin order.
+pub fn builtin_rules() -> impl Iterator<Item = &'static Rule> {
+    crate::plugins::ALL.iter().flat_map(|p| p.rules().iter())
 }
 
-/// Puts the user's packs (a label for messages, the JSON text) in force next to
-/// the built-in ones; returns what was wrong with them (a broken pack is left
-/// out, a wrong entry skipped).
-pub fn set_user(packs: &[(String, String)]) -> Vec<String> {
-    let mut errors = Vec::new();
-    let user: Vec<(String, Value)> = packs
-        .iter()
-        .filter_map(|(label, text)| match serde_json::from_str::<Value>(text) {
-            Ok(v) => Some((label.clone(), v)),
-            Err(e) => {
-                errors.push(format!("{label}: not JSON: {e}"));
-                None
+impl Plugins {
+    /// The built-in plugins alone.
+    pub fn builtin() -> &'static Plugins {
+        static B: LazyLock<Plugins> = LazyLock::new(Plugins::default);
+        &B
+    }
+
+    /// The built-in plugins and the user's JSON plugins (a label for messages,
+    /// the text), with what was wrong with the latter: a broken plugin is left
+    /// out, a wrong entry skipped.
+    pub fn with_user(user: &[(String, String)]) -> (Plugins, Vec<String>) {
+        let mut errors = Vec::new();
+        let mut data = Data::default();
+        for p in crate::plugins::ALL {
+            if p.data().is_empty() {
+                continue;
             }
-        })
-        .collect();
-    let merged = merge(builtin().iter().chain(user.iter()), &mut errors);
-    if let Ok(mut c) = CURRENT.write() {
-        *c = Some(Arc::new(merged));
+            let label = format!("built-in {}", p.name());
+            match serde_json::from_str::<Value>(p.data()) {
+                Ok(v) => read(&mut data, &label, &v, &mut errors),
+                Err(e) => errors.push(format!("{label}: not JSON: {e}")),
+            }
+        }
+        for (label, text) in user {
+            match serde_json::from_str::<Value>(text) {
+                Ok(v) => read(&mut data, label, &v, &mut errors),
+                Err(e) => errors.push(format!("{label}: not JSON: {e}")),
+            }
+        }
+        (Plugins { data }, errors)
     }
-    errors
 }
 
-fn merge<'a>(packs: impl Iterator<Item = &'a (String, Value)>, errors: &mut Vec<String>) -> Packs {
-    let mut out = Packs::default();
-    for (label, v) in packs {
-        read(&mut out, label, v, errors);
+impl Default for Plugins {
+    fn default() -> Self {
+        Plugins::with_user(&[]).0
     }
-    out
 }
 
 fn arg(v: &Value) -> Option<usize> {
     v.as_u64().and_then(|n| usize::try_from(n).ok())
 }
 
-fn read(out: &mut Packs, label: &str, v: &Value, errors: &mut Vec<String>) {
+fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
     let Some(obj) = v.as_object() else {
-        errors.push(format!("{label}: a pack is a JSON object"));
+        errors.push(format!("{label}: a plugin is a JSON object"));
         return;
     };
     match obj.get("format").and_then(Value::as_u64) {
@@ -187,25 +197,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_packs_read_cleanly() {
-        let mut errors = Vec::new();
-        let p = merge(builtin().iter(), &mut errors);
+    fn builtin_plugins_read_cleanly() {
+        let (p, errors) = Plugins::with_user(&[]);
         assert!(errors.is_empty(), "{errors:?}");
-        assert!(builtin().iter().all(|(_, v)| v.is_object()));
-        assert!(p.imports["@ox_lib/init.lua"].contains("lib"));
-        assert_eq!(p.item_calls["QBCore.Functions.HasItem"], (0, true));
-        assert_eq!(p.inventories["ox_inventory"]["Search"], ItemExport { server: Some(2), client: Some(1), list: true });
-        assert!(p.net_arg_sinks.contains("additem"));
+        assert!(p.data.imports["@ox_lib/init.lua"].contains("lib"));
+        assert_eq!(p.data.item_calls["QBCore.Functions.HasItem"], (0, true));
+        assert_eq!(p.data.inventories["ox_inventory"]["Search"], ItemExport { server: Some(2), client: Some(1), list: true });
+        assert!(p.data.net_arg_sinks.contains("additem"));
+        let names: Vec<_> = crate::plugins::ALL.iter().map(|p| p.name()).collect();
+        assert_eq!(names.len(), names.iter().collect::<HashSet<_>>().len(), "{names:?}");
     }
 
     #[test]
-    fn broken_packs_are_reported() {
-        let mut errors = Vec::new();
-        let packs = [
-            ("a".to_string(), serde_json::json!({ "format": 2 })),
-            ("b".to_string(), serde_json::json!({ "format": 1, "imports": { "x.lua": ["X"] }, "itemCalls": { "f": "one" }, "extra": 1 })),
+    fn broken_plugins_are_reported() {
+        let user = [
+            ("a".to_string(), r#"{ "format": 2 }"#.to_string()),
+            ("b".to_string(), r#"{ "format": 1, "imports": { "x.lua": ["X"] }, "itemCalls": { "f": "one" }, "extra": 1 }"#.to_string()),
+            ("c".to_string(), "{".to_string()),
         ];
-        merge(packs.iter(), &mut errors);
-        assert_eq!(errors.len(), 4, "{errors:?}");
+        let (_, errors) = Plugins::with_user(&user);
+        assert_eq!(errors.len(), 5, "{errors:?}");
     }
 }

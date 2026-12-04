@@ -309,9 +309,10 @@ LuaLS by default; `"cfx.lualsCompat": true` restores LuaLS's behaviour
 as Lua 5.5. Rule levels,
 groups, LuaLS's type switches, `Lua.workspace.library` and the `check` options: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-Your own framework, core or inventory: describe its imports, item calls and
-money setters in a JSON pack and name it in `"cfx.packs"`, no code change
-([docs/PACKS.md](docs/PACKS.md)).
+The core knows FiveM and Lua; ox_lib, ESX, QB, Qbox, tgiann-core and the
+inventories come in as plugins. Your own framework, core or inventory: describe
+its imports, item calls and money setters in a JSON plugin and name it in
+`"cfx.plugins"`, no code change ([docs/PLUGINS.md](docs/PLUGINS.md)).
 
 ## Build from source
 

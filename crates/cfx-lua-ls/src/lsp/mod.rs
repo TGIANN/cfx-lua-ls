@@ -77,9 +77,10 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
 
     let workspace = workspace_folders(&params);
     let started = std::time::Instant::now();
-    let ws = Workspace::scan(&workspace);
+    let mut ws = Workspace::scan(&workspace);
     eprintln!("cfx-lua-ls: {} resources read in {:.2?}", ws.resource_count(), started.elapsed());
     let diagnostics = crate::config::load(&workspace, None);
+    crate::config::use_plugins(&mut ws, &diagnostics);
     let mut server = Server {
         connection,
         encoding,
@@ -1030,8 +1031,7 @@ impl Server<'_> {
 
     fn reload_config(&mut self) -> Result<(), Error> {
         self.diagnostics = crate::config::load(&self.workspace, self.client_settings.as_ref());
-        // The packs may have changed what the imports define.
-        self.ws.packs_changed();
+        crate::config::use_plugins(&mut self.ws, &self.diagnostics);
         self.publish_all()
     }
 
