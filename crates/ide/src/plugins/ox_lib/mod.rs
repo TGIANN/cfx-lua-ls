@@ -2,6 +2,7 @@
 //! `Class`, are read from ox_lib's own `require.lua`).
 
 mod lint;
+mod locale;
 
 use crate::lint::{Context, Linter, Severity};
 use crate::manifest::FileSide;
@@ -42,7 +43,7 @@ impl Plugin for OxLib {
                 && let Some(first) = n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next())
                 && first.kind() == LITERAL_EXPR
                 && let Some(key) = crate::util::unquote(f.text[first.text_range()].trim())
-                && let Some(keys) = locale_keys.get_or_insert_with(|| f.ws.locale_keys(f.cx)).as_ref()
+                && let Some(keys) = locale_keys.get_or_insert_with(|| locale::locale_keys(f.ws, f.cx)).as_ref()
                 && !keys.contains(key)
             {
                 push("ox/missing-locale", first.text_range(), format!("No locale file of the resource has `{key}`: `locale` returns the key itself."));

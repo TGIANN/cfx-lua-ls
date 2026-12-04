@@ -459,6 +459,18 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
     }
 }
 
+/// Helpers for the plugins' tests.
+#[cfg(test)]
+pub(crate) mod test_util {
+    use std::path::Path;
+
+    pub(crate) fn write(dir: &Path, rel: &str, text: &str) {
+        let p = dir.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

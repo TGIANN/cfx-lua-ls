@@ -7,6 +7,7 @@
 //! resource: a key is only reported when no file of the resource can hold it.
 
 use super::Workspace;
+use super::query::Cx;
 use crate::api::Owner;
 use crate::manifest::FileSide;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
@@ -184,6 +185,33 @@ impl Workspace {
     pub(crate) fn defines(&self, id: usize, name: &str) -> bool {
         self.entries(id)
             .any(|e| e.api.defs.iter().any(|d| d.path.is_empty() && matches!(&d.owner, Owner::Global(n) if n == name)))
+    }
+
+    /// The resource of a file the missing-locale rules look at: listed by its
+    /// manifest, not escrow, and not imported by another resource
+    /// (`@res/file.lua`), where the loading resource's files would count.
+    pub(crate) fn locale_resource(&self, cx: &Cx) -> Option<usize> {
+        let id = cx.res?;
+        let r = &self.resources[id];
+        if r.escrow || r.manifest.dynamic || matches!(cx.side, FileSide::Unknown) {
+            return None;
+        }
+        let rel = &self.files.get(cx.file.as_str())?.rel;
+        let import = format!("@{}/{}", r.name, rel).to_lowercase();
+        if self.resources.iter().any(|o| o.manifest.entries.iter().any(|e| e.value.to_lowercase() == import)) {
+            return None;
+        }
+        Some(id)
+    }
+
+    /// The resource's folder.
+    pub(crate) fn resource_root(&self, id: usize) -> &std::path::Path {
+        &self.resources[id].root
+    }
+
+    /// The paths of the resource's Lua files.
+    pub(crate) fn resource_paths(&self, id: usize) -> impl Iterator<Item = &std::path::Path> {
+        self.entries(id).map(|e| e.path.as_path())
     }
 
     fn entries(&self, id: usize) -> impl Iterator<Item = &super::FileEntry> {
