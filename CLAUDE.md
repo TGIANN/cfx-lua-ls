@@ -31,6 +31,10 @@ fixtures are built in code.
 - Every global / class / alias is keyed by (resource, name) from the first index on.
 - Quality rules ship enabled by default (owner request).
 - Escrow files (`FXAP` header) are never parsed.
+- The core knows FiveM and Lua only. Anything about a library, framework, core or
+  inventory lives in its plugin (`crates/ide/src/plugins/<system>/`) behind a
+  `Plugin` hook (`docs/PLUGINS.md`); `tests/plugin_boundary.rs` fails when a
+  library's name shows up in core code. Its per-file allowances only go down.
 - Compile-time rules follow `ref/cfxlua/lparser.c`; LuaLS fixtures decide only the
   error range. A LuaLS case that disagrees goes to the test's `SKIP` list with the reason.
 - `Parse` must be the last owner of a tree: it frees deep trees without recursion,
