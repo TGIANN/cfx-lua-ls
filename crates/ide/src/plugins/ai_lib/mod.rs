@@ -6,6 +6,8 @@ use crate::lint::{Linter, Severity};
 use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
 use crate::plugin::{Plugin, Rule};
+use crate::manifest::FileSide;
+use crate::workspace::query::{FileCx, side_sees};
 
 pub(crate) struct AiLib;
 
@@ -24,6 +26,34 @@ impl Plugin for AiLib {
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
+    }
+
+    /// `ai/wrong-side`: `aiLib.<name>` where ai-lib has the module only for
+    /// the other side.
+    fn file_lints(&self, f: &FileCx<'_>, push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let side = f.cx.side;
+        if !matches!(side, FileSide::Client | FileSide::Server) {
+            return;
+        }
+        let mut ai_lib: Option<Option<(usize, String)>> = None;
+        for n in f.parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
+            if let Some(root) = n.first_child().filter(|c| c.kind() == NAME_EXPR && &f.text[c.text_range()] == "aiLib")
+                && root.first_token().is_some_and(|t| crate::api::is_global(f.names, t.text_range()))
+                && let Some(field) = crate::lint::field_name(&n)
+                && let Some(lib) = ai_lib.get_or_insert_with(|| f.q.ai_lib(f.cx.res, side))
+                && let Some(module_side) = f.q.ai_module_side(lib, field.text())
+                && !side_sees(side, module_side)
+            {
+                let (here, there) = if side == FileSide::Client { ("client", "server") } else { ("server", "client") };
+                let name = field.text();
+                push(
+                    "ai/wrong-side",
+                    n.text_range(),
+                    format!("`aiLib.{name}` is {there}-only: ai-lib has no `lua/{here}/{name}.lua` or `lua/shared/{name}.lua`, so reading it on the {here} raises an error."),
+                );
+            }
+        }
     }
 
     /// `aiLib` is ai-lib's in the file's state (`@ai-lib/init.lua` or a copy).

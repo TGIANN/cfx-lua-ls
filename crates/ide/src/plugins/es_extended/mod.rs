@@ -2,6 +2,12 @@
 
 use crate::lint::Severity;
 use crate::plugin::{Plugin, Rule};
+use crate::plugin::TranslationCall;
+use crate::workspace::query::FileCx;
+use crate::workspace::Workspace;
+use std::any::Any;
+use std::collections::HashSet;
+use crate::workspace::locale::{LangKeys, lacking_message};
 
 pub(crate) struct EsExtended;
 
@@ -16,6 +22,38 @@ impl Plugin for EsExtended {
 
     fn rules(&self) -> &'static [Rule] {
         RULES
+    }
+
+    /// `_U('key')`, `_('key')`, `Translate('key')`, `TranslateCap('key')`.
+    fn translation(&self, ws: &Workspace, call: &TranslationCall<'_>, state: &mut Option<Box<dyn Any>>) -> Option<Option<(&'static str, String)>> {
+        if call.method_call || !matches!(call.name, "_U" | "_" | "Translate" | "TranslateCap") {
+            return None;
+        }
+        let tables = state.get_or_insert_with(|| Box::new(ws.esx_locale_keys(call.res)));
+        let Some(Some((keys, by_lang))) = tables.downcast_ref::<Option<(HashSet<String>, LangKeys)>>() else { return Some(None) };
+        let key = call.key;
+        Some(if keys.contains(key) {
+            lacking_message(by_lang, key, "esx/incomplete-locale", &format!("`Translation [<lang>][{key}] does not exist`"))
+        } else {
+            Some(("esx/missing-locale", format!("No locale file of the resource has `{key}`: ESX shows `Translation [<lang>][{key}] does not exist`.")))
+        })
+    }
+
+    /// `esx/shared-object-event`: ESX Legacy (1.12.4, 1.13.4) still answers
+    /// the event from shared/main.lua, next to the export; 1.12.4 prints a
+    /// warning on every use.
+    fn file_lints(&self, f: &FileCx<'_>, push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {
+        for n in crate::plugin::trigger_event_calls(f, "esx:getSharedObject") {
+            f.q.reset_budget();
+            let exported = f.q.exports_raw("es_extended").is_some_and(|raw| raw.1.iter().any(|m| m.name == "getSharedObject"));
+            if exported {
+                push(
+                    "esx/shared-object-event",
+                    n.text_range(),
+                    "ESX Legacy imports ESX with `exports.es_extended:getSharedObject()` or `@es_extended/imports.lua` in the manifest; the `esx:getSharedObject` event is kept for old scripts (1.12 prints a warning on every use).".to_string(),
+                );
+            }
+        }
     }
 }
 

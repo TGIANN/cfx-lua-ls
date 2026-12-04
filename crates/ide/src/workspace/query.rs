@@ -24,12 +24,23 @@ const MAX_MEMBERS: usize = 400;
 /// deeper than the stack.
 const MAX_NESTING: usize = 48;
 
+/// What a plugin's file rules see (`Plugin::file_lints`).
+pub(crate) struct FileCx<'a> {
+    pub(crate) ws: &'a Workspace,
+    pub(crate) q: &'a Q<'a>,
+    pub(crate) cx: &'a Cx,
+    pub(crate) parse: &'a crate::Parse,
+    pub(crate) text: &'a str,
+    pub(crate) names: &'a crate::Names,
+    pub(crate) overlay: &'a api::FileApi,
+}
+
 /// The Lua state a value lives in, and the file whose locals a `Ref` names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct Cx {
-    file: String,
-    res: Option<usize>,
-    side: FileSide,
+pub(crate) struct Cx {
+    pub(crate) file: String,
+    pub(crate) res: Option<usize>,
+    pub(crate) side: FileSide,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -143,7 +154,7 @@ pub struct Exports {
     pub complete: bool,
 }
 
-struct Q<'a> {
+pub(crate) struct Q<'a> {
     ws: &'a Workspace,
     /// The open file's current summary, over the stored one.
     overlay: Option<(&'a str, &'a api::FileApi)>,
@@ -157,7 +168,7 @@ struct Q<'a> {
 
 /// A resource's exports before they are shown: resource, members, the side
 /// each is registered on, complete.
-type RawExports = (usize, Vec<Member>, Vec<FileSide>, bool);
+pub(crate) type RawExports = (usize, Vec<Member>, Vec<FileSide>, bool);
 
 /// The files whose globals a Lua state sees.
 type StateFiles<'a> = Rc<Vec<&'a str>>;
@@ -254,14 +265,14 @@ fn library_max(lib: &crate::library::Library, item: &crate::library::LibItem, de
     Some(max)
 }
 
-struct Member {
-    name: String,
+pub(crate) struct Member {
+    pub(crate) name: String,
     values: Vec<(Ref, Cx)>,
     doc: String,
     location: Option<(String, u32)>,
 }
 
-fn side_sees(asking: FileSide, other: FileSide) -> bool {
+pub(crate) fn side_sees(asking: FileSide, other: FileSide) -> bool {
     match asking {
         FileSide::Client => matches!(other, FileSide::Client | FileSide::Shared | FileSide::Unknown),
         FileSide::Server => matches!(other, FileSide::Server | FileSide::Shared | FileSide::Unknown),
@@ -407,7 +418,7 @@ impl<'a> Q<'a> {
     /// ai-lib in a state: the `init.lua` that defines the global `aiLib`, with
     /// the `lua/` folder its modules load from beside it (`@ai-lib/init.lua`,
     /// or a copy such as ai-core's `bridge/lib/`). (resource, folder prefix).
-    fn ai_lib(&self, res: Option<usize>, side: FileSide) -> Option<(usize, String)> {
+    pub(crate) fn ai_lib(&self, res: Option<usize>, side: FileSide) -> Option<(usize, String)> {
         let owner = Owner::Global("aiLib".into());
         self.state_files(res, side).iter().find_map(|f| {
             let e = self.entry(f)?;
@@ -423,7 +434,7 @@ impl<'a> Q<'a> {
 
     /// The side an ai-lib module runs on: it loads `lua/<side>/<name>.lua`, else
     /// `lua/shared/<name>.lua`. `None`: no module file (set in `init.lua`).
-    fn ai_module_side(&self, (id, prefix): &(usize, String), name: &str) -> Option<FileSide> {
+    pub(crate) fn ai_module_side(&self, (id, prefix): &(usize, String), name: &str) -> Option<FileSide> {
         let file = format!("{name}.lua");
         let (mut client, mut server, mut shared) = (false, false, false);
         for f in &self.ws.resources[*id].files {
@@ -1210,7 +1221,12 @@ impl<'a> Q<'a> {
 
     /// Every export of the resource answering for `name`: (name, values, doc,
     /// location, side registered on).
-    fn exports_raw(&self, name: &str) -> Option<Rc<RawExports>> {
+    /// A fresh query budget (each lint's lookups are bounded).
+    pub(crate) fn reset_budget(&self) {
+        self.budget.set(BUDGET);
+    }
+
+    pub(crate) fn exports_raw(&self, name: &str) -> Option<Rc<RawExports>> {
         let key = name.to_lowercase();
         if let Some(v) = self.exports.borrow().get(&key) {
             return v.clone();
@@ -1587,12 +1603,9 @@ impl Workspace {
             crate::assets::lints(self, parse, text, &mut |code, range, message| push(code, range, message, None));
         }
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
-        let mut locale_keys: Option<Option<HashSet<String>>> = None;
         let mut translations: Option<Option<usize>> = None;
-        let mut esx_keys: Option<Option<(HashSet<String>, super::locale::LangKeys)>> = None;
-        let mut qb_keys: Option<Option<HashSet<String>>> = None;
-        let mut own_lang: Option<Option<super::locale::OwnLang>> = None;
-        let mut ai_lib: Option<Option<(usize, String)>> = None;
+        // Each plugin's own per-file state for `Plugin::translation`.
+        let mut translation_state: Vec<Option<Box<dyn std::any::Any>>> = crate::plugins::ALL.iter().map(|_| None).collect();
         arities.written = names
             .refs
             .iter()
@@ -1609,24 +1622,6 @@ impl Workspace {
             {
                 push("discard-returns", call.text_range(), "The return values of this function cannot be discarded.".to_string(), None);
             }
-            if n.kind() == INDEX_EXPR
-                && matches!(cx.side, FileSide::Client | FileSide::Server)
-                && let Some(root) = n.first_child().filter(|c| c.kind() == NAME_EXPR && &text[c.text_range()] == "aiLib")
-                && root.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
-                && let Some(field) = crate::lint::field_name(&n)
-                && let Some(lib) = ai_lib.get_or_insert_with(|| q.ai_lib(cx.res, cx.side))
-                && let Some(side) = q.ai_module_side(lib, field.text())
-                && !side_sees(cx.side, side)
-            {
-                let (here, there) = if cx.side == FileSide::Client { ("client", "server") } else { ("server", "client") };
-                let name = field.text();
-                push(
-                    "ai/wrong-side",
-                    n.text_range(),
-                    format!("`aiLib.{name}` is {there}-only: ai-lib has no `lua/{here}/{name}.lua` or `lua/shared/{name}.lua`, so reading it on the {here} raises an error."),
-                    None,
-                );
-            }
             if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR) {
                 for (code, range, message) in self.arity_lints(&q, &cx, text, names, &n, &mut arities) {
                     push(code, range, message, None);
@@ -1642,7 +1637,9 @@ impl Workspace {
                     }
                 }
             }
-            // ESX `_U('key')`, qb-core `Lang:t('key')` and the resource's own `t('key')`.
+            // A translation call (`_U('key')`, `Lang:t('key')`, `t('key')`): the
+            // first plugin that knows the function checks the key
+            // (`Plugin::translation`).
             if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)
                 && let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR)
                 && callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
@@ -1651,125 +1648,41 @@ impl Workspace {
                 && let Some(key) = crate::util::unquote(text[first.text_range()].trim()).filter(|k| !k.contains('\\'))
                 && let Some(id) = translations.get_or_insert_with(|| self.locale_resource(&cx))
             {
-                let id = *id;
-                let name = &text[callee.text_range()];
                 let method = n
                     .children_with_tokens()
                     .filter_map(|e| e.into_token())
                     .skip_while(|t| t.kind() != COLON)
                     .find(|t| t.kind() == NAME)
                     .map(|t| t.text().to_string());
-                // A key some languages have and others lack.
-                let lacking = |by_lang: &[(String, HashSet<String>)], code: &'static str, shows: &str| {
-                    let langs = super::locale::lacking(by_lang, key);
-                    (!langs.is_empty()).then(|| {
-                        let named = langs.iter().take(4).map(|l| format!("`{l}`")).collect::<Vec<_>>().join(", ");
-                        let more = if langs.len() > 4 { format!(" and {} more", langs.len() - 4) } else { String::new() };
-                        let first = langs[0];
-                        let shows = shows.replace("<lang>", first);
-                        (code, format!("`{key}` is missing from {named}{more}; other languages of the resource have it. With `{first}` chosen it shows as {shows}."))
-                    })
+                let call = crate::plugin::TranslationCall {
+                    name: &text[callee.text_range()],
+                    method: method.as_deref(),
+                    method_call: n.kind() == METHOD_CALL_EXPR,
+                    key,
+                    res: *id,
+                    side: cx.side,
                 };
-                let found = match (n.kind(), method.as_deref()) {
-                    (CALL_EXPR, _) if matches!(name, "_U" | "_" | "Translate" | "TranslateCap") => esx_keys
-                        .get_or_insert_with(|| self.esx_locale_keys(id))
-                        .as_ref()
-                        .and_then(|(keys, by_lang)| {
-                            if keys.contains(key) {
-                                lacking(by_lang, "esx/incomplete-locale", &format!("`Translation [<lang>][{key}] does not exist`"))
-                            } else {
-                                Some(("esx/missing-locale", format!("No locale file of the resource has `{key}`: ESX shows `Translation [<lang>][{key}] does not exist`.")))
-                            }
-                        }),
-                    (METHOD_CALL_EXPR, Some("t")) if name == "Lang" => qb_keys
-                        .get_or_insert_with(|| self.qb_locale_keys(id))
-                        .as_ref()
-                        .filter(|keys| !keys.contains(key))
-                        .map(|_| ("qb/missing-locale", format!("No `Locale:new` phrases of the resource have `{key}`: `Lang:t` prints a warning and returns the key itself."))),
-                    (CALL_EXPR, _) => own_lang
-                        .get_or_insert_with(|| self.own_lang(id))
-                        .as_ref()
-                        .filter(|own| own.takes_key(name, cx.side))
-                        .and_then(|own| {
-                            if own.keys.contains(key) {
-                                lacking(&own.by_lang, "fivem/incomplete-translation", &format!("`[{key}] Missing translation`"))
-                            } else {
-                                Some(("fivem/missing-translation", format!("No language table of the resource (`<config>.langs.<lang>`) has `{key}`.")))
-                            }
-                        }),
-                    _ => None,
-                };
-                if let Some((code, message)) = found {
-                    push(code, first.text_range(), message, None);
+                for (i, p) in crate::plugins::ALL.iter().enumerate() {
+                    if let Some(found) = p.translation(self, &call, &mut translation_state[i]) {
+                        if let Some((code, message)) = found {
+                            push(code, first.text_range(), message, None);
+                        }
+                        break;
+                    }
                 }
             }
             match n.kind() {
                 CALL_EXPR => {
-                    // `TriggerEvent('QBCore:GetObject', cb)` where nothing answers:
-                    // qbx_core has no handler, qb-core has one.
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
                     let callee_name = &text[callee.text_range()];
                     if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay) {
                         push(code, range, message, None);
-                    }
-                    if callee_name == "locale"
-                        && callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
-                        && let Some(first) = n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next())
-                        && first.kind() == LITERAL_EXPR
-                        && let Some(key) = crate::util::unquote(text[first.text_range()].trim())
-                        && let Some(keys) = locale_keys.get_or_insert_with(|| self.locale_keys(&cx)).as_ref()
-                        && !keys.contains(key)
-                    {
-                        push(
-                            "ox/missing-locale",
-                            first.text_range(),
-                            format!("No locale file of the resource has `{key}`: `locale` returns the key itself."),
-                            None,
-                        );
                     }
                     if matches!(callee_name, "RegisterNetEvent" | "RegisterServerEvent") && cx.side == FileSide::Server {
                         if let Some(l) = self.net_event_local_only(&n, text, &cx, overlay) {
                             push("fivem/net-event-same-side", l.0, l.1, None);
                         }
                         continue;
-                    }
-                    if callee_name != "TriggerEvent" {
-                        continue;
-                    }
-                    let first = n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next());
-                    let Some(first) = first.filter(|f| f.kind() == LITERAL_EXPR) else { continue };
-                    let event = crate::util::unquote(text[first.text_range()].trim());
-                    if event == Some("esx:getSharedObject") {
-                        // ESX Legacy (1.12.4, 1.13.4) still answers the event from
-                        // shared/main.lua, next to the export; 1.12.4 prints a
-                        // warning on every use.
-                        q.budget.set(BUDGET);
-                        let exported = q.exports_raw("es_extended").is_some_and(|raw| raw.1.iter().any(|m| m.name == "getSharedObject"));
-                        if exported {
-                            push(
-                                "esx/shared-object-event",
-                                n.text_range(),
-                                "ESX Legacy imports ESX with `exports.es_extended:getSharedObject()` or `@es_extended/imports.lua` in the manifest; the `esx:getSharedObject` event is kept for old scripts (1.12 prints a warning on every use).".to_string(),
-                                None,
-                            );
-                        }
-                        continue;
-                    }
-                    if event != Some("QBCore:GetObject") {
-                        continue;
-                    }
-                    q.budget.set(BUDGET);
-                    let known = q.exports_raw("qb-core").is_some_and(|raw| raw.3);
-                    let handled = self.files.values().any(|e| e.api.events_handled.iter().any(|(e, _)| e == "QBCore:GetObject"))
-                        || overlay.events_handled.iter().any(|(e, _)| e == "QBCore:GetObject");
-                    if known && !handled {
-                        let provider = self.provider_name("qb-core").unwrap_or_else(|| "qb-core".into());
-                        push(
-                            "qb/core-object-event",
-                            n.text_range(),
-                            format!("No resource handles `QBCore:GetObject` (`qb-core` is `{provider}` here), so the callback never runs: use `exports['qb-core']:GetCoreObject()`."),
-                            None,
-                        );
                     }
                 }
                 METHOD_CALL_EXPR => {
@@ -1956,6 +1869,11 @@ impl Workspace {
                     push("invisible", range, format!("Field `{field}` can only be accessed in same file `{file}`."), None);
                 }
             }
+        }
+        // The plugins' own rules over the whole file.
+        let fcx = FileCx { ws: self, q: &q, cx: &cx, parse, text, names, overlay };
+        for p in crate::plugins::ALL {
+            p.file_lints(&fcx, &mut |code, range, message| push(code, range, message, None));
         }
         for l in out.iter_mut().filter(|l| l.code == "deprecated" && own_uses.contains(&l.range)) {
             l.severity = crate::lint::Severity::Hint;
@@ -2476,7 +2394,7 @@ impl Workspace {
     /// readable locale file. Only for a file the manifest lists and no other
     /// resource imports (`@res/file.lua`): elsewhere `locale` reads the loading
     /// resource's files.
-    fn locale_keys(&self, cx: &Cx) -> Option<HashSet<String>> {
+    pub(crate) fn locale_keys(&self, cx: &Cx) -> Option<HashSet<String>> {
         let r = &self.resources[self.locale_resource(cx)?];
         if !r.manifest.entries.iter().any(|e| e.value.eq_ignore_ascii_case("@ox_lib/init.lua")) {
             return None;
@@ -2547,7 +2465,7 @@ impl Workspace {
     }
 
     /// The name of the resource answering for `name`.
-    fn provider_name(&self, name: &str) -> Option<String> {
+    pub(crate) fn provider_name(&self, name: &str) -> Option<String> {
         let q = Q::new(self, None);
         q.provider(name).map(|id| self.resources[id].name.clone())
     }

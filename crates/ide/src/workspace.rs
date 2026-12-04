@@ -8,8 +8,8 @@
 
 mod items;
 mod load_order;
-mod locale;
-mod query;
+pub(crate) mod locale;
+pub(crate) mod query;
 #[cfg(test)]
 pub(crate) use query::distance;
 mod ts;
@@ -454,10 +454,8 @@ fn summarize(text: &str) -> Summary {
     let parse = crate::parse(text);
     let names = crate::names(&parse, text);
     let uses = global_uses(text, &names);
-    let loader = uses.contains("load")
-        || uses.contains("require")
-        || text.contains("lib.load(")
-        || text.contains("lib.require(");
+    // `load` / `require`, or a plugin's loader (`Plugin::loads_code`).
+    let loader = uses.contains("load") || uses.contains("require") || crate::plugins::ALL.iter().any(|p| p.loads_code(text));
     let api = crate::api::file_api(&parse, text, &names);
     let locale = locale::Facts::read(text, &parse.syntax());
     let items = items::Facts::read(text, &parse.syntax());
@@ -947,6 +945,12 @@ impl Workspace {
         self.plugins = std::sync::Arc::new(plugins);
         self.load_order = Default::default();
         errors
+    }
+
+    /// Whether a file of the workspace handles an event (`AddEventHandler`,
+    /// `RegisterNetEvent` with a handler...).
+    pub(crate) fn handles_event(&self, event: &str) -> bool {
+        self.files.values().any(|e| e.api.events_handled.iter().any(|(e, _)| e == event))
     }
 
     /// The built-in plugins active for a file.

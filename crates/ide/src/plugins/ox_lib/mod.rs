@@ -8,6 +8,8 @@ use crate::manifest::FileSide;
 use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
 use crate::plugin::{Plugin, Rule};
+use crate::workspace::query::FileCx;
+use std::collections::HashSet;
 
 pub(crate) struct OxLib;
 
@@ -28,6 +30,26 @@ impl Plugin for OxLib {
         lint::node(l, n);
     }
 
+    /// `ox/missing-locale`: `locale('key')` with a key none of the
+    /// resource's `locales/*.json` has.
+    fn file_lints(&self, f: &FileCx<'_>, push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let mut locale_keys: Option<Option<HashSet<String>>> = None;
+        for n in f.parse.syntax().descendants().filter(|n| n.kind() == CALL_EXPR) {
+            if let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR)
+                && &f.text[callee.text_range()] == "locale"
+                && callee.first_token().is_some_and(|t| crate::api::is_global(f.names, t.text_range()))
+                && let Some(first) = n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next())
+                && first.kind() == LITERAL_EXPR
+                && let Some(key) = crate::util::unquote(f.text[first.text_range()].trim())
+                && let Some(keys) = locale_keys.get_or_insert_with(|| f.ws.locale_keys(f.cx)).as_ref()
+                && !keys.contains(key)
+            {
+                push("ox/missing-locale", first.text_range(), format!("No locale file of the resource has `{key}`: `locale` returns the key itself."));
+            }
+        }
+    }
+
     /// The manifest loads `@ox_lib/init.lua` for the file's side, or the file is
     /// ox_lib's own.
     fn active(&self, ws: &Workspace, path: &Path, info: &FileInfo) -> bool {
@@ -41,6 +63,11 @@ impl Plugin for OxLib {
     /// `ox/cache-ped` and `ox/cache-playerid` report these.
     fn covers_native(&self, name: &str) -> bool {
         matches!(name, "PlayerPedId" | "PlayerId")
+    }
+
+    /// `lib.load` / `lib.require`.
+    fn loads_code(&self, text: &str) -> bool {
+        text.contains("lib.load(") || text.contains("lib.require(")
     }
 
     fn defines_global(&self, name: &str) -> bool {

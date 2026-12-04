@@ -64,6 +64,30 @@ pub(crate) trait Plugin: Send + Sync {
         false
     }
 
+    /// Rules over a whole file that need the workspace (other files, exports,
+    /// resources); `push(code, range, message)`.
+    fn file_lints(&self, _f: &crate::workspace::query::FileCx<'_>, _push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {}
+
+    /// A call of a global function with a literal first argument
+    /// (`_U('key')`, `Lang:t('key')`): `None` when the call is not the
+    /// system's translation function, else the lint for its key, if any. The
+    /// first plugin that answers wins. `state` is the plugin's own, kept for
+    /// the file (its language tables, read once).
+    fn translation(
+        &self,
+        _ws: &crate::workspace::Workspace,
+        _call: &TranslationCall<'_>,
+        _state: &mut Option<Box<dyn std::any::Any>>,
+    ) -> Option<Option<(&'static str, String)>> {
+        None
+    }
+
+    /// Whether a file's text calls the system's code loader (the file may run
+    /// code it reads at run time). Read when a file is summarized.
+    fn loads_code(&self, _text: &str) -> bool {
+        false
+    }
+
     /// The query argument of a call that runs SQL (`security/sql-concatenation`).
     fn sql_query(&self, _l: &crate::lint::Linter<'_>, _call: &cfx_lua_syntax::SyntaxNode) -> Option<cfx_lua_syntax::SyntaxNode> {
         None
@@ -74,6 +98,38 @@ pub(crate) trait Plugin: Send + Sync {
     fn missing_global_hint(&self, _name: &str) -> Option<&'static str> {
         None
     }
+}
+
+/// The `TriggerEvent('<event>', ...)` calls of a file.
+pub(crate) fn trigger_event_calls<'a>(
+    f: &'a crate::workspace::query::FileCx<'_>,
+    event: &'a str,
+) -> impl Iterator<Item = cfx_lua_syntax::SyntaxNode> + 'a {
+    use cfx_lua_syntax::SyntaxKind::*;
+    f.parse.syntax().descendants().filter(move |n| {
+        n.kind() == CALL_EXPR
+            && n.first_child().is_some_and(|c| c.kind() == NAME_EXPR && &f.text[c.text_range()] == "TriggerEvent")
+            && n
+                .children()
+                .find(|c| c.kind() == ARG_LIST)
+                .and_then(|a| a.children().next())
+                .filter(|a| a.kind() == LITERAL_EXPR)
+                .is_some_and(|a| crate::util::unquote(f.text[a.text_range()].trim()) == Some(event))
+    })
+}
+
+/// A call that may be a translation (`Plugin::translation`).
+pub(crate) struct TranslationCall<'a> {
+    /// The global called (`_U`), or the object of a method call (`Lang`).
+    pub name: &'a str,
+    /// The method of a method call (`t`).
+    pub method: Option<&'a str>,
+    pub method_call: bool,
+    /// The literal first argument.
+    pub key: &'a str,
+    /// The resource whose language files count.
+    pub res: usize,
+    pub side: crate::manifest::FileSide,
 }
 
 /// The built-in plugins active for a file (a set over [`crate::plugins::ALL`]).

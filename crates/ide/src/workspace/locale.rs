@@ -24,7 +24,7 @@ type Keys = Option<Vec<String>>;
 type ByLang = Option<Vec<(String, Vec<String>)>>;
 
 /// Each language of a resource with its keys, sorted by language.
-pub(super) type LangKeys = Vec<(String, HashSet<String>)>;
+pub(crate) type LangKeys = Vec<(String, HashSet<String>)>;
 
 /// What one file adds to its resource's translations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -420,11 +420,11 @@ fn overlap(a: FileSide, b: FileSide) -> bool {
 }
 
 /// The keys of a resource's own `t` and the functions that pass a key to it.
-pub(super) struct OwnLang {
-    pub keys: HashSet<String>,
+pub(crate) struct OwnLang {
+    pub(crate) keys: HashSet<String>,
     /// The keys of each language, when there are two or more and every
     /// language's name is written out; else empty.
-    pub by_lang: LangKeys,
+    pub(crate) by_lang: LangKeys,
     /// Global functions passing their first parameter to `t`, by the side they
     /// run on.
     wrappers: Vec<(String, FileSide)>,
@@ -433,7 +433,7 @@ pub(super) struct OwnLang {
 impl OwnLang {
     /// Whether a call to the global `name` in a file of `side` gets a key
     /// first: `t`, or a wrapper that runs wherever the file does.
-    pub fn takes_key(&self, name: &str, side: FileSide) -> bool {
+    pub(crate) fn takes_key(&self, name: &str, side: FileSide) -> bool {
         name == "t"
             || self.wrappers.iter().any(|(n, s)| {
                 n == name
@@ -462,6 +462,19 @@ pub(super) fn lacking<'a>(by_lang: &'a [(String, HashSet<String>)], key: &str) -
     by_lang.iter().filter(|(_, keys)| !keys.contains(key)).map(|(l, _)| l.as_str()).collect()
 }
 
+/// A key some languages have and others lack: the `code` lint's message, with
+/// `shows` (`<lang>` filled in) as what a player of the first lacking language sees.
+pub(crate) fn lacking_message(by_lang: &[(String, HashSet<String>)], key: &str, code: &'static str, shows: &str) -> Option<(&'static str, String)> {
+    let langs = lacking(by_lang, key);
+    (!langs.is_empty()).then(|| {
+        let named = langs.iter().take(4).map(|l| format!("`{l}`")).collect::<Vec<_>>().join(", ");
+        let more = if langs.len() > 4 { format!(" and {} more", langs.len() - 4) } else { String::new() };
+        let first = langs[0];
+        let shows = shows.replace("<lang>", first);
+        (code, format!("`{key}` is missing from {named}{more}; other languages of the resource have it. With `{first}` chosen it shows as {shows}."))
+    })
+}
+
 impl Workspace {
     fn loads(&self, id: usize, entry: &str) -> bool {
         self.resources[id].manifest.entries.iter().any(|e| e.value.eq_ignore_ascii_case(entry))
@@ -482,7 +495,7 @@ impl Workspace {
     /// the keys of each language (empty with fewer than two, or when a
     /// language's name is computed). A `locales/<lang>.lua` that returns a
     /// table is that language.
-    pub(super) fn esx_locale_keys(&self, id: usize) -> Option<(HashSet<String>, LangKeys)> {
+    pub(crate) fn esx_locale_keys(&self, id: usize) -> Option<(HashSet<String>, LangKeys)> {
         if !self.loads(id, "@es_extended/locale.lua")
             || ["_U", "_", "Translate", "TranslateCap"].iter().any(|n| self.defines(id, n))
         {
@@ -515,7 +528,7 @@ impl Workspace {
 
     /// Every qb-core phrase key of the resource, when it loads
     /// `@qb-core/shared/locale.lua` and makes a locale.
-    pub(super) fn qb_locale_keys(&self, id: usize) -> Option<HashSet<String>> {
+    pub(crate) fn qb_locale_keys(&self, id: usize) -> Option<HashSet<String>> {
         if !self.loads(id, "@qb-core/shared/locale.lua") || self.defines(id, "Locale") {
             return None;
         }
@@ -529,7 +542,7 @@ impl Workspace {
 
     /// The keys of the resource's own `t` (a global function a file of the
     /// resource defines) and the functions passing a key to it.
-    pub(super) fn own_lang(&self, id: usize) -> Option<OwnLang> {
+    pub(crate) fn own_lang(&self, id: usize) -> Option<OwnLang> {
         if !self.defines(id, "t") {
             return None;
         }
