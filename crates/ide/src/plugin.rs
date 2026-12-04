@@ -39,8 +39,64 @@ pub(crate) trait Plugin: Send + Sync {
     }
 
     /// Lints a node of the tree walk (every node, in order; the plugin checks
-    /// whether it applies to the file: `l.ctx`).
+    /// whether it applies to the file: `l.ctx.active`).
     fn lint_node(&self, _l: &mut crate::lint::Linter<'_>, _n: &cfx_lua_syntax::SyntaxNode) {}
+
+    /// Whether the system is in this file's Lua state (`info`: the file's).
+    fn active(&self, _ws: &crate::workspace::Workspace, _path: &std::path::Path, _info: &crate::workspace::FileInfo) -> bool {
+        false
+    }
+
+    /// Where the system keeps the local player's ped for a file it is active
+    /// in (`cache.ped`), offered in place of `GetPlayerPed(-1)`.
+    fn local_ped(&self, _ctx: &crate::lint::Context<'_>) -> Option<&'static str> {
+        None
+    }
+
+    /// A native whose calls one of the system's own rules reports where it is
+    /// active, so the core's rules leave it alone.
+    fn covers_native(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// A global the system defines where it is active.
+    fn defines_global(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Added to `undefined-global` for one of the system's globals in a file it
+    /// is not loaded for (say how to load it).
+    fn missing_global_hint(&self, _name: &str) -> Option<&'static str> {
+        None
+    }
+}
+
+/// The built-in plugins active for a file (a set over [`crate::plugins::ALL`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Active(u64);
+
+impl Active {
+    /// The plugins of these names (`ox_lib`, `ai-lib`).
+    pub fn named(names: &[&str]) -> Active {
+        Active(crate::plugins::ALL.iter().enumerate().filter(|(_, p)| names.contains(&p.name())).fold(0, |m, (i, _)| m | 1 << i))
+    }
+
+    pub fn has(self, name: &str) -> bool {
+        crate::plugins::ALL.iter().position(|p| p.name() == name).is_some_and(|i| self.0 >> i & 1 == 1)
+    }
+
+    /// The names, in plugin order.
+    pub fn names(self) -> Vec<&'static str> {
+        self.plugins().map(|p| p.name()).collect()
+    }
+
+    pub(crate) fn plugins(self) -> impl Iterator<Item = &'static dyn Plugin> {
+        crate::plugins::ALL.iter().enumerate().filter(move |(i, _)| self.0 >> i & 1 == 1).map(|(_, p)| *p)
+    }
+
+    pub(crate) fn with(self, i: usize) -> Active {
+        Active(self.0 | 1 << i)
+    }
 }
 
 /// An inventory export that takes an item name: its argument on each side, and
@@ -63,6 +119,18 @@ pub struct Data {
     pub inventories: HashMap<String, HashMap<String, ItemExport>>,
     /// Method names (lowercase) a server net event must not pass a client value to.
     pub net_arg_sinks: HashSet<String>,
+    /// Calls that yield the running coroutine besides `Wait` and the `.await` /
+    /// `.Await` ones (`source` is restored after them).
+    pub yield_calls: HashSet<String>,
+    /// Server net event handlers besides `RegisterNetEvent`: whether the first
+    /// parameter is the sender's id (not a client value).
+    pub net_handlers: HashMap<String, NetHandler>,
+}
+
+/// A server net event handler a plugin knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetHandler {
+    pub sender_first: bool,
 }
 
 /// The plugins in force: the built-in ones and the user's JSON plugins.
@@ -185,6 +253,16 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                         }
                         table.insert(name.clone(), e);
                     }
+                }
+            }
+            "yieldCalls" => match value.as_array() {
+                Some(list) => out.yield_calls.extend(list.iter().filter_map(Value::as_str).map(str::to_string)),
+                None => bad("yieldCalls: a list of call paths".to_string()),
+            },
+            "netHandlers" => {
+                for (path, spec) in value.as_object().into_iter().flatten() {
+                    let sender_first = spec.get("senderFirst").and_then(Value::as_bool).unwrap_or(false);
+                    out.net_handlers.insert(path.clone(), NetHandler { sender_first });
                 }
             }
             "netArgSinks" => match value.as_array() {

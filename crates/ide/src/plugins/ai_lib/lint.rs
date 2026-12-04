@@ -24,7 +24,7 @@ fn is_self_ped(l: &Linter, expr: &SyntaxNode) -> bool {
 }
 
 pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
-    if !l.ctx.ai_lib || l.ctx.side != FileSide::Client || n.kind() != CALL_EXPR {
+    if !l.ctx.active.has("ai-lib") || l.ctx.side != FileSide::Client || n.kind() != CALL_EXPR {
         return;
     }
     let r = n.text_range();

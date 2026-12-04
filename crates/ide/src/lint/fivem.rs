@@ -30,11 +30,12 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
     }
     let Some(call) = func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()) else { return };
     let callee = l.callee(&call);
-    // ai-lib's gate checks the sender, the rate and an ace, not the arguments.
-    let ai_lib = matches!(callee.as_deref(), Some("aiLib.onClientEvent" | "aiLib.onClientCallback"));
+    // A plugin's handler (`netHandlers`): its gate may check the sender, a rate
+    // or an ace, never the arguments.
+    let handler = callee.as_deref().and_then(|c| l.ctx.plugins.data.net_handlers.get(c)).copied();
     let net = match callee.as_deref() {
         Some("RegisterNetEvent" | "RegisterServerEvent") => true,
-        _ if ai_lib => true,
+        _ if handler.is_some() => true,
         Some("AddEventHandler") => {
             let name = Linter::args(&call).first().filter(|a| a.kind() == LITERAL_EXPR).map(|a| l.src(a.text_range()).trim().to_string());
             name.is_some_and(|n| {
@@ -63,7 +64,7 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
         .enumerate()
         .filter(|(_, d)| d.kind == crate::names::DeclKind::Param && prange.contains_range(d.range))
         .map(|(i, _)| i)
-        .skip(usize::from(ai_lib))
+        .skip(usize::from(handler.is_some_and(|h| h.sender_first)))
         .collect();
     if decls.is_empty() {
         return;
@@ -183,14 +184,13 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
         }
         "GetPlayerPed" => {
             if args.len() == 1 && l.src(args[0].text_range()).trim() == "-1" {
-                let ox = l.ctx.ox_lib && l.ctx.side == FileSide::Client;
-                let with = if ox { "cache.ped" } else { "PlayerPedId()" };
+                let with = l.ctx.active.plugins().find_map(|p| p.local_ped(l.ctx)).unwrap_or("PlayerPedId()");
                 let r = call.text_range();
                 let fix = Fix { title: format!("Use {with}"), edits: vec![(r, with.into())] };
                 l.push_fix("fivem/getplayerped-self", r, format!("`GetPlayerPed(-1)` is the local player's ped: use `{with}`."), fix);
             }
         }
-        "PlayerPedId" | "PlayerId" if !l.ctx.ox_lib => {
+        "PlayerPedId" | "PlayerId" if !l.ctx.active.plugins().any(|p| p.covers_native(&path)) => {
             let finite = l.frames.last().map(|f| match f {
                 Frame::Loop { finite } => *finite,
                 Frame::Function { .. } => false,
@@ -460,7 +460,7 @@ fn loop_without_wait(l: &mut Linter, stat: &SyntaxNode) {
             FUNC_BODY => walk.skip_subtree(),
             BREAK_STAT | RETURN_STAT | GOTO_STAT | METHOD_CALL_EXPR => return,
             CALL_EXPR => match l.callee(&n) {
-                Some(p) if !is_yield(&p) && !lib.get(&p).is_empty() => {}
+                Some(p) if !is_yield(l.ctx, &p) && !lib.get(&p).is_empty() => {}
                 _ => return,
             },
             _ => {}

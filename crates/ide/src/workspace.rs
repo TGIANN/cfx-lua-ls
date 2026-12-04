@@ -352,7 +352,6 @@ pub struct FileInfo {
     pub side: FileSide,
     pub game: Game,
     pub resource: Option<String>,
-    pub ox_lib: bool,
     pub globals_unknown: bool,
     pub manifest: bool,
     /// The resource's manifest loads the file (always true outside resources).
@@ -950,6 +949,27 @@ impl Workspace {
         errors
     }
 
+    /// The built-in plugins active for a file.
+    pub fn active_plugins(&self, path: &Path) -> crate::plugin::Active {
+        self.active_plugins_for(path, &self.info(path))
+    }
+
+    pub(crate) fn active_plugins_for(&self, path: &Path, info: &FileInfo) -> crate::plugin::Active {
+        crate::plugins::ALL
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.active(self, path, info))
+            .fold(crate::plugin::Active::default(), |a, (i, _)| a.with(i))
+    }
+
+    /// Whether the file's manifest loads an `@res/file` import for the file's side.
+    pub(crate) fn loads_import(&self, path: &Path, entry: &str) -> bool {
+        let Some(e) = self.files.get(&key(path)) else { return false };
+        let Some(id) = e.resource else { return false };
+        let r = &self.resources[id];
+        r.manifest.loads_import(entry, r.manifest.side(&e.rel))
+    }
+
     pub fn info(&self, path: &Path) -> FileInfo {
         let entry = self.files.get(&key(path));
         let Some((r, rel)) = entry.and_then(|e| Some((&self.resources[e.resource?], e.rel.as_str()))) else {
@@ -957,7 +977,6 @@ impl Workspace {
                 side: FileSide::Unknown,
                 game: Game::Gta5,
                 resource: None,
-                ox_lib: false,
                 globals_unknown: false,
                 manifest: is_manifest(path),
                 loaded: true,
@@ -969,7 +988,6 @@ impl Workspace {
             side,
             game: r.manifest.game(),
             resource: Some(r.name.clone()),
-            ox_lib: r.manifest.loads_ox_lib(side) || r.name.eq_ignore_ascii_case("ox_lib"),
             globals_unknown: r.escrow || r.manifest.dynamic || imports_unknown,
             manifest: is_manifest(path),
             loaded: is_manifest(path) || r.loader || r.manifest.loads(rel) || self.imported(&r.name, rel),
@@ -1430,8 +1448,7 @@ pub fn lint_file(
         side: info.side,
         game: info.game,
         resource: info.resource.as_deref(),
-        ox_lib: info.ox_lib,
-        ai_lib: !info.manifest && ws.uses_ai_lib(path),
+        active: ws.active_plugins_for(path, &info),
         plugins: ws.plugins(),
         defined_elsewhere: &defined,
         used_elsewhere: &used,
@@ -1567,7 +1584,7 @@ Fields.number('z')
         let client = root.join("app/client.lua");
         let server = root.join("app/server.lua");
         let info = ws.info(&client);
-        assert_eq!((info.side, info.ox_lib, info.globals_unknown), (FileSide::Client, true, false));
+        assert_eq!((info.side, ws.active_plugins(&client).has("ox_lib"), info.globals_unknown), (FileSide::Client, true, false));
         assert_eq!(info.resource.as_deref(), Some("app"));
         assert!(ws.defined_elsewhere(&client, "Config"));
         assert!(ws.defined_elsewhere(&client, "Shared"));

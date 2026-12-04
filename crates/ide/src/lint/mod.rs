@@ -336,10 +336,8 @@ pub struct Context<'a> {
     pub game: Game,
     /// The resource's folder name (its name on the server).
     pub resource: Option<&'a str>,
-    /// `@ox_lib/init.lua` is loaded for this file's side.
-    pub ox_lib: bool,
-    /// `aiLib` is ai-lib's in this file's state (`@ai-lib/init.lua` or a copy).
-    pub ai_lib: bool,
+    /// The built-in plugins active for the file (`crate::plugin::Plugin::active`).
+    pub active: crate::plugin::Active,
     /// The plugins in force (`crate::plugin`).
     pub plugins: &'a crate::plugin::Plugins,
     /// Whether a global is defined by another file the file can see (its resource
@@ -368,8 +366,7 @@ impl Default for Context<'_> {
             side: FileSide::Unknown,
             game: Game::Gta5,
             resource: None,
-            ox_lib: false,
-            ai_lib: false,
+            active: crate::plugin::Active::default(),
             plugins: crate::plugin::Plugins::builtin(),
             defined_elsewhere: &NO,
             used_elsewhere: &NO,
@@ -516,11 +513,13 @@ pub(crate) fn field_name(expr: &SyntaxNode) -> Option<SyntaxToken> {
     tokens.find(|t| t.kind() == NAME)
 }
 
-/// Calls that yield the running coroutine (`source` is restored after them).
-pub(crate) fn is_yield(path: &str) -> bool {
-    matches!(path, "Wait" | "Citizen.Wait" | "Citizen.Await" | "coroutine.yield" | "lib.waitFor" | "lib.callback.await")
+/// Calls that yield the running coroutine (`source` is restored after them);
+/// the plugins add their own (`yieldCalls`).
+pub(crate) fn is_yield(ctx: &Context, path: &str) -> bool {
+    matches!(path, "Wait" | "Citizen.Wait" | "Citizen.Await" | "coroutine.yield")
         || path.ends_with(".await")
         || path.ends_with(".Await")
+        || ctx.plugins.data.yield_calls.contains(path)
 }
 
 /// A lint made outside the tree walk (the workspace's rules), at the configured
@@ -611,7 +610,7 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                     l.frames.pop();
                 }
                 CALL_EXPR => {
-                    if l.callee(&n).is_some_and(|p| is_yield(&p))
+                    if l.callee(&n).is_some_and(|p| is_yield(l.ctx, &p))
                         && let Some((_, yielded)) = l.function()
                     {
                         *yielded = true;

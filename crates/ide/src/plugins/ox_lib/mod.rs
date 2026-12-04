@@ -3,7 +3,10 @@
 
 mod lint;
 
-use crate::lint::{Linter, Severity};
+use crate::lint::{Context, Linter, Severity};
+use crate::manifest::FileSide;
+use crate::workspace::{FileInfo, Workspace};
+use std::path::Path;
 use crate::plugin::{Plugin, Rule};
 
 pub(crate) struct OxLib;
@@ -23,6 +26,30 @@ impl Plugin for OxLib {
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
+    }
+
+    /// The manifest loads `@ox_lib/init.lua` for the file's side, or the file is
+    /// ox_lib's own.
+    fn active(&self, ws: &Workspace, path: &Path, info: &FileInfo) -> bool {
+        ws.loads_import(path, "@ox_lib/init.lua") || info.resource.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("ox_lib"))
+    }
+
+    fn local_ped(&self, ctx: &Context<'_>) -> Option<&'static str> {
+        (ctx.side == FileSide::Client).then_some("cache.ped")
+    }
+
+    /// `ox/cache-ped` and `ox/cache-playerid` report these.
+    fn covers_native(&self, name: &str) -> bool {
+        matches!(name, "PlayerPedId" | "PlayerId")
+    }
+
+    fn defines_global(&self, name: &str) -> bool {
+        matches!(name, "lib" | "cache")
+    }
+
+    fn missing_global_hint(&self, name: &str) -> Option<&'static str> {
+        matches!(name, "lib" | "cache")
+            .then_some(" ox_lib is not loaded for this file: add '@ox_lib/init.lua' to shared_scripts in fxmanifest.lua.")
     }
 }
 

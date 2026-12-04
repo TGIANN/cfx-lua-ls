@@ -41,7 +41,7 @@ fn is_counted(expr: &SyntaxNode) -> bool {
 }
 
 pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
-    if !l.ctx.ox_lib {
+    if !l.ctx.active.has("ox_lib") {
         return;
     }
     match n.kind() {
@@ -54,7 +54,7 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
 fn call(l: &mut Linter, call: &SyntaxNode) {
     let client = l.ctx.side == FileSide::Client;
     // With ai-lib too, its `aiLib.cache` is suggested instead (`lint/ai.rs`).
-    let cache = client && !l.ctx.ai_lib;
+    let cache = client && !l.ctx.active.has("ai-lib");
     let r = call.text_range();
     let args = Linter::args(call);
     let replace = |with: &str| Fix { title: format!("Use {with}"), edits: vec![(r, with.to_string())] };

@@ -12,5 +12,9 @@
       "noop",
       "require"
     ]
-  }
+  },
+  "yieldCalls": [
+    "lib.waitFor",
+    "lib.callback.await"
+  ]
 }

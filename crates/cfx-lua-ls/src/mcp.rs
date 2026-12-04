@@ -465,7 +465,9 @@ fn tool_snippet(args: &Value) -> Result<Value, String> {
     }
     let parse = cfx_lua_ide::parse(code);
     let names = cfx_lua_ide::names(&parse, code);
-    let ctx = Context { side, ox_lib: ox, ai_lib: ai, config: &config, ..Default::default() };
+    // `ox_lib` / `ai_lib` name the plugins the snippet runs with.
+    let named: Vec<&str> = [(ox, "ox_lib"), (ai, "ai-lib")].into_iter().filter(|(on, _)| *on).map(|(_, n)| n).collect();
+    let ctx = Context { side, active: cfx_lua_ide::plugin::Active::named(&named), config: &config, ..Default::default() };
     let lints = cfx_lua_ide::lint::lint(&parse, code, &names, &ctx);
     let index = LineIndex::new(code);
     let file = PathBuf::from("snippet.lua");
@@ -745,10 +747,12 @@ fn tool_resource(args: &Value) -> Result<Value, String> {
     }
     if given.is_file() {
         let info = ws.info(&given);
+        let active = ws.active_plugins(&given);
         out["file"] = json!({
             "side": side_name(info.side),
             "loaded": info.loaded,
-            "oxLib": info.ox_lib,
+            "oxLib": active.has("ox_lib"),
+            "plugins": active.names(),
             "globalsUnknown": info.globals_unknown,
             "globalsDefined": ws.globals_of(&given),
         });

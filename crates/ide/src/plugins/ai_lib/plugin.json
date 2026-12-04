@@ -6,5 +6,13 @@
     "@ai-lib/init.lua": [
       "aiLib"
     ]
+  },
+  "netHandlers": {
+    "aiLib.onClientEvent": {
+      "senderFirst": true
+    },
+    "aiLib.onClientCallback": {
+      "senderFirst": true
+    }
   }
 }

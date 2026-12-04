@@ -3,6 +3,8 @@
 mod lint;
 
 use crate::lint::{Linter, Severity};
+use crate::workspace::{FileInfo, Workspace};
+use std::path::Path;
 use crate::plugin::{Plugin, Rule};
 
 pub(crate) struct AiLib;
@@ -22,6 +24,11 @@ impl Plugin for AiLib {
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
+    }
+
+    /// `aiLib` is ai-lib's in the file's state (`@ai-lib/init.lua` or a copy).
+    fn active(&self, ws: &Workspace, path: &Path, info: &FileInfo) -> bool {
+        !info.manifest && ws.uses_ai_lib(path)
     }
 }
 
