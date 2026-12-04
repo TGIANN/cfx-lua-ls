@@ -23,12 +23,6 @@ pub struct ItemAt {
     pub closed: bool,
 }
 
-/// ESX player methods (`xPlayer.addInventoryItem('bread', 1)`), item first.
-const ESX_PLAYER: &[&str] = &["addInventoryItem", "removeInventoryItem", "getInventoryItem", "canCarryItem", "hasItem"];
-
-/// qb-core player functions (`Player.Functions.AddItem('bread', 1)`), item first.
-const QB_PLAYER: &[&str] = &["AddItem", "RemoveItem", "GetItemByName", "HasItem"];
-
 /// A local variable (the player objects come from `local xPlayer = ...`).
 fn is_local(names: &Names, n: &SyntaxNode) -> bool {
     n.kind() == NAME_EXPR && matches!(name_target(names, n.text_range()), Some(Target::Decl(_)))
@@ -54,14 +48,17 @@ fn item_position(
             let field = crate::lint::field_name(&callee)?;
             let base = callee.first_child()?;
             let method = field.text();
-            // The player is in a local (`local xPlayer = ESX.GetPlayerFromId(src)`);
-            // a resource that defines such a method itself (es_extended, qb-core,
-            // a market's `self.Functions.RemoveItem`) means its own.
-            let esx = ESX_PLAYER.contains(&method) && is_local(names, &base);
-            let qb = QB_PLAYER.contains(&method)
-                && crate::lint::field_name(&base).is_some_and(|f| f.text() == "Functions")
-                && base.first_child().is_some_and(|p| is_local(names, &p));
-            ((esx || qb) && !ws.defines_item_method(file, method)).then_some((0, method == "HasItem"))
+            // The plugins' `itemMethods`: the object is a local (`local xPlayer =
+            // ...`) or a field of one (`Player.Functions`); a resource that defines
+            // such a method itself (the framework, a market's
+            // `self.Functions.RemoveItem`) means its own.
+            let spec = ws.plugins().data.item_methods.get(method)?.iter().find(|m| match &m.field {
+                None => is_local(names, &base),
+                Some(f) => {
+                    crate::lint::field_name(&base).is_some_and(|t| t.text() == f) && base.first_child().is_some_and(|p| is_local(names, &p))
+                }
+            })?;
+            (!ws.defines_item_method(file, method)).then_some((spec.arg, spec.list))
         }
         METHOD_CALL_EXPR => {
             let receiver = call.first_child()?;

@@ -130,6 +130,9 @@ pub struct Data {
     /// Server net event handlers besides `RegisterNetEvent`: whether the first
     /// parameter is the sender's id (not a client value).
     pub net_handlers: HashMap<String, NetHandler>,
+    /// Methods that take an item name, by method name: on a local
+    /// (`xPlayer.addInventoryItem`) or a field of one (`Player.Functions.AddItem`).
+    pub item_methods: HashMap<String, Vec<ItemMethod>>,
     /// Calls with arguments that name a model, dict, clip or weapon:
     /// `lib.requestModel` -> `[(0, Model)]`.
     pub asset_calls: HashMap<String, Vec<(usize, crate::assets::AssetRole)>>,
@@ -162,6 +165,15 @@ fn asset_roles(v: &Value) -> Option<Vec<(usize, crate::assets::AssetRole)>> {
             Some((arg(&p[0])?, asset_role(p[1].as_str()?)?))
         })
         .collect()
+}
+
+/// A method that takes an item name (`itemMethods`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemMethod {
+    /// `None`: the method is on a local; `Some("Functions")`: on that field of one.
+    pub field: Option<String>,
+    pub arg: usize,
+    pub list: bool,
 }
 
 /// A server net event handler a plugin knows.
@@ -290,6 +302,25 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                         }
                         table.insert(name.clone(), e);
                     }
+                }
+            }
+            "itemMethods" => {
+                for (name, spec) in value.as_object().into_iter().flatten() {
+                    let on = spec.get("on").and_then(Value::as_str).unwrap_or("local");
+                    let field = match on.strip_prefix("local") {
+                        Some("") => None,
+                        Some(f) if f.starts_with('.') && f.len() > 1 => Some(f[1..].to_string()),
+                        _ => {
+                            bad(format!("itemMethods.{name}: \"on\" is \"local\" or \"local.<field>\""));
+                            continue;
+                        }
+                    };
+                    let Some(arg) = spec.get("arg").and_then(arg) else {
+                        bad(format!("itemMethods.{name}: needs \"arg\""));
+                        continue;
+                    };
+                    let list = spec.get("list").and_then(Value::as_bool).unwrap_or(false);
+                    out.item_methods.entry(name.clone()).or_default().push(ItemMethod { field, arg, list });
                 }
             }
             "assetCalls" | "assetMethods" => {

@@ -152,5 +152,27 @@
         "weapon"
       ]
     ]
+  },
+  "itemMethods": {
+    "addInventoryItem": {
+      "on": "local",
+      "arg": 0
+    },
+    "removeInventoryItem": {
+      "on": "local",
+      "arg": 0
+    },
+    "getInventoryItem": {
+      "on": "local",
+      "arg": 0
+    },
+    "canCarryItem": {
+      "on": "local",
+      "arg": 0
+    },
+    "hasItem": {
+      "on": "local",
+      "arg": 0
+    }
   }
 }

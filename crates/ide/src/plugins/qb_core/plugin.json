@@ -43,5 +43,24 @@
         "model"
       ]
     ]
+  },
+  "itemMethods": {
+    "AddItem": {
+      "on": "local.Functions",
+      "arg": 0
+    },
+    "RemoveItem": {
+      "on": "local.Functions",
+      "arg": 0
+    },
+    "GetItemByName": {
+      "on": "local.Functions",
+      "arg": 0
+    },
+    "HasItem": {
+      "on": "local.Functions",
+      "arg": 0,
+      "list": true
+    }
   }
 }
