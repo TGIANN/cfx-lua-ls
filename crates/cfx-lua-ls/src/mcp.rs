@@ -147,7 +147,7 @@ fn tools() -> Value {
                 "properties": {
                     "code": { "type": "string" },
                     "side": { "type": "string", "enum": ["client", "server", "shared"], "description": "Default: client." },
-                    "plugins": { "type": "array", "items": { "type": "string", "enum": cfx_lua_ide::plugin::builtin_names() }, "description": "The libraries the manifest loads, by plugin name: their rules and the globals their files define apply." },
+                    "plugins": { "type": "array", "items": { "type": "string", "enum": cfx_lua_ide::plugin::builtin_names() }, "description": "The libraries the manifest loads, by plugin name: their rules apply, and the globals their plugin data lists for the files the manifest imports. A global a framework hands out at run time (a core object an export returns) still goes in `globals`." },
                     "ox_lib": { "type": "boolean", "description": "Same as `plugins: [\"ox_lib\"]`." },
                     "ai_lib": { "type": "boolean", "description": "Same as `plugins: [\"ai-lib\"]`." },
                     "globals": { "type": "array", "items": { "type": "string" }, "description": "Globals defined elsewhere (Config, QBCore, ...)." },

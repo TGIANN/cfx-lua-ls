@@ -22,6 +22,10 @@ impl Plugin for EsExtended {
         include_str!("plugin.json")
     }
 
+    fn item_methods(&self) -> &'static [&'static str] {
+        &["addInventoryItem", "removeInventoryItem", "getInventoryItem", "canCarryItem", "hasItem"]
+    }
+
     fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode, out: &mut Vec<Box<dyn crate::plugin::FileFacts>>) {
         if let Some(f) = locale::Facts::read(text, root) {
             out.push(Box::new(f));

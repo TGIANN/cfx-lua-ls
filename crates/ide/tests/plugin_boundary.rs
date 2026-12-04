@@ -12,13 +12,17 @@ const NAMES: &[&str] = &[
     "qb_inventory", "aiLib", "ai-lib", "ai_lib", "tgiann",
     // ox_lib's layout: the `lib` global, `imports/<module>/`, `require 'Ox.x'`, locales.
     "\"lib\"", "imports/", "Ox.", "getLocale", "locales_path",
+    // Framework objects, item lists and translation calls.
+    "QBShared", "QBX", "qbx", "xPlayer", "itemsData", "addInventoryItem", "MySQL", "Lang:t", "_U(",
 ];
 
 /// Uses left in a file, and why they stay.
 const ALLOWED: &[(&str, usize)] = &[
-    ("cfx-lua-ls/src/mcp.rs", 21),
+    // Examples in the tool descriptions (`QBCore.Functions`, `lib`), and the
+    // `ox_lib` / `ai_lib` flags and `oxLib` field kept beside `plugins`.
+    ("cfx-lua-ls/src/mcp.rs", 23),
     // Examples in the docs of core rules (`tgiCore.addItem`, `aiLib.onClientEvent`).
-    ("ide/src/lint/docs.rs", 13),
+    ("ide/src/lint/docs.rs", 19),
 ];
 
 fn count(code: &str) -> usize {

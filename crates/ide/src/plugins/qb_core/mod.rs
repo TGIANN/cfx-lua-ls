@@ -23,6 +23,10 @@ impl Plugin for QbCore {
         include_str!("plugin.json")
     }
 
+    fn item_methods(&self) -> &'static [&'static str] {
+        &["AddItem", "RemoveItem", "GetItemByName", "HasItem"]
+    }
+
     fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode, out: &mut Vec<Box<dyn crate::plugin::FileFacts>>) {
         if let Some(f) = locale::Facts::read(text, root) {
             out.push(Box::new(f));

@@ -27,18 +27,10 @@ pub(super) struct Facts {
     defines: Vec<String>,
 }
 
-/// The methods `defines` looks for.
-const METHODS: &[&str] = &[
-    "AddItem",
-    "RemoveItem",
-    "GetItemByName",
-    "HasItem",
-    "addInventoryItem",
-    "removeInventoryItem",
-    "getInventoryItem",
-    "canCarryItem",
-    "hasItem",
-];
+/// The methods `defines` looks for (`Plugin::item_methods`).
+fn methods() -> impl Iterator<Item = &'static str> {
+    crate::plugins::ALL.iter().flat_map(|p| p.item_methods().iter().copied())
+}
 
 /// `name` may be defined in the text: `name = function` or `function ...name(`.
 fn defined_here(text: &str, name: &str) -> bool {
@@ -101,7 +93,7 @@ pub(crate) fn first_string(text: &str, call: &SyntaxNode) -> Option<String> {
 impl Facts {
     pub(super) fn read(text: &str, root: &SyntaxNode) -> Facts {
         let mut f = Facts::default();
-        if METHODS.iter().any(|m| defined_here(text, m)) {
+        if methods().any(|m| defined_here(text, m)) {
             for n in root.descendants() {
                 let name = match n.kind() {
                     FUNCTION_STAT => n
@@ -120,7 +112,7 @@ impl Facts {
                     }
                     _ => continue,
                 };
-                if let Some(name) = name.filter(|m| METHODS.contains(&m.as_str()) && !f.defines.contains(m)) {
+                if let Some(name) = name.filter(|m| methods().any(|x| x == m) && !f.defines.contains(m)) {
                     f.defines.push(name);
                 }
             }

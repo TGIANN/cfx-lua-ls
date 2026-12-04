@@ -73,3 +73,20 @@ pub(super) fn json_items(text: &str) -> Option<Vec<Item>> {
     )
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_data_and_json() {
+        let text = "itemsData = {\n bread = { label = 'Bread', weight = 200 },\n}\n";
+        let f = Facts::read(text, &crate::parse(text).syntax()).unwrap();
+        let names: Vec<_> = f.lists[0].iter().map(|i| (i.name.as_str(), i.label.as_deref())).collect();
+        assert_eq!(names, [("bread", Some("Bread"))]);
+        assert!(!f.computed);
+        let items = json_items(r#"{ "records": { "water": { "label": { "en": "Water" }, "weight": 500 } } }"#).unwrap();
+        assert_eq!(items[0].name, "water");
+        assert_eq!(items[0].weight, Some(500.0));
+    }
+}

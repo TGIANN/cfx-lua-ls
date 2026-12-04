@@ -141,6 +141,12 @@ pub(crate) trait Plugin: Send + Sync {
         &[]
     }
 
+    /// The methods of the system's player object that take an item name
+    /// (`addInventoryItem`): a resource that defines one itself calls its own.
+    fn item_methods(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// The items of one of [`Plugin::item_files`].
     fn read_item_file(&self, _text: &str) -> Option<Vec<crate::workspace::items::Item>> {
         None
