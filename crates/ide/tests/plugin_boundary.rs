@@ -17,12 +17,10 @@ const NAMES: &[&str] = &[
 /// Uses left in a file, and why they stay.
 const ALLOWED: &[(&str, usize)] = &[
     ("cfx-lua-ls/src/mcp.rs", 25),
-    ("ide/src/api.rs", 2),
-    ("ide/src/assist.rs", 7),
     // Examples in the docs of core rules (`tgiCore.addItem`, `aiLib.onClientEvent`).
     ("ide/src/lint/docs.rs", 13),
     ("ide/src/workspace/items.rs", 9),
-    ("ide/src/workspace/query.rs", 12),
+    ("ide/src/workspace/query.rs", 6),
 ];
 
 fn count(code: &str) -> usize {

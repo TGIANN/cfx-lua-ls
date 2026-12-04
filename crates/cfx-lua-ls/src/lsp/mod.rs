@@ -571,8 +571,8 @@ impl Server<'_> {
     fn event_completion(&self, doc: &Document, ev: &cfx_lua_ide::EventAt, offset: cfx_lua_ide::TextSize) -> lsp_types::CompletionResponse {
         const MAX: usize = 300;
         let typed = doc.text[usize::from(ev.content.start())..usize::from(offset)].to_ascii_lowercase();
-        // ai-lib's callbacks by the name written, without their net event prefix.
-        let prefix = cfx_lua_ide::CALLBACK_PREFIX;
+        // Callbacks by the name written, without their net event prefix.
+        let prefix = cfx_lua_ide::callback_prefix();
         let mut names: Vec<(String, usize, usize)> = self
             .ws
             .event_names()

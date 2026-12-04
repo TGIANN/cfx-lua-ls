@@ -42,6 +42,35 @@ pub(crate) trait Plugin: Send + Sync {
     /// whether it applies to the file: `l.ctx.active`).
     fn lint_node(&self, _l: &mut crate::lint::Linter<'_>, _n: &cfx_lua_syntax::SyntaxNode) {}
 
+    /// The globals whose members [`Plugin::global_members`] adjusts (`aiLib`).
+    fn member_globals(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Adds to or takes from the members listed for one of
+    /// [`Plugin::member_globals`] in a state (`res`, `side`).
+    fn global_members(
+        &self,
+        _q: &crate::workspace::query::Q<'_>,
+        _global: &str,
+        _res: Option<usize>,
+        _side: crate::manifest::FileSide,
+        _out: &mut Vec<crate::workspace::query::Member>,
+    ) {
+    }
+
+    /// What a call of one of the system's event functions does, by its callee
+    /// (`aiLib.onClientEvent`). Read while a file is summarized: built-in
+    /// plugins only.
+    fn event_call(&self, _callee: &str) -> Option<EventCall> {
+        None
+    }
+
+    /// The prefix of the net event a callback of the system travels as.
+    fn callback_prefix(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Whether the system is in this file's Lua state (`info`: the file's).
     fn active(&self, _ws: &crate::workspace::Workspace, _path: &std::path::Path, _info: &crate::workspace::FileInfo) -> bool {
         false
@@ -167,6 +196,30 @@ impl PluginFacts {
     pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
         self.0.iter().flatten().find_map(|f| f.as_any().downcast_ref::<T>())
     }
+}
+
+/// What a call of a system's event function does ([`Plugin::event_call`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EventCall {
+    /// Registers a handler; else triggers.
+    pub handler: bool,
+    /// A callback: the net event is [`callback_prefix`] + the name written.
+    pub callback: bool,
+    /// The handler gets the sender's id before what was sent (a net event
+    /// from a client).
+    pub sender_first: bool,
+    /// Triggered towards the server.
+    pub server_bound: bool,
+}
+
+/// The event function a callee is, from the built-in plugins.
+pub(crate) fn event_call(callee: &str) -> Option<EventCall> {
+    crate::plugins::ALL.iter().find_map(|p| p.event_call(callee))
+}
+
+/// The prefix of the net event a callback travels as (`aicore:cb:`).
+pub fn callback_prefix() -> &'static str {
+    crate::plugins::ALL.iter().find_map(|p| p.callback_prefix()).unwrap_or_default()
 }
 
 /// A call that may be a translation (`Plugin::translation`).

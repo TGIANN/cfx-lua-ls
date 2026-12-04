@@ -302,7 +302,7 @@ impl<'a> Q<'a> {
         true
     }
 
-    fn api(&self, file: &str) -> Option<&'a api::FileApi> {
+    pub(crate) fn api(&self, file: &str) -> Option<&'a api::FileApi> {
         if let Some((k, a)) = self.overlay
             && k == file
         {
@@ -313,6 +313,16 @@ impl<'a> Q<'a> {
 
     fn entry(&self, file: &str) -> Option<&'a FileEntry> {
         self.ws.files.get(file)
+    }
+
+    /// A file's resource and its path in it.
+    pub(crate) fn file_place(&self, file: &str) -> Option<(usize, &'a str)> {
+        self.entry(file).and_then(|e| Some((e.resource?, e.rel.as_str())))
+    }
+
+    /// The paths of a resource's files, relative to it.
+    pub(crate) fn resource_rels(&self, id: usize) -> impl Iterator<Item = &'a str> + '_ {
+        self.ws.resources[id].files.iter().filter_map(|f| self.entry(f)).map(|e| e.rel.as_str())
     }
 
     /// The state a file's own code runs in.
@@ -331,7 +341,7 @@ impl<'a> Q<'a> {
 
     /// The files whose globals the state sees: the resource's files of that
     /// side and the manifest's `@res/file` imports.
-    fn state_files(&self, res: Option<usize>, side: FileSide) -> Rc<Vec<&'a str>> {
+    pub(crate) fn state_files(&self, res: Option<usize>, side: FileSide) -> Rc<Vec<&'a str>> {
         if let Some(v) = self.states.borrow().get(&(res, side)) {
             return v.clone();
         }
@@ -413,45 +423,6 @@ impl<'a> Q<'a> {
             })
             .map(String::as_str)
             .collect()
-    }
-
-    /// ai-lib in a state: the `init.lua` that defines the global `aiLib`, with
-    /// the `lua/` folder its modules load from beside it (`@ai-lib/init.lua`,
-    /// or a copy such as ai-core's `bridge/lib/`). (resource, folder prefix).
-    pub(crate) fn ai_lib(&self, res: Option<usize>, side: FileSide) -> Option<(usize, String)> {
-        let owner = Owner::Global("aiLib".into());
-        self.state_files(res, side).iter().find_map(|f| {
-            let e = self.entry(f)?;
-            let id = e.resource?;
-            let prefix = e.rel.strip_suffix("init.lua").filter(|p| p.is_empty() || p.ends_with('/'))?;
-            if self.api(f)?.defs_of(&owner).is_empty() {
-                return None;
-            }
-            let modules = format!("{prefix}lua/");
-            self.ws.resources[id].files.iter().any(|g| self.entry(g).is_some_and(|x| x.rel.starts_with(&modules))).then(|| (id, prefix.to_string()))
-        })
-    }
-
-    /// The side an ai-lib module runs on: it loads `lua/<side>/<name>.lua`, else
-    /// `lua/shared/<name>.lua`. `None`: no module file (set in `init.lua`).
-    pub(crate) fn ai_module_side(&self, (id, prefix): &(usize, String), name: &str) -> Option<FileSide> {
-        let file = format!("{name}.lua");
-        let (mut client, mut server, mut shared) = (false, false, false);
-        for f in &self.ws.resources[*id].files {
-            let Some(rest) = self.entry(f).and_then(|e| e.rel.strip_prefix(prefix.as_str())?.strip_prefix("lua/")) else { continue };
-            match rest.split_once('/') {
-                Some(("client", n)) if n == file => client = true,
-                Some(("server", n)) if n == file => server = true,
-                Some(("shared", n)) if n == file => shared = true,
-                _ => {}
-            }
-        }
-        match (client, server, shared) {
-            (_, _, true) | (true, true, _) => Some(FileSide::Shared),
-            (true, false, false) => Some(FileSide::Client),
-            (false, true, false) => Some(FileSide::Server),
-            _ => None,
-        }
     }
 
     /// The files that may define the anchor or its fields, with their state.
@@ -950,14 +921,13 @@ impl<'a> Q<'a> {
         for alias in self.aliases(a, true) {
             self.members(&alias, out, seen);
         }
-        // ai-lib's modules of the other side raise an error there.
+        // What a system adds to or takes from its global's members.
         if let Base::Global { name, res, side } = &a.base
-            && name == "aiLib"
             && a.path.is_empty()
-            && matches!(side, FileSide::Client | FileSide::Server)
-            && let Some(lib) = self.ai_lib(*res, *side)
         {
-            out.retain(|m| self.ai_module_side(&lib, &m.name).is_none_or(|s| side_sees(*side, s)));
+            for p in crate::plugins::ALL.iter().filter(|p| p.member_globals().contains(&name.as_str())) {
+                p.global_members(self, name, *res, *side, out);
+            }
         }
     }
 
@@ -2414,14 +2384,10 @@ impl Workspace {
         out
     }
 
-    /// Whether `aiLib` is ai-lib's in the file's state, outside ai-lib's own
-    /// files (its `cache.lua` has to call `PlayerPedId()`).
-    pub(crate) fn uses_ai_lib(&self, file: &Path) -> bool {
+    /// Runs `f` with a query over the workspace and the file's key and state.
+    pub(crate) fn with_query<R>(&self, file: &Path, f: impl FnOnce(&Q<'_>, &str, &Cx) -> R) -> R {
         let (k, cx) = self.query_cx(file);
-        let q = Q::new(self, None);
-        q.ai_lib(cx.res, cx.side).is_some_and(|(id, prefix)| {
-            self.files.get(&k).is_none_or(|e| e.resource != Some(id) || !(e.rel.starts_with(&format!("{prefix}lua/")) || e.rel == format!("{prefix}init.lua")))
-        })
+        f(&Q::new(self, None), &k, &cx)
     }
 
     fn query_cx(&self, file: &Path) -> (String, Cx) {
@@ -3627,55 +3593,6 @@ TriggerServerEvent('core:pay', 1, 2, 3)
         let of = |e: &str| ws.members_of_expression(&file, &text, e).unwrap_or_default();
         assert_eq!(names(&of("A1")), ["a"]);
         assert_eq!(names(&of("A2")), ["a", "side"]);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    /// ai-lib: `aiLib.` lists the modules of the file's side (from the
-    /// `lua/<side>/<name>.lua` layout), and a module of the other side is an error
-    /// in a client or server file, not in a shared one. A part
-    /// (`lua/client/Points/point.lua`) is not a module.
-    #[test]
-    fn ai_lib_sides() {
-        let root = std::env::temp_dir().join(format!("cfx-ailib-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        write(&root, "ai-lib/fxmanifest.lua", "files { 'init.lua', 'lua/client/*.lua' }\n");
-        write(
-            &root,
-            "ai-lib/init.lua",
-            "---@class AiLib\n---@field side 'client'|'server'\n---@field cl fun() client\n---@field sv fun() server\n---@field sh fun()\n---@field both fun()\n---@field point fun()\n---@diagnostic disable-next-line: lowercase-global\naiLib = setmetatable({ side = 'client' }, {})\n",
-        );
-        for f in ["lua/client/cl.lua", "lua/server/sv.lua", "lua/shared/sh.lua", "lua/client/both.lua", "lua/server/both.lua", "lua/client/Points/point.lua"] {
-            write(&root, &format!("ai-lib/{f}"), "return function() end\n");
-        }
-        write(&root, "app/fxmanifest.lua", "shared_scripts { '@ai-lib/init.lua', 'sh.lua' }\nclient_script 'c.lua'\nserver_script 's.lua'\n");
-        write(&root, "app/c.lua", "aiLib.cl()\naiLib.sv()\naiLib.both()\naiLib.point()\n");
-        write(&root, "app/s.lua", "aiLib.sv()\naiLib.cl()\naiLib.sh()\n");
-        write(&root, "app/sh.lua", "if aiLib.side == 'server' then aiLib.sv() else aiLib.cl() end\n");
-        let ws = Workspace::scan(std::slice::from_ref(&root));
-        let wrong = |rel: &str| {
-            let file = root.join(rel);
-            let text = std::fs::read_to_string(&file).unwrap();
-            let p = crate::parse(&text);
-            let n = crate::names(&p, &text);
-            crate::workspace::lint_file(&ws, &file, &p, &text, &n, &crate::lint::LintConfig::default())
-                .into_iter()
-                .filter(|l| l.code == "ai/wrong-side")
-                .map(|l| text[l.range].to_string())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(wrong("app/c.lua"), ["aiLib.sv"]);
-        assert_eq!(wrong("app/s.lua"), ["aiLib.cl"]);
-        assert!(wrong("app/sh.lua").is_empty());
-        let members = |rel: &str| {
-            let file = root.join(rel);
-            let text = std::fs::read_to_string(&file).unwrap();
-            let mut v: Vec<String> = ws.members_of_expression(&file, &text, "aiLib").unwrap_or_default().into_iter().map(|i| i.name).collect();
-            v.sort();
-            v
-        };
-        assert_eq!(members("app/c.lua"), ["both", "cl", "point", "sh", "side"]);
-        assert_eq!(members("app/s.lua"), ["both", "point", "sh", "side", "sv"]);
-        assert_eq!(members("app/sh.lua"), ["both", "cl", "point", "sh", "side", "sv"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

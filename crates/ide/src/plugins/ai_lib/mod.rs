@@ -1,13 +1,14 @@
 //! The `ai-lib` plugin: ai-lib's init.lua global.
 
 mod lint;
+mod modules;
 
 use crate::lint::{Linter, Severity};
 use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
-use crate::plugin::{Plugin, Rule};
+use crate::plugin::{EventCall, Plugin, Rule};
 use crate::manifest::FileSide;
-use crate::workspace::query::{FileCx, side_sees};
+use crate::workspace::query::{FileCx, Member, Q, side_sees};
 
 pub(crate) struct AiLib;
 
@@ -41,8 +42,8 @@ impl Plugin for AiLib {
             if let Some(root) = n.first_child().filter(|c| c.kind() == NAME_EXPR && &f.text[c.text_range()] == "aiLib")
                 && root.first_token().is_some_and(|t| crate::api::is_global(f.names, t.text_range()))
                 && let Some(field) = crate::lint::field_name(&n)
-                && let Some(lib) = ai_lib.get_or_insert_with(|| f.q.ai_lib(f.cx.res, side))
-                && let Some(module_side) = f.q.ai_module_side(lib, field.text())
+                && let Some(lib) = ai_lib.get_or_insert_with(|| modules::ai_lib(f.q, f.cx.res, side))
+                && let Some(module_side) = modules::module_side(f.q, lib, field.text())
                 && !side_sees(side, module_side)
             {
                 let (here, there) = if side == FileSide::Client { ("client", "server") } else { ("server", "client") };
@@ -58,7 +59,38 @@ impl Plugin for AiLib {
 
     /// `aiLib` is ai-lib's in the file's state (`@ai-lib/init.lua` or a copy).
     fn active(&self, ws: &Workspace, path: &Path, info: &FileInfo) -> bool {
-        !info.manifest && ws.uses_ai_lib(path)
+        !info.manifest && modules::uses_ai_lib(ws, path)
+    }
+
+    fn member_globals(&self) -> &'static [&'static str] {
+        &["aiLib"]
+    }
+
+    /// ai-lib's modules of the other side raise an error there.
+    fn global_members(&self, q: &Q<'_>, _global: &str, res: Option<usize>, side: FileSide, out: &mut Vec<Member>) {
+        if matches!(side, FileSide::Client | FileSide::Server)
+            && let Some(lib) = modules::ai_lib(q, res, side)
+        {
+            out.retain(|m| modules::module_side(q, &lib, &m.name).is_none_or(|s| side_sees(side, s)));
+        }
+    }
+
+    /// ai-lib's events and callbacks; a callback travels as the net event
+    /// `aicore:cb:<name>` (ai-lib's wire format, the TypeScript lib's too).
+    fn event_call(&self, callee: &str) -> Option<EventCall> {
+        let call = |handler, callback, sender_first, server_bound| Some(EventCall { handler, callback, sender_first, server_bound });
+        match callee.strip_prefix("aiLib.")? {
+            "onClientEvent" => call(true, false, true, false),
+            "onServerEvent" => call(true, false, false, false),
+            "onClientCallback" | "onServerCallback" => call(true, true, false, false),
+            "triggerServerCallback" | "callAction" => call(false, true, false, true),
+            "triggerClientCallback" => call(false, true, false, false),
+            _ => None,
+        }
+    }
+
+    fn callback_prefix(&self) -> Option<&'static str> {
+        Some("aicore:cb:")
     }
 }
 
