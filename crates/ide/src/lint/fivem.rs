@@ -209,45 +209,6 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
     wrong_side(l, &path, callee_r);
 }
 
-/// The query argument of an oxmysql / mysql-async call: `MySQL.query(q)`,
-/// `MySQL.single.await(q)`, `MySQL.Async.fetchAll(q)`, `exports.oxmysql:execute(q)`.
-fn sql_query_arg(l: &Linter, call: &SyntaxNode) -> Option<SyntaxNode> {
-    let callee = call.first_child()?;
-    let ok = match call.kind() {
-        CALL_EXPR => {
-            let path = l.callee(call)?;
-            let mut parts = path.split('.');
-            parts.next() == Some("MySQL") && {
-                let rest: Vec<&str> = parts.collect();
-                let rest: &[&str] = match rest.as_slice() {
-                    ["Async" | "Sync", f] => &[*f][..],
-                    [f, "await"] => &[*f][..],
-                    [f] => &[*f][..],
-                    _ => &[],
-                };
-                matches!(
-                    rest,
-                    [
-                        "query" | "single" | "scalar" | "insert" | "update" | "prepare" | "rawExecute" | "execute" | "fetchAll"
-                            | "fetchScalar" | "fetchSingle"
-                    ]
-                )
-            }
-        }
-        METHOD_CALL_EXPR => {
-            let object = l.src(callee.text_range()).replace(char::is_whitespace, "");
-            let root = callee.descendants().find(|d| d.kind() == NAME_EXPR);
-            root.is_some_and(|r| l.src(r.text_range()) == "exports" && l.is_global_name(&r))
-                && matches!(object.as_str(), "exports.oxmysql" | "exports['oxmysql']" | "exports[\"oxmysql\"]")
-        }
-        _ => false,
-    };
-    if !ok {
-        return None;
-    }
-    Linter::args(call).into_iter().next()
-}
-
 /// The operands of a `..` chain, left to right (parentheses opened).
 fn concat_operands(e: &SyntaxNode, out: &mut Vec<SyntaxNode>) {
     let concat = e.kind() == BINARY_EXPR && e.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == DOT2);
@@ -299,9 +260,10 @@ fn sql_value_position(sql: &str) -> bool {
 }
 
 /// security/sql-concatenation: a value joined into the query string of a
-/// MySQL call (`'... WHERE id = ' .. id`) instead of passed as a `?` parameter.
+/// database call (`'... WHERE id = ' .. id`) instead of passed as a `?`
+/// parameter. The plugins say which calls take a query (`Plugin::sql_query`).
 fn sql_concatenation(l: &mut Linter, call: &SyntaxNode) {
-    let Some(query) = sql_query_arg(l, call) else { return };
+    let Some(query) = crate::plugins::ALL.iter().find_map(|p| p.sql_query(l, call)) else { return };
     let mut operands = Vec::new();
     concat_operands(&query, &mut operands);
     if operands.len() < 2 {

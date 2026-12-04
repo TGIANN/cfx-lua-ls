@@ -13,5 +13,35 @@
       "arg": 0,
       "list": true
     }
+  },
+  "assetCalls": {
+    "QBCore.Functions.SpawnVehicle": [
+      [
+        0,
+        "model"
+      ],
+      [
+        1,
+        "model"
+      ]
+    ],
+    "QBCore.Functions.CreateVehicle": [
+      [
+        1,
+        "model"
+      ]
+    ],
+    "QBCore.Functions.CreateAutomobile": [
+      [
+        1,
+        "model"
+      ]
+    ],
+    "QBCore.Functions.LoadModel": [
+      [
+        0,
+        "model"
+      ]
+    ]
   }
 }

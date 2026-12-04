@@ -12,5 +12,25 @@
     "tgiCore.itemName": 0,
     "tgiCore.CreateUseableItem": 0,
     "tgiCore.search": 2
+  },
+  "assetCalls": {
+    "tgiCore.RequestModel": [
+      [
+        0,
+        "model"
+      ]
+    ],
+    "tgiCore.spawnVehicle": [
+      [
+        0,
+        "model"
+      ]
+    ],
+    "tgiCore.GetVehicleModelStats": [
+      [
+        0,
+        "model"
+      ]
+    ]
   }
 }

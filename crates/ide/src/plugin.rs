@@ -64,6 +64,11 @@ pub(crate) trait Plugin: Send + Sync {
         false
     }
 
+    /// The query argument of a call that runs SQL (`security/sql-concatenation`).
+    fn sql_query(&self, _l: &crate::lint::Linter<'_>, _call: &cfx_lua_syntax::SyntaxNode) -> Option<cfx_lua_syntax::SyntaxNode> {
+        None
+    }
+
     /// Added to `undefined-global` for one of the system's globals in a file it
     /// is not loaded for (say how to load it).
     fn missing_global_hint(&self, _name: &str) -> Option<&'static str> {
@@ -125,6 +130,38 @@ pub struct Data {
     /// Server net event handlers besides `RegisterNetEvent`: whether the first
     /// parameter is the sender's id (not a client value).
     pub net_handlers: HashMap<String, NetHandler>,
+    /// Calls with arguments that name a model, dict, clip or weapon:
+    /// `lib.requestModel` -> `[(0, Model)]`.
+    pub asset_calls: HashMap<String, Vec<(usize, crate::assets::AssetRole)>>,
+    /// The same for a method on any object (`xPlayer.addWeapon`).
+    pub asset_methods: HashMap<String, Vec<(usize, crate::assets::AssetRole)>>,
+}
+
+/// `"model"`, `"weapon"`... in `assetCalls` / `assetMethods`.
+fn asset_role(name: &str) -> Option<crate::assets::AssetRole> {
+    use crate::assets::AssetRole;
+    use cfx_lua_assets::game::WeaponKind;
+    Some(match name {
+        "model" => AssetRole::Model,
+        "dict" => AssetRole::Dict,
+        "clip" => AssetRole::Clip,
+        "weapon" => AssetRole::Weapon(WeaponKind::Weapon),
+        "component" => AssetRole::Weapon(WeaponKind::Component),
+        "ammo" => AssetRole::Weapon(WeaponKind::Ammo),
+        "pickup" => AssetRole::Weapon(WeaponKind::Pickup),
+        _ => return None,
+    })
+}
+
+/// `[[0, "model"], [1, "dict"]]`.
+fn asset_roles(v: &Value) -> Option<Vec<(usize, crate::assets::AssetRole)>> {
+    v.as_array()?
+        .iter()
+        .map(|pair| {
+            let p = pair.as_array().filter(|p| p.len() == 2)?;
+            Some((arg(&p[0])?, asset_role(p[1].as_str()?)?))
+        })
+        .collect()
 }
 
 /// A server net event handler a plugin knows.
@@ -253,6 +290,16 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                         }
                         table.insert(name.clone(), e);
                     }
+                }
+            }
+            "assetCalls" | "assetMethods" => {
+                for (name, spec) in value.as_object().into_iter().flatten() {
+                    let Some(roles) = asset_roles(spec) else {
+                        bad(format!("{key}.{name}: a list of [argument, \"model\" | \"dict\" | \"clip\" | \"weapon\" | \"component\" | \"ammo\" | \"pickup\"]"));
+                        continue;
+                    };
+                    let table = if key == "assetCalls" { &mut out.asset_calls } else { &mut out.asset_methods };
+                    table.insert(name.clone(), roles);
                 }
             }
             "yieldCalls" => match value.as_array() {
