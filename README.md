@@ -262,7 +262,7 @@ claude mcp add cfx-lua-ls -- /path/to/cfx-lua-ls mcp
 | tool | |
 |---|---|
 | `check` | diagnostics for a file or folder, or for unsaved text; optional fixed text |
-| `lint_snippet` | lint code before it is written to a file (side, ox_lib, known globals) |
+| `lint_snippet` | lint code before it is written to a file (side, the plugins it runs with, known globals) |
 | `native` | a native by name or a search: side, game, parameters, docs |
 | `rules` | what each rule flags and why |
 | `resource_info` | a file's resource, side, manifest imports and globals |
