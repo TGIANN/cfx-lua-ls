@@ -495,10 +495,11 @@ mod tests {
     #[test]
     fn packs_are_named_relative_to_the_luarc() {
         // Paths only: `load` puts packs in force for the whole process, and tests run side by side.
-        let base = Path::new("C:/srv");
+        let base = std::env::temp_dir().join("srv");
+        let other = std::env::temp_dir().join("other.json");
         let mut out = Vec::new();
-        pack_paths(&serde_json::json!({ "cfx.packs": ["packs/mine.json", "D:/other.json"] }), Some(base), &mut out);
-        pack_paths(&serde_json::json!({ "cfx": { "packs": ["packs/mine.json"] } }), Some(base), &mut out);
-        assert_eq!(out, [base.join("packs/mine.json"), PathBuf::from("D:/other.json")]);
+        pack_paths(&serde_json::json!({ "cfx.packs": ["packs/mine.json", other.to_str().unwrap()] }), Some(&base), &mut out);
+        pack_paths(&serde_json::json!({ "cfx": { "packs": ["packs/mine.json"] } }), Some(&base), &mut out);
+        assert_eq!(out, [base.join("packs/mine.json"), other]);
     }
 }
