@@ -39,7 +39,9 @@
   (see [the numbers](#speed-and-memory)).
 - **It catches the bugs that cost a server.** Client values passed straight
   into money and item calls, values joined into SQL text, exports that do not
-  exist, events fired with the wrong arguments, natives on the wrong side.
+  exist, events fired with the wrong arguments, natives on the wrong side or
+  given a string where they take a number, GTA V Enhanced natives in a resource
+  that also loads on Legacy.
 - **It knows GTA V's assets.** Model and animation names are checked against
   the game and your stream folders, stream files open in a built-in viewer
   (models, textures, animations played on the freemode ped), and stream files
@@ -100,14 +102,29 @@ fewer than they require, is reported.
 
 **Natives.** Hover, completion and signature help for the GTA V and RDR3
 natives with their docs; a client-only native in a server file (or the
-reverse) is an error.
+reverse) is an error. The GTA V and CFX natives come from the data
+[docs.fivem.net](https://docs.fivem.net/natives/) shows, regenerated every week.
+A native called by an old name (`AddTextComponentString`) or its `N_0x` hash
+gets its current name in one key. The manifest's `game` / `games` lines say
+which GTA V builds a resource loads on: a GTA V Enhanced native in a resource
+that also loads on Legacy is reported unless it runs behind
+`IsGameEnhancedVersion()` (client) or the `gamename` convar (server). A string
+or a function given where a native takes a number or a boolean, which FiveM
+would pass on as garbage (`AddExplosion(x, y, z, 'EXPLOSION_GRENADE', ...)`),
+is flagged.
 
 **Types.** LuaCATS annotations (`---@class`, `---@type`, `---@param`, ...) are
 read across the workspace: completion after any expression
 (`ESX.GetPlayerFromId(src).`), types on hover, inlay hints (`Lua.hint.enable`,
 off by default, on in the screenshots), and type checks
 (`param-type-mismatch`, `missing-fields`, `need-check-nil`, `undefined-field`,
-...) that stay quiet where they would only be guessing.
+...) that stay quiet where they would only be guessing. A class declared in
+another file of the resource, or of one its manifest names, is checked like
+one of the file's own; a mistyped type name (`---@param ok booleanab`) gets a
+"did you mean `boolean`", and `int` or `float` the Lua name; a value sent to an
+event whose handlers document their parameters is checked against them.
+`"cfx.strict": true` turns on the stricter checks TypeScript's `strict` stands
+for ([configuration](docs/CONFIGURATION.md#cfxstrict)).
 
 **146 rules.** Every LuaLS diagnostic, plus 83 of its own, reported as you type:
 
@@ -116,7 +133,8 @@ off by default, on in the screenshots), and type checks
 | group | examples |
 |---|---|
 | security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `fivem/net-event-same-side` |
-| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/manifest-missing-file` |
+| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/manifest-missing-file` |
+| natives | `fivem/renamed-native`, `fivem/enhanced-only-native`, `param-type-mismatch` on native arguments |
 | game assets and items | `fivem/unknown-anim-clip`, `fivem/unknown-model`, `fivem/unknown-anim-dict`, `fivem/unknown-weapon`, `fivem/unknown-item`, `fivem/unknown-key-mapping`, `fivem/unknown-radio-station`, `fivem/unknown-zone` |
 | Lua 5.5 (GTA V Enhanced) | `fivem/lua55-global-name`, `fivem/lua55-for-variable`, `fivem/lua55-nil-error` |
 | ox_lib | `ox/cache-ped`, `ox/cache-vehicle`, `ox/callback`, ... |

@@ -17,7 +17,9 @@ QBCore, Qbox and ESX. Written in Rust.
 - **146 rules.** Every LuaLS diagnostic, plus 83 of its own: code that breaks on
   Lua 5.5 (FiveM for GTA V Enhanced), client values passed
   unchecked into money and item calls, values joined into SQL text, unknown
-  exports, events fired with the wrong arguments, natives on the wrong side,
+  exports, events fired with the wrong arguments or values, natives on the
+  wrong side or given a string for a number, GTA V Enhanced natives in a
+  resource that also loads on Legacy,
   ox_lib's `cache` values, translation keys no language file has, item names
   your inventory does not define,
   performance traps
@@ -31,9 +33,15 @@ QBCore, Qbox and ESX. Written in Rust.
   `TriggerServerEvent('` and jump to their handlers.
 - **ai-lib aware.** `aiLib.` lists the modules of the file's side, a module of
   the other side is an error, and callback names complete and jump.
-- **Natives.** Hover, completion and signature help with the native docs.
+- **Natives.** Hover, completion and signature help with the native docs,
+  from the data [docs.fivem.net](https://docs.fivem.net/natives/) shows,
+  refreshed every week. An old native name (`AddTextComponentString`) or an
+  `N_0x` hash becomes the current name in one key.
 - **Types.** LuaCATS annotations across the workspace: hover, inlay hints
-  (`Lua.hint.enable`, off by default, on in the screenshots) and type checks.
+  (`Lua.hint.enable`, off by default, on in the screenshots) and type checks,
+  classes from other files included. A mistyped type name
+  (`---@param ok booleanab`) gets a "did you mean `boolean`";
+  `"cfx.strict": true` turns on the stricter checks.
 - **Formatter.** EmmyLuaCodeStyle's style, from `.editorconfig`.
 - **GTA V model and animation names.** In `RequestModel`, `TaskPlayAnim` and
   the other natives that take one, in spawn helpers, model comparisons and
@@ -85,6 +93,7 @@ or both servers run and every problem shows twice.
 | `cfxLuaLs.server.path` | empty | Absolute path to `cfx-lua-ls`, from user settings only (a workspace cannot choose the program that runs). Empty: the binary shipped in the extension, else `cfx-lua-ls` from an absolute `PATH` folder. |
 | `cfxLuaLs.trace.server` | `off` | `messages` / `verbose` log the protocol to the output channel. |
 | `cfx.gameAssets` | `true` | `false` turns off the GTA V model and animation names (completion, hover and the three `unknown-*` rules). Set in `.luarc.json`. |
+| `cfx.strict` | `false` | `true` turns on the checks TypeScript's `strict` stands for: `no-unknown`, `incomplete-signature-doc`, nil checked against declared types, table shapes field by field. Set in `.luarc.json`. |
 | `Lua.runtime.version` | `Lua 5.4` | `Lua 5.5` reads the files as FiveM for GTA V Enhanced: `global` declarations and the other 5.5 syntax are allowed and checked, and code 5.5 cannot compile is an error. |
 | `Lua.*` | | LuaLS's settings: `Lua.diagnostics.*`, `Lua.workspace.library`, `Lua.hint.enable`, ... ([configuration](https://github.com/TGIANN/cfx-lua-ls/blob/main/docs/CONFIGURATION.md)) |
 
