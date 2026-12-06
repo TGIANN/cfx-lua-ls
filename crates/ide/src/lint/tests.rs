@@ -557,6 +557,11 @@ f(); g()
     let src = "---@param a? table\n---@param b? vector3\nlocal function f(a, b)\n    if not a then return 1 elseif a.on then return 2 end\n    return (type(b) == 'vector3' or type(b) == 'vector4') and b.xyz\nend\nf()\n";
     let f = codes(src);
     assert_eq!(only(&f, "need-check-nil"), Vec::<&str>::new(), "{f:?}");
+    // After a loop that ends only once it is set (`while not x`, `repeat ...
+    // until x`), not with a `break` that may leave it nil.
+    let src = "---@param a? table\n---@param b? table\n---@param c? table\nlocal function f(a, b, c)\n    while not a do a = {} end\n    repeat b = {} until b\n    while not c do\n        if a.stop then break end\n        c = {}\n    end\n    print(a.x, b.x, c.x)\nend\nf()\n";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["c"], "{f:?}");
 }
 
 #[test]

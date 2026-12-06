@@ -57,6 +57,9 @@ enum Effect {
     /// An `if` above tested it (`if x ~= nil then ... end`): LuaLS's two
     /// branches merge back as `T|nil`, no longer `T?`.
     Split,
+    /// These, in order (`while not x do x = f() end`: what the loop writes,
+    /// then what its ending says).
+    Then(Vec<Effect>),
 }
 
 /// Without nil and `false` (`boolean` is `true`).
@@ -3647,6 +3650,7 @@ impl<'a> Infer<'a> {
                 t => t,
             },
             Effect::Never => unknown(),
+            Effect::Then(xs) => xs.into_iter().fold(t, |t, x| self.apply_effect(t, x)),
             Effect::Fill(v) => union(std::iter::once(non_nil(t)).chain(v).filter(|t| !is(t, UNSET)).collect()),
             // `x == 'a' or x == 'b'` on `'a'|'b'|'c'`: the literals tested; a
             // member that is no literal (`string`) stays as it is.
@@ -4151,6 +4155,18 @@ impl<'a> Infer<'a> {
                     && writes.iter().all(|w| value_of(w).is_some_and(|v| is(&v, "nil"))) =>
             {
                 Some(self.guard(&s.first_child()?, d))
+            }
+            // `while not x do x = f() end`, `repeat x = f() until x`: what the
+            // loop writes, then set (no `break`, every value written known).
+            WHILE_STAT | REPEAT_STAT
+                if !s.descendants().any(|n| n.kind() == BREAK_STAT) && !writes.is_empty() && writes.iter().all(|w| value_of(w).is_some()) =>
+            {
+                let cond = if s.kind() == WHILE_STAT { s.first_child()? } else { s.children().last()? };
+                let wanted = if s.kind() == WHILE_STAT { Some(false) } else { Some(true) };
+                if cond.kind() == BLOCK || self.checks(&cond, d) != wanted {
+                    return Some(Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()));
+                }
+                Some(Effect::Then(vec![Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()), self.guard(&cond, d)]))
             }
             _ => (!writes.is_empty()).then(|| Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect())),
         }
