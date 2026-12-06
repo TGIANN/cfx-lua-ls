@@ -44,14 +44,15 @@ impl Plugin for QbCore {
     }
 
     /// `QBCore.Functions.CreateCallback(name, function(source, cb, ...))` /
-    /// `QBCore.Functions.TriggerCallback(name, cb, ...)`: the result goes to `cb`.
+    /// `QBCore.Functions.TriggerCallback(name, cb, ...)`: the result goes to `cb`,
+    /// or is returned when `cb` is left out (`TriggerCallback(name, ...)`).
     fn callback_call(&self, callee: &str) -> Option<crate::plugin::CallbackCall> {
         let register = match callee {
             "QBCore.Functions.CreateCallback" => true,
             "QBCore.Functions.TriggerCallback" => false,
             _ => return None,
         };
-        Some(crate::plugin::CallbackCall { register, prefix: "__qb_cb_", skip: 2, shift: (2, None), returns: false })
+        Some(crate::plugin::CallbackCall { register, prefix: "__qb_cb_", skip: 2, shift: (2, None), returns: false, optional_cb: true })
     }
 
     fn rules(&self) -> &'static [Rule] {

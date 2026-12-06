@@ -2657,7 +2657,7 @@ impl Workspace {
             return None;
         }
         // Arguments before the handler's own: the name, the target, the rate.
-        let (skip, side) = match &text[callee.text_range()] {
+        let (mut skip, side) = match &text[callee.text_range()] {
             _ if let Some(c) = callback => match cx.side {
                 FileSide::Client => (c.skip, Some(FileSide::Server)),
                 FileSide::Server => (c.skip, Some(FileSide::Client)),
@@ -2681,6 +2681,14 @@ impl Workspace {
             return None;
         }
         let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
+        // `QBCore.Functions.TriggerCallback(name, 'a')`: no result function.
+        if callback.is_some_and(|c| c.optional_cb) {
+            match values.get(skip - 1).map(|v| v.kind()) {
+                Some(FUNCTION_EXPR) => {}
+                Some(LITERAL_EXPR | TABLE_EXPR) | None => skip -= 1,
+                _ => return None,
+            }
+        }
         let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
         let shown = crate::util::unquote(text[first.text_range()].trim())?;
         // A callback's name is in a string at its registration too.

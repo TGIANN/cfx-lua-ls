@@ -324,6 +324,10 @@ pub(crate) struct CallbackCall {
     pub shift: (usize, Option<usize>),
     /// The handler returns the result (else it calls a function it is given).
     pub returns: bool,
+    /// The last argument skipped, the result's function, may be left out (the
+    /// call then waits and returns the result): skipped only when it is a
+    /// function, and nothing is checked when it may be one.
+    pub optional_cb: bool,
 }
 
 /// The callback function a callee is, from the built-in plugins.

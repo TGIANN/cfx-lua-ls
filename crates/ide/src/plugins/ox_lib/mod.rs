@@ -36,7 +36,7 @@ impl Plugin for OxLib {
             "lib.callback.await" => false,
             _ => return None,
         };
-        Some(crate::plugin::CallbackCall { register, prefix: "__ox_cb_", skip: 2, shift: (1, Some(0)), returns: true })
+        Some(crate::plugin::CallbackCall { register, prefix: "__ox_cb_", skip: 2, shift: (1, Some(0)), returns: true, optional_cb: false })
     }
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
