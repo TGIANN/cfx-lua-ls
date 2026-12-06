@@ -180,6 +180,9 @@ pub struct FileApi {
     /// Other string literals that look like event names (`a:b`, no spaces): an
     /// event name passed to a wrapper or kept in a table, each once.
     pub event_strings: Vec<String>,
+    /// String literals that are a Lua name (`'seat'`), each once: a field a
+    /// table may get through a key (`cache:set('seat', i)`, `t[k] = v`).
+    pub name_strings: Vec<String>,
     /// The `---@class` blocks of the file.
     pub classes: Vec<ClassDef>,
     /// Values a `---@class` comment names (`---@class xPlayer` above
@@ -236,6 +239,7 @@ impl FileApi {
             && self.server_bound == other.server_bound
             && self.fired_locally == other.fired_locally
             && self.event_strings == other.event_strings
+            && self.name_strings == other.name_strings
             && self.ret == other.ret
             && self.exports_from == other.exports_from
             && self.dynamic_exports == other.dynamic_exports
@@ -1304,6 +1308,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         wrappers: Vec::new(),
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
+    let mut name_seen = std::collections::HashSet::new();
     for e in root.descendants_with_tokens() {
         match e {
             rowan::NodeOrToken::Node(n) => b.stat(&n),
@@ -1319,6 +1324,15 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                     && !s.contains("//")
                 {
                     event_like.push((u32::from(t.text_range().start()), s));
+                }
+                if t.kind() == STRING
+                    && t.text().len() <= 66
+                    && let Some(s) = string_value(text, &t)
+                    && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && name_seen.insert(s.clone())
+                {
+                    b.api.name_strings.push(s);
                 }
             }
         }

@@ -173,7 +173,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "undefined-field",
-        "A field read (`v.f`, `v:m()`) on a value of a `---@class` that neither the class nor its parents declare and no code writes under that name. Narrower than LuaLS: a class this file alone declares, or one only other files of the resource or of the resources it names declare (not while one of those resources has files that cannot be read), parents too, without `[K]` index fields or a basic parent such as `table`; a name written as a field anywhere in the file, in another file of the resource or in a resource it names, or a computed write in the file, keeps it silent. What a documented function of another file or an export returns (`exports.res:get()`) has its `---@return` class.",
+        "A field read (`v.f`, `v:m()`) on a value of a `---@class` that neither the class nor its parents declare and no code writes under that name. Narrower than LuaLS: a class this file alone declares, or one only other files of the resource or of the resources it names declare (not while one of those resources has files that cannot be read), parents too, without `[K]` index fields or a basic parent such as `table`; a name written as a field anywhere in the file, in another file of the resource or in a resource it names, or a computed write in the file, keeps it silent. What a documented function of another file or an export returns (`exports.res:get()`) has its `---@return` class. Without docs, a field read on a table the resource builds from constructors only (`Config.Itmes`) that is one typo away from exactly one of its fields (`Items`), with a quick fix, unless the resource writes that name or holds it as a string.",
     ),
     (
         "undefined-doc-name",

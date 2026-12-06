@@ -811,6 +811,39 @@ impl<'a> Q<'a> {
         !vals.is_empty() && vals.iter().all(|v| self.val_complete(v, seen))
     }
 
+    /// Every value `r` may hold is a table constructor the workspace has
+    /// (`Config = {}`, `Config.Items = { ... }`): none is a call's result, a
+    /// parameter or a doc type.
+    fn tables_complete(&self, r: &Ref, cx: &Cx, seen: &mut HashSet<Anchor>) -> bool {
+        if matches!(r, Ref::Table(_)) {
+            return true;
+        }
+        let mut vals = Vec::new();
+        self.resolve(r, cx, &mut vals);
+        !vals.is_empty() && vals.iter().all(|v| matches!(v, Val::Anchor(a) if self.table_complete(a, true, seen)))
+    }
+
+    /// `value` false: another name of a value already known (`Config = {}` for
+    /// `Config.Language`), complete with nothing set through it.
+    fn table_complete(&self, a: &Anchor, value: bool, seen: &mut HashSet<Anchor>) -> bool {
+        if !seen.insert(a.clone()) {
+            return true;
+        }
+        if !self.step() {
+            return false;
+        }
+        match &a.base {
+            Base::Table { .. } if a.path.is_empty() => return true,
+            Base::Class { .. } => return false,
+            _ => {}
+        }
+        let defs = self.defs(a, false);
+        let aliases = self.aliases(a, false);
+        (!value || !defs.is_empty() || !aliases.is_empty())
+            && defs.iter().all(|(d, dcx)| self.tables_complete(&d.value, dcx, seen))
+            && aliases.iter().all(|al| self.table_complete(al, false, seen))
+    }
+
     fn val_complete(&self, v: &Val, seen: &mut HashSet<Anchor>) -> bool {
         match v {
             Val::Func { file, id, .. } => self.api(file).is_some_and(|a| a.funcs.get(*id as usize).is_some()),
@@ -1452,6 +1485,48 @@ fn near_type(name: &str, others: &[&str], hidden: bool) -> Option<String> {
     builtin.chain(others).min().map(|(_, _, b)| b.to_string())
 }
 
+/// The one field a misspelt field name stands for (`Itmes`, `items` for
+/// `Items`): same first letter, one edit away, two from six letters; none on a
+/// tie.
+fn near_field(name: &str, fields: &[String]) -> Option<String> {
+    let first = |s: &str| s.chars().next().map(|c| c.to_ascii_lowercase());
+    let most = if name.chars().count() >= 6 { 2 } else { 1 };
+    let mut best: Vec<(usize, &String)> = fields
+        .iter()
+        .filter(|f| first(f) == first(name) && f.len().abs_diff(name.len()) <= most)
+        .map(|f| (if f.eq_ignore_ascii_case(name) { 0 } else { swap_distance(name, f) }, f))
+        .filter(|(d, _)| *d <= most)
+        .collect();
+    best.sort();
+    match best.as_slice() {
+        [(_, f)] => Some((*f).clone()),
+        [(a, f), (b, _), ..] if a < b => Some((*f).clone()),
+        _ => None,
+    }
+}
+
+/// Edit distance counting two neighbours swapped (`Itmes`) as one edit.
+fn swap_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
 /// Another language's name for a Lua type (`int`, `Object`).
 fn lua_type_name(name: &str) -> Option<&'static str> {
     match name {
@@ -1905,6 +1980,13 @@ impl Workspace {
                 push("circle-doc-class", range, "Circularly inherited classes.".to_string(), None);
             }
         }
+        // undefined-field without docs: `Config.Itmes` where the table's fields
+        // (what its constructors and assignments give it) have `Items`.
+        let shape_ranges = self.misspelt_fields(&q, &cx, k.as_str(), parse, text, names, self.info(path).globals_unknown);
+        for (range, near) in &shape_ranges {
+            type_fixes.push((*range, near.clone()));
+            push("undefined-field", *range, format!("Undefined field `{}`. Did you mean `{near}`?", &text[*range]), None);
+        }
         // A file without docs may still hold a value of a class: what a
         // documented function of another file returns (`calls`).
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
@@ -1938,7 +2020,7 @@ impl Workspace {
                     let files = q.class_files(c, cx.res);
                     files.iter().all(|f| *f == k.as_str()) || (!files.contains(&k.as_str()) && !files.iter().any(unread))
                 };
-                if !elsewhere.contains(&text[range]) && chain.iter().all(checked) {
+                if !elsewhere.contains(&text[range]) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
@@ -1973,7 +2055,7 @@ impl Workspace {
         for l in out.iter_mut().filter(|l| l.code == "deprecated" && own_uses.contains(&l.range)) {
             l.severity = crate::lint::Severity::Hint;
         }
-        for l in out.iter_mut().filter(|l| matches!(l.code, "undefined-doc-name" | "undefined-doc-class")) {
+        for l in out.iter_mut().filter(|l| matches!(l.code, "undefined-doc-name" | "undefined-doc-class" | "undefined-field")) {
             if let Some((r, s)) = type_fixes.iter().find(|(r, _)| *r == l.range) {
                 l.fix = Some(crate::lint::Fix { title: format!("Change to {s}"), edits: vec![(*r, s.clone())] });
             }
@@ -2015,6 +2097,82 @@ impl Workspace {
             }
         }
         None
+    }
+
+    /// undefined-field on a table no doc types: a field read (`Config.Itmes`)
+    /// that none of the table's constructors and assignments gives, that no
+    /// file of the resource (or of one it names) writes under that name, and
+    /// that is a typo of exactly one of the table's fields (`Items`), with it.
+    /// Nothing when a file the table may come from cannot be read (`unknown`).
+    #[allow(clippy::too_many_arguments)]
+    fn misspelt_fields(&self, q: &Q, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names, unknown: bool) -> Vec<(crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let mut out = Vec::new();
+        if unknown || cx.res.is_none() || !text.contains('.') {
+            return out;
+        }
+        let lib = crate::library::library();
+        let mut tables: HashMap<String, Option<Vec<String>>> = HashMap::new();
+        let mut written: Option<HashSet<&str>> = None;
+        for n in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
+            let Some(f) = crate::lint::field_name(&n) else { continue };
+            // A write (`t.x = 1`, `t.x += 1`) gives the field.
+            if n.parent().is_some_and(|p| matches!(p.kind(), VAR_LIST | COMPOUND_ASSIGN_STAT)) {
+                continue;
+            }
+            let Some((root, fields)) = crate::assist::chain(text, names, &n) else { continue };
+            let Some((last, parent)) = fields.split_last() else { continue };
+            match &root {
+                // A library table (`string.x`): the workspace adds to it, it does not make it.
+                Ref::Global(g) if g == "exports" || g == "_G" || lib.get(g).iter().next().is_some() => continue,
+                Ref::Global(_) | Ref::Local(_) => {}
+                _ => continue,
+            }
+            let members = tables.entry(format!("{root:?}{parent:?}")).or_insert_with(|| {
+                q.budget.set(BUDGET);
+                let r = parent.iter().fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
+                let mut vals = Vec::new();
+                q.resolve(&r, cx, &mut vals);
+                // Only tables: not a function's value, not a doc type; and
+                // every value the chain may hold known (`x = f()` is not).
+                if vals.is_empty() || vals.iter().any(|v| !matches!(v, Val::Anchor(_))) || !q.tables_complete(&r, cx, &mut HashSet::new()) {
+                    return None;
+                }
+                let mut ms = Vec::new();
+                let mut seen = HashSet::new();
+                for v in &vals {
+                    if let Val::Anchor(a) = v {
+                        q.members(a, &mut ms, &mut seen);
+                    }
+                }
+                // Cut short: the list may miss fields.
+                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 {
+                    return None;
+                }
+                Some(ms.into_iter().map(|m| m.name).collect())
+            });
+            let Some(members) = members.as_ref() else { continue };
+            if members.iter().any(|m| m == last) {
+                continue;
+            }
+            let written = written.get_or_insert_with(|| {
+                let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
+                self.files
+                    .iter()
+                    .filter(|(f, e)| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k)
+                    .filter_map(|(f, _)| q.api(f))
+                    .chain(q.api(k))
+                    .flat_map(|a| a.defs.iter().filter_map(|d| d.path.last().map(String::as_str)).chain(a.name_strings.iter().map(String::as_str)))
+                    .collect()
+            });
+            if written.contains(last.as_str()) {
+                continue;
+            }
+            if let Some(near) = near_field(last, members) {
+                out.push((f.text_range(), near));
+            }
+        }
+        out
     }
 
     /// different-requires: `require 'x'` naming a file that this file or

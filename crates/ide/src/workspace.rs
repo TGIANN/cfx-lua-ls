@@ -1794,6 +1794,35 @@ Fields.number('z')
     }
 
     #[test]
+    fn misspelt_table_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-wsshape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // A config without docs: a field one typo away from one it has is
+        // flagged with the fix. Not a field set elsewhere, through a string key,
+        // on a global also set from a call, a local set again, nor far names.
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'config.lua', 'other.lua', 'main.lua' }\n");
+        write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\n");
+        write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\n");
+        let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<(&str, String)> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| (&text[l.range], l.fix.map(|f| f.edits[0].1.clone()).unwrap_or_default()))
+            .collect();
+        let want = [("Itmes", "Items"), ("iderr", "idrr"), ("watr", "water"), ("Extr", "Extra")];
+        assert_eq!(found, want.map(|(a, b)| (a, b.to_string())));
+        // Outside a resource: nothing.
+        write(&root, "loose/main.lua", text);
+        let loose = lint_file(&ws, &root.join("loose/main.lua"), &p, text, &n, &LintConfig::default());
+        assert!(loose.iter().all(|l| l.code != "undefined-field"), "{loose:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn classes_of_other_files() {
         let root = std::env::temp_dir().join(format!("cfx-wscls-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
