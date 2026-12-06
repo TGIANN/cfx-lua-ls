@@ -474,6 +474,8 @@ pub struct ItemMethod {
     pub field: Option<String>,
     pub arg: usize,
     pub list: bool,
+    /// Called as `obj:m(item)` (`TgiPlayer:addItem`), not `obj.m(item)`.
+    pub colon: bool,
 }
 
 /// A server net event handler a plugin knows.
@@ -659,7 +661,8 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                         continue;
                     };
                     let list = spec.get("list").and_then(Value::as_bool).unwrap_or(false);
-                    out.item_methods.entry(name.clone()).or_default().push(ItemMethod { field, arg, list });
+                    let colon = spec.get("colon").and_then(Value::as_bool).unwrap_or(false);
+                    out.item_methods.entry(name.clone()).or_default().push(ItemMethod { field, arg, list, colon });
                 }
             }
             "assetCalls" | "assetMethods" => {

@@ -28,6 +28,23 @@ fn is_local(names: &Names, n: &SyntaxNode) -> bool {
     n.kind() == NAME_EXPR && matches!(name_target(names, n.text_range()), Some(Target::Decl(_)))
 }
 
+/// The plugins' `itemMethods` spec of `object.method(...)` / `object:method(...)`:
+/// the object is a local (`local xPlayer = ...`) or a field of one
+/// (`Player.Functions`); a resource that defines such a method itself (the
+/// framework, a market's `self.Functions.RemoveItem`) means its own.
+fn method_spec(ws: &Workspace, file: &Path, names: &Names, object: &SyntaxNode, method: &str, colon: bool) -> Option<(usize, bool)> {
+    let spec = ws.plugins().data.item_methods.get(method)?.iter().find(|m| {
+        m.colon == colon
+            && match &m.field {
+                None => is_local(names, object),
+                Some(f) => {
+                    crate::lint::field_name(object).is_some_and(|t| t.text() == f) && object.first_child().is_some_and(|p| is_local(names, &p))
+                }
+            }
+    })?;
+    (!ws.defines_item_method(file, method)).then_some((spec.arg, spec.list))
+}
+
 /// Where a call takes an item name, and whether it also takes a table of them.
 fn item_position(
     ws: &Workspace,
@@ -46,23 +63,13 @@ fn item_position(
                 return Some(found);
             }
             let field = crate::lint::field_name(&callee)?;
-            let base = callee.first_child()?;
-            let method = field.text();
-            // The plugins' `itemMethods`: the object is a local (`local xPlayer =
-            // ...`) or a field of one (`Player.Functions`); a resource that defines
-            // such a method itself (the framework, a market's
-            // `self.Functions.RemoveItem`) means its own.
-            let spec = ws.plugins().data.item_methods.get(method)?.iter().find(|m| match &m.field {
-                None => is_local(names, &base),
-                Some(f) => {
-                    crate::lint::field_name(&base).is_some_and(|t| t.text() == f) && base.first_child().is_some_and(|p| is_local(names, &p))
-                }
-            })?;
-            (!ws.defines_item_method(file, method)).then_some((spec.arg, spec.list))
+            method_spec(ws, file, names, &callee.first_child()?, field.text(), false)
         }
         METHOD_CALL_EXPR => {
             let receiver = call.first_child()?;
-            let res = exports_resource(text, names, &receiver)?;
+            let Some(res) = exports_resource(text, names, &receiver) else {
+                return method_spec(ws, file, names, &receiver, method_name(call)?.text(), true);
+            };
             let exports = ws.plugins().data.inventories.get(&res.to_lowercase())?;
             if !ws.has_resource(&res) {
                 return None;

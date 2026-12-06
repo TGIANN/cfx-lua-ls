@@ -3306,6 +3306,11 @@ mod tests {
             "Market.Functions = { RemoveItem = nil }",
             "local m = Market",
             "m.Functions.RemoveItem('nope6')",
+            "local tp = tgiLib.getPlayer(1)",
+            "tp:addItem('nope7', 1)",
+            "tp:search('count', 'nope8')",
+            "tp:addItem('bread', 1)",
+            "tp.addItem('nope9')",
             "local function addInventoryItem() end",
         ]
         .join("\n");
@@ -3330,16 +3335,16 @@ mod tests {
         // Unknown names in the calls the item positions are known for; other
         // inventories' exports, an absent inventory and a resource's own
         // `Functions` table are left alone.
-        assert_eq!(hits(&ws, "shop/s.lua"), ["breadd", "nope", "nope2", "phonee", "nope6"]);
+        assert_eq!(hits(&ws, "shop/s.lua"), ["breadd", "nope", "nope2", "phonee", "nope6", "nope7", "nope8"]);
         // The resource defining `RemoveItem` itself: its `m.Functions.RemoveItem` is its own.
         write(&root, "shop/own.lua", "local Market = {}\nMarket.RemoveItem = function() end\n");
         let mut ws = Workspace::scan(std::slice::from_ref(&root));
-        assert_eq!(hits(&ws, "shop/s.lua"), ["breadd", "nope", "nope2", "phonee"]);
+        assert_eq!(hits(&ws, "shop/s.lua"), ["breadd", "nope", "nope2", "phonee", "nope7", "nope8"]);
         // The JSON list changes on disk.
         let json = root.join("tgiann-inventory/data/items.json");
         std::fs::write(&json, r#"{ "records": { "bread": {}, "breadd": {} } }"#).unwrap();
         assert!(ws.update_item_file(&json, true));
-        assert_eq!(hits(&ws, "shop/s.lua"), ["nope", "nope2", "phonee"]);
+        assert_eq!(hits(&ws, "shop/s.lua"), ["nope", "nope2", "phonee", "nope7", "nope8"]);
         // Typing in a locale file keeps the index; an item list edit rebuilds it.
         let before = ws.item_index().unwrap();
         let locale = root.join("shop/locales/en.lua");
@@ -3352,7 +3357,7 @@ mod tests {
 QBShared.Items = { ['phonee'] = {} }
 ");
         assert!(!std::sync::Arc::ptr_eq(&before, &ws.item_index().unwrap()));
-        assert_eq!(hits(&ws, "shop/s.lua"), ["nope", "nope2", "phone"]);
+        assert_eq!(hits(&ws, "shop/s.lua"), ["nope", "nope2", "phone", "nope7", "nope8"]);
         // A list with a computed key turns the rule off.
         write(&root, "ox_inventory/data/items.lua", "local k = 'x'\nreturn { [k] = { label = 'X' } }\n");
         let ws = Workspace::scan(std::slice::from_ref(&root));

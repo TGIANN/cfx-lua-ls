@@ -19,6 +19,11 @@ impl Plugin for TgiannCore {
         include_str!("plugin.json")
     }
 
+    /// tgiann-lib's player object (`TgiPlayer:addItem`).
+    fn item_methods(&self) -> &'static [&'static str] {
+        &["addItem", "removeItem", "getItemByName", "search"]
+    }
+
     fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode, out: &mut Vec<Box<dyn crate::plugin::FileFacts>>) {
         if let Some(f) = locale::Facts::read(text, root) {
             out.push(Box::new(f));

@@ -22,6 +22,12 @@
     "tgiLib.CreateUseableItem": 0,
     "tgiLib.search": 2
   },
+  "itemMethods": {
+    "addItem": { "on": "local", "arg": 0, "colon": true },
+    "removeItem": { "on": "local", "arg": 0, "colon": true },
+    "getItemByName": { "on": "local", "arg": 0, "colon": true },
+    "search": { "on": "local", "arg": 1, "colon": true }
+  },
   "assetCalls": {
     "tgiCore.RequestModel": [
       [
