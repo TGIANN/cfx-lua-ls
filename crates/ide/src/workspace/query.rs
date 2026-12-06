@@ -1391,15 +1391,42 @@ fn ts_fun(params: &[(String, Option<String>, bool)]) -> DocType {
     DocType::Fun(Box::new(FunType { params, rets: Vec::new(), is_async: false }))
 }
 
-/// The builtin type a lowercase doc name is a typo of (`booleanab`, `strng`):
-/// one edit away, two for names of five letters or more.
-fn near_builtin_type(name: &str) -> Option<&'static str> {
-    const NAMES: &[&str] = &["boolean", "number", "integer", "string", "table", "function", "thread", "userdata", "unknown"];
-    if !name.starts_with(|c: char| c.is_ascii_lowercase()) || name.contains('.') {
+/// The type a doc name is a typo of (`booleanab`, `strng`, `Playre`, `String`):
+/// one edit away, two for names of five letters or more (six for a declared
+/// name, which must also start with the same letter), case aside; a builtin
+/// wins a tie. `others`: the declared classes, aliases and enums. `hidden`: a
+/// file that cannot be read may declare any name, so only a lowercase name
+/// near a builtin counts.
+fn near_type(name: &str, others: &[&str], hidden: bool) -> Option<String> {
+    const BUILTIN: &[&str] = &["nil", "any", "boolean", "number", "integer", "string", "table", "function", "thread", "userdata", "lightuserdata", "unknown"];
+    if hidden && (!name.starts_with(|c: char| c.is_ascii_lowercase()) || name.contains('.')) {
         return None;
     }
-    let most = if name.len() >= 5 { 2 } else { 1 };
-    NAMES.iter().map(|b| (distance(name, b), *b)).filter(|(d, _)| (1..=most).contains(d)).min_by_key(|(d, _)| *d).map(|(_, b)| b)
+    let len = name.chars().count();
+    let near = |b: &str, most: usize| (b != name && b.len().abs_diff(name.len()) <= most).then(|| distance(name, b)).filter(|d| *d <= most);
+    let builtin = BUILTIN.iter().filter_map(|b| near(b, if len >= 5 { 2 } else { 1 }).map(|d| (d, false, *b)));
+    // A declared name: same first letter (`OxItem` is not `ESXItem`), two
+    // edits only from six letters (`order` is not `Offer`).
+    let first = |s: &str| s.chars().next().map(|c| c.to_ascii_lowercase());
+    let others = others
+        .iter()
+        .filter(|b| !hidden && first(b) == first(name))
+        .filter_map(|b| near(b, if len >= 6 { 2 } else { 1 }).map(|d| (d, true, *b)));
+    builtin.chain(others).min().map(|(_, _, b)| b.to_string())
+}
+
+/// Another language's name for a Lua type (`int`, `Object`).
+fn lua_type_name(name: &str) -> Option<&'static str> {
+    match name {
+        "int" | "long" => Some("integer"),
+        "float" | "double" => Some("number"),
+        "bool" => Some("boolean"),
+        "str" | "char" => Some("string"),
+        "object" | "array" | "list" | "dict" | "map" | "record" => Some("table"),
+        "func" | "callback" | "delegate" => Some("function"),
+        "undefined" | "null" => Some("nil"),
+        _ => None,
+    }
 }
 
 /// Edit distance, for "did you mean" (short names only).
@@ -1562,6 +1589,8 @@ impl Workspace {
             cx.res.is_some() && item.location.as_ref().is_some_and(|(p, _)| self.resource_of(p).map(|(id, _)| id) == cx.res)
         };
         let q = Q::new(self, Some((k.as_str(), overlay)));
+        // The name a misspelt doc type becomes (`strng` -> `string`).
+        let mut type_fixes: Vec<(crate::TextRange, String)> = Vec::new();
         let mut push = |code: &'static str, range: crate::TextRange, message: String, tag: Option<crate::lint::Tag>| {
             if let Some(l) = crate::lint::make(code, range, message, tag, config) {
                 out.push(l);
@@ -1770,22 +1799,34 @@ impl Workspace {
         // which no file declares.
         if text.contains("---") {
             let hidden = self.doc_types_hidden(path);
-            for (range, name, parent) in self.undefined_doc_names(&parse.syntax(), text, overlay) {
-                let lua = match name.as_str() {
-                    "int" | "long" => Some("integer"),
-                    "float" | "double" => Some("number"),
-                    "bool" => Some("boolean"),
-                    "str" | "char" => Some("string"),
-                    "object" | "array" | "list" | "dict" | "map" => Some("table"),
-                    "func" | "callback" | "delegate" => Some("function"),
-                    _ => None,
-                };
-                let near = near_builtin_type(&name);
+            let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay);
+            // Every declared type name, for "did you mean" (`Playre`).
+            let declared: Vec<&str> = if undefined.is_empty() || hidden {
+                Vec::new()
+            } else {
+                let lib = crate::library::doc_names();
+                let mut all: Vec<&str> = overlay.classes.iter().map(|c| c.name.as_str()).chain(overlay.doc_names.iter().map(String::as_str)).collect();
+                all.extend(self.classes.keys().chain(self.doc_names.keys()).chain(lib.iter()).map(String::as_str));
+                all.sort_unstable();
+                all.dedup();
+                all
+            };
+            for (range, name, parent) in undefined {
+                // `Object` may be a class an unreadable file declares.
+                let lua = lua_type_name(&name).or_else(|| (!hidden).then(|| lua_type_name(&name.to_ascii_lowercase())).flatten());
+                let near = near_type(&name, &declared, hidden);
                 if hidden && lua.is_none() && near.is_none() {
                     continue;
                 }
+                if let Some(s) = lua.map(str::to_string).or_else(|| near.clone()) {
+                    type_fixes.push((range, s));
+                }
                 if parent {
-                    push("undefined-doc-class", range, format!("Undefined class `{name}`."), None);
+                    let message = match &near {
+                        Some(c) => format!("Undefined class `{name}`. Did you mean `{c}`?"),
+                        None => format!("Undefined class `{name}`."),
+                    };
+                    push("undefined-doc-class", range, message, None);
                     continue;
                 }
                 let message = match (lua, near) {
@@ -1870,6 +1911,11 @@ impl Workspace {
         }
         for l in out.iter_mut().filter(|l| l.code == "deprecated" && own_uses.contains(&l.range)) {
             l.severity = crate::lint::Severity::Hint;
+        }
+        for l in out.iter_mut().filter(|l| matches!(l.code, "undefined-doc-name" | "undefined-doc-class")) {
+            if let Some((r, s)) = type_fixes.iter().find(|(r, _)| *r == l.range) {
+                l.fix = Some(crate::lint::Fix { title: format!("Change to {s}"), edits: vec![(*r, s.clone())] });
+            }
         }
         out
     }
@@ -3352,6 +3398,20 @@ local v
             .filter(|l| l.code == "undefined-doc-name")
             .count();
         assert_eq!(hits, 0);
+        // A typo of any declared name, case aside, with a quick fix; the
+        // closest wins, a builtin on a tie. Not in a resource with escrow files.
+        let typo = "---@class Admin: Knwn\n---@param a Kindd\n---@param b String\n---@param c Colours\n---@param d vectr3\n---@param e Object\nlocal function f(a, b, c, d, e) end\n";
+        let p = crate::parse(typo);
+        let n = crate::names(&p, typo);
+        let fixes = |res: &str| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &root.join(res).join("s.lua"), &p, typo, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code.starts_with("undefined-doc"))
+                .map(|l| format!("{} -> {}", &typo[l.range], l.fix.map_or(String::new(), |f| f.edits[0].1.clone())))
+                .collect()
+        };
+        assert_eq!(fixes("app"), ["Knwn -> Known", "Kindd -> Kind", "String -> string", "Colours -> Colour", "vectr3 -> vector3", "Object -> table"]);
+        assert_eq!(fixes("locked"), Vec::<String>::new());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

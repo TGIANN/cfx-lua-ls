@@ -177,7 +177,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "undefined-doc-name",
-        "A type in a `---@type`, `---@param`, `---@return`, `---@field`, `---@class` parent, `---@alias` or `---@cast` that no `---@class`, `---@alias` or `---@enum` of the workspace or the library declares, that is not builtin and not a generic of the file (LuaLS).",
+        "A type in a `---@type`, `---@param`, `---@return`, `---@field`, `---@class` parent, `---@alias` or `---@cast` that no `---@class`, `---@alias` or `---@enum` of the workspace or the library declares, that is not builtin and not a generic of the file (LuaLS). Another language's name (`int`, `Object`) gets Lua's; a misspelt builtin or declared name (`booleanab`, `Playre`) gets \"did you mean\" and a quick fix.",
     ),
     (
         "fivem/unknown-export",
