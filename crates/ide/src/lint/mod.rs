@@ -409,6 +409,10 @@ pub(crate) struct Linter<'a> {
     pub(crate) frames: Vec<Frame>,
     /// The file's types, built on first use and shared by the rules.
     types: std::cell::OnceCell<crate::types::FileTypes<'a>>,
+    /// The globals the file assigns, built on first use.
+    global_writes: std::cell::OnceCell<std::collections::HashSet<&'a str>>,
+    /// `Context::defined_elsewhere` by name, asked once.
+    elsewhere: std::cell::RefCell<HashMap<String, bool>>,
 }
 
 #[derive(Debug)]
@@ -424,6 +428,24 @@ pub(crate) enum Frame {
 }
 
 impl<'a> Linter<'a> {
+    /// The file assigns the global `name` (`function Name()`, `Name = ...`).
+    pub(crate) fn writes_global(&self, name: &str) -> bool {
+        let (names, text) = (self.names, self.text);
+        self.global_writes
+            .get_or_init(|| names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write).map(|r| &text[r.range]).collect())
+            .contains(name)
+    }
+
+    /// `Context::defined_elsewhere`, remembered for the file.
+    pub(crate) fn defined_elsewhere(&self, name: &str) -> bool {
+        if let Some(&known) = self.elsewhere.borrow().get(name) {
+            return known;
+        }
+        let found = (self.ctx.defined_elsewhere)(name);
+        self.elsewhere.borrow_mut().insert(name.to_string(), found);
+        found
+    }
+
     pub(crate) fn push(&mut self, code: &'static str, range: TextRange, message: impl Into<String>) {
         self.push_full(code, range, message.into(), None, None);
     }
@@ -572,7 +594,7 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
 pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint> {
     let refs = names.refs.iter().map(|r| (r.range.start(), (r.target, r.access))).collect();
     let root = parse.syntax();
-    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new() };
+    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);

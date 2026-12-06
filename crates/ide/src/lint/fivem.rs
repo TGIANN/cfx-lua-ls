@@ -275,12 +275,15 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
 /// value is a native's call, or a local set once from one; a ped, vehicle or
 /// object fits an entity and an entity may be any of them.
 fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
-    if l.ctx.game == Game::Rdr3 || path.contains('.') || own_global(l, path) {
+    if l.ctx.game == Game::Rdr3 || path.contains('.') {
         return;
     }
     let Some(side) = handle_side(l) else { return };
     let facts = crate::library::native_facts();
     let Some(kinds) = facts.handle_kinds(path, side) else { return };
+    if own_global(l, path) {
+        return;
+    }
     let lib = library();
     let params = lib.get(path).iter().find(|i| i.origin == Origin::Native && i.function).map(|i| lib.params(i)).unwrap_or_default();
     for (i, arg) in args.iter().enumerate() {
@@ -316,15 +319,11 @@ fn handle_side(l: &Linter) -> Option<Side> {
 /// The handle kind of a value and the native it comes from: that native's
 /// call, or a local set once from one (`local veh = GetVehiclePedIsIn(ped)`).
 fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, String)> {
-    let call = match e.kind() {
-        CALL_EXPR => e.clone(),
+    let (call, local) = match e.kind() {
+        CALL_EXPR => (e.clone(), None),
         NAME_EXPR => {
-            let r = l.names.refs.iter().find(|r| r.range == e.text_range())?;
-            let Target::Decl(d) = r.target else { return None };
-            if l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write) {
-                return None;
-            }
-            local_init(l, d)?
+            let Some(Target::Decl(d)) = crate::api::name_target(l.names, e.text_range()) else { return None };
+            (local_init(l, d)?, Some(d))
         }
         _ => return None,
     };
@@ -333,11 +332,19 @@ fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, St
     }
     let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
     let name = l.src(callee.text_range()).trim();
-    let global = l.names.refs.iter().any(|r| r.range == callee.text_range() && r.target == Target::Global);
-    if !global || own_global(l, name) {
+    if crate::api::name_target(l.names, callee.text_range()) != Some(Target::Global) {
         return None;
     }
     let kind = crate::library::native_facts().handle_kinds(name, side)?.first().copied().flatten()?;
+    if own_global(l, name) {
+        return None;
+    }
+    // A local written again may hold anything.
+    if let Some(d) = local
+        && l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write)
+    {
+        return None;
+    }
     Some((kind, name.to_string()))
 }
 
@@ -360,7 +367,7 @@ fn local_init(l: &Linter, d: usize) -> Option<SyntaxNode> {
 /// The file defines a global of that name itself (a wrapper or a stub), or
 /// another file it sees does.
 fn own_global(l: &Linter, path: &str) -> bool {
-    (l.ctx.defined_elsewhere)(path) || l.names.refs.iter().any(|r| r.target == Target::Global && r.access == Access::Write && l.src(r.range) == path)
+    l.writes_global(path) || l.defined_elsewhere(path)
 }
 
 /// fivem/renamed-native: a native called by an old name (or its `N_0x` hash
