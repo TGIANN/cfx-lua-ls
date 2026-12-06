@@ -5988,7 +5988,8 @@ impl<'a> Infer<'a> {
                 let ft = self.index_type(&callee, &Key::Name(m.text().to_string()));
                 fun_info(&ft)
             });
-            let Some(mut info) = info else { return vec![unknown()] };
+            // `exports.res:f()`: what the export's `---@return` says.
+            let Some(mut info) = info else { return self.ext_returns(call, &args).unwrap_or_else(|| vec![unknown()]) };
             // `function C.new(self)` called as `C:new()`: `self` is the object, and
             // a `---@generic T` / `---@param self T` binds to its type.
             if callee.kind() == NAME_EXPR
@@ -6069,6 +6070,10 @@ impl<'a> Infer<'a> {
         if let Some(rets) = self.class_call_returns(&callee) {
             return rets;
         }
+        // A documented function of another file (`GetCfg()`).
+        if let Some(rets) = self.ext_returns(call, &args) {
+            return rets;
+        }
         if let Some(info) = self.callee_info(&callee) {
             // `f 'A'` for `---@param t `T``: the bare string names the type.
             if args.is_empty()
@@ -6133,6 +6138,27 @@ impl<'a> Infer<'a> {
             return crate::library::returns(item);
         }
         vec![unknown()]
+    }
+
+    /// What a documented function of another file returns (`ext_calls`): its
+    /// `---@return`s, by the overload the arguments pick when they all agree.
+    /// None without a `---@return` (not documented is not "returns nothing");
+    /// a return naming a type this file cannot resolve (a `---@generic T`, a
+    /// class no resource it sees declares) is unknown.
+    fn ext_returns(&self, call: &SyntaxNode, args: &[SyntaxNode]) -> Option<Vec<T>> {
+        let fs = self.ext_funs(call)?;
+        let (kept, _) = self.choose_overload(fs, Vec::new(), true, args, None)?;
+        let all: Vec<Vec<T>> = kept.iter().map(fun_rets).collect();
+        let first = all.first().filter(|r| !r.is_empty())?;
+        if all.iter().any(|r| r != first) {
+            return None;
+        }
+        let resolved = |t: &T| {
+            let mut open = Vec::new();
+            open_names(t, &mut open, self);
+            if open.is_empty() { t.clone() } else { unknown() }
+        };
+        Some(first.iter().map(resolved).collect())
     }
 
     /// What calling the value of `f` returns, arguments not considered.

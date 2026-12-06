@@ -1110,9 +1110,13 @@ impl Workspace {
         for (_, t) in aliases {
             type_names(t, &mut todo);
         }
+        // The types other files' functions return may be classes of a resource
+        // this one does not name (an export's): `far` lets those be read there.
+        let mut far: Vec<String> = Vec::new();
         for f in calls.iter().flat_map(|(_, fs)| fs) {
-            type_names(&crate::luacats::DocType::Fun(Box::new(f.clone())), &mut todo);
+            type_names(&crate::luacats::DocType::Fun(Box::new(f.clone())), &mut far);
         }
+        let mut todo: Vec<(String, bool)> = todo.into_iter().map(|n| (n, false)).chain(far.into_iter().map(|n| (n, true))).collect();
         if todo.is_empty() {
             return Vec::new();
         }
@@ -1125,19 +1129,35 @@ impl Workspace {
             .collect();
         let mut seen: HashSet<String> = HashSet::new();
         let mut out: Vec<crate::api::ClassDef> = Vec::new();
-        while let Some(name) = todo.pop() {
-            if !declared.contains(name.as_str()) || !seen.insert(name.clone()) {
+        while let Some((name, far)) = todo.pop() {
+            if seen.contains(&name) {
                 continue;
             }
-            let Some(c) = resources.iter().find_map(|&res| self.class_in(res, &name)) else { continue };
-            todo.extend(c.parents.iter().cloned());
+            // A class none of those declares, but one other resource alone does:
+            // the type an export of that resource returns, and the types its
+            // fields name. Not a doc word of the file (`---@type Shop` where only
+            // an unrelated resource declares `Shop`).
+            let near = declared.contains(name.as_str());
+            let c = if near {
+                resources.iter().find_map(|&res| self.class_in(res, &name))
+            } else if far {
+                self.class_unique_home(&name).and_then(|res| self.class_in(res, &name))
+            } else {
+                None
+            };
+            let Some(c) = c else { continue };
+            seen.insert(name);
+            let far = far && !near;
+            todo.extend(c.parents.iter().map(|p| (p.clone(), far)));
+            let mut names = Vec::new();
             for f in &c.fields {
-                type_names(&f.ty, &mut todo);
+                type_names(&f.ty, &mut names);
             }
             for (key, value) in &c.indexes {
-                type_names(key, &mut todo);
-                type_names(value, &mut todo);
+                type_names(key, &mut names);
+                type_names(value, &mut names);
             }
+            todo.extend(names.into_iter().map(|n| (n, far)));
             out.push(c);
         }
         out
@@ -1150,6 +1170,14 @@ impl Workspace {
         std::iter::once(r).chain(self.related(r)).find(|&res| {
             self.resources[res].files.iter().any(|f| self.files.get(f).is_some_and(|e| e.api.classes.iter().any(|c| c.name == name)))
         })
+    }
+
+    /// The one resource whose files declare `---@class name`; None when none
+    /// or several do.
+    fn class_unique_home(&self, name: &str) -> Option<usize> {
+        let mut homes = self.classes.get(name)?.iter().filter_map(|f| self.files.get(f).and_then(|e| e.resource));
+        let first = homes.next()?;
+        homes.all(|r| r == first).then_some(first)
     }
 
     fn class_in(&self, res: usize, name: &str) -> Option<crate::api::ClassDef> {
@@ -1556,7 +1584,7 @@ pub fn lint_file(
         }
         return lints;
     }
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
@@ -1726,6 +1754,42 @@ Fields.number('z')
         write(&root, "app/shared/other.lua", "local c = LoadResourceFile(GetCurrentResourceName(), 'lib/helpers.lua')\nlocal f = c and load(c)\n");
         let ws = Workspace::scan(std::slice::from_ref(&root));
         assert_eq!(ws.unloaded_definer(&server, "IsReady"), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn returns_of_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-wsret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // An export of a resource the caller does not name, with a class only
+        // it declares; a generic and an unresolved return.
+        write(&root, "lib/fxmanifest.lua", "server_script 'server.lua'\n");
+        write(
+            &root,
+            "lib/server.lua",
+            "---@class LibItem\n---@field name string\n---@return LibItem\nlocal function getItem() return { name = 'a' } end\nexports('getItem', getItem)\n---@generic T\n---@param v T\n---@return T\nlocal function echo(v) return v end\nexports('echo', echo)\n---@return Missing\nlocal function odd() return {} end\nexports('odd', odd)\n",
+        );
+        // Escrow files: its classes may hold anything.
+        write(&root, "locked/fxmanifest.lua", "server_scripts { 'server.lua', 'x.lua' }\n");
+        write(&root, "locked/server.lua", "---@class Thing\n---@field a integer\n---@return Thing\nlocal function getThing() return { a = 1 } end\nexports('getThing', getThing)\n");
+        write(&root, "locked/x.lua", "FXAP\u{1}\u{2}");
+        std::fs::write(root.join("locked/.fxap"), "x").unwrap();
+        // A global function of another file, and one a second file sets to a
+        // value not followed: what that one returns is not known.
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'shared.lua', 'other.lua', 'main.lua' }\n");
+        write(&root, "app/shared.lua", "---@class AppCfg\n---@field debug boolean\n---@return AppCfg\nfunction GetCfg() return { debug = false } end\n---@return AppCfg\nfunction GetMixed() return { debug = true } end\n");
+        write(&root, "app/other.lua", "GetMixed = SomeFramework.Get\n");
+        let text = "local it = exports.lib:getItem()\nprint(it.nme)\nlocal e = exports.lib:echo(5)\nprint(e.zz)\nlocal o = exports.lib:odd()\nprint(o.zz)\nlocal c = GetCfg()\nprint(c.debugg)\nlocal l = exports.locked:getThing()\nprint(l.zz)\nlocal m = GetMixed()\nprint(m.zz, it.name)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| &text[l.range])
+            .collect();
+        assert_eq!(found, ["nme", "debugg"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

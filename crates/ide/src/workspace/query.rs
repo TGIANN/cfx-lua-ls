@@ -801,6 +801,43 @@ impl<'a> Q<'a> {
         }
     }
 
+    /// Whether every value `r` may hold is a function of the workspace:
+    /// false when one is not followed (`tgiCore.getPlayer = Framework.GetPlayer`
+    /// next to a local function), so what the found ones return is not all it
+    /// may return.
+    fn funcs_complete(&self, r: &Ref, cx: &Cx, seen: &mut HashSet<Anchor>) -> bool {
+        let mut vals = Vec::new();
+        self.resolve(r, cx, &mut vals);
+        !vals.is_empty() && vals.iter().all(|v| self.val_complete(v, seen))
+    }
+
+    fn val_complete(&self, v: &Val, seen: &mut HashSet<Anchor>) -> bool {
+        match v {
+            Val::Func { file, id, .. } => self.api(file).is_some_and(|a| a.funcs.get(*id as usize).is_some()),
+            Val::Anchor(a) => {
+                if !seen.insert(a.clone()) {
+                    return true;
+                }
+                if !self.step() {
+                    return false;
+                }
+                if let Base::Global { name, side, .. } = &a.base
+                    && name == "exports"
+                    && let [res, export] = a.path.as_slice()
+                {
+                    let vs = self.export_values(res, export, *side);
+                    return !vs.is_empty() && vs.iter().all(|(value, vcx)| self.funcs_complete(value, vcx, seen));
+                }
+                let defs = self.defs(a, false);
+                let aliases = self.aliases(a, false);
+                (!defs.is_empty() || !aliases.is_empty())
+                    && defs.iter().all(|(d, dcx)| self.funcs_complete(&d.value, dcx, seen))
+                    && aliases.into_iter().all(|al| self.val_complete(&Val::Anchor(al), seen))
+            }
+            Val::Fun(..) => false,
+        }
+    }
+
     fn funcs_of_val(&self, v: &Val, out: &mut Vec<(&'a FuncDef, Cx)>, seen: &mut HashSet<Anchor>) {
         match v {
             Val::Func { file, id, cx } => {
@@ -1473,12 +1510,12 @@ impl Workspace {
             }
             let Some(callee) = call.first_child() else { continue };
             let method_call = call.kind() == METHOD_CALL_EXPR;
-            // No argument to check; a native or Lua library function.
-            if call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().next().is_none())
-                || (!method_call && library_arity(names, &callee).is_some())
-            {
+            // A native or Lua library function.
+            if !method_call && library_arity(names, &callee).is_some() {
                 continue;
             }
+            // No argument to check: kept for what it returns.
+            let no_args = call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().next().is_none());
             let Some((root, mut fields)) = crate::assist::chain(text, names, &callee) else { continue };
             // A local of the same name (the callee is keyed by its text) is not the
             // global; a lone local holding a function is followed (`local send = F`).
@@ -1512,7 +1549,7 @@ impl Workspace {
                 }
             }
             let Some(&&(f, ref fcx)) = defs.first() else { continue };
-            if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty()) {
+            if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty()) {
                 continue;
             }
             let signature = |f: &FuncDef| -> Vec<FunType> {
@@ -1536,8 +1573,10 @@ impl Workspace {
             if defs.iter().skip(1).any(|d| d.0.method != f.method || signature(d.0) != funs) {
                 continue;
             }
-            // A function of another resource (`@lib/file.lua`) names its types as
-            // that resource sees them: left out when a name means another class here.
+            // A function of another resource (`@lib/file.lua`, an export) names its
+            // types as that resource sees them: left out when a name means another
+            // class here. A class only theirs declares is read from there
+            // (`visible_classes`).
             if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&fcx.file).and_then(|e| e.resource))
                 && home != theirs
             {
@@ -1545,9 +1584,26 @@ impl Workspace {
                 for g in &funs {
                     super::type_names(&DocType::Fun(Box::new(g.clone())), &mut used);
                 }
-                if used.iter().any(|n| self.class_home(home, n) != self.class_home(theirs, n)) {
+                let unclear = |n: &String| match self.class_home(home, n) {
+                    Some(h) => Some(h) != self.class_home(theirs, n),
+                    // Theirs alone: only when no other resource declares it too.
+                    None => self.class_home(theirs, n).is_some() && self.class_unique_home(n).is_none(),
+                };
+                if used.iter().any(unclear) {
                     continue;
                 }
+            }
+            // What it returns only when every value the callee may hold is one
+            // of the functions found.
+            if funs.iter().any(|g| !g.rets.is_empty()) && !q.funcs_complete(&r, &cx, &mut HashSet::new()) {
+                for g in &mut funs {
+                    g.rets.clear();
+                }
+            }
+            if no_args && funs.iter().all(|g| g.rets.is_empty()) {
+                // A later call with arguments may still need the parameters.
+                tried.remove(&key);
+                continue;
             }
             for g in funs.iter_mut().filter(|_| !export_call) {
                 match (f.method, method_call) {
@@ -1567,6 +1623,7 @@ impl Workspace {
 
     /// Diagnostics that need the index: exports a resource does not have or
     /// registers on the other side, and uses of `---@deprecated` definitions.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn api_lints(
         &self,
         path: &Path,
@@ -1575,6 +1632,7 @@ impl Workspace {
         names: &crate::Names,
         overlay: &api::FileApi,
         config: &crate::lint::LintConfig,
+        calls: &[(String, Vec<FunType>)],
     ) -> Vec<crate::lint::Lint> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
@@ -1847,13 +1905,16 @@ impl Workspace {
                 push("circle-doc-class", range, "Circularly inherited classes.".to_string(), None);
             }
         }
-        if text.contains("---@") {
+        // A file without docs may still hold a value of a class: what a
+        // documented function of another file returns (`calls`).
+        let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
+        if text.contains("---@") || typed_calls {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], &[]) };
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext);
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls) };
+            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls);
             let found = types.undefined_fields(&parse.syntax());
             let injected = types.inject_fields();
             // Field names other files of the resource, or of the resources it
