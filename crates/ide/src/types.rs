@@ -3757,7 +3757,8 @@ impl<'a> Infer<'a> {
         };
         match cond.kind() {
             PAREN_EXPR => self.checks(&cond.first_child()?, d),
-            NAME_EXPR => is_d(cond).then_some(true),
+            NAME_EXPR if is_d(cond) => Some(true),
+            NAME_EXPR => self.checks(&self.condition_alias(cond, d)?, d),
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.checks(&cond.first_child()?, d).map(|b| !b),
             BINARY_EXPR => {
                 let mut kids = cond.children();
@@ -3797,7 +3798,8 @@ impl<'a> Infer<'a> {
         };
         match cond.kind() {
             PAREN_EXPR => self.falsy_when(&cond.first_child()?, d, truth),
-            NAME_EXPR => (is_d(cond) && !truth).then_some(Effect::Falsy),
+            NAME_EXPR if is_d(cond) => (!truth).then_some(Effect::Falsy),
+            NAME_EXPR => self.falsy_when(&self.condition_alias(cond, d)?, d, truth),
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.falsy_when(&cond.first_child()?, d, !truth),
             BINARY_EXPR => {
                 let mut kids = cond.children();
@@ -3823,7 +3825,7 @@ impl<'a> Infer<'a> {
         fn by_truth(inf: &Infer, c: &SyntaxNode, d: usize) -> bool {
             match c.kind() {
                 PAREN_EXPR | UNARY_EXPR => c.first_child().is_some_and(|i| by_truth(inf, &i, d)),
-                NAME_EXPR => true,
+                NAME_EXPR => inf.condition_alias(c, d).is_none_or(|e| by_truth(inf, &e, d)),
                 BINARY_EXPR => c.children().any(|k| inf.checks(&k, d).is_some() && by_truth(inf, &k, d)),
                 _ => false,
             }
@@ -3955,6 +3957,9 @@ impl<'a> Infer<'a> {
         if cond.kind() == PAREN_EXPR {
             return self.type_check(&cond.first_child()?, d);
         }
+        if cond.kind() == NAME_EXPR {
+            return self.type_check(&self.condition_alias(cond, d)?, d);
+        }
         if cond.kind() != BINARY_EXPR {
             return None;
         }
@@ -4005,6 +4010,7 @@ impl<'a> Infer<'a> {
     fn type_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
         match cond.kind() {
             PAREN_EXPR => self.type_effect(&cond.first_child()?, d, truth),
+            NAME_EXPR => self.type_effect(&self.condition_alias(cond, d)?, d, truth),
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.type_effect(&cond.first_child()?, d, !truth),
             BINARY_EXPR => {
                 let mut kids = cond.children();
@@ -5843,6 +5849,27 @@ impl<'a> Infer<'a> {
     }
 
     /// The value a local is declared with (`local m = <value>`).
+    /// `local ok = x ~= nil` read as a condition (`if not ok then return end`):
+    /// the test it holds, when it is about local `d`, `ok` is never written
+    /// again and `d` is not written between the two.
+    fn condition_alias(&self, cond: &SyntaxNode, d: usize) -> Option<SyntaxNode> {
+        let Target::Decl(a) = self.ref_at(cond.first_token()?.text_range())?.target else { return None };
+        if a == d || self.written_decls().contains(&a) {
+            return None;
+        }
+        let value = self.local_value(cond)?;
+        if !matches!(value.kind(), BINARY_EXPR | UNARY_EXPR | PAREN_EXPR | NAME_EXPR) {
+            return None;
+        }
+        let (from, to) = (value.text_range().end(), cond.text_range().start());
+        let refs = &self.names.refs;
+        let start = refs.partition_point(|r| r.range.start() < from);
+        let written = refs[start..].iter().take_while(|r| r.range.start() < to).any(|r| r.target == Target::Decl(d) && r.access == Access::Write);
+        // Both in one function: a closure may run after `d` changed.
+        let home = |n: &SyntaxNode| n.ancestors().find(|x| x.kind() == FUNC_BODY);
+        (!written && home(&value) == home(cond)).then_some(value)
+    }
+
     fn local_value(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         if e.kind() != NAME_EXPR {
             return None;
@@ -6313,12 +6340,9 @@ impl<'a> Infer<'a> {
 
     /// A name of a local that a `---@type` / `---@class` declares and nothing
     /// writes again: its type does not depend on the flow.
-    fn fixed_doc_local(&self, e: &SyntaxNode) -> bool {
-        if e.kind() != NAME_EXPR {
-            return false;
-        }
-        let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
-        let written = self.written.get_or_init(|| {
+    /// The locals written after their declaration.
+    fn written_decls(&self) -> &std::collections::HashSet<usize> {
+        self.written.get_or_init(|| {
             self.names
                 .refs
                 .iter()
@@ -6328,7 +6352,15 @@ impl<'a> Infer<'a> {
                     Target::Global => None,
                 })
                 .collect()
-        });
+        })
+    }
+
+    fn fixed_doc_local(&self, e: &SyntaxNode) -> bool {
+        if e.kind() != NAME_EXPR {
+            return false;
+        }
+        let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let written = self.written_decls();
         self.names.decls[d].kind == DeclKind::Local
             && !written.contains(&d)
             && self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })))

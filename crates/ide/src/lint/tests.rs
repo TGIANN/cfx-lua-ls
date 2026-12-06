@@ -562,6 +562,12 @@ f(); g()
     let src = "---@param a? table\n---@param b? table\n---@param c? table\nlocal function f(a, b, c)\n    while not a do a = {} end\n    repeat b = {} until b\n    while not c do\n        if a.stop then break end\n        c = {}\n    end\n    print(a.x, b.x, c.x)\nend\nf()\n";
     let f = codes(src);
     assert_eq!(only(&f, "need-check-nil"), ["c"], "{f:?}");
+    // A test kept in a local (`local ok = a ~= nil`): not when the local is
+    // written again, the tested one is written in between, or it is read in
+    // a closure.
+    let src = "---@param a? table\n---@param b? table\n---@param c? table\n---@param e? table\nlocal function f(a, b, c, e)\n    local ok = a ~= nil\n    if not ok then return end\n    local has = b and b.on\n    if has then print(b.x) end\n    local okc = c ~= nil\n    okc = true\n    if okc then print(c.x) end\n    local oke = e ~= nil\n    e = nil\n    if oke then print(e.x) end\n    print(a.x)\nend\nf()\n";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["c", "e"], "{f:?}");
 }
 
 #[test]
