@@ -1794,6 +1794,43 @@ Fields.number('z')
     }
 
     #[test]
+    fn callback_results_and_arguments() {
+        let root = std::env::temp_dir().join(format!("cfx-wscb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // ox_lib: what the server's handler returns is what the client waits
+        // for; the arguments sent against the handler's after `source`.
+        // ESX: the arguments only (the result goes to `cb`).
+        write(&root, "shop/fxmanifest.lua", "client_script 'c.lua'\nserver_script 's.lua'\n");
+        write(
+            &root,
+            "shop/s.lua",
+            "lib.callback.register('shop:data', function(source, id)\n  return { price = 10, stock = 2 }\nend)\nlib.callback.register('shop:mixed', function(source)\n  if source then return GetOther() end\n  return { amount = 1 }\nend)\n---@param source number\n---@param amount integer\nlib.callback.register('shop:buy', function(source, amount) return true end)\nlocal ESX = exports.es_extended:getSharedObject()\n---@param source number\n---@param cb function\n---@param amount integer\nESX.RegisterServerCallback('shop:sell', function(source, cb, amount) cb(true) end)\n",
+        );
+        let text = "local d = lib.callback.await('shop:data', false, 1)\nprint(d.prce, d.stock)\nlocal m = lib.callback.await('shop:mixed', false)\nprint(m.amont)\nlib.callback.await('shop:buy', false, 1, 2)\nlib.callback.await('shop:buy', false, 'x')\nlocal ESX = exports.es_extended:getSharedObject()\nESX.TriggerServerCallback('shop:sell', function() end, 1, 2)\nESX.TriggerServerCallback('shop:sell', function() end, 1)\n";
+        write(&root, "shop/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &root.join("shop/c.lua"), &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-field" || l.code.starts_with("fivem/event-argument"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        let want = [
+            ("undefined-field", "prce"),
+            ("fivem/event-argument-count", "2"),
+            ("fivem/event-argument-type", "'x'"),
+            ("fivem/event-argument-count", "2"),
+        ];
+        assert_eq!(found, want);
+        // Completion on what is waited for.
+        let items = ws.members_of_expression(&root.join("shop/c.lua"), text, "d").unwrap_or_default();
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["price", "stock"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn misspelt_table_fields() {
         let root = std::env::temp_dir().join(format!("cfx-wsshape-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

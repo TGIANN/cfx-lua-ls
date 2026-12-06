@@ -34,6 +34,9 @@ pub enum Ref {
     Require(String),
     /// `exports.res:Name` / `exports['res']:Name`: the exported function.
     Export(String, String),
+    /// What the handlers of a callback return, by the net event it travels
+    /// as (`lib.callback.await('shop:buy')`: `__ox_cb_shop:buy`).
+    Callback(String),
     /// A value of a type a doc comment declares (`---@type xPlayer`,
     /// `---@return vector3`, a `---@class` local).
     Doc(DocType),
@@ -672,6 +675,9 @@ impl Builder<'_> {
             }
             CALL_EXPR => {
                 let Some(callee) = e.first_child() else { return Ref::Unknown };
+                if let Some(event) = self.callback(e, &callee, false).filter(|_| crate::plugin::callback_call(self.text[callee.text_range()].trim()).is_some_and(|c| c.returns)) {
+                    return Ref::Callback(event);
+                }
                 if callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range())) {
                     let a = args(e);
                     match &self.text[callee.text_range()] {
@@ -896,6 +902,22 @@ impl Builder<'_> {
             METHOD_CALL_EXPR => self.passed(n),
             _ => {}
         }
+    }
+
+    /// The net event of a callback call with a literal name that registers a
+    /// handler (`register`) or waits for its result.
+    fn callback(&self, call: &SyntaxNode, callee: &SyntaxNode, register: bool) -> Option<String> {
+        if callee.kind() != INDEX_EXPR {
+            return None;
+        }
+        // `local ESX = exports.es_extended:getSharedObject()` too.
+        callee.first_token().filter(|t| t.kind() == NAME)?;
+        let c = crate::plugin::callback_call(self.text[callee.text_range()].trim())?;
+        if c.register != register {
+            return None;
+        }
+        let name = args(call).first().and_then(|x| literal_string(self.text, x))?;
+        Some(format!("{}{name}", c.prefix))
     }
 
     /// `FileApi::passed`: the names and fields a call gets as arguments,
@@ -1186,6 +1208,14 @@ impl Builder<'_> {
                 }
                 _ => {}
             }
+        }
+        // A callback's handler (`lib.callback.register(name, fn)`): kept with
+        // the event handlers under the net event the callback travels as.
+        if let Some(event) = self.callback(call, &callee, true)
+            && let Some(rowan::NodeOrToken::Node(v)) = a.get(1)
+        {
+            let r = self.reference(v, 0);
+            self.api.event_handlers.push((event, r, false));
         }
         // A system's event functions (`aiLib.onClientEvent`); a callback
         // travels as the net event `<callback prefix><name>`.

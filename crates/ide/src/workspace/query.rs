@@ -606,6 +606,36 @@ impl<'a> Q<'a> {
                     self.resolve(&value, &vcx, out);
                 }
             }
+            Ref::Callback(event) => self.callback_results(event, cx, out),
+        }
+    }
+
+    /// What the handlers of a callback on the other side return (a call from
+    /// a client file gets the server's). Nothing while a resource named like
+    /// the callback (`shop:buy`: `shop`) cannot be read: its own handler may
+    /// be there.
+    fn callback_results(&self, event: &str, cx: &Cx, out: &mut Vec<Val>) {
+        let other = match cx.side {
+            FileSide::Client => FileSide::Server,
+            FileSide::Server => FileSide::Client,
+            _ => return,
+        };
+        let ws = self.ws;
+        let owner = event.split(':').next().unwrap_or("");
+        let unread = |id: usize| ws.resources[id].escrow || ws.resources[id].manifest.dynamic;
+        if ws.resources.iter().enumerate().any(|(id, r)| unread(id) && r.name.eq_ignore_ascii_case(owner)) {
+            return;
+        }
+        for file in ws.event_handler_files.get(event).into_iter().flatten() {
+            let hcx = self.cx_of(file, FileSide::Unknown);
+            if !matches!(hcx.side, FileSide::Shared) && hcx.side != other {
+                continue;
+            }
+            let Some(fapi) = self.api(file) else { continue };
+            for (_, handler, _) in fapi.event_handlers.iter().filter(|(n, ..)| n == event) {
+                let hcx = Cx { side: other, ..hcx.clone() };
+                self.resolve(&Ref::Call(Box::new(handler.clone())), &hcx, out);
+            }
         }
     }
 
@@ -1815,11 +1845,11 @@ impl Workspace {
             }
             match n.kind() {
                 CALL_EXPR => {
-                    let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
-                    let callee_name = &text[callee.text_range()];
                     if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay) {
                         push(code, range, message, None);
                     }
+                    let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
+                    let callee_name = &text[callee.text_range()];
                     if matches!(callee_name, "RegisterNetEvent" | "RegisterServerEvent") && cx.side == FileSide::Server {
                         if let Some(l) = self.net_event_local_only(&n, text, &cx, overlay) {
                             push("fivem/net-event-same-side", l.0, l.1, None);
@@ -2564,11 +2594,20 @@ impl Workspace {
     ) -> Option<(&'static str, crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let callee = call.first_child()?;
-        if !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
+        // A callback waited for (`lib.callback.await(name, delay, ...)`): its
+        // handlers on the other side, the server's getting the sender first
+        // (`ESX` may be a local).
+        let callback = crate::plugin::callback_call(text[callee.text_range()].trim()).filter(|c| !c.register);
+        if callback.is_none() && !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
             return None;
         }
         // Arguments before the handler's own: the name, the target, the rate.
         let (skip, side) = match &text[callee.text_range()] {
+            _ if let Some(c) = callback => match cx.side {
+                FileSide::Client => (c.skip, Some(FileSide::Server)),
+                FileSide::Server => (c.skip, Some(FileSide::Client)),
+                _ => return None,
+            },
             "TriggerEvent" => (1, None),
             "TriggerServerEvent" => (1, Some(FileSide::Server)),
             "TriggerLatentServerEvent" => (2, Some(FileSide::Server)),
@@ -2588,15 +2627,19 @@ impl Workspace {
         }
         let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
         let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
-        let name = crate::util::unquote(text[first.text_range()].trim())?;
-        if values.len() < skip || self.event_strings.contains_key(name) || self.ts_events.contains(name) || overlay.event_strings.iter().any(|n| n == name) {
+        let shown = crate::util::unquote(text[first.text_range()].trim())?;
+        // A callback's name is in a string at its registration too.
+        let repeated = callback.is_none() && (self.event_strings.contains_key(shown) || overlay.event_strings.iter().any(|n| n == shown));
+        if values.len() < skip || repeated || self.ts_events.contains(shown) {
             return None;
         }
+        let key = callback.map(|c| format!("{}{shown}", c.prefix));
+        let name = key.as_deref().unwrap_or(shown);
         let escrow = |res: Option<usize>| {
             res.is_some_and(|id| self.resources[id].escrow || self.duplicate_names.contains(&self.resources[id].name.to_lowercase()))
         };
         let named = |res: &str| self.by_name.get(&res.to_lowercase()).is_some_and(|&id| escrow(Some(id)));
-        if escrow(cx.res) || name.split(':').next().is_some_and(named) {
+        if escrow(cx.res) || shown.split(':').next().is_some_and(named) {
             return None;
         }
         let mut files: Vec<&str> =
@@ -2623,8 +2666,14 @@ impl Workspace {
             let fapi = q.api(file)?;
             for (_, handler, sender_first) in fapi.event_handlers.iter().filter(|(n, ..)| n == name) {
                 q.budget.set(BUDGET);
-                // ai-lib passes the sender's id before what was sent.
-                let shift = usize::from(*sender_first);
+                // ai-lib passes the sender's id before what was sent, and a
+                // server callback's handler gets it too.
+                let shift = match (callback, hcx.side) {
+                    (None, _) => usize::from(*sender_first),
+                    (Some(c), FileSide::Server) => c.shift.0,
+                    (Some(c), FileSide::Client) => c.shift.1?,
+                    _ => return None,
+                };
                 // A function, or a local holding one function (`local function buy`).
                 let func = match handler {
                     Ref::Func(id) => fapi.funcs.get(*id as usize),
@@ -2681,13 +2730,13 @@ impl Workspace {
         // more than the resource's own handler reads (`ox_inventory:usedItem`).
         if fewest_sent > max && carried > max && net {
             let range = crate::TextRange::new(sent[max].text_range().start(), sent.last()?.text_range().end());
-            return Some(("fivem/event-argument-count", range, format!("The handlers of `{name}` take {max} argument(s), but {} are sent.", sent.len())));
+            return Some(("fivem/event-argument-count", range, format!("The handlers of `{shown}` take {max} argument(s), but {} are sent.", sent.len())));
         }
         if sent.len() < min && !open {
             return Some((
                 "fivem/event-missing-arguments",
                 call.text_range(),
-                format!("The handlers of `{name}` require {min} argument(s), but {} are sent.", sent.len()),
+                format!("The handlers of `{shown}` require {min} argument(s), but {} are sent.", sent.len()),
             ));
         }
         // fivem/event-argument-type: a literal or table sent where every
@@ -2699,7 +2748,7 @@ impl Workspace {
                 continue;
             }
             let want = crate::luacats::view(wants[0]);
-            return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{name}` take `{want}` here, but a {kind} is sent.")));
+            return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but a {kind} is sent.")));
         }
         None
     }

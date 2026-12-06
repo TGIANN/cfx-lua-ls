@@ -108,6 +108,7 @@ documented examples it allows, so a new system's names belong in its plugin
 | `filter_members` | Takes members away from such a global in a state (ai-lib's client-only and server-only modules). |
 | `state_files` | More files a Lua state sees given the ones it does: what a library runs at start in every resource that loads it. |
 | `init_runs` | The files an `@res/init.lua` import runs at start, whose globals the importer sees (ox_lib's `Class`). |
+| `callback_call` | A call of the system's callback function that registers a handler or waits for its result (`lib.callback.register` / `lib.callback.await`, `ESX.RegisterServerCallback` / `ESX.TriggerServerCallback`): the arguments before what is sent, the handler's leading parameters on each side, whether the handler returns the result. The `fivem/event-argument-*` rules check what is sent against the handlers; a returned result has the handlers' return values (completion, hover, `undefined-field`). |
 | `event_call`, `callback_prefix` | What a call of the system's event or callback function does (handler, trigger, callback, which argument is the sender), and the net event prefix its callbacks travel as. Used by `events`, completion and hover. |
 | `file_facts` | What the plugin reads from a file's text once per edit, one value per kind of fact. Other hooks read them back with `Workspace::resource_file_facts::<T>()`; a change resets what depends on them. |
 | `file_lints` | Rules over a whole file that need the workspace (other files, exports, locale keys). |

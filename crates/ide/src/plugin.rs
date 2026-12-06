@@ -104,6 +104,14 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// A call of one of the system's callback functions that registers a
+    /// handler returning the result (`lib.callback.register(name, fn)`) or
+    /// waits for that result (`lib.callback.await(name, ...)`), by its callee.
+    /// Read while a file is summarized: built-in plugins only.
+    fn callback_call(&self, _callee: &str) -> Option<CallbackCall> {
+        None
+    }
+
     /// Whether the system is in this file's Lua state (`info`: the file's).
     fn active(&self, _ws: &crate::workspace::Workspace, _path: &std::path::Path, _info: &crate::workspace::FileInfo) -> bool {
         false
@@ -297,6 +305,30 @@ pub(crate) struct EventCall {
     pub sender_first: bool,
     /// Triggered towards the server.
     pub server_bound: bool,
+}
+
+/// A callback function of a system ([`Plugin::callback_call`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CallbackCall {
+    /// Registers the handler (the second argument); else waits for its result.
+    pub register: bool,
+    /// The callback's key is this + the name written (the net event it
+    /// travels as, where it has its own).
+    pub prefix: &'static str,
+    /// Arguments of the waiting call before what the handler gets (the name,
+    /// a delay or the result's function).
+    pub skip: usize,
+    /// Parameters a handler takes before what was sent: on the server (the
+    /// sender, the result's function), on the client (`None`: no client
+    /// handlers).
+    pub shift: (usize, Option<usize>),
+    /// The handler returns the result (else it calls a function it is given).
+    pub returns: bool,
+}
+
+/// The callback function a callee is, from the built-in plugins.
+pub(crate) fn callback_call(callee: &str) -> Option<CallbackCall> {
+    crate::plugins::ALL.iter().find_map(|p| p.callback_call(callee))
 }
 
 /// The event function a callee is, from the built-in plugins.

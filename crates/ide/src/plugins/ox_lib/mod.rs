@@ -28,6 +28,17 @@ impl Plugin for OxLib {
         RULES
     }
 
+    /// `lib.callback.register(name, fn)` / `lib.callback.await(name, ...)`:
+    /// ox_lib sends the call as the net event `__ox_cb_<name>`.
+    fn callback_call(&self, callee: &str) -> Option<crate::plugin::CallbackCall> {
+        let register = match callee {
+            "lib.callback.register" => true,
+            "lib.callback.await" => false,
+            _ => return None,
+        };
+        Some(crate::plugin::CallbackCall { register, prefix: "__ox_cb_", skip: 2, shift: (1, Some(0)), returns: true })
+    }
+
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
     }

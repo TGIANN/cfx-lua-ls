@@ -43,6 +43,17 @@ impl Plugin for QbCore {
         items::item_lists(ws, out);
     }
 
+    /// `QBCore.Functions.CreateCallback(name, function(source, cb, ...))` /
+    /// `QBCore.Functions.TriggerCallback(name, cb, ...)`: the result goes to `cb`.
+    fn callback_call(&self, callee: &str) -> Option<crate::plugin::CallbackCall> {
+        let register = match callee {
+            "QBCore.Functions.CreateCallback" => true,
+            "QBCore.Functions.TriggerCallback" => false,
+            _ => return None,
+        };
+        Some(crate::plugin::CallbackCall { register, prefix: "__qb_cb_", skip: 2, shift: (2, None), returns: false })
+    }
+
     fn rules(&self) -> &'static [Rule] {
         RULES
     }

@@ -32,6 +32,17 @@ impl Plugin for EsExtended {
         }
     }
 
+    /// `ESX.RegisterServerCallback(name, function(source, cb, ...))` /
+    /// `ESX.TriggerServerCallback(name, cb, ...)`: the result goes to `cb`.
+    fn callback_call(&self, callee: &str) -> Option<crate::plugin::CallbackCall> {
+        let register = match callee {
+            "ESX.RegisterServerCallback" => true,
+            "ESX.TriggerServerCallback" => false,
+            _ => return None,
+        };
+        Some(crate::plugin::CallbackCall { register, prefix: "__esx_cb_", skip: 2, shift: (2, None), returns: false })
+    }
+
     fn rules(&self) -> &'static [Rule] {
         RULES
     }
