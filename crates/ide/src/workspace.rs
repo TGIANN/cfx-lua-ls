@@ -1804,16 +1804,17 @@ Fields.number('z')
         write(
             &root,
             "shop/s.lua",
-            "lib.callback.register('shop:data', function(source, id)\n  return { price = 10, stock = 2 }\nend)\nlib.callback.register('shop:mixed', function(source)\n  if source then return GetOther() end\n  return { amount = 1 }\nend)\n---@param source number\n---@param amount integer\nlib.callback.register('shop:buy', function(source, amount) return true end)\nlocal ESX = exports.es_extended:getSharedObject()\n---@param source number\n---@param cb function\n---@param amount integer\nESX.RegisterServerCallback('shop:sell', function(source, cb, amount) cb(true) end)\n",
+            "lib.callback.register('shop:data', function(source, id)\n  return { price = 10, stock = 2 }\nend)\nlib.callback.register('shop:mixed', function(source)\n  if source then return GetOther() end\n  return { amount = 1 }\nend)\n---@param source number\n---@param amount integer\nlib.callback.register('shop:buy', function(source, amount) return true end)\nlocal ESX = exports.es_extended:getSharedObject()\n---@param source number\n---@param cb function\n---@param amount integer\nESX.RegisterServerCallback('shop:sell', function(source, cb, amount) cb(true) end)\n---@class ShopItem\n---@field price integer\n---@param source number\n---@return ShopItem\nlib.callback.register('shop:item', function(source) return { price = 1 } end)\n",
         );
-        let text = "local d = lib.callback.await('shop:data', false, 1)\nprint(d.prce, d.stock)\nlocal m = lib.callback.await('shop:mixed', false)\nprint(m.amont)\nlib.callback.await('shop:buy', false, 1, 2)\nlib.callback.await('shop:buy', false, 'x')\nlocal ESX = exports.es_extended:getSharedObject()\nESX.TriggerServerCallback('shop:sell', function() end, 1, 2)\nESX.TriggerServerCallback('shop:sell', function() end, 1)\n";
+        // A documented handler: its `---@return` reaches the type inference.
+        let text = "local d = lib.callback.await('shop:data', false, 1)\nprint(d.prce, d.stock)\nlocal m = lib.callback.await('shop:mixed', false)\nprint(m.amont)\nlib.callback.await('shop:buy', false, 1, 2)\nlib.callback.await('shop:buy', false, 'x')\nlocal ESX = exports.es_extended:getSharedObject()\nESX.TriggerServerCallback('shop:sell', function() end, 1, 2)\nESX.TriggerServerCallback('shop:sell', function() end, 1)\n---@param x string\nlocal function g(x) end\nlocal it = lib.callback.await('shop:item', false)\ng(it.price)\n";
         write(&root, "shop/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
         let n = crate::names(&p, text);
         let found: Vec<(&str, &str)> = lint_file(&ws, &root.join("shop/c.lua"), &p, text, &n, &LintConfig::default())
             .into_iter()
-            .filter(|l| l.code == "undefined-field" || l.code.starts_with("fivem/event-argument"))
+            .filter(|l| l.code == "undefined-field" || l.code == "param-type-mismatch" || l.code.starts_with("fivem/event-argument"))
             .map(|l| (l.code, &text[l.range]))
             .collect();
         let want = [
@@ -1821,6 +1822,7 @@ Fields.number('z')
             ("fivem/event-argument-count", "2"),
             ("fivem/event-argument-type", "'x'"),
             ("fivem/event-argument-count", "2"),
+            ("param-type-mismatch", "it.price"),
         ];
         assert_eq!(found, want);
         // Completion on what is waited for.

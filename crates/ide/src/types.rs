@@ -6225,7 +6225,7 @@ impl<'a> Infer<'a> {
         }
         // The root name is the global here, or the file's one local of that name
         // (`local send = NuiSend`), not a local shadowing either.
-        let funs = self.ext_calls.get(&key)?;
+        let funs = callback_key(self.text, call).and_then(|k| self.ext_calls.get(&k)).or_else(|| self.ext_calls.get(&key))?;
         let root = callee.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
         match self.ref_at(root.text_range()).map(|r| r.target) {
             Some(Target::Decl(d)) if !lone_local(self.names, d) => None,
@@ -7263,6 +7263,16 @@ pub(crate) fn ext_call_key(text: &str, call: &SyntaxNode) -> Option<String> {
         key.push_str(crate::api::method_name(call)?.text());
     }
     Some(key)
+}
+
+/// A callback waited for (`lib.callback.await('shop:data', ...)`) by the
+/// callback, whose handlers give what it returns.
+pub(crate) fn callback_key(text: &str, call: &SyntaxNode) -> Option<String> {
+    let callee = call.first_child().filter(|_| call.kind() == CALL_EXPR)?;
+    let c = crate::plugin::callback_call(text[callee.text_range()].trim()).filter(|c| !c.register && c.returns)?;
+    let first = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|a| a.kind() == LITERAL_EXPR)?;
+    let name = crate::util::unquote(text[first.text_range()].trim())?;
+    Some(format!("{}{name}", c.prefix))
 }
 
 /// One type when every overload kept agrees on it.

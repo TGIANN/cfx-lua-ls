@@ -220,7 +220,7 @@ pub(crate) fn check_cmd(args: &[String]) {
     // `--coverage`: `no-unknown` counts the locals of unknown type; shown only
     // when the settings turn it on.
     let show_unknown = config.lint.severity.get("no-unknown").is_some_and(Option::is_some) && !config.lint.disable.contains("no-unknown");
-    if coverage {
+    if coverage && !show_unknown {
         config.lint.disable.remove("no-unknown");
         config.lint.severity.insert("no-unknown".to_string(), Some(Severity::Hint));
     }

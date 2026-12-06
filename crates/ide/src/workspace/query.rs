@@ -610,6 +610,41 @@ impl<'a> Q<'a> {
         }
     }
 
+    /// What a callback waited for returns, for the type inference: the
+    /// `---@return` types its handlers on the other side agree on, when every
+    /// handler is a documented function of the caller's resource (not escrow).
+    pub(crate) fn callback_returns(&self, cx: &Cx, event: &str) -> Option<Vec<DocType>> {
+        let other = match cx.side {
+            FileSide::Client => FileSide::Server,
+            FileSide::Server => FileSide::Client,
+            _ => return None,
+        };
+        let res = cx.res?;
+        if self.ws.resources[res].escrow || self.ws.resources[res].manifest.dynamic {
+            return None;
+        }
+        let mut rets: Option<Vec<DocType>> = None;
+        for file in self.ws.event_handler_files.get(event)? {
+            let hcx = self.cx_of(file, FileSide::Unknown);
+            if !matches!(hcx.side, FileSide::Shared) && hcx.side != other {
+                continue;
+            }
+            if hcx.res != Some(res) {
+                return None;
+            }
+            let fapi = self.api(file)?;
+            for (_, handler, _) in fapi.event_handlers.iter().filter(|(n, ..)| n == event) {
+                let Ref::Func(id) = handler else { return None };
+                let f = fapi.funcs.get(*id as usize)?;
+                if f.returns.is_empty() || rets.as_ref().is_some_and(|r| *r != f.returns) {
+                    return None;
+                }
+                rets = Some(f.returns.clone());
+            }
+        }
+        rets
+    }
+
     /// What the handlers of a callback on the other side return (a call from
     /// a client file gets the server's). Nothing while a resource named like
     /// the callback (`shop:buy`: `shop`) cannot be read: its own handler may
@@ -1616,8 +1651,16 @@ impl Workspace {
         let mut tried: HashSet<String> = HashSet::new();
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, Some((k.as_str(), overlay)));
+        // Callbacks waited for: the waiting function as documented, with what
+        // the callback's handlers return.
+        let mut callbacks: Vec<(String, String)> = Vec::new();
         for call in parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
             let Some(key) = crate::types::ext_call_key(text, &call) else { continue };
+            if let Some(cb) = crate::types::callback_key(text, &call)
+                && !callbacks.iter().any(|(c, _)| *c == cb)
+            {
+                callbacks.push((cb, key.clone()));
+            }
             if tried.contains(&key) {
                 continue;
             }
@@ -1730,6 +1773,18 @@ impl Workspace {
                 }
             }
             out.push((key, funs));
+        }
+        for (cb, key) in callbacks {
+            let Some(rets) = q.callback_returns(&cx, &cb) else { continue };
+            let rets: Vec<_> = rets.into_iter().map(|t| crate::luacats::FunRet { ty: t, name: None, optional: false }).collect();
+            // Any arguments when the waiting function has no docs: the handler's
+            // parameters are checked by fivem/event-argument-*.
+            let any = || vec![FunType { params: vec![crate::luacats::FunParam { name: "...".to_string(), ty: None, optional: true }], rets: Vec::new(), is_async: false }];
+            let mut funs = out.iter().find(|(k, _)| *k == key).map_or_else(any, |(_, f)| f.clone());
+            for g in &mut funs {
+                g.rets = rets.clone();
+            }
+            out.push((cb, funs));
         }
         out
     }
