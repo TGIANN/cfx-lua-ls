@@ -1801,9 +1801,11 @@ Fields.number('z')
         // flagged with the fix. Not a field set elsewhere, through a string key,
         // on a global also set from a call, a local set again, nor far names.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 'config.lua', 'other.lua', 'main.lua' }\n");
-        write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\n");
-        write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\n");
-        let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
+        write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\nA = { water = 1 }\nB = { water = 1 }\nC = { water = 1 }\nD = { water = 1 }\n");
+        // Filled some other way: a computed key, a metatable, a function given
+        // it, a computed key through a local.
+        write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\nfor k, v in pairs(GetData()) do A[k] = v end\nsetmetatable(B, mt)\nMerge(C, GetData())\nlocal d = D\nd[GetKey()] = 1\n");
+        let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nprint(A.watr, B.watr, C.watr, D.watr)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
         write(&root, "app/main.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);

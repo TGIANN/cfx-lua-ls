@@ -183,6 +183,10 @@ pub struct FileApi {
     /// String literals that are a Lua name (`'seat'`), each once: a field a
     /// table may get through a key (`cache:set('seat', i)`, `t[k] = v`).
     pub name_strings: Vec<String>,
+    /// Tables handed to a function that may add fields to them (`Merge(Config,
+    /// t)`, `setmetatable(Config, mt)`, `rawset`): not a Lua or FiveM library
+    /// function that only reads them.
+    pub passed: Vec<Ref>,
     /// The `---@class` blocks of the file.
     pub classes: Vec<ClassDef>,
     /// Values a `---@class` comment names (`---@class xPlayer` above
@@ -240,6 +244,7 @@ impl FileApi {
             && self.fired_locally == other.fired_locally
             && self.event_strings == other.event_strings
             && self.name_strings == other.name_strings
+            && self.passed == other.passed
             && self.ret == other.ret
             && self.exports_from == other.exports_from
             && self.dynamic_exports == other.dynamic_exports
@@ -884,8 +889,37 @@ impl Builder<'_> {
                     self.func_tags(f, &tags);
                 }
             }
-            CALL_EXPR => self.call(n),
+            CALL_EXPR => {
+                self.passed(n);
+                self.call(n);
+            }
+            METHOD_CALL_EXPR => self.passed(n),
             _ => {}
+        }
+    }
+
+    /// `FileApi::passed`: the names and fields a call gets as arguments,
+    /// unless the callee is a library function other than `setmetatable` and
+    /// `rawset`.
+    fn passed(&mut self, call: &SyntaxNode) {
+        let Some(callee) = call.first_child() else { return };
+        if call.kind() == CALL_EXPR && matches!(callee.kind(), NAME_EXPR | INDEX_EXPR) {
+            let name = &self.text[callee.text_range()];
+            let root = callee.first_token().filter(|t| t.kind() == NAME);
+            let global = root.is_some_and(|t| is_global(self.names, t.text_range()));
+            if global && !matches!(name, "setmetatable" | "rawset") && crate::library::library().get(name).iter().next().is_some() {
+                return;
+            }
+        }
+        for a in args(call) {
+            let rowan::NodeOrToken::Node(a) = a else { continue };
+            if !matches!(a.kind(), NAME_EXPR | INDEX_EXPR) {
+                continue;
+            }
+            let r = self.reference(&a, 0);
+            if matches!(r, Ref::Global(_) | Ref::Local(_) | Ref::Field(..)) {
+                self.api.passed.push(r);
+            }
         }
     }
 
@@ -1337,6 +1371,8 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
             }
         }
     }
+    let mut seen = std::collections::HashSet::new();
+    b.api.passed.retain(|r| seen.insert(r.clone()));
     // Event-like strings that are not the name argument of an event call.
     let calls: std::collections::HashSet<u32> =
         b.api.events_handled.iter().chain(&b.api.events_triggered).map(|(_, o)| *o).collect();

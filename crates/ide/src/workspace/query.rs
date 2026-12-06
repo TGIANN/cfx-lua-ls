@@ -903,6 +903,14 @@ impl<'a> Q<'a> {
         }
     }
 
+    /// A computed write (`t[k] = v`) on the table or another name of it.
+    fn computed_write(&self, a: &Anchor, seen: &mut HashSet<Anchor>) -> bool {
+        if !seen.insert(a.clone()) || !self.step() {
+            return false;
+        }
+        self.defs(a, true).iter().any(|(d, _)| d.path.last().is_some_and(|n| n == "[]")) || self.aliases(a, false).iter().any(|al| self.computed_write(al, seen))
+    }
+
     fn members(&self, a: &Anchor, out: &mut Vec<Member>, seen: &mut HashSet<Anchor>) {
         if !seen.insert(a.clone()) || !self.step() || out.len() >= MAX_MEMBERS {
             return;
@@ -2112,7 +2120,17 @@ impl Workspace {
             return out;
         }
         let lib = crate::library::library();
-        let mut tables: HashMap<String, Option<Vec<String>>> = HashMap::new();
+        // By chain: the table's field names and what it resolves to.
+        type Shape = Option<(Vec<String>, Vec<Anchor>)>;
+        let mut tables: HashMap<String, Shape> = HashMap::new();
+        // The same table seen from another file (a global from another side).
+        let same = |a: &Anchor, b: &Anchor| {
+            a.path == b.path
+                && match (&a.base, &b.base) {
+                    (Base::Global { res: r1, name: n1, .. }, Base::Global { res: r2, name: n2, .. }) => r1 == r2 && n1 == n2,
+                    (x, y) => x == y,
+                }
+        };
         let mut written: Option<HashSet<&str>> = None;
         for n in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
             let Some(f) = crate::lint::field_name(&n) else { continue };
@@ -2145,13 +2163,14 @@ impl Workspace {
                         q.members(a, &mut ms, &mut seen);
                     }
                 }
-                // Cut short: the list may miss fields.
-                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 {
+                // Cut short: the list may miss fields. `[]`: a computed write.
+                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 || vals.iter().any(|v| matches!(v, Val::Anchor(a) if q.computed_write(a, &mut HashSet::new()))) {
                     return None;
                 }
-                Some(ms.into_iter().map(|m| m.name).collect())
+                let anchors: Vec<Anchor> = vals.into_iter().filter_map(|v| if let Val::Anchor(a) = v { Some(a) } else { None }).collect();
+                Some((ms.into_iter().map(|m| m.name).collect::<Vec<_>>(), anchors))
             });
-            let Some(members) = members.as_ref() else { continue };
+            let Some((members, anchors)) = members.as_ref() else { continue };
             if members.iter().any(|m| m == last) {
                 continue;
             }
@@ -2168,7 +2187,26 @@ impl Workspace {
             if written.contains(last.as_str()) {
                 continue;
             }
-            if let Some(near) = near_field(last, members) {
+            let Some(near) = near_field(last, members) else { continue };
+            // Handed to a function that may add to it (only now: rare).
+            let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
+            let given = self.files.iter().filter(|(f, e)| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k).any(|(f, _)| {
+                let fcx = q.cx_of(f, cx.side);
+                q.api(f).is_some_and(|a| {
+                    // And a computed write through a local (`local d = Config; d[k] = v`).
+                    let computed = a.defs.iter().filter(|d| matches!(d.owner, Owner::Local(_)) && d.path.last().is_some_and(|n| n == "[]")).filter_map(|d| {
+                        let start = a.defs.iter().find(|s| s.owner == d.owner && s.path.is_empty())?;
+                        Some(d.path[..d.path.len() - 1].iter().fold(start.value.clone(), |r, f| Ref::Field(Box::new(r), f.clone())))
+                    });
+                    a.passed.iter().cloned().chain(computed).any(|p| {
+                        q.budget.set(BUDGET);
+                        let mut vs = Vec::new();
+                        q.resolve(&p, &fcx, &mut vs);
+                        vs.iter().any(|v| matches!(v, Val::Anchor(a) if anchors.iter().any(|b| same(a, b))))
+                    })
+                })
+            });
+            if !given {
                 out.push((f.text_range(), near));
             }
         }
