@@ -239,7 +239,9 @@ cfx-lua-ls check path/to/resources
 
 Every resource is read with its manifest; escrow-encrypted files are skipped.
 `--format sarif` writes SARIF 2.1.0, `--fix` applies the quick fixes in place,
-`--fail-on <level>` sets the exit code for CI. All options are in
+`--fail-on <level>` sets the exit code for CI, `--strict` turns on the stricter
+type checks and fails on warnings, `--coverage` reports how many locals have a
+known type (`--min-coverage 90` fails under 90 %). All options are in
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md#check-options).
 
 ```sh

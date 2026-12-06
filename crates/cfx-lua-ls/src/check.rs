@@ -1,6 +1,7 @@
 //! `cfx-lua-ls check <folder-or-file>...`: every diagnostic the server would show,
 //! for the terminal (`text`), for tools and AI agents (`json`) or for code
-//! scanning (`sarif`). Exit code 1 when a diagnostic reaches `--fail-on`.
+//! scanning (`sarif`). Exit code 1 when a diagnostic reaches `--fail-on`, or the
+//! type coverage is under `--min-coverage`.
 
 use cfx_lua_ide::lint::{Lint, RULES, Severity};
 use cfx_lua_ide::workspace::{Workspace, lint_file};
@@ -166,8 +167,11 @@ pub(crate) fn check_cmd(args: &[String]) {
     let mut format = "text".to_string();
     let mut all_files = false;
     let mut fix = false;
+    let mut strict = false;
+    let mut coverage = false;
+    let mut min_coverage: Option<f64> = None;
     let mut min = Severity::Warning;
-    let mut fail_on = Severity::Error;
+    let mut fail_on: Option<Severity> = None;
     let mut paths = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -180,9 +184,15 @@ pub(crate) fn check_cmd(args: &[String]) {
         match a.as_str() {
             "--format" => format = value("--format"),
             "--level" => min = level(&value("--level")).unwrap_or_else(|| usage()),
-            "--fail-on" => fail_on = level(&value("--fail-on")).unwrap_or_else(|| usage()),
+            "--fail-on" => fail_on = Some(level(&value("--fail-on")).unwrap_or_else(|| usage())),
             "--all-files" => all_files = true,
             "--fix" => fix = true,
+            "--strict" => strict = true,
+            "--coverage" => coverage = true,
+            "--min-coverage" => {
+                min_coverage = Some(value("--min-coverage").trim_end_matches('%').parse().unwrap_or_else(|_| usage()));
+                coverage = true;
+            }
             s if s.starts_with("--") => usage(),
             _ => paths.push(PathBuf::from(a)),
         }
@@ -200,8 +210,20 @@ pub(crate) fn check_cmd(args: &[String]) {
     }
     let skipped = before - files.len();
     let folders: Vec<PathBuf> = paths.iter().filter(|p| p.is_dir()).cloned().collect();
-    let config = crate::config::load(&folders, None);
+    let mut config = crate::config::load(&folders, None);
     crate::config::use_plugins(&mut ws, &config);
+    // `--strict`: `cfx.strict` (TypeScript's `strict`), and warnings fail.
+    if strict {
+        crate::config::apply(&mut config, &json!({ "cfx.strict": true }));
+    }
+    let fail_on = fail_on.unwrap_or(if strict { Severity::Warning } else { Severity::Error });
+    // `--coverage`: `no-unknown` counts the locals of unknown type; shown only
+    // when the settings turn it on.
+    let show_unknown = config.lint.severity.get("no-unknown").is_some_and(Option::is_some) && !config.lint.disable.contains("no-unknown");
+    if coverage {
+        config.lint.disable.remove("no-unknown");
+        config.lint.severity.insert("no-unknown".to_string(), Some(Severity::Hint));
+    }
     if fix {
         // Only UTF-8 files: a lossy read written back would change the bytes.
         let done: Vec<usize> = files
@@ -215,13 +237,19 @@ pub(crate) fn check_cmd(args: &[String]) {
             .collect();
         eprintln!("{} fixes applied in {} files", done.iter().sum::<usize>(), done.len());
     }
-    let mut found: Vec<Found> = files
+    let per_file: Vec<(Vec<Found>, usize)> = files
         .par_iter()
-        .flat_map_iter(|f| {
+        .map(|f| {
             let text = std::fs::read(f).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-            diagnose(&ws, f, &text, &config)
+            let locals = if coverage { typed_locals(&text) } else { 0 };
+            (diagnose(&ws, f, &text, &config), locals)
         })
-        .filter(|f| f.severity <= min)
+        .collect();
+    let cover = coverage.then(|| Coverage::of(&ws, &files, &per_file));
+    let mut found: Vec<Found> = per_file
+        .into_iter()
+        .flat_map(|(f, _)| f)
+        .filter(|f| f.severity <= min && (show_unknown || f.code != "no-unknown"))
         .collect();
     found.sort_by(|a, b| (&a.file, a.range).cmp(&(&b.file, b.range)));
     let base = std::env::current_dir().unwrap_or_default();
@@ -230,6 +258,9 @@ pub(crate) fn check_cmd(args: &[String]) {
             let mut summary = json!({ "files": files.len(), "skipped": skipped });
             for s in [Severity::Error, Severity::Warning, Severity::Information, Severity::Hint] {
                 summary[severity_name(s)] = json!(found.iter().filter(|f| f.severity == s).count());
+            }
+            if let Some(c) = &cover {
+                summary["coverage"] = c.to_json();
             }
             let list: Vec<Value> = found.iter().map(|f| to_json(f, &base)).collect();
             println!("{}", json!({ "diagnostics": list, "summary": summary }));
@@ -261,11 +292,69 @@ pub(crate) fn check_cmd(args: &[String]) {
             for (code, n) in counts {
                 eprintln!("  {n:>6}  {code}");
             }
+            if let Some(c) = &cover {
+                c.print();
+            }
         }
         _ => usage(),
     }
-    if found.iter().any(|f| f.severity <= fail_on) {
+    let low = cover.as_ref().zip(min_coverage).is_some_and(|(c, m)| c.percent() < m);
+    if low {
+        eprintln!("type coverage {:.1}% is under --min-coverage {}%", cover.as_ref().map_or(0.0, Coverage::percent), min_coverage.unwrap_or(0.0));
+    }
+    if low || found.iter().any(|f| f.severity <= fail_on) {
         std::process::exit(1);
+    }
+}
+
+/// The locals `no-unknown` looks at (not `_`): what the coverage counts.
+fn typed_locals(text: &str) -> usize {
+    if cfx_lua_ide::is_escrow(text) {
+        return 0;
+    }
+    let parse = cfx_lua_ide::parse(text);
+    let names = cfx_lua_ide::names(&parse, text);
+    names.decls.iter().filter(|d| matches!(d.kind, cfx_lua_ide::DeclKind::Local | cfx_lua_ide::DeclKind::ForVar) && d.name != "_").count()
+}
+
+/// Type coverage (TypeScript's `type-coverage`): the share of locals whose
+/// type the inference knows, overall and by resource.
+struct Coverage {
+    locals: usize,
+    unknown: usize,
+    /// (resource, locals, unknown), most unknown locals first.
+    resources: Vec<(String, usize, usize)>,
+}
+
+impl Coverage {
+    fn of(ws: &Workspace, files: &[PathBuf], per_file: &[(Vec<Found>, usize)]) -> Coverage {
+        let mut by: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
+        for (f, (found, locals)) in files.iter().zip(per_file) {
+            let unknown = found.iter().filter(|x| x.code == "no-unknown").count();
+            let res = ws.info(f).resource.clone().unwrap_or_else(|| "(no resource)".to_string());
+            let e = by.entry(res).or_default();
+            e.0 += locals;
+            e.1 += unknown.min(*locals);
+        }
+        let mut resources: Vec<(String, usize, usize)> = by.into_iter().filter(|(_, (l, _))| *l > 0).map(|(r, (l, u))| (r, l, u)).collect();
+        resources.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+        Coverage { locals: resources.iter().map(|r| r.1).sum(), unknown: resources.iter().map(|r| r.2).sum(), resources }
+    }
+
+    fn percent(&self) -> f64 {
+        if self.locals == 0 { 100.0 } else { 100.0 * (self.locals - self.unknown) as f64 / self.locals as f64 }
+    }
+
+    fn print(&self) {
+        eprintln!("type coverage: {:.1}% ({} of {} locals typed)", self.percent(), self.locals - self.unknown, self.locals);
+        for (r, l, u) in self.resources.iter().filter(|r| r.2 > 0).take(10) {
+            eprintln!("  {:>5.1}%  {r} ({u} of {l} unknown)", 100.0 * (l - u) as f64 / *l as f64);
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        let resources: Vec<Value> = self.resources.iter().map(|(r, l, u)| json!({ "resource": r, "locals": l, "unknown": u })).collect();
+        json!({ "percent": (self.percent() * 10.0).round() / 10.0, "locals": self.locals, "unknown": self.unknown, "resources": resources })
     }
 }
 
@@ -318,7 +407,7 @@ fn sarif(found: &[Found], base: &Path) -> Value {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: cfx-lua-ls check <folder-or-file>... [--format text|json|sarif] [--level error|warning|information|hint] [--fail-on error|warning|information|hint] [--all-files] [--fix]"
+        "usage: cfx-lua-ls check <folder-or-file>... [--format text|json|sarif] [--level error|warning|information|hint] [--fail-on error|warning|information|hint] [--all-files] [--fix] [--strict] [--coverage] [--min-coverage <percent>]"
     );
     std::process::exit(2);
 }
@@ -393,4 +482,18 @@ pub(crate) fn stream_cmd(args: &[String]) {
 fn stream_usage() -> ! {
     eprintln!("usage: cfx-lua-ls stream <folder>... [--format text|json] [--fail-on error|warning]");
     std::process::exit(2);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coverage_counts() {
+        // Locals and loop variables, not `_`, parameters or local functions.
+        assert_eq!(typed_locals("local a, _ = 1, 2\nfor i = 1, 2 do end\nlocal function f(p) local b = p end\n"), 3);
+        let c = Coverage { locals: 8, unknown: 2, resources: Vec::new() };
+        assert_eq!(c.percent(), 75.0);
+        assert_eq!(Coverage { locals: 0, unknown: 0, resources: Vec::new() }.percent(), 100.0);
+    }
 }

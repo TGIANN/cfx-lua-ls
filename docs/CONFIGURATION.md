@@ -103,6 +103,9 @@ workspace resource of the same name wins over its library copy.
 |---|---|
 | `--format text\|json\|sarif` | SARIF 2.1.0 for GitHub code scanning |
 | `--level <severity>` | lowest level reported (default `warning`) |
-| `--fail-on <severity>` | exit 1 at this level or above (default `error`) |
+| `--fail-on <severity>` | exit 1 at this level or above (default `error`, `warning` with `--strict`) |
+| `--strict` | as `"cfx.strict": true` ([below](#cfxstrict)), and warnings fail the run |
+| `--coverage` | type coverage: the share of locals whose type is known (the locals `no-unknown` looks at), overall and for the ten resources with the most locals of unknown type; in `json` under `summary.coverage` |
+| `--min-coverage <percent>` | `--coverage`, and exit 1 when it is lower |
 | `--fix` | apply the quick fixes in place |
 | `--all-files` | also check files no manifest loads |
