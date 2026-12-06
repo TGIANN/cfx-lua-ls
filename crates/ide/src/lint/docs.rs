@@ -101,7 +101,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "need-check-nil",
-        "A local used as an object (`x.f`, `x:m()`, `x()`) or written key (`t[x] = v`) that may still be nil there: its doc comment says so (`---@type T?`, `---@param x? T`) and no check before it rules nil out (`if x`, `x and`, `if not x then return end`, `type(x) == 'table'`, `assert(x)`). `x?.f` is checked by the operator. Deviation from LuaLS: upvalues read inside another function are not checked, and locals typed only by their values never are. Known gaps that still warn: a flag guarding the local (`local ok = x and f(x)`, then `if ok then x.y end`) and a loop bounded by `#(x or {})`.",
+        "A local used as an object (`x.f`, `x:m()`, `x()`) or written key (`t[x] = v`) that may still be nil there: its doc comment says so (`---@type T?`, `---@param x? T`) and no check before it rules nil out (`if x`, `x and`, `if not x then return end`, `type(x) == 'table'`, `assert(x)`, `while not x do x = f() end`, a test kept in a local: `local ok = x and f(x)`, then `if ok then x.y end`). `x?.f` is checked by the operator. Deviation from LuaLS: upvalues read inside another function are not checked, and locals typed only by their values never are. A known gap that still warns: a loop bounded by `#(x or {})`.",
     ),
     (
         "inject-field",
