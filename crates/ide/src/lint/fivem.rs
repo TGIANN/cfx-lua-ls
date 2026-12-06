@@ -210,6 +210,7 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
     renamed_native(l, &path, callee_r);
     enhanced_native(l, &path, callee_r, call);
     native_arg_types(l, &path, &args);
+    native_handles(l, &path, &args);
 }
 
 /// param-type-mismatch on a native: a string or a function given for an
@@ -266,6 +267,94 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
             l.push("param-type-mismatch", arg.text_range(), format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`)."));
         }
     }
+}
+
+/// param-type-mismatch on a native: a handle of one kind given where the
+/// native takes another (`SetPedArmour(GetVehiclePedIsIn(ped), 100)`,
+/// `GetEntityCoords(PlayerId())`), the kinds from docs.fivem.net's data. The
+/// value is a native's call, or a local set once from one; a ped, vehicle or
+/// object fits an entity and an entity may be any of them.
+fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
+    if l.ctx.game == Game::Rdr3 || path.contains('.') || own_global(l, path) {
+        return;
+    }
+    let Some(side) = handle_side(l) else { return };
+    let facts = crate::library::native_facts();
+    let Some(kinds) = facts.handle_kinds(path, side) else { return };
+    let lib = library();
+    let params = lib.get(path).iter().find(|i| i.origin == Origin::Native && i.function).map(|i| lib.params(i)).unwrap_or_default();
+    for (i, arg) in args.iter().enumerate() {
+        if arg.kind() == VARARG_EXPR {
+            return;
+        }
+        let Some(want) = kinds.get(i + 1).copied().flatten() else { continue };
+        let Some((got, from)) = handle_of(l, arg, side) else { continue };
+        let fits = got == want || (want == "Entity" && ENTITIES.contains(&got)) || (got == "Entity" && ENTITIES.contains(&want));
+        if !fits {
+            let name = params.get(i).map_or(String::new(), |(n, _)| n.trim_end_matches('?').to_string());
+            l.push(
+                "param-type-mismatch",
+                arg.text_range(),
+                format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`): `{from}` returns a {} handle.", got.to_lowercase()),
+            );
+        }
+    }
+}
+
+/// Handles that are entities.
+const ENTITIES: [&str; 3] = ["Ped", "Vehicle", "Object"];
+
+fn handle_side(l: &Linter) -> Option<Side> {
+    match l.ctx.side {
+        FileSide::Client => Some(Side::Client),
+        FileSide::Server => Some(Side::Server),
+        FileSide::Shared => Some(Side::Shared),
+        FileSide::Unknown => None,
+    }
+}
+
+/// The handle kind of a value and the native it comes from: that native's
+/// call, or a local set once from one (`local veh = GetVehiclePedIsIn(ped)`).
+fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, String)> {
+    let call = match e.kind() {
+        CALL_EXPR => e.clone(),
+        NAME_EXPR => {
+            let r = l.names.refs.iter().find(|r| r.range == e.text_range())?;
+            let Target::Decl(d) = r.target else { return None };
+            if l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write) {
+                return None;
+            }
+            local_init(l, d)?
+        }
+        _ => return None,
+    };
+    if call.kind() != CALL_EXPR {
+        return None;
+    }
+    let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+    let name = l.src(callee.text_range()).trim();
+    let global = l.names.refs.iter().any(|r| r.range == callee.text_range() && r.target == Target::Global);
+    if !global || own_global(l, name) {
+        return None;
+    }
+    let kind = crate::library::native_facts().handle_kinds(name, side)?.first().copied().flatten()?;
+    Some((kind, name.to_string()))
+}
+
+/// The expression `local x = e` starts `x` with (the first value only).
+fn local_init(l: &Linter, d: usize) -> Option<SyntaxNode> {
+    let decl = &l.names.decls[d];
+    if decl.kind != crate::names::DeclKind::Local {
+        return None;
+    }
+    let stat = l.root.covering_element(decl.owner).into_node().filter(|n| n.kind() == LOCAL_STAT)?;
+    let index = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl.range))?;
+    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
+    // `local a, b = f()`: b is f's second value.
+    if index >= values.len() {
+        return None;
+    }
+    values.into_iter().nth(index)
 }
 
 /// The file defines a global of that name itself (a wrapper or a stub), or

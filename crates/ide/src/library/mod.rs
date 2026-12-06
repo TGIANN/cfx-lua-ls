@@ -265,14 +265,48 @@ pub struct NativeFacts {
     pub enhanced: HashMap<String, Side>,
     /// Client natives FiveM for GTA V Enhanced also has on the server.
     pub enhanced_server: std::collections::HashSet<String>,
+    /// By side (client, server): the handle kind (`Ped`, `Vehicle`, `Entity`,
+    /// `Player`, ...) of a native's return, then of each parameter.
+    pub handles: [HashMap<String, Vec<Option<&'static str>>>; 2],
+}
+
+impl NativeFacts {
+    /// The handle kinds of a native on a side (`Shared`: where both agree).
+    pub fn handle_kinds(&self, name: &str, side: Side) -> Option<Vec<Option<&'static str>>> {
+        match side {
+            Side::Client => self.handles[0].get(name).cloned(),
+            Side::Server => self.handles[1].get(name).cloned(),
+            Side::Shared => {
+                let (c, s) = (self.handles[0].get(name), self.handles[1].get(name));
+                match (c, s) {
+                    (Some(c), Some(s)) => Some((0..c.len().max(s.len())).map(|i| c.get(i).copied().flatten().filter(|k| s.get(i).copied().flatten() == Some(*k))).collect()),
+                    (Some(one), None) | (None, Some(one)) => Some(one.clone()),
+                    (None, None) => None,
+                }
+            }
+        }
+    }
+}
+
+/// A handle kind as `NativeFacts::handles` holds it.
+fn handle_kind(k: &str) -> Option<&'static str> {
+    ["Ped", "Vehicle", "Object", "Entity", "Player", "Cam", "Blip", "Pickup"].into_iter().find(|h| *h == k)
 }
 
 pub fn native_facts() -> &'static NativeFacts {
     static FACTS: OnceLock<NativeFacts> = OnceLock::new();
     FACTS.get_or_init(|| {
-        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default() };
+        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default() };
         for line in include_str!("../../data/native_facts.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = line.split_whitespace();
+            if line.starts_with("handle ") {
+                let (_, name, side) = (w.next(), w.next(), w.next());
+                let i = usize::from(side == Some("server"));
+                if let Some(name) = name {
+                    f.handles[i].insert(name.to_string(), w.map(handle_kind).collect());
+                }
+                continue;
+            }
             match (w.next(), w.next(), w.next()) {
                 (Some("renamed"), Some(old), Some(new)) => {
                     f.renamed.insert(old.to_string(), new.to_string());

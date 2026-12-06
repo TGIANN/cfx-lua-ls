@@ -2912,3 +2912,2628 @@ enhanced UnregisterCommand shared
 enhanced-server BreakOffVehicleWheel
 enhanced-server GetVehicleNumberOfWheels
 enhanced-server IsVehicleWheelBrokenOff
+handle ActivateCamWithInterpAndFovCurve client - Cam Cam - - - -
+handle ActivateDamageTrackerOnPlayer client - Player -
+handle ActivatePhysics client - Entity
+handle AddAmmoToPed client - Ped - -
+handle AddAmmoToPedByType client - Ped - -
+handle AddArmourToPed client - Ped -
+handle AddBlipForArea client Blip - - - - -
+handle AddBlipForArea server Blip - - - - -
+handle AddBlipForCoord client Blip - - -
+handle AddBlipForCoord server Blip - - -
+handle AddBlipForEntity client Blip Entity
+handle AddBlipForEntity server Blip Entity
+handle AddBlipForPickup client Blip Pickup
+handle AddBlipForRadius client Blip - - - -
+handle AddBlipForRadius server Blip - - - -
+handle AddCamSplineNode client - Cam - - - - - - - - -
+handle AddCamSplineNodeUsingCamera client - Cam Cam - -
+handle AddCamSplineNodeUsingCameraFrame client - Cam Cam - -
+handle AddCamSplineNodeUsingGameplayFrame client - Cam - -
+handle AddEntityIcon client - Entity -
+handle AddEntityToAudioMixGroup client - Entity - -
+handle AddOwnedExplosion client - Ped - - - - - - - -
+handle AddPedDecorationFromHashes client - Ped - -
+handle AddPedDecorationFromHashes server - Ped - -
+handle AddPedDecorationFromHashesInCorona client - Ped - -
+handle AddPedToConversation client - - Ped -
+handle AddPickupToInteriorRoomByName client - Pickup -
+handle AddShockingEventForEntity client - - Entity -
+handle AddTextComponentSubstringBlipName client - Blip
+handle AddVehicleCrewEmblem client - Vehicle Ped - - - - - - - - - - - - -
+handle AddVehiclePhoneExplosiveDevice client - Vehicle
+handle AddVehicleSubtaskAttackCoord client - Ped - - -
+handle AddVehicleSubtaskAttackPed client - Ped Ped
+handle AddVehicleUpsidedownCheck client - Vehicle
+handle AllowAmbientVehiclesToAvoidAdverseConditions client - Vehicle
+handle AnimatedShakeCam client - Cam - - - -
+handle ApplyDamageToPed client - Ped - -
+handle ApplyForceToEntity client - Entity - - - - - - - - - - - - -
+handle ApplyForceToEntity server - Entity - - - - - - - - - - - - -
+handle ApplyForceToEntityCenterOfMass client - Entity - - - - - - - -
+handle ApplyPedBlood client - Ped - - - - -
+handle ApplyPedBloodByZone client - Ped - - - -
+handle ApplyPedBloodDamageByZone client - Ped - - - -
+handle ApplyPedBloodSpecific client - Ped - - - - - - - -
+handle ApplyPedDamageDecal client - Ped - - - - - - - - -
+handle ApplyPedDamagePack client - Ped - - -
+handle AreAllVehicleWindowsIntact client - Vehicle
+handle AreAllVehicleWindowsIntact server - Vehicle
+handle AreAnyVehicleSeatsFree client - Vehicle
+handle AreBombBayDoorsOpen client - Vehicle
+handle AreHeliStubWingsDeployed client - Vehicle
+handle AreOutriggerLegsDeployed client - Vehicle
+handle ArePlaneControlPanelsIntact client - Vehicle -
+handle ArePlanePropellersIntact client - Vehicle
+handle ArePlaneWingsIntact client - Vehicle
+handle ArePlayerFlashingStarsAboutToDrop client - Player
+handle ArePlayerStarsGreyedOut client - Player
+handle AttachCamToEntity client - Cam Entity - - - -
+handle AttachCamToPedBone client - Cam Ped - - - - -
+handle AttachCamToVehicleBone client - Cam Vehicle - - - - - - - - -
+handle AttachContainerToHandlerFrame client - Vehicle Entity
+handle AttachEntitiesToRope client - - Entity Entity - - - - - - - - - - -
+handle AttachEntityBoneToEntityBone client - Entity Entity - - - -
+handle AttachEntityBoneToEntityBonePhysically client - Entity Entity - - - -
+handle AttachEntityToCargobob client - Vehicle Entity - - - -
+handle AttachEntityToEntity client - Entity Entity - - - - - - - - - - - - -
+handle AttachEntityToEntityPhysically client - Entity Entity - - - - - - - - - - - - - - - - -
+handle AttachPortablePickupToPed client - Object Ped
+handle AttachRopeToEntity client - - Entity - - - -
+handle AttachSynchronizedSceneToEntity client - - Entity -
+handle AttachTvAudioToEntity client - Entity
+handle AttachVehicleOnToTrailer client - Vehicle Vehicle - - - - - - - - - -
+handle AttachVehicleToCargobob client - Vehicle Vehicle - - - -
+handle AttachVehicleToTowTruck client - Vehicle Vehicle - - - -
+handle AttachVehicleToTrailer client - Vehicle Vehicle -
+handle BlipSiren client - Vehicle
+handle BlockAllSpeechFromPed client - Ped - -
+handle BlockPedDeadBodyShockingEvents client - Ped -
+handle BreakEntityGlass client - Entity - - - - - - - - - -
+handle BreakObjectFragmentChild client - Object - -
+handle BreakOffVehicleWheel client - Vehicle - - - - -
+handle BringVehicleToHalt client - Vehicle - - -
+handle CanAnchorBoatHere client - Vehicle
+handle CanAnchorBoatHereIgnorePlayers client - Vehicle
+handle CanCargobobPickUpEntity client - Vehicle Entity
+handle CanKnockPedOffVehicle client - Ped
+handle CanPedHearPlayer client - Player Ped
+handle CanPedInCombatSeeTarget client - Ped Ped
+handle CanPedRagdoll client - Ped
+handle CanPedSeeHatedPed client - Ped Ped
+handle CanPlayerStartMission client - Player
+handle CanShuffleSeat client - Vehicle -
+handle CanVehicleReceiveCbRadio client - Vehicle
+handle CellCamIsCharVisibleNoFaceCheck client - Entity
+handle ChangePlayerPed client - Player Ped - -
+handle ClearAllPedProps client - Ped
+handle ClearAllPedVehicleForcedSeatUsage client - Ped
+handle ClearDrivebyTaskUnderneathDrivingTask client - Ped
+handle ClearEntityLastDamageEntity client - Entity
+handle ClearEntityLastWeaponDamage client - Entity
+handle ClearFacialClipsetOverride client - Ped
+handle ClearFacialIdleAnimOverride client - Ped
+handle ClearInteriorForEntity client - Entity
+handle ClearNitrous client - Vehicle
+handle ClearPedAlternateMovementAnim client - Ped - -
+handle ClearPedAlternateWalkAnim client - Ped -
+handle ClearPedBloodDamage client - Ped
+handle ClearPedBloodDamageByZone client - Ped -
+handle ClearPedCoverClipsetOverride client - Ped
+handle ClearPedDamageDecalByZone client - Ped - -
+handle ClearPedDecorations client - Ped
+handle ClearPedDecorationsLeaveScars client - Ped
+handle ClearPedDriveByClipsetOverride client - Ped
+handle ClearPedEnvDirt client - Ped
+handle ClearPedLastDamageBone client - Ped
+handle ClearPedLastWeaponDamage client - Ped
+handle ClearPedParachutePackVariation client - Ped
+handle ClearPedProp client - Ped -
+handle ClearPedProp server - Ped -
+handle ClearPedScriptTaskIfRunningThreatResponseNonTempTask client - Ped
+handle ClearPedScubaGearVariation client - Ped
+handle ClearPedSecondaryTask client - Ped
+handle ClearPedSecondaryTask server - Ped
+handle ClearPedStoredHatProp client - Ped
+handle ClearPedTasks client - Ped
+handle ClearPedTasks server - Ped
+handle ClearPedTasksImmediately client - Ped
+handle ClearPedTasksImmediately server - Ped
+handle ClearPedWetness client - Ped
+handle ClearPlayerHasDamagedAtLeastOneNonAnimalPed client - Player
+handle ClearPlayerHasDamagedAtLeastOnePed client - Player
+handle ClearPlayerParachuteModelOverride client - Player
+handle ClearPlayerParachutePackModelOverride client - Player
+handle ClearPlayerParachuteVariationOverride client - Player
+handle ClearPlayerReserveParachuteModelOverride client - Player
+handle ClearPlayerWantedLevel client - Player
+handle ClearRagdollBlockingFlags client - Ped -
+handle ClearRoomForEntity client - Entity
+handle ClearVehicleCustomPrimaryColour client - Vehicle
+handle ClearVehicleCustomSecondaryColour client - Vehicle
+handle ClearVehicleRouteHistory client - Vehicle
+handle ClearVehicleTasks client - Vehicle
+handle ClearVehicleTimedExplosion server - Vehicle
+handle ClearVehicleXenonLightsCustomColor client - Vehicle
+handle ClonePed client Ped Ped - - -
+handle ClonePedEx client Ped Ped - - - -
+handle ClonePedToTarget client - Ped Ped
+handle ClonePedToTargetEx client - Ped Ped -
+handle CloseBombBayDoors client - Vehicle
+handle ControlLandingGear client - Vehicle -
+handle ControlMountedWeapon client - Ped
+handle CopyVehicleDamages client - Vehicle Vehicle
+handle CopyVehicleDamages server - Vehicle Vehicle
+handle CreateAmbientPickup client Pickup - - - - - - - - -
+handle CreateCam client Cam - -
+handle CreateCamWithParams client Cam - - - - - - - - - -
+handle CreateCamera client Cam - -
+handle CreateCameraWithParams client Cam - - - - - - - - - -
+handle CreateCinematicShot client - - - - Entity
+handle CreateFakeMpGamerTag client - Ped - - - - -
+handle CreateIncidentWithEntity client - - Ped - - -
+handle CreateItemset client Vehicle -
+handle CreateMissionTrain client Vehicle - - - - -
+handle CreateMpGamerTagWithCrewColor client - Player - - - - - - - -
+handle CreateNonNetworkedPortablePickup client Object - - - - - -
+handle CreateObject client Object - - - - - - -
+handle CreateObject server Entity - - - - - - -
+handle CreateObjectNoOffset client Object - - - - - - -
+handle CreateObjectNoOffset server Entity - - - - - - -
+handle CreateParachuteBagObject client Object Ped - -
+handle CreatePed client Ped - - - - - - - -
+handle CreatePed server Entity - - - - - - - -
+handle CreatePedInsideVehicle client Ped Vehicle - - - - -
+handle CreatePedInsideVehicle server Entity Vehicle - - - - -
+handle CreatePickUpRopeForCargobob client - Vehicle -
+handle CreatePickup client Pickup - - - - - - - -
+handle CreatePickupRotate client Pickup - - - - - - - - - - - -
+handle CreatePortablePickup client Object - - - - - -
+handle CreateRandomPed client Ped - - -
+handle CreateRandomPedAsDriver client Ped Vehicle -
+handle CreateVehicle client Vehicle - - - - - - -
+handle CreateVehicle server Entity - - - - - - -
+handle CreateVehicleServerSetter server Vehicle - - - - - -
+handle CreateWeaponObject client Object - - - - - - - -
+handle DecorExistOn client - Entity -
+handle DecorGetBool client - Entity -
+handle DecorGetFloat client - Entity -
+handle DecorGetInt client - Entity -
+handle DecorRemove client - Entity -
+handle DecorSetBool client - Entity - -
+handle DecorSetFloat client - Entity - -
+handle DecorSetInt client - Entity - -
+handle DecorSetTime client - Entity - -
+handle DeleteEntity client - Entity
+handle DeleteEntity server - Entity
+handle DeleteMissionTrain client - Vehicle
+handle DeleteObject client - Object
+handle DeletePed client - Ped
+handle DeleteTrain server - Entity
+handle DeleteVehicle client - Vehicle
+handle DestroyCam client - Cam -
+handle DetachCam client - Cam
+handle DetachContainerFromHandlerFrame client - Vehicle
+handle DetachEntity client - Entity - -
+handle DetachEntityFromCargobob client - Vehicle Entity
+handle DetachPortablePickupFromPed client - Object
+handle DetachRopeFromEntity client - - Entity
+handle DetachVehicleFromAnyCargobob client - Vehicle
+handle DetachVehicleFromAnyTowTruck client - Vehicle
+handle DetachVehicleFromCargobob client - Vehicle Vehicle
+handle DetachVehicleFromTowTruck client - Vehicle Vehicle
+handle DetachVehicleFromTrailer client - Vehicle
+handle DisableCamCollisionForEntity client - Entity
+handle DisableCamCollisionForObject client - Entity
+handle DisableHeadBlendPaletteColor client - Ped
+handle DisableIndividualPlanePropeller client - Vehicle -
+handle DisablePedHeatscaleOverride client - Ped
+handle DisablePedPainAudio client - Ped -
+handle DisablePlaneAileron client - Vehicle - -
+handle DisablePlayerFiring client - Player -
+handle DisablePlayerVehicleRewards client - Player
+handle DisableVehicleNeonLights client - Vehicle -
+handle DisableVehicleTurretMovementThisFrame client - Vehicle
+handle DisableVehicleWeapon client - - - Vehicle Ped
+handle DisableVehicleWorldCollision client - Vehicle
+handle DoesBlipExist client - Blip
+handle DoesBlipHaveGpsRoute client - Blip
+handle DoesBoatSinkWhenWrecked server - Vehicle
+handle DoesCamExist client - Cam
+handle DoesCargobobHavePickUpRope client - Vehicle
+handle DoesCargobobHavePickupMagnet client - Vehicle
+handle DoesContextExistForThisPed client - Ped - -
+handle DoesEntityBelongToThisScript client - Entity -
+handle DoesEntityExist client - Entity
+handle DoesEntityExist server - Entity
+handle DoesEntityHaveAnimDirector client - Entity
+handle DoesEntityHaveDrawable client - Entity
+handle DoesEntityHavePhysics client - Entity
+handle DoesEntityHaveSkeletonData client - Entity
+handle DoesExtraExist client - Vehicle -
+handle DoesPedHaveAiBlip client - Ped
+handle DoesPickupExist client - Pickup
+handle DoesPickupObjectExist client - Object
+handle DoesRayfireMapObjectExist client - Object
+handle DoesTrainStopAtStations client - Vehicle
+handle DoesTrainStopAtStations server - Vehicle
+handle DoesVehicleAllowRappel client - Vehicle
+handle DoesVehicleHaveCrewEmblem client - Vehicle -
+handle DoesVehicleHaveLandingGear client - Vehicle
+handle DoesVehicleHaveRoof client - Vehicle
+handle DoesVehicleHaveSearchlight client - Vehicle
+handle DoesVehicleHaveStuckVehicleCheck client - Vehicle
+handle DoesVehicleHaveWeapons client - Vehicle
+handle DoesVehicleTyreExist client - Vehicle -
+handle DoesVehicleUseFuel client - Vehicle
+handle DrawShowroom client - - Ped - - - -
+handle DropAmbientProp client - Ped
+handle EjectJb700Roof client - Vehicle - - -
+handle EnableAircraftObstacleAvoidance client - Vehicle -
+handle EnableEntityUnk client - Entity
+handle EnableIndividualPlanePropeller client - Vehicle -
+handle EnableSpecialAbility client - Player -
+handle EnableStallWarningSounds client - Vehicle -
+handle EnableTennisMode client - Ped - -
+handle EnableVehicleExhaustPops client - Vehicle -
+handle EnableVehicleFanbeltDamage client - Vehicle -
+handle EndTextCommandSetBlipName client - Blip
+handle EnsureEntityStateBag client - Entity
+handle EnsureEntityStateBag server - Entity
+handle ExperimentalLoadCloneCreate client Entity - - -
+handle ExperimentalLoadCloneSync client - Entity -
+handle ExperimentalSaveCloneCreate client - Entity
+handle ExperimentalSaveCloneSync client - Entity
+handle ExplodePedHead client - Ped -
+handle ExplodeProjectiles client - Ped - -
+handle ExplodeVehicle client - Vehicle - -
+handle ExplodeVehicleInCutscene client - Vehicle -
+handle FinalizeHeadBlend client - Ped
+handle FindFirstObject client - Entity
+handle FindFirstPed client - Entity
+handle FindFirstPickup client - Entity
+handle FindFirstVehicle client - Entity
+handle FindNextObject client - - Entity
+handle FindNextPed client - - Entity
+handle FindNextPickup client - - Entity
+handle FindNextVehicle client - - Entity
+handle FindRandomPointInSpace client - Ped
+handle FindVehicleCarryingThisEntity client Vehicle Entity
+handle FixObjectFragment client - Object
+handle FixVehicleWindow client - Vehicle -
+handle FixVehicleWindow server - Vehicle -
+handle ForceEntityAiAndAnimationUpdate client - Entity
+handle ForcePedAiAndAnimationUpdate client - Ped - -
+handle ForcePedMotionState client - Ped - - - -
+handle ForcePedToOpenParachute client - Ped
+handle ForcePlaybackRecordedVehicleUpdate client - Vehicle -
+handle ForceRoomForEntity client - Entity - -
+handle ForceSubmarineNeurtalBuoyancy client - Vehicle -
+handle ForceSubmarineSurfaceMode client - Vehicle -
+handle ForceUseAudioGameObject client - Vehicle -
+handle ForceVehicleEngineSynth client - Vehicle -
+handle FreezeEntityPosition client - Entity -
+handle FreezeEntityPosition server - Entity -
+handle FreezePedCameraRotation client - Ped
+handle FullyChargeNitrous client - Vehicle
+handle GetActiveVehicleMissionType client - Vehicle
+handle GetAiBlip client Blip Ped
+handle GetAiBlip_2 client Blip Ped
+handle GetAmbientVoiceNameHash client - Ped
+handle GetAmmoInClip client - Ped - -
+handle GetAmmoInPedWeapon client - Ped -
+handle GetAmmoInVehicleWeaponClip client - Vehicle - -
+handle GetBestPedWeapon client - Ped -
+handle GetBlipAlpha client - Blip
+handle GetBlipColour client - Blip
+handle GetBlipCoords client - Blip
+handle GetBlipFromEntity client Blip Entity
+handle GetBlipHudColour client - Blip
+handle GetBlipInfoIdCoord client - Blip
+handle GetBlipInfoIdDisplay client - Blip
+handle GetBlipInfoIdEntityIndex client Entity Blip
+handle GetBlipInfoIdPickupIndex client Pickup Blip
+handle GetBlipInfoIdType client - Blip
+handle GetBlipRotation client - Blip
+handle GetBlipSprite client - Blip
+handle GetBoatBoomPositionRatio client - Vehicle
+handle GetBoatBoomPositionRatio_2 client - Vehicle -
+handle GetBoatBoomPositionRatio_3 client - Vehicle -
+handle GetBothVehicleHeadlightsDamaged server - Vehicle
+handle GetCamAnimCurrentPhase client - Cam
+handle GetCamCoord client - Cam
+handle GetCamDofStrength client - Cam
+handle GetCamFarClip client - Cam
+handle GetCamFarDof client - Cam
+handle GetCamFov client - Cam
+handle GetCamMatrix client - Cam
+handle GetCamNearClip client - Cam
+handle GetCamNearDof client - Cam
+handle GetCamRot client - Cam -
+handle GetCamSplineNodeIndex client - Cam
+handle GetCamSplineNodePhase client - Cam
+handle GetCamSplinePhase client - Cam
+handle GetCanVehicleJump client - Vehicle
+handle GetCargobobHookPosition client - Vehicle
+handle GetCgoffset client - Entity
+handle GetClosestBlipOfType client Blip -
+handle GetClosestObjectOfType client Object - - - - - - - -
+handle GetClosestVehicle client Vehicle - - - - - -
+handle GetCollisionNormalOfLastHitForEntity client - Entity
+handle GetCombatFloat client - Ped -
+handle GetConvertibleRoofState client - Vehicle
+handle GetCoordsOfProjectileTypeWithinDistance client - Ped - - -
+handle GetCurrentPedVehicleWeapon client - Ped -
+handle GetCurrentPedWeapon client - Ped -
+handle GetCurrentPedWeapon server - Ped
+handle GetCurrentPedWeaponEntityIndex client Entity Ped
+handle GetCurrentPlaybackForVehicle client - Vehicle
+handle GetDamping client - Entity -
+handle GetDeadPedPickupCoords client - Ped - -
+handle GetDebugCamera client Cam
+handle GetDoesVehicleHaveTombstone client - Vehicle
+handle GetDriftTyresEnabled client - Vehicle
+handle GetEntityAddress client - Entity
+handle GetEntityAlpha client - Entity
+handle GetEntityAnimCurrentTime client - Entity - -
+handle GetEntityAnimTotalTime client - Entity - -
+handle GetEntityArchetypeName client - Entity
+handle GetEntityAttachedTo client Entity Entity
+handle GetEntityAttachedTo server Entity Entity
+handle GetEntityAttachedToCargobob client Entity Vehicle
+handle GetEntityAttachedToTowTruck client Entity Vehicle
+handle GetEntityBoneCount client - Entity
+handle GetEntityBoneIndexByName client - Entity -
+handle GetEntityBonePosition_2 client - Entity -
+handle GetEntityBoneRotation client - Entity -
+handle GetEntityBoneRotationLocal client - Entity -
+handle GetEntityCanBeDamaged client - Entity
+handle GetEntityCollisionDisabled client - Entity
+handle GetEntityCollisionDisabled server - Entity
+handle GetEntityCoords client - Entity -
+handle GetEntityCoords server - Entity
+handle GetEntityForwardVector client - Entity
+handle GetEntityForwardX client - Entity
+handle GetEntityForwardY client - Entity
+handle GetEntityFromStateBagName client Entity -
+handle GetEntityFromStateBagName server Entity -
+handle GetEntityHeading client - Entity
+handle GetEntityHeading server - Entity
+handle GetEntityHeadingFromEulers client - Entity
+handle GetEntityHealth client - Entity
+handle GetEntityHealth server - Entity
+handle GetEntityHeight client - Entity - - - - -
+handle GetEntityHeightAboveGround client - Entity
+handle GetEntityIndexOfCutsceneEntity client Entity - -
+handle GetEntityIndexOfRegisteredEntity client Entity - -
+handle GetEntityInsideExplosionArea client Entity - - - - - - - -
+handle GetEntityInsideExplosionSphere client Entity - - - - -
+handle GetEntityLodDist client - Entity
+handle GetEntityMapdataOwner client - Entity
+handle GetEntityMatrix client - Entity
+handle GetEntityMaxHealth client - Entity
+handle GetEntityMaxHealth server - Entity
+handle GetEntityModel client - Entity
+handle GetEntityModel server - Entity
+handle GetEntityOrphanMode server - Entity
+handle GetEntityPickup client Entity Entity -
+handle GetEntityPitch client - Entity
+handle GetEntityPlayerIsFreeAimingAt client - Player Entity
+handle GetEntityPopulationType client - Entity
+handle GetEntityPopulationType server - Entity
+handle GetEntityProofs client - Entity
+handle GetEntityQuaternion client - Entity
+handle GetEntityRemoteSyncedScenesAllowed server - Entity
+handle GetEntityRoll client - Entity
+handle GetEntityRotation client - Entity -
+handle GetEntityRotation server - Entity
+handle GetEntityRotationVelocity client - Entity
+handle GetEntityRotationVelocity server - Entity
+handle GetEntityRoutingBucket server - Entity
+handle GetEntityScript client - Entity -
+handle GetEntityScript server - Entity
+handle GetEntitySpeed client - Entity
+handle GetEntitySpeed server - Entity
+handle GetEntitySpeedVector client - Entity -
+handle GetEntitySubmergedLevel client - Entity
+handle GetEntityType client - Entity
+handle GetEntityType server - Entity
+handle GetEntityUprightValue client - Entity
+handle GetEntityVelocity client - Entity
+handle GetEntityVelocity server - Entity
+handle GetEntryPositionOfDoor client - Vehicle -
+handle GetFinalRenderedInWhenFriendlyFov client - Player
+handle GetFinalRenderedInWhenFriendlyRot client - Player -
+handle GetFirstBlipInfoId client Blip -
+handle GetFocusPedOnScreen client Ped - - - - - - - - -
+handle GetHasObjectFragInst client - Object
+handle GetHasRetractableWheels client - Vehicle
+handle GetHasRocketBoost client - Vehicle
+handle GetHashNameForComponent client - Entity - - -
+handle GetHashNameForProp client - Entity - - -
+handle GetHeliBodyHealth server - Vehicle
+handle GetHeliDisableExplodeFromBodyDamage server - Vehicle
+handle GetHeliEngineHealth server - Vehicle
+handle GetHeliGasTankHealth server - Vehicle
+handle GetHeliMainRotorDamageScale server - Vehicle
+handle GetHeliMainRotorHealth client - Vehicle
+handle GetHeliMainRotorHealth server - Vehicle
+handle GetHeliPitchControl server - Vehicle
+handle GetHeliRearRotorDamageScale server - Vehicle
+handle GetHeliRearRotorHealth server - Vehicle
+handle GetHeliRollControl server - Vehicle
+handle GetHeliTailBoomHealth client - Vehicle
+handle GetHeliTailRotorDamageScale server - Vehicle
+handle GetHeliTailRotorHealth client - Vehicle
+handle GetHeliTailRotorHealth server - Vehicle
+handle GetHeliThrottleControl server - Vehicle
+handle GetHeliYawControl server - Vehicle
+handle GetHydraulicWheelValue client - Vehicle -
+handle GetInteriorFromEntity client - Entity
+handle GetIsArenaPropPhysicsDisabled client - Object -
+handle GetIsBoatCapsized client - Vehicle
+handle GetIsDoorValid client - Vehicle -
+handle GetIsHeliEngineRunning server - Vehicle
+handle GetIsLeftVehicleHeadlightDamaged client - Vehicle
+handle GetIsLeftVehicleHeadlightDamaged server - Vehicle
+handle GetIsPedGadgetEquipped client - Ped -
+handle GetIsPlayerDrivingOnHighway client - Player
+handle GetIsRightVehicleHeadlightDamaged client - Vehicle
+handle GetIsRightVehicleHeadlightDamaged server - Vehicle
+handle GetIsTaskActive client - Ped -
+handle GetIsVehicleEmpDisabled client - Vehicle
+handle GetIsVehicleEngineRunning client - Vehicle
+handle GetIsVehicleEngineRunning server - Vehicle
+handle GetIsVehiclePrimaryColourCustom client - Vehicle
+handle GetIsVehiclePrimaryColourCustom server - Vehicle
+handle GetIsVehicleSecondaryColourCustom client - Vehicle
+handle GetIsVehicleSecondaryColourCustom server - Vehicle
+handle GetIsVehicleShuntBoostActive client - Vehicle
+handle GetIsWheelsLoweredStateActive client - Vehicle
+handle GetJackTarget client Ped Ped
+handle GetKeyForEntityInRoom client - Entity
+handle GetLandingGearState client - Vehicle
+handle GetLandingGearState server - Vehicle
+handle GetLastDrivenVehicle client Vehicle
+handle GetLastMaterialHitByEntity client - Entity
+handle GetLastPedInVehicleSeat client Ped Vehicle -
+handle GetLastPedInVehicleSeat server Entity Vehicle -
+handle GetLastRammedVehicle client Vehicle Vehicle
+handle GetLiveryName client - Vehicle -
+handle GetLockonDistanceOfCurrentPedWeapon client - Ped
+handle GetMainPlayerBlipId client Blip
+handle GetMaxAmmo client - Ped - -
+handle GetMaxAmmoByType client - Ped - -
+handle GetMaxAmmoInClip client - Ped - -
+handle GetMaxRangeOfCurrentPedWeapon client - Ped
+handle GetMeleeTargetForPed client Ped Ped
+handle GetMobilePhoneRotation client - Vehicle
+handle GetModSlotName client - Vehicle -
+handle GetModTextLabel client - Vehicle - -
+handle GetMount client Ped Ped
+handle GetNavmeshRouteDistanceRemaining client - Ped
+handle GetNavmeshRouteResult client - Ped
+handle GetNearestPlayerToEntity client Player Entity
+handle GetNearestPlayerToEntityOnTeam client Player Entity -
+handle GetNetTypeFromEntity server - Entity
+handle GetNewSelectedMissionCreatorBlip client Blip
+handle GetNextBlipInfoId client Blip -
+handle GetNorthRadarBlip client Blip
+handle GetNumModKits client - Vehicle
+handle GetNumVehicleMods client - Vehicle -
+handle GetNumberOfDamagedVehicleHeadlights server - Vehicle
+handle GetNumberOfPedCollectionDrawableVariations client - Ped - -
+handle GetNumberOfPedCollectionPropDrawableVariations client - Ped - -
+handle GetNumberOfPedCollectionPropTextureVariations client - Ped - - -
+handle GetNumberOfPedCollectionTextureVariations client - Ped - - -
+handle GetNumberOfPedDrawableVariations client - Ped -
+handle GetNumberOfPedPropDrawableVariations client - Ped -
+handle GetNumberOfPedPropTextureVariations client - Ped - -
+handle GetNumberOfPedTextureVariations client - Ped - -
+handle GetNumberOfVehicleColours client - Vehicle
+handle GetNumberOfVehicleDoors client - Vehicle
+handle GetObjectIndexFromEntityIndex client Object Entity
+handle GetObjectTextureVariation client - Object
+handle GetOffsetFromEntityGivenWorldCoords client - Entity - - -
+handle GetOffsetFromEntityInWorldCoords client - Entity - - -
+handle GetPedAccuracy client - Ped
+handle GetPedAlertness client - Ped
+handle GetPedAmmoByType client - Ped -
+handle GetPedAmmoTypeFromWeapon client - Ped -
+handle GetPedAmmoTypeFromWeapon_2 client - Ped -
+handle GetPedArmour client - Ped
+handle GetPedArmour server - Ped
+handle GetPedAsGroupLeader client Ped -
+handle GetPedAsGroupMember client Ped - -
+handle GetPedBoneCoords client - Ped - - - -
+handle GetPedBoneIndex client - Ped -
+handle GetPedCauseOfDeath client - Ped
+handle GetPedCauseOfDeath server - Ped
+handle GetPedCollectionLocalIndexFromDrawable client - Ped - -
+handle GetPedCollectionLocalIndexFromProp client - Ped - -
+handle GetPedCollectionName client - Ped -
+handle GetPedCollectionNameFromDrawable client - Ped - -
+handle GetPedCollectionNameFromProp client - Ped - -
+handle GetPedCollectionsCount client - Ped
+handle GetPedCombatMovement client - Ped
+handle GetPedCombatRange client - Ped
+handle GetPedConfigFlag client - Ped - -
+handle GetPedCurrentMovementSpeed client - Ped
+handle GetPedDecorations client - Ped
+handle GetPedDecorationsState client - Ped
+handle GetPedDefensiveAreaPosition client - Ped -
+handle GetPedDesiredHeading server - Ped
+handle GetPedDesiredMoveBlendRatio client - Ped
+handle GetPedDiesInWater client - Ped
+handle GetPedDrawableGlobalIndexFromCollection client - Ped - - -
+handle GetPedDrawableVariation client - Ped -
+handle GetPedDrawableVariationCollectionLocalIndex client - Ped -
+handle GetPedDrawableVariationCollectionName client - Ped -
+handle GetPedEmissiveIntensity client - Ped
+handle GetPedEnveffScale client - Ped
+handle GetPedEventData client - Ped - -
+handle GetPedExtractedDisplacement client - Ped -
+handle GetPedEyeColor client - Ped
+handle GetPedFaceFeature client - Ped -
+handle GetPedGroupIndex client - Ped
+handle GetPedHairColor client - Ped
+handle GetPedHairHighlightColor client - Ped
+handle GetPedHeadBlendData client - Ped -
+handle GetPedHeadOverlayData client - Ped -
+handle GetPedHeadOverlayValue client - Ped -
+handle GetPedHelmetStoredHatPropIndex client - Ped
+handle GetPedHelmetStoredHatTexIndex client - Ped
+handle GetPedInVehicleSeat client Ped Vehicle -
+handle GetPedInVehicleSeat server Entity Vehicle -
+handle GetPedIndexFromEntityIndex client Ped Entity
+handle GetPedLastDamageBone client - Ped -
+handle GetPedLastWeaponImpactCoord client - Ped -
+handle GetPedMaxHealth client - Ped
+handle GetPedMaxHealth server - Ped
+handle GetPedMoney client - Ped
+handle GetPedMovementClipset client - Ped
+handle GetPedNearbyPeds client - Ped -
+handle GetPedNearbyVehicles client - Ped -
+handle GetPedPaletteVariation client - Ped -
+handle GetPedParachuteLandingType client - Ped
+handle GetPedParachuteState client - Ped
+handle GetPedParachuteTintIndex client - Ped -
+handle GetPedPropCollectionLocalIndex client - Ped -
+handle GetPedPropCollectionName client - Ped -
+handle GetPedPropGlobalIndexFromCollection client - Ped - - -
+handle GetPedPropIndex client - Ped -
+handle GetPedPropTextureIndex client - Ped -
+handle GetPedRagdollBoneIndex client - Ped -
+handle GetPedRelationshipGroupDefaultHash client - Ped
+handle GetPedRelationshipGroupHash client - Ped
+handle GetPedRelationshipGroupHash server - Ped
+handle GetPedResetFlag client - Ped -
+handle GetPedScriptTaskCommand server - Ped
+handle GetPedScriptTaskStage server - Ped
+handle GetPedSourceOfDamage server Entity Ped
+handle GetPedSourceOfDeath client Entity Ped
+handle GetPedSourceOfDeath server Entity Ped
+handle GetPedSpecificTaskType server - Ped -
+handle GetPedStealthMovement client - Ped
+handle GetPedStealthMovement server - Ped
+handle GetPedSweat client - Ped
+handle GetPedTaskCombatTarget client Entity Ped -
+handle GetPedTextureVariation client - Ped -
+handle GetPedTimeOfDeath client - Ped
+handle GetPedType client - Ped
+handle GetPedUsingVehicleDoor client Ped Vehicle -
+handle GetPedVisualFieldCenterAngle client - Ped
+handle GetPedWaypointProgress client - Ped
+handle GetPedWeaponLiveryColor client - Ped - -
+handle GetPedWeaponTintIndex client - Ped -
+handle GetPedWeapontypeInSlot client - Ped -
+handle GetPedsJacker client Ped Ped
+handle GetPhoneGestureAnimCurrentTime client - Ped
+handle GetPhoneGestureAnimTotalTime client - Ped
+handle GetPickupCoords client - Pickup
+handle GetPickupObject client Object Pickup
+handle GetPlayerCurrentStealthNoise client - Player
+handle GetPlayerFakeWantedLevel client - Player
+handle GetPlayerFromServerId client Player -
+handle GetPlayerGroup client - Player
+handle GetPlayerHasReserveParachute client - Player
+handle GetPlayerHealthRechargeLimit client - Player
+handle GetPlayerIndex client Player
+handle GetPlayerInvincible client - Player
+handle GetPlayerInvincible_2 client - Player
+handle GetPlayerMaxArmour client - Player
+handle GetPlayerMaxStamina client - Player
+handle GetPlayerMeleeWeaponDamageModifier client - Player
+handle GetPlayerMeleeWeaponDefenseModifier client - Player
+handle GetPlayerName client - Player
+handle GetPlayerParachuteModelOverride client - Player
+handle GetPlayerParachutePackTintIndex client - Player -
+handle GetPlayerParachuteSmokeTrailColor client - Player
+handle GetPlayerParachuteTintIndex client - Player -
+handle GetPlayerPed client Ped Player
+handle GetPlayerPed server Entity -
+handle GetPlayerPedIsFollowing client Player Ped
+handle GetPlayerPedScriptIndex client Ped Player
+handle GetPlayerReserveParachuteModelOverride client - Player
+handle GetPlayerReserveParachuteTintIndex client - Player -
+handle GetPlayerRgbColour client - Player
+handle GetPlayerServerId client - Player
+handle GetPlayerSprintStaminaRemaining client - Player
+handle GetPlayerSprintTimeRemaining client - Player
+handle GetPlayerStamina client - Player
+handle GetPlayerTargetEntity client - Player Entity
+handle GetPlayerTeam client - Player
+handle GetPlayerUnderwaterTimeRemaining client - Player
+handle GetPlayerVehicleDamageModifier client - Player
+handle GetPlayerVehicleDefenseModifier client - Player
+handle GetPlayerWantedCentrePosition client - Player
+handle GetPlayerWantedLevel client - Player
+handle GetPlayerWeaponDamageModifier client - Player
+handle GetPlayerWeaponDefenseModifier client - Player
+handle GetPlayerWeaponDefenseModifier_2 client - Player
+handle GetPlayersLastVehicle client Vehicle
+handle GetPositionInRecording client - Vehicle
+handle GetProjectileNearPed client - Ped - - -
+handle GetRandomPedAtCoord client Ped - - - - - - -
+handle GetRandomVehicleBackBumperInSphere client Vehicle - - - - - - -
+handle GetRandomVehicleFrontBumperInSphere client Vehicle - - - - - - -
+handle GetRandomVehicleInSphere client Vehicle - - - - - -
+handle GetRayfireMapObject client Object - - - - -
+handle GetRayfireMapObjectAnimPhase client - Object
+handle GetRelationshipBetweenPeds client - Ped Ped
+handle GetRemainingNitrousDuration client - Vehicle
+handle GetRenderingCam client Cam
+handle GetRoomKeyFromEntity client - Entity
+handle GetScriptTaskStatus client - Ped -
+handle GetSeatPedIsTryingToEnter client - Ped
+handle GetSeatPedIsUsing server - Ped
+handle GetSelectedPedWeapon client - Ped
+handle GetSelectedPedWeapon server - Ped
+handle GetSequenceProgress client - Ped
+handle GetStateOfRayfireMapObject client - Object
+handle GetSubmarineIsUnderDesignDepth client - Vehicle
+handle GetSubmarineNumberOfAirLeaks client - Vehicle
+handle GetTaskMoveNetworkEvent client - Ped -
+handle GetTaskMoveNetworkSignalBool client - Ped -
+handle GetTaskMoveNetworkSignalFloat client - Ped -
+handle GetTaskMoveNetworkState client - Ped
+handle GetTennisSwingAnimComplete client - Ped
+handle GetThrusterSideRcsThrottle server - Vehicle
+handle GetThrusterThrottle server - Vehicle
+handle GetTimeBeforeVehicleWeaponReloadFinishes client - Vehicle -
+handle GetTimeOfLastPedWeaponDamage client - Ped -
+handle GetTimePositionInRecording client - Vehicle
+handle GetTimeSincePlayerDroveAgainstTraffic client - Player
+handle GetTimeSincePlayerDroveOnPavement client - Player
+handle GetTimeSincePlayerHitPed client - Player
+handle GetTimeSincePlayerHitVehicle client - Player
+handle GetTrainBackwardCarriage server - Vehicle
+handle GetTrainCarriage client Entity Vehicle -
+handle GetTrainCarriageEngine server - Vehicle
+handle GetTrainCarriageIndex server - Vehicle
+handle GetTrainCruiseSpeed client - Vehicle
+handle GetTrainCruiseSpeed server - Vehicle
+handle GetTrainCurrentTrackNode client - Vehicle
+handle GetTrainDirection client - Vehicle
+handle GetTrainDirection server - Vehicle
+handle GetTrainDoorCount client - Vehicle
+handle GetTrainDoorOpenRatio client - Vehicle -
+handle GetTrainForwardCarriage server - Vehicle
+handle GetTrainSpeed client - Vehicle
+handle GetTrainState client - Vehicle
+handle GetTrainState server - Vehicle
+handle GetTrainTrackIndex client - Vehicle
+handle GetTrainTrackIndex server - Vehicle
+handle GetTyreHealth client - Vehicle -
+handle GetTyreWearMultiplier client - Vehicle -
+handle GetTyreWearRate server - Vehicle -
+handle GetVehicleAcceleration client - Vehicle
+handle GetVehicleAlarmTimeLeft client - Vehicle
+handle GetVehicleArmouredWindowHealth server - Vehicle -
+handle GetVehicleArmouredWindowPenetrationDecalsCount server - Vehicle -
+handle GetVehicleAttachedToCargobob client Vehicle Vehicle
+handle GetVehicleBodyHealth client - Vehicle
+handle GetVehicleBodyHealth server - Vehicle
+handle GetVehicleBombCount client - Vehicle
+handle GetVehicleBumperState server - Vehicle -
+handle GetVehicleCanActivateParachute client - Vehicle
+handle GetVehicleCauseOfDestruction client - Vehicle
+handle GetVehicleCheatPowerIncrease client - Vehicle
+handle GetVehicleClass client - Vehicle
+handle GetVehicleClutch client - Vehicle
+handle GetVehicleColor client - Vehicle
+handle GetVehicleColourCombination client - Vehicle
+handle GetVehicleColours client - Vehicle
+handle GetVehicleColours server - Vehicle
+handle GetVehicleColoursWhichCanBeSet client - Vehicle
+handle GetVehicleCountermeasureCount client - Vehicle
+handle GetVehicleCrewEmblemRequestState client - Vehicle -
+handle GetVehicleCurrentGear client - Vehicle
+handle GetVehicleCurrentRpm client - Vehicle
+handle GetVehicleCurrentSlipstreamDraft client - Vehicle
+handle GetVehicleCustomPrimaryColour client - Vehicle
+handle GetVehicleCustomPrimaryColour server - Vehicle
+handle GetVehicleCustomSecondaryColour client - Vehicle
+handle GetVehicleCustomSecondaryColour server - Vehicle
+handle GetVehicleDashboardColor client - Vehicle -
+handle GetVehicleDashboardColour server - Vehicle -
+handle GetVehicleDashboardSpeed client - Vehicle
+handle GetVehicleDefaultHorn client - Vehicle
+handle GetVehicleDefaultHornIgnoreMods client - Vehicle
+handle GetVehicleDeformationAtPos client - Vehicle - - -
+handle GetVehicleDeformationLevel server - Vehicle -
+handle GetVehicleDirtLevel client - Vehicle
+handle GetVehicleDirtLevel server - Vehicle
+handle GetVehicleDoorAngleRatio client - Vehicle -
+handle GetVehicleDoorLockStatus client - Vehicle
+handle GetVehicleDoorLockStatus server - Vehicle
+handle GetVehicleDoorStatus server - Vehicle -
+handle GetVehicleDoorsLockedForPlayer client - Vehicle Player
+handle GetVehicleDoorsLockedForPlayer server - Vehicle
+handle GetVehicleDrawnWheelAngleMult client - Vehicle
+handle GetVehicleEngineHealth client - Vehicle
+handle GetVehicleEngineHealth server - Vehicle
+handle GetVehicleEngineTemperature client - Vehicle
+handle GetVehicleEnveffScale client - Vehicle
+handle GetVehicleEstimatedMaxSpeed client - Vehicle
+handle GetVehicleExtinguishedFireCount server - Vehicle
+handle GetVehicleExtraColours client - Vehicle
+handle GetVehicleExtraColours server - Vehicle
+handle GetVehicleFlightNozzlePosition client - Vehicle
+handle GetVehicleFlightNozzlePosition server - Vehicle
+handle GetVehicleFuelLevel client - Vehicle
+handle GetVehicleGearRatio client - Vehicle -
+handle GetVehicleGravityAmount client - Vehicle
+handle GetVehicleHandbrake client - Vehicle
+handle GetVehicleHandbrake server - Vehicle
+handle GetVehicleHandlingFloat client - Vehicle - -
+handle GetVehicleHandlingInt client - Vehicle - -
+handle GetVehicleHandlingVector client - Vehicle - -
+handle GetVehicleHasBulletResistantGlass server - Vehicle
+handle GetVehicleHasFlag client - Vehicle -
+handle GetVehicleHasKers client - Vehicle
+handle GetVehicleHasParachute client - Vehicle
+handle GetVehicleHeadlightsColour server - Vehicle
+handle GetVehicleHealthPercentage client - Vehicle
+handle GetVehicleHighGear client - Vehicle
+handle GetVehicleHomingLockonState client - Vehicle
+handle GetVehicleHomingLockonState server - Vehicle
+handle GetVehicleHornSoundIndex client - Vehicle
+handle GetVehicleHornType server - Vehicle
+handle GetVehicleIndexFromEntityIndex client Vehicle Entity
+handle GetVehicleIndicatorLights client - Vehicle
+handle GetVehicleIndividualDoorLockStatus client - Vehicle -
+handle GetVehicleInteriorColor client - Vehicle -
+handle GetVehicleInteriorColour server - Vehicle -
+handle GetVehicleIsMercenary client - Vehicle
+handle GetVehicleLastDamageSource server Entity Vehicle
+handle GetVehicleLastDamageWeapon server - Vehicle
+handle GetVehicleLastDamagedMaterial server - Vehicle
+handle GetVehicleLayoutHash client - Vehicle
+handle GetVehicleLightMultiplier client - Vehicle
+handle GetVehicleLightsState client - Vehicle
+handle GetVehicleLightsState server - Vehicle
+handle GetVehicleLivery client - Vehicle
+handle GetVehicleLivery server - Vehicle
+handle GetVehicleLiveryCount client - Vehicle
+handle GetVehicleLockOnTarget client - Vehicle Entity
+handle GetVehicleLockOnTarget server Vehicle Vehicle
+handle GetVehicleMaxBraking client - Vehicle
+handle GetVehicleMaxNumberOfPassengers client - Vehicle
+handle GetVehicleMaxTraction client - Vehicle
+handle GetVehicleMod client - Vehicle -
+handle GetVehicleModColor_1 client - Vehicle
+handle GetVehicleModColor_1Name client - Vehicle -
+handle GetVehicleModColor_2 client - Vehicle
+handle GetVehicleModColor_2Name client - Vehicle
+handle GetVehicleModIdentifierHash client - Vehicle - -
+handle GetVehicleModKit client - Vehicle
+handle GetVehicleModKitType client - Vehicle
+handle GetVehicleModModifierValue client - Vehicle - -
+handle GetVehicleModVariation client - Vehicle -
+handle GetVehicleNeonColour server - Vehicle
+handle GetVehicleNeonEnabled server - Vehicle -
+handle GetVehicleNeonLightsColour client - Vehicle
+handle GetVehicleNextGear client - Vehicle
+handle GetVehicleNumberOfBrokenBones client - Vehicle
+handle GetVehicleNumberOfBrokenOffBones client - Vehicle
+handle GetVehicleNumberOfPassengers client - Vehicle
+handle GetVehicleNumberOfWheels client - Vehicle
+handle GetVehicleNumberPlateText client - Vehicle
+handle GetVehicleNumberPlateText server - Vehicle
+handle GetVehicleNumberPlateTextIndex client - Vehicle
+handle GetVehicleNumberPlateTextIndex server - Vehicle
+handle GetVehicleOilLevel client - Vehicle
+handle GetVehiclePedIsEntering client Vehicle Ped
+handle GetVehiclePedIsIn client Vehicle Ped -
+handle GetVehiclePedIsIn server Vehicle Ped -
+handle GetVehiclePedIsTryingToEnter client Vehicle Ped
+handle GetVehiclePedIsUsing client Vehicle Ped
+handle GetVehiclePetrolTankHealth client - Vehicle
+handle GetVehiclePetrolTankHealth server - Vehicle
+handle GetVehiclePlateType client - Vehicle
+handle GetVehicleRadioStationIndex server - Vehicle
+handle GetVehicleRoofLivery client - Vehicle
+handle GetVehicleRoofLivery server - Vehicle
+handle GetVehicleRoofLiveryCount client - Vehicle
+handle GetVehicleSteeringAngle client - Vehicle
+handle GetVehicleSteeringAngle server - Vehicle
+handle GetVehicleSteeringScale client - Vehicle
+handle GetVehicleSuspensionBounds client - Vehicle
+handle GetVehicleSuspensionHealth client - Vehicle -
+handle GetVehicleSuspensionHealth server - Vehicle -
+handle GetVehicleSuspensionHeight client - Vehicle
+handle GetVehicleThrottleOffset client - Vehicle
+handle GetVehicleTimedExplosionCulprit server Entity Vehicle
+handle GetVehicleTimedExplosionTimeLeft server - Vehicle
+handle GetVehicleTopSpeedModifier client - Vehicle
+handle GetVehicleTotalRepairs server - Vehicle
+handle GetVehicleTrailerVehicle client - Vehicle Vehicle
+handle GetVehicleTurboPressure client - Vehicle
+handle GetVehicleType client - Vehicle
+handle GetVehicleType server - Vehicle
+handle GetVehicleTypeRaw client - Vehicle
+handle GetVehicleTyreSmokeColor client - Vehicle
+handle GetVehicleTyreSmokeColor server - Vehicle
+handle GetVehicleTyresCanBurst client - Vehicle
+handle GetVehicleWaypointProgress client - Vehicle
+handle GetVehicleWaypointTargetPoint client - Vehicle
+handle GetVehicleWeaponImpactPointCount server - Vehicle -
+handle GetVehicleWeaponReloadTime client - Vehicle -
+handle GetVehicleWeaponRestrictedAmmo client - Vehicle -
+handle GetVehicleWheelBrakePressure client - Vehicle -
+handle GetVehicleWheelFlags client - Vehicle -
+handle GetVehicleWheelHealth client - Vehicle -
+handle GetVehicleWheelIsPowered client - Vehicle -
+handle GetVehicleWheelPower client - Vehicle -
+handle GetVehicleWheelRimColliderSize client - Vehicle -
+handle GetVehicleWheelRotationSpeed client - Vehicle -
+handle GetVehicleWheelSize client - Vehicle
+handle GetVehicleWheelSpeed client - Vehicle -
+handle GetVehicleWheelSteeringAngle client - Vehicle -
+handle GetVehicleWheelSurfaceMaterial client - Vehicle -
+handle GetVehicleWheelSuspensionCompression client - Vehicle -
+handle GetVehicleWheelTireColliderSize client - Vehicle -
+handle GetVehicleWheelTireColliderWidth client - Vehicle -
+handle GetVehicleWheelTractionVectorLength client - Vehicle -
+handle GetVehicleWheelType client - Vehicle
+handle GetVehicleWheelType server - Vehicle
+handle GetVehicleWheelWidth client - Vehicle
+handle GetVehicleWheelXOffset client - Vehicle -
+handle GetVehicleWheelYRotation client - Vehicle -
+handle GetVehicleWheelieState client - Vehicle
+handle GetVehicleWindowTint client - Vehicle
+handle GetVehicleWindowTint server - Vehicle
+handle GetVehicleXenonLightsColor client - Vehicle
+handle GetVehicleXenonLightsCustomColor client - Vehicle
+handle GetWantedLevelRadius client - Player
+handle GetWeaponAnimationOverride client - Ped
+handle GetWeaponObjectFromPed client Object Ped -
+handle GetWeaponObjectLiveryColor client - Object -
+handle GetWeaponObjectTintIndex client - Object
+handle GetWorldPositionOfEntityBone client - Entity -
+handle GiveDelayedWeaponToPed client - Ped - - -
+handle GiveLoadoutToPed client - Ped -
+handle GivePedHelmet client - Ped - - -
+handle GivePedNmMessage client - Ped
+handle GivePedToPauseMenu client - Ped -
+handle GivePlayerRagdollControl client - Player -
+handle GiveWeaponComponentToPed client - Ped - -
+handle GiveWeaponComponentToPed server - Ped - -
+handle GiveWeaponComponentToWeaponObject client - Object -
+handle GiveWeaponObjectToPed client - Object Ped
+handle GiveWeaponToPed client - Ped - - - -
+handle GiveWeaponToPed server - Ped - - - -
+handle HardAttachCamToEntity client - Cam Entity - - - - - - -
+handle HardAttachCamToPedBone client - Cam Ped - - - - - - - -
+handle HasAnimEventFired client - Entity -
+handle HasCollisionLoadedAroundEntity client - Entity
+handle HasEntityAnimFinished client - Entity - - -
+handle HasEntityBeenDamagedByAnyObject client - Entity
+handle HasEntityBeenDamagedByAnyPed client - Entity
+handle HasEntityBeenDamagedByAnyVehicle client - Entity
+handle HasEntityBeenDamagedByEntity client - Entity Entity -
+handle HasEntityBeenDamagedByWeapon client - Entity - -
+handle HasEntityBeenMarkedAsNoLongerNeeded server - Vehicle
+handle HasEntityClearLosToEntity client - Entity Entity -
+handle HasEntityClearLosToEntityInFront client - Entity Entity
+handle HasEntityClearLosToEntity_2 client - Entity Entity -
+handle HasEntityCollidedWithAnything client - Entity
+handle HasObjectBeenBroken client - Object
+handle HasPedBeenDamagedByWeapon client - Ped - -
+handle HasPedGotWeapon client - Ped - -
+handle HasPedGotWeaponComponent client - Ped - -
+handle HasPedHeadBlendFinished client - Ped
+handle HasPedPreloadPropDataFinished client - Ped
+handle HasPedPreloadVariationDataFinished client - Ped
+handle HasPedReceivedEvent client - Ped -
+handle HasPickupBeenCollected client - Pickup
+handle HasPlayerBeenShotByCop client - Player - -
+handle HasPlayerBeenSpottedInStolenVehicle client - Player
+handle HasPlayerDamagedAtLeastOneNonAnimalPed client - Player
+handle HasPlayerDamagedAtLeastOnePed client - Player
+handle HasPlayerLeftTheWorld client - Player
+handle HasVehicleBeenDamagedByBullets server - Vehicle
+handle HasVehicleBeenOwnedByPlayer server - Vehicle
+handle HasVehicleGotProjectileAttached client - Ped Vehicle - -
+handle HasVehicleTimedExplosion server - Vehicle
+handle HasWeaponGotWeaponComponent client - Object -
+handle HasWeaponReloadingInVehicle client - Vehicle -
+handle HaveAllStreamingRequestsCompleted client - Ped
+handle HaveVehicleModsStreamedIn client - Vehicle
+handle HideNumberOnBlip client - Blip
+handle HidePedBloodDamageByZone client - Ped - -
+handle HidePedWeaponForScriptedCutscene client - Ped -
+handle HidePortablePickupWhenDetached client - Pickup -
+handle HideVehicleTombstone client - Vehicle -
+handle InitSynchSceneAudioWithEntity client - - Entity
+handle IntToPlayerindex client Player -
+handle InterpolateCamWithParams client - Cam - - - - - - - - - - - -
+handle InterruptConversation client - Ped - -
+handle InterruptConversationAndPause client - Ped - -
+handle IsAmbientSpeechDisabled client - Ped
+handle IsAmbientSpeechPlaying client - Ped
+handle IsAnimalVocalizationPlaying client - Ped
+handle IsAnyEntityAttachedToHandlerFrame client - Vehicle
+handle IsAnyHostilePedNearPoint client - Ped - - - -
+handle IsAnyPedRappellingFromHeli client - Vehicle
+handle IsAnySpeechPlaying client - Ped
+handle IsBigVehicle client - Vehicle
+handle IsBlipFlashing client - Blip
+handle IsBlipOnMinimap client - Blip
+handle IsBlipShortRange client - Blip
+handle IsBoatAnchored client - Vehicle
+handle IsBoatAnchoredAndFrozen server - Vehicle
+handle IsBoatWrecked server - Vehicle
+handle IsCamActive client - Cam
+handle IsCamInterpolating client - Cam
+handle IsCamPlayingAnim client - Cam - -
+handle IsCamRendering client - Cam
+handle IsCamShaking client - Cam
+handle IsConversationPedDead client - Ped
+handle IsDamageTrackerActiveOnPlayer client - Player
+handle IsDrivebyTaskUnderneathDrivingTask client - Ped
+handle IsEntityAMissionEntity client - Entity
+handle IsEntityAPed client - Entity
+handle IsEntityAVehicle client - Entity
+handle IsEntityAnObject client - Entity
+handle IsEntityAtCoord client - Entity - - - - - - - - -
+handle IsEntityAtEntity client - Entity Entity - - - - - -
+handle IsEntityAttached client - Entity
+handle IsEntityAttachedToAnyObject client - Entity
+handle IsEntityAttachedToAnyPed client - Entity
+handle IsEntityAttachedToAnyVehicle client - Entity
+handle IsEntityAttachedToEntity client - Entity Entity
+handle IsEntityAttachedToHandlerFrame client - Vehicle Entity
+handle IsEntityDead client - Entity
+handle IsEntityFocus client - Entity
+handle IsEntityGhostedToLocalPlayer client - Entity
+handle IsEntityInAir client - Entity
+handle IsEntityInAngledArea client - Entity - - - - - - - - - -
+handle IsEntityInArea client - Entity - - - - - - - - -
+handle IsEntityInWater client - Entity
+handle IsEntityInZone client - Entity -
+handle IsEntityOccluded client - Entity
+handle IsEntityOnFire client - Entity
+handle IsEntityOnScreen client - Entity
+handle IsEntityPlayingAnim client - Entity - - -
+handle IsEntityPositionFrozen client - Entity
+handle IsEntityPositionFrozen server - Entity
+handle IsEntityStatic client - Entity
+handle IsEntityTouchingEntity client - Entity Entity
+handle IsEntityTouchingModel client - Entity -
+handle IsEntityUpright client - Entity -
+handle IsEntityUpsidedown client - Entity
+handle IsEntityVisible client - Entity
+handle IsEntityVisible server - Entity
+handle IsEntityVisibleToScript client - Entity
+handle IsEntityWaitingForWorldCollision client - Entity
+handle IsEntryPointForSeatClear client - Ped Vehicle - - -
+handle IsFlashLightOn client - Ped
+handle IsFlashLightOn server - Ped
+handle IsHandlerFrameAboveContainer client - Vehicle Entity
+handle IsHeliLandingAreaBlocked client - Vehicle
+handle IsHeliPartBroken client - Vehicle - - -
+handle IsHeliTailBoomBreakable server - Vehicle
+handle IsHeliTailBoomBroken server - Vehicle
+handle IsHornActive client - Vehicle
+handle IsMissionCreatorBlip client - Blip
+handle IsMissionTrain client - Vehicle
+handle IsMountedWeaponTaskUnderneathDrivingTask client - Ped
+handle IsMoveBlendRatioRunning client - Ped
+handle IsMoveBlendRatioSprinting client - Ped
+handle IsMoveBlendRatioStill client - Ped
+handle IsMoveBlendRatioWalking client - Ped
+handle IsNitrousActive client - Vehicle
+handle IsObjectAPickup client - Object
+handle IsObjectAPortablePickup client - Object
+handle IsObjectEntirelyInsideGarage client - - Entity - -
+handle IsObjectPartiallyInsideGarage client - - Entity -
+handle IsObjectVisible client - Object
+handle IsObjectWithinBrainActivationRange client - Object
+handle IsPedAPlayer client - Ped
+handle IsPedAPlayer server - Ped
+handle IsPedActiveInScenario client - Ped
+handle IsPedAimingFromCover client - Ped
+handle IsPedArmed client - Ped -
+handle IsPedBeingArrested client - Ped
+handle IsPedBeingJacked client - Ped
+handle IsPedBeingStealthKilled client - Ped
+handle IsPedBeingStunned client - Ped -
+handle IsPedClimbing client - Ped
+handle IsPedCollectionComponentVariationGen9Exclusive client - Ped - - -
+handle IsPedCollectionComponentVariationValid client - Ped - - - -
+handle IsPedComponentVariationGen9Exclusive client - Ped - -
+handle IsPedComponentVariationValid client - Ped - - -
+handle IsPedCuffed client - Ped
+handle IsPedCurrentWeaponSilenced client - Ped
+handle IsPedDeadOrDying client - Ped -
+handle IsPedDefensiveAreaActive client - Ped -
+handle IsPedDiving client - Ped
+handle IsPedDoingBeastJump client - Ped
+handle IsPedDoingDriveby client - Ped
+handle IsPedDucking client - Ped
+handle IsPedEvasiveDiving client - Ped Entity
+handle IsPedExclusiveDriverOfVehicle client - Ped Vehicle -
+handle IsPedFacingPed client - Ped Ped -
+handle IsPedFalling client - Ped
+handle IsPedFatallyInjured client - Ped
+handle IsPedFleeing client - Ped
+handle IsPedGettingIntoAVehicle client - Ped
+handle IsPedGettingUp client - Ped
+handle IsPedGoingIntoCover client - Ped
+handle IsPedGroupMember client - Ped -
+handle IsPedHandcuffed server - Ped
+handle IsPedHangingOnToVehicle client - Ped
+handle IsPedHeadingTowardsPosition client - Ped - - - -
+handle IsPedHeadtrackingEntity client - Ped Entity
+handle IsPedHeadtrackingPed client - Ped Ped
+handle IsPedHelmetUnk client - Ped
+handle IsPedHuman client - Ped
+handle IsPedHurt client - Ped
+handle IsPedInAnyBoat client - Ped
+handle IsPedInAnyHeli client - Ped
+handle IsPedInAnyPlane client - Ped
+handle IsPedInAnyPoliceVehicle client - Ped
+handle IsPedInAnySub client - Ped
+handle IsPedInAnyTaxi client - Ped
+handle IsPedInAnyTrain client - Ped
+handle IsPedInAnyVehicle client - Ped -
+handle IsPedInAnyVehicle server - Ped
+handle IsPedInCombat client - Ped Ped
+handle IsPedInCover client - Ped -
+handle IsPedInCoverFacingLeft client - Ped
+handle IsPedInCurrentConversation client - Ped
+handle IsPedInFlyingVehicle client - Ped
+handle IsPedInGroup client - Ped
+handle IsPedInHighCover client - Ped
+handle IsPedInMeleeCombat client - Ped
+handle IsPedInModel client - Ped -
+handle IsPedInParachuteFreeFall client - Ped
+handle IsPedInSphereAreaOfAnyEnemyPeds client - Ped - - - -
+handle IsPedInVehicle client - Ped Vehicle -
+handle IsPedInVehicle server - Ped Vehicle
+handle IsPedInWrithe client - Ped
+handle IsPedInjured client - Ped
+handle IsPedJacking client - Ped
+handle IsPedJumping client - Ped
+handle IsPedJumpingOutOfVehicle client - Ped
+handle IsPedMale client - Ped
+handle IsPedModel client - Ped -
+handle IsPedOnAnyBike client - Ped
+handle IsPedOnFoot client - Ped
+handle IsPedOnMount client - Ped
+handle IsPedOnSpecificVehicle client - Ped Vehicle
+handle IsPedOnVehicle client - Ped
+handle IsPedOpeningADoor client - Ped
+handle IsPedPerformingDependentComboLimit client - Ped
+handle IsPedPerformingMeleeAction client - Ped
+handle IsPedPerformingStealthKill client - Ped
+handle IsPedPlantingBomb client - Ped
+handle IsPedPlayingBaseClipInScenario client - Ped
+handle IsPedProne client - Ped
+handle IsPedRagdoll client - Ped
+handle IsPedRagdoll server - Ped
+handle IsPedReloading client - Ped
+handle IsPedRespondingToEvent client - Ped -
+handle IsPedRingtonePlaying client - Ped
+handle IsPedRunning client - Ped
+handle IsPedRunningArrestTask client - Ped
+handle IsPedRunningMeleeTask client - Ped
+handle IsPedRunningMobilePhoneTask client - Ped
+handle IsPedRunningRagdollTask client - Ped
+handle IsPedShaderEffectValid client - Ped
+handle IsPedSheltered client - Ped
+handle IsPedShooting client - Ped
+handle IsPedShootingInArea client - Ped - - - - - - - -
+handle IsPedSittingInAnyVehicle client - Ped
+handle IsPedSittingInVehicle client - Ped Vehicle
+handle IsPedSprinting client - Ped
+handle IsPedStill client - Ped
+handle IsPedStopped client - Ped
+handle IsPedStrafing client - Ped
+handle IsPedStrafing server - Ped
+handle IsPedSwappingWeapon client - Ped
+handle IsPedSwimming client - Ped
+handle IsPedSwimmingUnderWater client - Ped
+handle IsPedTakingOffHelmet client - Ped
+handle IsPedTracked client - Ped
+handle IsPedTryingToEnterALockedVehicle client - Ped
+handle IsPedUsingActionMode client - Ped
+handle IsPedUsingActionMode server - Ped
+handle IsPedUsingAnyScenario client - Ped
+handle IsPedUsingScenario client - Ped -
+handle IsPedVaulting client - Ped
+handle IsPedWalking client - Ped
+handle IsPedWeaponComponentActive client - Ped - -
+handle IsPedWeaponReadyToShoot client - Ped
+handle IsPedWearingHelmet client - Ped
+handle IsPickupWeaponObjectValid client - Object
+handle IsPlaneLandingGearIntact client - Vehicle
+handle IsPlaybackGoingOnForVehicle client - Vehicle
+handle IsPlaybackUsingAiGoingOnForVehicle client - Vehicle
+handle IsPlayerBattleAware client - Player
+handle IsPlayerBeingArrested client - Player -
+handle IsPlayerBluetoothEnable client - Player
+handle IsPlayerClimbing client - Player
+handle IsPlayerControlOn client - Player
+handle IsPlayerDead client - Player
+handle IsPlayerDrivingDangerously client - Player -
+handle IsPlayerEntirelyInsideGarage client - - Player - -
+handle IsPlayerFreeAiming client - Player
+handle IsPlayerFreeAimingAtEntity client - Player Entity
+handle IsPlayerFreeForAmbientTask client - Player
+handle IsPlayerInCutscene client - Player
+handle IsPlayerPartiallyInsideGarage client - - Player -
+handle IsPlayerPlaying client - Player
+handle IsPlayerPressingHorn client - Player
+handle IsPlayerReadyForCutscene client - Player
+handle IsPlayerRidingTrain client - Player
+handle IsPlayerScriptControlOn client - Player
+handle IsPlayerTargettingAnything client - Player
+handle IsPlayerTargettingEntity client - Player Entity
+handle IsPlayerWantedLevelGreater client - Player -
+handle IsPlayingPhoneGestureAnim client - Ped
+handle IsPointOnRoad client - - - - Vehicle
+handle IsPositionOccupied client - - - - - - - - - - Entity -
+handle IsScriptedScenarioPedUsingConditionalAnim client - Ped - -
+handle IsScriptedSpeechPlaying client - Ped
+handle IsScubaGearLightEnabled client - Ped
+handle IsSeatWarpOnly client - Vehicle -
+handle IsSpecialAbilityActive client - Player
+handle IsSpecialAbilityEnabled client - Player
+handle IsSpecialAbilityMeterFull client - Player
+handle IsTaskMoveNetworkActive client - Ped
+handle IsTaskMoveNetworkReadyForTransition client - Ped
+handle IsTaxiLightOn client - Vehicle
+handle IsTennisMode client - Ped
+handle IsToggleModOn client - Vehicle -
+handle IsTrackedPedVisible client - Ped
+handle IsTrainCaboose server - Vehicle
+handle IsTurretSeat client - Vehicle -
+handle IsVehicleAConvertible client - Vehicle -
+handle IsVehicleAlarmActivated client - Vehicle
+handle IsVehicleAlarmSet client - Vehicle
+handle IsVehicleAttachedToCargobob client - Vehicle Vehicle
+handle IsVehicleAttachedToTowTruck client - Vehicle Vehicle
+handle IsVehicleAttachedToTrailer client - Vehicle
+handle IsVehicleAudiblyDamaged client - Vehicle
+handle IsVehicleBeingHalted client - Vehicle
+handle IsVehicleBlownUp server - Vehicle
+handle IsVehicleBumperBouncing client - Vehicle -
+handle IsVehicleBumperBouncing server - Vehicle -
+handle IsVehicleBumperBrokenOff client - Vehicle -
+handle IsVehicleBumperBrokenOff server - Vehicle -
+handle IsVehicleDamaged client - Vehicle
+handle IsVehicleDoorDamaged client - Vehicle -
+handle IsVehicleDoorFullyOpen client - Vehicle -
+handle IsVehicleDriveable client - Vehicle -
+handle IsVehicleEngineOnFire client - Vehicle
+handle IsVehicleEngineStarting client - Vehicle
+handle IsVehicleEngineStarting server - Vehicle
+handle IsVehicleExtraTurnedOn client - Vehicle -
+handle IsVehicleExtraTurnedOn server - Vehicle -
+handle IsVehicleHighDetail client - Vehicle
+handle IsVehicleInBurnout client - Vehicle
+handle IsVehicleInGarageArea client - - Vehicle
+handle IsVehicleInSubmarineMode client - Vehicle
+handle IsVehicleInteriorLightOn client - Vehicle
+handle IsVehicleLightBroken server - Vehicle -
+handle IsVehicleModGen9Exclusive client - Vehicle - -
+handle IsVehicleModel client - Vehicle -
+handle IsVehicleNeedsToBeHotwired client - Vehicle
+handle IsVehicleNeonLightEnabled client - Vehicle -
+handle IsVehicleOnAllWheels client - Vehicle
+handle IsVehicleOnBoostPad client - Vehicle
+handle IsVehicleParachuteActive client - Vehicle
+handle IsVehiclePreviouslyOwnedByPlayer client - Vehicle
+handle IsVehicleRadioOn client - Vehicle
+handle IsVehicleRocketBoostActive client - Vehicle
+handle IsVehicleSearchlightOn client - Vehicle
+handle IsVehicleSeatFree client - Vehicle -
+handle IsVehicleSirenAudioOn client - Vehicle
+handle IsVehicleSirenBroken server - Vehicle -
+handle IsVehicleSirenOn client - Vehicle
+handle IsVehicleSirenOn server - Vehicle
+handle IsVehicleSlipstreamLeader client - Vehicle
+handle IsVehicleSprayable client - Vehicle
+handle IsVehicleStolen client - Vehicle
+handle IsVehicleStopped client - Vehicle
+handle IsVehicleStoppedAtTrafficLights client - Vehicle
+handle IsVehicleStuckOnRoof client - Vehicle
+handle IsVehicleStuckTimerUp client - Vehicle - -
+handle IsVehicleTyreBurst client - Vehicle - -
+handle IsVehicleTyreBurst server - Vehicle - -
+handle IsVehicleVisible client - Vehicle
+handle IsVehicleWanted client - Vehicle
+handle IsVehicleWeaponDisabled client - - Vehicle Ped
+handle IsVehicleWheelBrokenOff client - Vehicle -
+handle IsVehicleWheelOnFire client - Vehicle -
+handle IsVehicleWheelOnFire server - Vehicle -
+handle IsVehicleWindowIntact client - Vehicle -
+handle IsVehicleWindowIntact server - Vehicle -
+handle IsVehicleWrecked server - Vehicle
+handle IsWaypointPlaybackGoingOnForVehicle client - Vehicle
+handle KnockOffPedProp client - Ped - - - -
+handle KnockPedOffVehicle client - Ped
+handle LinkStaticEmitterToEntity client - - Entity
+handle LowerConvertibleRoof client - Vehicle -
+handle LowerRetractableWheels client - Vehicle
+handle MakePedReload client - Ped
+handle MarkObjectForDeletion client - Object
+handle ModifyVehicleTopSpeed client - Vehicle -
+handle MumbleAddVoiceTargetPlayer client - - Player
+handle MumbleIsPlayerTalking client - Player
+handle MumbleRemoveVoiceTargetPlayer client - - Player
+handle MumbleSetVolumeOverride client - Player -
+handle NetToEnt client Entity -
+handle NetToObj client Object -
+handle NetToPed client Ped -
+handle NetToVeh client Vehicle -
+handle NetworkAddEntityToSynchronisedScene client - Entity - - - - - -
+handle NetworkAddPedToSynchronisedScene client - Ped - - - - - - - - -
+handle NetworkAddPedToSynchronisedSceneWithIk client - Ped - - - - - - - - -
+handle NetworkAllowRemoteAttachmentModification client - Entity -
+handle NetworkAmIBlockedByPlayer client - Player
+handle NetworkAmIMutedByPlayer client - Player
+handle NetworkApplyCachedPlayerHeadBlendData client - Ped Player
+handle NetworkApplyPedScarData client - Ped -
+handle NetworkAttachSynchronisedSceneToEntity client - - Entity -
+handle NetworkBuyBounty client - - Player - -
+handle NetworkConcealEntity client - Entity -
+handle NetworkConcealPlayer client - Player - -
+handle NetworkDisableInvincibleFlashing client - Player -
+handle NetworkExplodeHeli client - Vehicle - - -
+handle NetworkExplodeVehicle client - Vehicle - - -
+handle NetworkFadeInEntity client - Entity -
+handle NetworkFadeOutEntity client - Entity - -
+handle NetworkGetAverageLatencyForPlayer client - Player
+handle NetworkGetAverageLatencyForPlayer_2 client - Player
+handle NetworkGetAveragePacketLossForPlayer client - Player
+handle NetworkGetEntityFromNetworkId client Entity -
+handle NetworkGetEntityFromNetworkId server Entity -
+handle NetworkGetEntityIsLocal client - Entity
+handle NetworkGetEntityIsNetworked client - Entity
+handle NetworkGetEntityKillerOfPlayer client Entity Player -
+handle NetworkGetEntityNetScriptId client - Entity
+handle NetworkGetEntityOwner client - Entity
+handle NetworkGetEntityOwner server - Entity
+handle NetworkGetFirstEntityOwner server - Entity
+handle NetworkGetHostOfScript client Player - - -
+handle NetworkGetHostOfThisScript client Player
+handle NetworkGetLastVelocityReceived client - Entity
+handle NetworkGetNetworkIdFromEntity client - Entity
+handle NetworkGetNetworkIdFromEntity server - Entity
+handle NetworkGetNumUnackedForPlayer client - Player
+handle NetworkGetOldestResendCountForPlayer client - Player
+handle NetworkGetPlayerCoords client - Player
+handle NetworkGetPlayerFromGamerHandle client Player -
+handle NetworkGetPlayerIndex client - Player
+handle NetworkGetPlayerIndexFromPed client Player Ped
+handle NetworkGetPlayerLoudness client - Player
+handle NetworkGetPlayerOwnsWaypoint client - Player
+handle NetworkGetPlayerTutorialSessionInstance client - Player
+handle NetworkGetUnreliableResendCountForPlayer client - Player
+handle NetworkHandleFromPlayer client - Player -
+handle NetworkHasCachedPlayerHeadBlendData client - Player
+handle NetworkHasControlOfEntity client - Entity
+handle NetworkHasControlOfPickup client - Pickup
+handle NetworkHasEntityBeenRegisteredWithThisThread client - Entity
+handle NetworkHasPlayerStartedTransition client - Player
+handle NetworkHashFromPlayerHandle client - Player
+handle NetworkHaveCommunicationPrivileges client - - Player
+handle NetworkIsConnectionEndpointRelayServer client - Player
+handle NetworkIsEntityConcealed client - Entity
+handle NetworkIsEntityFading client - Entity
+handle NetworkIsPlayerAParticipant client - Player
+handle NetworkIsPlayerAParticipantOnScript client - Player - Player
+handle NetworkIsPlayerActive client - Player
+handle NetworkIsPlayerBlockedByMe client - Player
+handle NetworkIsPlayerConcealed client - Player
+handle NetworkIsPlayerConnected client - Player
+handle NetworkIsPlayerEqualToIndex client - Player -
+handle NetworkIsPlayerFading client - Player
+handle NetworkIsPlayerInMpCutscene client - Player
+handle NetworkIsPlayerMutedByMe client - Player
+handle NetworkIsPlayerTalking client - Player
+handle NetworkIsScriptActive client - - Player - -
+handle NetworkJoinTransition client - Player
+handle NetworkOverrideChatRestrictions client - Player -
+handle NetworkOverrideCoordsAndHeading client - Entity - - - -
+handle NetworkOverrideReceiveRestrictions client - Player -
+handle NetworkOverrideSendRestrictions client - Player -
+handle NetworkPedForceGameStateUpdate client - Ped
+handle NetworkPlayerGetName client - Player
+handle NetworkPlayerGetUserid client - Player -
+handle NetworkPlayerHasHeadset client - Player
+handle NetworkPlayerIndexIsCheater client - Player
+handle NetworkPlayerIsRockstarDev client - Player
+handle NetworkRegisterEntityAsNetworked client - Entity
+handle NetworkRequestControlOfEntity client - Entity
+handle NetworkRespawnCoords client - Player - - - - -
+handle NetworkSessionGetKickVote client - Player
+handle NetworkSessionKickPlayer client - Player
+handle NetworkSetChoiceMigrateOptions client - - Player
+handle NetworkSetEntityCanBlend client - Entity -
+handle NetworkSetEntityGhostedWithOwner client - Entity -
+handle NetworkSetEntityInvisibleToNetwork client - Entity -
+handle NetworkSetInSpectatorMode client - - Ped
+handle NetworkSetInSpectatorModeExtended client - - Ped -
+handle NetworkSetObjectForceStaticBlend client - Object -
+handle NetworkSetVehicleWheelsDestructible client - Vehicle -
+handle NetworkSpentNightclubEntryFee client - Player - - - -
+handle NetworkStartRespawnSearchForPlayer client - Player - - - - - - - -
+handle NetworkStartRespawnSearchInAngledAreaForPlayer client - Player - - - - - - - - - - -
+handle NetworkUnregisterNetworkedEntity client - Entity
+handle NetworkUseHighPrecisionVehicleBlending client - Vehicle -
+handle NetworkUseLogarithmicBlendingThisFrame client - Entity
+handle ObjToNet client - Object
+handle OpenBombBayDoors client - Vehicle
+handle OverrideCamSplineMotionBlur client - Cam - - -
+handle OverrideCamSplineVelocity client - Cam - - -
+handle OverridePedBadgeTexture client - Ped - -
+handle OverrideVehHorn client - Vehicle - -
+handle OverrideVehiclePedsCanStandOnTopFlag client - Vehicle -
+handle ParticipantId client Player
+handle PausePlaybackRecordedVehicle client - Vehicle
+handle PedHasUseScenarioTask client - Ped
+handle PedToNet client - Ped
+handle PlaceObjectOnGroundOrObjectProperly client - Object
+handle PlaceObjectOnGroundProperly client - Object
+handle PlayAnimOnRunningScenario client - Ped - -
+handle PlayAnimalVocalization client - Ped - -
+handle PlayCamAnim client - Cam - - - - - - - - - -
+handle PlayEntityAnim client - Entity - - - - - - - -
+handle PlayFacialAnim client - Ped - -
+handle PlayPain client - Ped - -
+handle PlayPedAmbientSpeechAndCloneNative client - Ped - -
+handle PlayPedAmbientSpeechNative client - Ped - -
+handle PlayPedAmbientSpeechWithVoiceNative client - Ped - - - -
+handle PlayPedRingtone client - - Ped -
+handle PlaySoundFromEntity client - - - Entity - - -
+handle PlayStreamFromObject client - Object
+handle PlayStreamFromPed client - Ped
+handle PlayStreamFromVehicle client - Vehicle
+handle PlaySynchronizedCamAnim client - Cam - - -
+handle PlaySynchronizedEntityAnim client - Entity - - - - - - -
+handle PlayTennisDiveAnim client - Ped - - - - -
+handle PlayTennisSwingAnim client - Ped - - - - -
+handle PlayVehicleDoorCloseSound client - Vehicle -
+handle PlayVehicleDoorOpenSound client - Vehicle -
+handle PlayerId client Player
+handle PlayerPedId client Ped
+handle PlaystatsRosBet client - - - Player -
+handle PointCamAtCoord client - Cam - - -
+handle PointCamAtEntity client - Cam Entity - - - -
+handle PointCamAtPedBone client - Cam Ped - - - - -
+handle PopOutVehicleWindscreen client - Vehicle
+handle PreventCollectionOfPortablePickup client - Object - -
+handle ProcessEntityAttachments client - Entity
+handle PulseBlip client - Blip
+handle RaiseConvertibleRoof client - Vehicle -
+handle RaiseRetractableWheels client - Vehicle
+handle RefillAmmoInstantly client - Ped
+handle RegisterEntityForCutscene client - Entity - - - -
+handle RegisterHatedTargetsAroundPed client - Ped -
+handle RegisterPedheadshot client - Ped
+handle RegisterPedheadshotTransparent client - Ped
+handle RegisterPedheadshot_3 client - Ped
+handle RegisterTarget client - Ped Ped
+handle ReleasePedPreloadPropData client - Ped
+handle ReleasePedPreloadVariationData client - Ped
+handle ReleasePreloadMods client - Vehicle
+handle ReleaseScriptGuidFromEntity client - Entity
+handle RemoveAllPedWeapons client - Ped -
+handle RemoveAllPedWeapons server - Ped -
+handle RemoveAllStickyBombsFromEntity client - Entity
+handle RemoveBlip client - Blip
+handle RemoveBlip server - Blip
+handle RemoveDecalsFromObject client - Object
+handle RemoveDecalsFromObjectFacing client - Object - - -
+handle RemoveDecalsFromVehicle client - Vehicle
+handle RemoveEntityFromAudioMixGroup client - Entity -
+handle RemoveObjectHighDetailModel client - Object
+handle RemoveParticleFxFromEntity client - Entity
+handle RemovePedDefensiveArea client - Ped -
+handle RemovePedElegantly client - Ped
+handle RemovePedFromGroup client - Ped
+handle RemovePedHelmet client - Ped -
+handle RemovePedPreferredCoverSet client - Ped
+handle RemovePickUpRopeForCargobob client - Vehicle
+handle RemovePickup client - Pickup
+handle RemovePlayerHelmet client - Player -
+handle RemoveVehicleCrewEmblem client - Vehicle -
+handle RemoveVehicleHighDetailModel client - Vehicle
+handle RemoveVehicleMod client - Vehicle -
+handle RemoveVehicleShadowEffect client - Vehicle
+handle RemoveVehicleStuckCheck client - Vehicle
+handle RemoveVehicleUpsidedownCheck client - Vehicle
+handle RemoveVehicleWindow client - Vehicle -
+handle RemoveWeaponComponentFromPed client - Ped - -
+handle RemoveWeaponComponentFromPed server - Ped - -
+handle RemoveWeaponComponentFromWeaponObject client - Object -
+handle RemoveWeaponFromPed client - Ped -
+handle RemoveWeaponFromPed server - Ped -
+handle ReportCrime client - Player - -
+handle ReportPoliceSpottedPlayer client - Player
+handle RequestPedVehicleVisibilityTracking client - Ped -
+handle RequestPedVisibilityTracking client - Ped
+handle RequestTaskMoveNetworkStateTransition client - Ped -
+handle RequestTennisBanks client - Ped
+handle RequestVehicleDashboardScaleformMovie client - Vehicle
+handle RequestVehicleHighDetailModel client - Vehicle
+handle RequestWeaponHighDetailModel client - Entity
+handle ResetEntityAlpha client - Entity
+handle ResetPedAudioFlags client - Ped
+handle ResetPedInVehicleContext client - Ped
+handle ResetPedLastVehicle client - Ped
+handle ResetPedMovementClipset client - Ped -
+handle ResetPedRagdollTimer client - Ped
+handle ResetPedStrafeClipset client - Ped
+handle ResetPedVisibleDamage client - Ped
+handle ResetPedWeaponMovementClipset client - Ped
+handle ResetPlayerArrestState client - Player
+handle ResetPlayerInputGait client - Player
+handle ResetPlayerStamina client - Player
+handle ResetVehiclePedsCanStandOnTopFlag client - Vehicle
+handle ResetVehicleStartupRevSound client - Vehicle
+handle ResetVehicleStuckTimer client - Vehicle -
+handle ResetVehicleWheels client - Vehicle -
+handle ResetWantedLevelDifficulty client - Player
+handle RestorePlayerStamina client - Player -
+handle ResurrectPed client - Ped
+handle ReviveInjuredPed client - Ped
+handle RollDownWindow client - Vehicle -
+handle RollDownWindows client - Vehicle
+handle RollUpWindow client - Vehicle -
+handle ScriptRaceGetPlayerSplitTime client - Player
+handle ScriptRaceInit client - - - - Player
+handle ScriptRacePlayerHitCheckpoint client - Ped - - -
+handle SelectEntityAtCursor client Entity - -
+handle SelectEntityAtPos client Entity - - - -
+handle SetActivateObjectPhysicsAsSoonAsItIsUnfrozen client - Object -
+handle SetAirDragMultiplierForPlayersVehicle client - Player -
+handle SetAllRandomPedsFlee client - Player -
+handle SetAllRandomPedsFleeThisFrame client - Player
+handle SetAmbientVoiceName client - Ped -
+handle SetAmbientVoiceNameHash client - Ped -
+handle SetAmmoInClip client - Ped - -
+handle SetAmmoInVehicleWeaponClip client - Vehicle - -
+handle SetAnimPhase client - Entity - - -
+handle SetAnimalMood client - Ped -
+handle SetAudioVehiclePriority client - Vehicle -
+handle SetAutoGiveParachuteWhenEnterPlane client - Player -
+handle SetAutoGiveScubaGearWhenExitVehicle client - Player -
+handle SetBeastModeActive client - Player
+handle SetBikeOnStand client - Vehicle - -
+handle SetBlipAlpha client - Blip -
+handle SetBlipAsFriendly client - Blip -
+handle SetBlipAsMissionCreatorBlip client - Blip -
+handle SetBlipAsShortRange client - Blip -
+handle SetBlipBright client - Blip -
+handle SetBlipCategory client - Blip -
+handle SetBlipColour client - Blip -
+handle SetBlipCoords client - Blip - - -
+handle SetBlipDisplay client - Blip -
+handle SetBlipDisplayIndicatorOnBlip client - Blip -
+handle SetBlipFade client - Blip - -
+handle SetBlipFlashInterval client - Blip -
+handle SetBlipFlashTimer client - Blip -
+handle SetBlipFlashes client - Blip -
+handle SetBlipFlashesAlternate client - Blip -
+handle SetBlipHiddenOnLegend client - Blip -
+handle SetBlipHighDetail client - Blip -
+handle SetBlipNameFromTextFile client - Blip -
+handle SetBlipNameToPlayerName client - Blip Player
+handle SetBlipPriority client - Blip -
+handle SetBlipRotation client - Blip -
+handle SetBlipRoute client - Blip -
+handle SetBlipRouteColour client - Blip -
+handle SetBlipScale client - Blip -
+handle SetBlipScaleTransformation client - Blip - -
+handle SetBlipSecondaryColour client - Blip - - -
+handle SetBlipShowCone client - Blip -
+handle SetBlipShrink client - Blip -
+handle SetBlipSprite client - Blip -
+handle SetBlipSprite server - Blip -
+handle SetBlipSquaredRotation client - Blip -
+handle SetBlockingOfNonTemporaryEvents client - Ped -
+handle SetBoatAnchor client - Vehicle -
+handle SetBoatBoomPositionRatio client - Vehicle -
+handle SetBoatDisableAvoidance client - Vehicle -
+handle SetBoatIsSinking client - Vehicle
+handle SetBoatLowLodAnchorDistance client - Vehicle -
+handle SetBoatRemainsAnchoredWhilePlayerIsDriver client - Vehicle -
+handle SetBoatSinksWhenWrecked client - Vehicle -
+handle SetCamActive client - Cam -
+handle SetCamActiveWithInterp client - Cam Cam - - -
+handle SetCamAffectsAiming client - Cam -
+handle SetCamAnimCurrentPhase client - Cam -
+handle SetCamControlsMiniMapHeading client - Cam -
+handle SetCamCoord client - Cam - - -
+handle SetCamDebugName client - Cam -
+handle SetCamDofFnumberOfLens client - Cam -
+handle SetCamDofFocalLengthMultiplier client - Cam -
+handle SetCamDofFocusDistanceBias client - Cam -
+handle SetCamDofMaxNearInFocusDistance client - Cam -
+handle SetCamDofMaxNearInFocusDistanceBlendLevel client - Cam -
+handle SetCamDofPlanes client - Cam - - - -
+handle SetCamDofStrength client - Cam -
+handle SetCamFarClip client - Cam -
+handle SetCamFarDof client - Cam -
+handle SetCamFov client - Cam -
+handle SetCamInheritRollVehicle client - Cam -
+handle SetCamMotionBlurStrength client - Cam -
+handle SetCamNearClip client - Cam -
+handle SetCamNearDof client - Cam -
+handle SetCamParams client - Cam - - - - - - - - - - -
+handle SetCamRot client - Cam - - - -
+handle SetCamShakeAmplitude client - Cam -
+handle SetCamSplineDuration client - Cam -
+handle SetCamSplineNodeEase client - Cam - - -
+handle SetCamSplineNodeExtraFlags client - Cam - -
+handle SetCamSplineNodeVelocityScale client - Cam - -
+handle SetCamSplinePhase client - Cam -
+handle SetCamSplineSmoothingStyle client - Cam -
+handle SetCamUseShallowDofMode client - Cam -
+handle SetCamberedWheelsDisabled client - Vehicle -
+handle SetCanAttackFriendly client - Ped - -
+handle SetCanAutoVaultOnEntity client - Entity -
+handle SetCanClimbOnEntity client - Entity -
+handle SetCanPedEquipAllWeapons client - Ped -
+handle SetCanPedEquipWeapon client - Ped - -
+handle SetCanResprayVehicle client - Vehicle -
+handle SetCarBootOpen client - Vehicle
+handle SetCargobobExcludeFromPickupEntity client - Vehicle Entity
+handle SetCargobobForceDontDetachVehicle client - Vehicle -
+handle SetCargobobHookCanAttach client - Vehicle -
+handle SetCargobobPickupMagnetActive client - Vehicle -
+handle SetCargobobPickupMagnetEffectRadius client - Vehicle -
+handle SetCargobobPickupMagnetFalloff client - Vehicle -
+handle SetCargobobPickupMagnetPullRopeLength client - Vehicle -
+handle SetCargobobPickupMagnetPullStrength client - Vehicle -
+handle SetCargobobPickupMagnetReducedFalloff client - Vehicle -
+handle SetCargobobPickupMagnetReducedStrength client - Vehicle Vehicle
+handle SetCargobobPickupMagnetStrength client - Vehicle -
+handle SetCargobobPickupRopeDampingMultiplier client - Vehicle -
+handle SetCargobobPickupRopeType client - Vehicle -
+handle SetCgAtBoundcenter client - Entity
+handle SetCgoffset client - Entity - - -
+handle SetCombatFloat client - Ped - -
+handle SetConvertibleRoof client - Vehicle -
+handle SetConvertibleRoofLatchState client - Vehicle -
+handle SetCreateWeaponObjectLightSource client - Object -
+handle SetCurrentPedVehicleWeapon client - Ped -
+handle SetCurrentPedWeapon client - Ped - -
+handle SetCurrentPedWeapon server - Ped - -
+handle SetCutscenePedComponentVariationFromPed client - - Ped -
+handle SetDamping client - Entity - -
+handle SetDecisionMaker client - Ped -
+handle SetDeployHeliStubWings client - Vehicle - -
+handle SetDisableAmbientMeleeMove client - Player -
+handle SetDisableBreaking client - Object -
+handle SetDisableExplodeFromBodyDamageOnCollision client - Vehicle -
+handle SetDisableExplodeFromBodyDamageReceivedByAiVehicle client - Vehicle -
+handle SetDisableFragDamage client - Object -
+handle SetDisableHeliExplodeFromBodyDamage client - Vehicle -
+handle SetDisableHoverModeFlight client - Vehicle -
+handle SetDisablePretendOccupants client - Vehicle -
+handle SetDisableSuperdummyMode client - Vehicle -
+handle SetDisableTurretMovementThisFrame client - Vehicle -
+handle SetDisableVehicleEngineFires client - Vehicle -
+handle SetDisableVehicleFlightNozzlePosition client - Vehicle -
+handle SetDisableVehiclePetrolTankDamage client - Vehicle -
+handle SetDisableVehiclePetrolTankFires client - Vehicle -
+handle SetDisableVehicleWindowCollisions client - Vehicle -
+handle SetDispatchCopsForPlayer client - Player -
+handle SetDriftTyresEnabled client - Vehicle -
+handle SetDriveTaskCruiseSpeed client - Ped -
+handle SetDriveTaskDrivingStyle client - Ped -
+handle SetDrivebyTaskTarget client - Ped Ped Vehicle - - -
+handle SetDriverAbility client - Ped -
+handle SetDriverAggressiveness client - Ped -
+handle SetDriverRacingModifier client - Ped -
+handle SetEnableArenaPropPhysics client - Object - -
+handle SetEnableArenaPropPhysicsOnPed client - Object - - Ped
+handle SetEnableBoundAnkles client - Ped -
+handle SetEnableHandcuffs client - Ped -
+handle SetEnablePedEnveffScale client - Ped -
+handle SetEnableScuba client - Ped -
+handle SetEnableScubaGearLight client - Ped -
+handle SetEntityAlpha client - Entity - -
+handle SetEntityAlwaysPrerender client - Entity -
+handle SetEntityAngularVelocity client - Entity - - -
+handle SetEntityAnimCurrentTime client - Entity - - -
+handle SetEntityAnimSpeed client - Entity - - -
+handle SetEntityAsMissionEntity client - Entity - -
+handle SetEntityAsNoLongerNeeded client - Entity
+handle SetEntityCanBeDamaged client - Entity -
+handle SetEntityCanBeDamagedByRelationshipGroup client - Entity - -
+handle SetEntityCanBeTargetedWithoutLos client - Entity -
+handle SetEntityCleanupByEngine client - Entity -
+handle SetEntityCollision client - Entity - -
+handle SetEntityCompletelyDisableCollision client - Entity - -
+handle SetEntityCoords client - Entity - - - - - - -
+handle SetEntityCoords server - Entity - - - - - - -
+handle SetEntityCoordsNoOffset client - Entity - - - - - -
+handle SetEntityCoordsWithoutPlantsReset client - Entity - - - - - - -
+handle SetEntityDecalsDisabled client - Entity -
+handle SetEntityDistanceCullingRadius server - Entity -
+handle SetEntityDrawOutline client - Entity -
+handle SetEntityDynamic client - Entity -
+handle SetEntityForNullConvPed client - - Entity
+handle SetEntityHasGravity client - Entity -
+handle SetEntityHeading client - Entity -
+handle SetEntityHeading server - Entity -
+handle SetEntityHealth client - Entity -
+handle SetEntityIconColor client - Entity - - - -
+handle SetEntityIconVisibility client - Entity -
+handle SetEntityIgnoreRequestControlFilter server - Entity -
+handle SetEntityInvincible client - Entity -
+handle SetEntityIsTargetPriority client - Entity - -
+handle SetEntityLights client - Entity -
+handle SetEntityLoadCollisionFlag client - Entity -
+handle SetEntityLocallyInvisible client - Entity
+handle SetEntityLocallyVisible client - Entity
+handle SetEntityLodDist client - Entity -
+handle SetEntityMatrix client - Entity - - - - - - - - - - - -
+handle SetEntityMaxHealth client - Entity -
+handle SetEntityMaxSpeed client - Entity -
+handle SetEntityMotionBlur client - Entity -
+handle SetEntityNoCollisionEntity client - Entity Entity -
+handle SetEntityNoCollisionWithNetworkedEntity client - Entity Entity
+handle SetEntityOnlyDamagedByPlayer client - Entity -
+handle SetEntityOnlyDamagedByRelationshipGroup client - Entity - -
+handle SetEntityOrphanMode server - Entity -
+handle SetEntityProofUnk client - Entity -
+handle SetEntityProofs client - Entity - - - - - - - -
+handle SetEntityQuaternion client - Entity - - - -
+handle SetEntityRecordsCollisions client - Entity -
+handle SetEntityRemoteSyncedScenesAllowed server - Entity -
+handle SetEntityRenderScorched client - Entity -
+handle SetEntityRequiresMoreExpensiveRiverCheck client - Entity -
+handle SetEntityRotation client - Entity - - - - -
+handle SetEntityRotation server - Entity - - - - -
+handle SetEntityRoutingBucket server - Entity -
+handle SetEntityTrafficlightOverride client - Entity -
+handle SetEntityVelocity client - Entity - - -
+handle SetEntityVelocity server - Entity - - -
+handle SetEntityVisible client - Entity - -
+handle SetEveryoneIgnorePlayer client - Player -
+handle SetExplosiveAmmoThisFrame client - Player
+handle SetExplosiveMeleeThisFrame client - Player
+handle SetFacialClipsetOverride client - Ped -
+handle SetFacialIdleAnimOverride client - Ped - -
+handle SetFireAmmoThisFrame client - Player
+handle SetFlashLightEnabled client - Ped -
+handle SetFloatingHelpTextToEntity client - - Entity - -
+handle SetFlyCamCoordAndConstrain client - Cam - - -
+handle SetFlyCamHorizontalResponse client - Cam - - -
+handle SetFlyCamMaxHeight client - Cam -
+handle SetFlyCamVerticalSpeedMultiplier client - Cam - - -
+handle SetFocusEntity client - Entity
+handle SetForceFootstepUpdate client - Ped -
+handle SetForceHdVehicle client - Vehicle -
+handle SetForceLowLodAnchorMode client - Vehicle -
+handle SetForcePlayerToJump client - Player
+handle SetForceStepType client - Ped - - -
+handle SetForkliftForkHeight client - Vehicle -
+handle SetGameplayCamFollowPedThisUpdate client - Ped
+handle SetGameplayEntityHint client - Entity - - - - - - - -
+handle SetGameplayPedHint client - Ped - - - - - - -
+handle SetGameplayVehicleHint client - Vehicle - - - - - - -
+handle SetHeadBlendPaletteColor client - Ped - - - -
+handle SetHeliBladesFullSpeed client - Vehicle
+handle SetHeliBladesSpeed client - Vehicle -
+handle SetHeliCombatOffset client - Vehicle - - -
+handle SetHeliMainRotorHealth client - Vehicle -
+handle SetHeliResistToExplosion client - Vehicle -
+handle SetHeliTailBoomCanBreakOff client - Vehicle -
+handle SetHeliTailRotorHealth client - Vehicle -
+handle SetHeliTurbulenceScalar client - Vehicle -
+handle SetHelicopterRollPitchYawMult client - Vehicle -
+handle SetHighFallTask client - Ped - - -
+handle SetHornEnabled client - Vehicle -
+handle SetHornPermanentlyOnTime client - Vehicle -
+handle SetHoverModeWingRatio client - Vehicle -
+handle SetHydraulicRaised client - Vehicle -
+handle SetHydraulicWheelState client - Vehicle -
+handle SetHydraulicWheelStateTransition client - Vehicle - - - -
+handle SetHydraulicWheelValue client - Vehicle - -
+handle SetIgnoreLowPriorityShockingEvents client - Player -
+handle SetIkTarget client - Ped - Entity - - - - - - -
+handle SetInVehicleCamStateThisUpdate client - Vehicle -
+handle SetLastDrivenVehicle client - Vehicle
+handle SetMinimapInSpectatorMode client - - Ped
+handle SetMissionTrainCoords client - Vehicle - - -
+handle SetMountedWeaponTarget client - Ped Ped Vehicle - - -
+handle SetMovementModeOverride client - Ped -
+handle SetNetworkEnableVehiclePositionCorrection client - Vehicle -
+handle SetNetworkIdAlwaysExistsForPlayer client - - Player -
+handle SetNetworkVehicleAsGhost client - Vehicle -
+handle SetNetworkVehiclePositionUpdateMultiplier client - Vehicle -
+handle SetNitrousIsActive client - Vehicle -
+handle SetObjectAllowLowLodBuoyancy client - Object -
+handle SetObjectAsNoLongerNeeded client - Object
+handle SetObjectForceVehiclesToAvoid client - Object -
+handle SetObjectLightColor client - Object - - - -
+handle SetObjectPhysicsParams client - Object - - - - - - - - - - -
+handle SetObjectStuntPropDuration client - Object -
+handle SetObjectStuntPropSpeedup client - Object -
+handle SetObjectTargettable client - Object -
+handle SetObjectTargettableByPlayer client - Object - -
+handle SetObjectTextureVariation client - Object -
+handle SetOpenRearDoorsOnExplosion client - Vehicle -
+handle SetOppressorTransformState client - Vehicle -
+handle SetOverrideNitrousLevel client - Vehicle -
+handle SetParachuteTaskTarget client - Ped - - -
+handle SetParachuteTaskThrust client - Ped -
+handle SetParticleFxCamInsideNonplayerVehicle client - Vehicle -
+handle SetPedAccuracy client - Ped -
+handle SetPedAiBlipForcedOn client - Ped -
+handle SetPedAiBlipGangId client - Ped -
+handle SetPedAiBlipHasCone client - Ped -
+handle SetPedAiBlipNoticeRange client - Ped -
+handle SetPedAiBlipSprite client - Ped -
+handle SetPedAlertness client - Ped -
+handle SetPedAllowVehiclesOverride client - Ped -
+handle SetPedAllowedToDuck client - Ped -
+handle SetPedAlternateMovementAnim client - Ped - - - - -
+handle SetPedAlternateWalkAnim client - Ped - - - -
+handle SetPedAmmo client - Ped - -
+handle SetPedAmmo server - Ped - -
+handle SetPedAmmoByType client - Ped - -
+handle SetPedAmmoToDrop client - Ped -
+handle SetPedAngledDefensiveArea client - Ped - - - - - - - - -
+handle SetPedAoBlobRendering client - Ped -
+handle SetPedArmour client - Ped -
+handle SetPedArmour server - Ped -
+handle SetPedAsCop client - Ped -
+handle SetPedAsEnemy client - Ped -
+handle SetPedAsGroupLeader client - Ped -
+handle SetPedAsGroupMember client - Ped -
+handle SetPedAsNoLongerNeeded client - Ped
+handle SetPedAudioFootstepLoud client - Ped -
+handle SetPedAudioGender client - Ped -
+handle SetPedBlendFromParents client - Ped Ped Ped - -
+handle SetPedBlocksPathingWhenDead client - Ped -
+handle SetPedBoundsOrientation client - Ped - - - - -
+handle SetPedCanArmIk client - Ped -
+handle SetPedCanBeDraggedOut client - Ped -
+handle SetPedCanBeKnockedOffVehicle client - Ped -
+handle SetPedCanBeShotInVehicle client - Ped -
+handle SetPedCanBeTargetedWhenInjured client - Ped -
+handle SetPedCanBeTargetedWithoutLos client - Ped -
+handle SetPedCanBeTargetted client - Ped -
+handle SetPedCanBeTargettedByPlayer client - Ped Player -
+handle SetPedCanBeTargettedByTeam client - Ped - -
+handle SetPedCanCowerInCover client - Ped -
+handle SetPedCanEvasiveDive client - Ped -
+handle SetPedCanHeadIk client - Ped -
+handle SetPedCanLegIk client - Ped -
+handle SetPedCanLosePropsOnDamage client - Ped - -
+handle SetPedCanPeekInCover client - Ped -
+handle SetPedCanPlayAmbientAnims client - Ped -
+handle SetPedCanPlayAmbientBaseAnims client - Ped -
+handle SetPedCanPlayAmbientIdles client - Ped - -
+handle SetPedCanPlayGestureAnims client - Ped -
+handle SetPedCanPlayInjuredAnims client - Ped -
+handle SetPedCanPlayVisemeAnims client - Ped - -
+handle SetPedCanRagdoll client - Ped -
+handle SetPedCanRagdoll server - Ped -
+handle SetPedCanRagdollFromPlayerImpact client - Ped -
+handle SetPedCanSmashGlass client - Ped - -
+handle SetPedCanSwitchWeapon client - Ped -
+handle SetPedCanTeleportToGroupLeader client - Ped - -
+handle SetPedCanTorsoIk client - Ped -
+handle SetPedCanTorsoReactIk client - Ped -
+handle SetPedCanTorsoVehicleIk client - Ped -
+handle SetPedCanUseAutoConversationLookat client - Ped -
+handle SetPedCapsule client - Ped -
+handle SetPedChanceOfFiringBlanks client - Ped - -
+handle SetPedClothEventsEnabled client - Ped -
+handle SetPedClothPackageIndex client - Ped -
+handle SetPedCollectionComponentVariation client - Ped - - - - -
+handle SetPedCollectionPreloadPropData client - Ped - - - -
+handle SetPedCollectionPreloadVariationData client - Ped - - - -
+handle SetPedCollectionPropIndex client - Ped - - - - -
+handle SetPedCombatAbility client - Ped -
+handle SetPedCombatAttributes client - Ped - -
+handle SetPedCombatMovement client - Ped -
+handle SetPedCombatRange client - Ped -
+handle SetPedComponentVariation client - Ped - - - -
+handle SetPedComponentVariation server - Ped - - - -
+handle SetPedConfigFlag client - Ped - -
+handle SetPedConfigFlag server - Ped - -
+handle SetPedCoordsKeepVehicle client - Ped - - -
+handle SetPedCoordsNoGang client - Ped - - -
+handle SetPedCoverClipsetOverride client - Ped -
+handle SetPedCowerHash client - Ped -
+handle SetPedCurrentWeaponVisible client - Ped - - - -
+handle SetPedCycleVehicleWeaponsOnly client - Ped
+handle SetPedDefaultComponentVariation client - Ped
+handle SetPedDefaultComponentVariation server - Ped
+handle SetPedDefensiveAreaAttachedToPed client - Ped Ped - - - - - - - - -
+handle SetPedDefensiveAreaDirection client - Ped - - - -
+handle SetPedDefensiveSphereAttachedToPed client - Ped Ped - - - - -
+handle SetPedDefensiveSphereAttachedToVehicle client - Ped Vehicle - - - - -
+handle SetPedDesiredHeading client - Ped -
+handle SetPedDesiredMoveBlendRatio client - Ped -
+handle SetPedDiesInSinkingVehicle client - Ped -
+handle SetPedDiesInVehicle client - Ped -
+handle SetPedDiesInWater client - Ped -
+handle SetPedDiesInstantlyInWater client - Ped -
+handle SetPedDiesWhenInjured client - Ped -
+handle SetPedDriveByClipsetOverride client - Ped -
+handle SetPedDropsInventoryWeapon client - Ped - - - - -
+handle SetPedDropsWeapon client - Ped
+handle SetPedDropsWeaponsWhenDead client - Ped -
+handle SetPedDucking client - Ped -
+handle SetPedEmissiveIntensity client - Ped -
+handle SetPedEnableWeaponBlocking client - Ped -
+handle SetPedEnveffColorModulator client - Ped - - -
+handle SetPedEnveffScale client - Ped -
+handle SetPedEyeColor client - Ped -
+handle SetPedEyeColor server - Ped -
+handle SetPedFaceFeature client - Ped - -
+handle SetPedFaceFeature server - Ped - -
+handle SetPedFiringPattern client - Ped -
+handle SetPedFleeAttributes client - Ped - -
+handle SetPedGadget client - Ped - -
+handle SetPedGeneratesDeadBodyEvents client - Ped -
+handle SetPedGestureGroup client - Ped -
+handle SetPedGetOutUpsideDownVehicle client - Ped -
+handle SetPedGravity client - Ped -
+handle SetPedGroupMemberPassengerIndex client - Ped -
+handle SetPedHairTint client - Ped - -
+handle SetPedHairTint server - Ped - -
+handle SetPedHasAiBlip client - Ped -
+handle SetPedHasAiBlipWithColor client - Ped - -
+handle SetPedHeadBlendData client - Ped - - - - - - - - - -
+handle SetPedHeadBlendData server - Ped - - - - - - - - - -
+handle SetPedHeadOverlay client - Ped - - -
+handle SetPedHeadOverlay server - Ped - - -
+handle SetPedHeadOverlayColor client - Ped - - - -
+handle SetPedHeadOverlayColor server - Ped - - - -
+handle SetPedHearingRange client - Ped -
+handle SetPedHeatscaleOverride client - Ped -
+handle SetPedHelmet client - Ped -
+handle SetPedHelmetFlag client - Ped -
+handle SetPedHelmetPropIndex client - Ped -
+handle SetPedHelmetTextureIndex client - Ped -
+handle SetPedHelmetUnk client - Ped - - -
+handle SetPedHighlyPerceptive client - Ped -
+handle SetPedIdRange client - Ped -
+handle SetPedInVehicleContext client - Ped -
+handle SetPedIncreasedAvoidanceRadius client - Ped
+handle SetPedInfiniteAmmo client - Ped - -
+handle SetPedInfiniteAmmoClip client - Ped -
+handle SetPedIntoVehicle client - Ped Vehicle -
+handle SetPedIntoVehicle server - Ped Vehicle -
+handle SetPedIsDrunk client - Ped -
+handle SetPedKeepTask client - Ped -
+handle SetPedLegIkMode client - Ped -
+handle SetPedLodMultiplier client - Ped -
+handle SetPedMaxHealth client - Ped -
+handle SetPedMaxMoveBlendRatio client - Ped -
+handle SetPedMaxTimeInWater client - Ped -
+handle SetPedMaxTimeUnderwater client - Ped -
+handle SetPedMinGroundTimeForStungun client - Ped -
+handle SetPedMinMoveBlendRatio client - Ped -
+handle SetPedMoney client - Ped -
+handle SetPedMotionBlur client - Ped -
+handle SetPedMoveAnimsBlendOut client - Ped
+handle SetPedMoveRateOverride client - Ped -
+handle SetPedMovementClipset client - Ped - -
+handle SetPedNameDebug client - Ped -
+handle SetPedNeverLeavesGroup client - Ped -
+handle SetPedPanicExitScenario client - Ped - - -
+handle SetPedParachuteTintIndex client - Ped -
+handle SetPedPathAvoidFire client - Ped -
+handle SetPedPathCanDropFromHeight client - Ped -
+handle SetPedPathCanUseClimbovers client - Ped -
+handle SetPedPathCanUseLadders client - Ped -
+handle SetPedPathClimbCostModifier client - Ped -
+handle SetPedPathMayEnterWater client - Ped -
+handle SetPedPathPreferToAvoidWater client - Ped -
+handle SetPedPhonePaletteIdx client - Ped -
+handle SetPedPinnedDown client - Ped - -
+handle SetPedPlaysHeadOnHornAnimWhenDiesInVehicle client - Ped -
+handle SetPedPreferredCoverSet client - Ped -
+handle SetPedPreloadPropData client - Ped - - -
+handle SetPedPreloadVariationData client - Ped - - -
+handle SetPedPrimaryLookat client - Ped Ped
+handle SetPedPropIndex client - Ped - - - -
+handle SetPedPropIndex server - Ped - - - -
+handle SetPedRaceAndVoiceGroup client - Ped - -
+handle SetPedRagdollForceFall client - Ped
+handle SetPedRagdollOnCollision client - Ped -
+handle SetPedRandomComponentVariation client - Ped -
+handle SetPedRandomComponentVariation server - Ped -
+handle SetPedRandomProps client - Ped
+handle SetPedRandomProps server - Ped
+handle SetPedRelationshipGroupDefaultHash client - Ped -
+handle SetPedRelationshipGroupHash client - Ped -
+handle SetPedReserveParachuteTintIndex client - Ped -
+handle SetPedResetFlag client - Ped - -
+handle SetPedResetFlag server - Ped - -
+handle SetPedScubaGearVariation client - Ped
+handle SetPedSeeingRange client - Ped -
+handle SetPedShootOrdnanceWeapon client Object Ped -
+handle SetPedShootRate client - Ped -
+handle SetPedShootsAtCoord client - Ped - - - -
+handle SetPedShouldPlayDirectedScenarioExit client - Ped - - -
+handle SetPedShouldPlayFleeScenarioExit client - Ped - - -
+handle SetPedShouldPlayImmediateScenarioExit client - Ped
+handle SetPedShouldPlayNormalScenarioExit client - Ped
+handle SetPedSphereDefensiveArea client - Ped - - - - - -
+handle SetPedStayInVehicleWhenJacked client - Ped -
+handle SetPedStealthMovement client - Ped - -
+handle SetPedSteersAroundObjects client - Ped -
+handle SetPedSteersAroundPeds client - Ped -
+handle SetPedSteersAroundVehicles client - Ped -
+handle SetPedStrafeClipset client - Ped -
+handle SetPedSuffersCriticalHits client - Ped -
+handle SetPedSurvivesBeingOutOfWater client - Ped -
+handle SetPedSweat client - Ped -
+handle SetPedTargetLossResponse client - Ped -
+handle SetPedToInformRespectedFriends client - Ped - -
+handle SetPedToLoadCover client - Ped -
+handle SetPedToRagdoll client - Ped - - - - - -
+handle SetPedToRagdoll server - Ped - - - - - -
+handle SetPedToRagdollWithFall client - Ped - - - - - - - - - - - - -
+handle SetPedToRagdollWithFall server - Ped - - - - - - - - - - - - -
+handle SetPedUsingActionMode client - Ped - - -
+handle SetPedVehicleForcedSeatUsage client - Ped Vehicle - -
+handle SetPedVisualFieldCenterAngle client - Ped -
+handle SetPedVisualFieldMaxAngle client - Ped -
+handle SetPedVisualFieldMaxElevationAngle client - Ped -
+handle SetPedVisualFieldMinAngle client - Ped -
+handle SetPedVisualFieldMinElevationAngle client - Ped -
+handle SetPedVisualFieldPeripheralRange client - Ped -
+handle SetPedVoiceFull client - Ped
+handle SetPedVoiceGroup client - Ped -
+handle SetPedVoiceGroupRace client - Ped -
+handle SetPedWeaponLiveryColor client - Ped - - -
+handle SetPedWeaponMovementClipset client - Ped -
+handle SetPedWeaponTintIndex client - Ped - -
+handle SetPedWetnessEnabledThisFrame client - Ped
+handle SetPedWetnessHeight client - Ped -
+handle SetPickUpByCargobobDisabled client - Entity -
+handle SetPickupRegenerationTime client - Pickup -
+handle SetPickupRopeLengthForCargobob client - Vehicle - - -
+handle SetPlaneAvoidsOthers client - Vehicle -
+handle SetPlaneControlSectionsShouldBreakOffFromExplosions client - Vehicle -
+handle SetPlaneEngineHealth client - Vehicle -
+handle SetPlanePropellersHealth client - Vehicle -
+handle SetPlaneResistToExplosion client - Vehicle -
+handle SetPlaneSectionDamageScale client - Vehicle - -
+handle SetPlaneTurbulenceMultiplier client - Vehicle -
+handle SetPlaybackSpeed client - Vehicle -
+handle SetPlaybackToUseAi client - Vehicle -
+handle SetPlaybackToUseAiTryToRevertBackLater client - Vehicle - - -
+handle SetPlayerAirDefenseZoneFlag client - Player - -
+handle SetPlayerAngry client - Ped -
+handle SetPlayerBluetoothState client - Player -
+handle SetPlayerCanBeHassledByGangs client - Player -
+handle SetPlayerCanDoDriveBy client - Player -
+handle SetPlayerCanLeaveParachuteSmokeTrail client - Player -
+handle SetPlayerCanUseCover client - Player -
+handle SetPlayerClothPinFrames client - Player -
+handle SetPlayerControl client - Player - -
+handle SetPlayerFallDistance client - Player -
+handle SetPlayerForceSkipAimIntro client - Player -
+handle SetPlayerForcedAim client - Player -
+handle SetPlayerForcedZoom client - Player -
+handle SetPlayerHasReserveParachute client - Player
+handle SetPlayerHealthRechargeLimit client - Player -
+handle SetPlayerHealthRechargeMultiplier client - Player -
+handle SetPlayerHomingRocketDisabled client - Player -
+handle SetPlayerInvincible client - Player -
+handle SetPlayerInvincibleKeepRagdollEnabled client - Player -
+handle SetPlayerInvisibleLocally client - Player -
+handle SetPlayerLeavePedBehind client - Player -
+handle SetPlayerLockon client - Player -
+handle SetPlayerLockonRangeOverride client - Player -
+handle SetPlayerMaxArmour client - Player -
+handle SetPlayerMaxStamina client - Player -
+handle SetPlayerMayNotEnterAnyVehicle client - Player
+handle SetPlayerMayOnlyEnterThisVehicle client - Player Vehicle
+handle SetPlayerMeleeWeaponDamageModifier client - Player -
+handle SetPlayerMeleeWeaponDefenseModifier client - Player -
+handle SetPlayerModel client - Player -
+handle SetPlayerNoiseMultiplier client - Player -
+handle SetPlayerParachuteModelOverride client - Player -
+handle SetPlayerParachutePackModelOverride client - Player -
+handle SetPlayerParachutePackTintIndex client - Player -
+handle SetPlayerParachuteSmokeTrailColor client - Player - - -
+handle SetPlayerParachuteTintIndex client - Player -
+handle SetPlayerParachuteVariationOverride client - Player - - - -
+handle SetPlayerReserveParachuteModelOverride client - Player -
+handle SetPlayerReserveParachuteTintIndex client - Player -
+handle SetPlayerResetFlagPreferRearSeats client - Player -
+handle SetPlayerSimulateAiming client - Player -
+handle SetPlayerSneakingNoiseMultiplier client - Player -
+handle SetPlayerSprint client - Player -
+handle SetPlayerStamina client - Player -
+handle SetPlayerStealthPerceptionModifier client - Player -
+handle SetPlayerTalkingOverride client - Player -
+handle SetPlayerTeam client - Player -
+handle SetPlayerUnderwaterTimeRemaining client - Player -
+handle SetPlayerVehicleAlarmAudioActive client - Vehicle -
+handle SetPlayerVehicleDamageModifier client - Player -
+handle SetPlayerVehicleDefenseModifier client - Player -
+handle SetPlayerVisibleLocally client - Player -
+handle SetPlayerWantedCentrePosition client - Player - -
+handle SetPlayerWantedLevel client - Player - -
+handle SetPlayerWantedLevelNoDrop client - Player - -
+handle SetPlayerWantedLevelNow client - Player -
+handle SetPlayerWeaponDamageModifier client - Player -
+handle SetPlayerWeaponDefenseModifier client - Player -
+handle SetPlayerWeaponDefenseModifier_2 client - Player -
+handle SetPlayersLastVehicle client - Vehicle
+handle SetPoliceFocusWillTrackVehicle client - Vehicle -
+handle SetPoliceIgnorePlayer client - Player -
+handle SetRadarZoomToBlip client - Blip -
+handle SetRadiusBlipEdge client - Blip -
+handle SetRagdollBlockingFlags client - Ped -
+handle SetReduceDriftVehicleSuspension client - Vehicle -
+handle SetRelationshipToPlayer client - Player -
+handle SetRenderTrainAsDerailed client - Vehicle -
+handle SetRunSprintMultiplierForPlayer client - Player -
+handle SetScriptedAnimSeatOffset client - Ped -
+handle SetSirenKeepOn client - Vehicle -
+handle SetSirenWithNoDriver client - Vehicle -
+handle SetSpecialAbility client - Player -
+handle SetSpecialFlightModeAllowed client - Vehicle -
+handle SetSpecialFlightModeRatio client - Vehicle -
+handle SetSpecialFlightModeTargetRatio client - Vehicle -
+handle SetStateOfRayfireMapObject client - Object -
+handle SetSubmarineCrushDepths client - Vehicle - - - -
+handle SetSuperJumpThisFrame client - Player
+handle SetSwimMultiplierForPlayer client - Player -
+handle SetTaskMoveNetworkSignalBool client - Ped - -
+handle SetTaskMoveNetworkSignalFloat client - Ped - -
+handle SetTaskMoveNetworkSignalFloat_2 client - Ped - -
+handle SetTaskVehicleChaseBehaviorFlag client - Ped - -
+handle SetTaskVehicleChaseIdealPursuitDistance client - Ped -
+handle SetTaskVehicleGotoPlaneMinHeightAboveTerrain client - Vehicle -
+handle SetTaxiLights client - Vehicle -
+handle SetTeamPickupObject client - Object - -
+handle SetTrailerAttachmentEnabled client - Vehicle -
+handle SetTrailerInverseMassScale client - Vehicle -
+handle SetTrailerLegsRaised client - Vehicle
+handle SetTrainCruiseSpeed client - Vehicle -
+handle SetTrainDoorOpenRatio client - Vehicle - -
+handle SetTrainSpeed client - Vehicle -
+handle SetTrainState client - Vehicle -
+handle SetTrainStopAtStations client - Vehicle -
+handle SetTransformRateForAnimation client - Vehicle -
+handle SetTransformToSubmarineUsesAlternateInput client - Vehicle -
+handle SetTyreHealth client - Vehicle - -
+handle SetTyreSoftnessMultiplier client - Vehicle - -
+handle SetTyreTractionLossMultiplier client - Vehicle - -
+handle SetTyreWearMultiplier client - Vehicle - -
+handle SetTyreWearRate server - Vehicle - -
+handle SetUseHigherVehicleJumpForce client - Vehicle -
+handle SetVehHasRadioOverride client - Vehicle
+handle SetVehRadioStation client - Vehicle -
+handle SetVehicleActAsIfHighSpeedForFragSmashing client - Vehicle -
+handle SetVehicleActiveDuringPlayback client - Vehicle -
+handle SetVehicleActiveForPedNavigation client - Vehicle -
+handle SetVehicleAlarm client - Vehicle -
+handle SetVehicleAlarm server - Vehicle -
+handle SetVehicleAlarmTimeLeft client - Vehicle -
+handle SetVehicleAllowHomingMissleLockon client - Vehicle - -
+handle SetVehicleAllowNoPassengersLockon client - Vehicle -
+handle SetVehicleArmouredWindowHealth server - Vehicle - -
+handle SetVehicleArmouredWindowPenetrationDecalsCount server - Vehicle - -
+handle SetVehicleAsNoLongerNeeded client - Vehicle
+handle SetVehicleAudioBodyDamageFactor client - Vehicle -
+handle SetVehicleAudioEngineDamageFactor client - Vehicle -
+handle SetVehicleAutoRepairDisabled client - Vehicle -
+handle SetVehicleAutomaticallyAttaches client - Vehicle - -
+handle SetVehicleBodyHealth client - Vehicle -
+handle SetVehicleBodyHealth server - Vehicle -
+handle SetVehicleBombCount client - Vehicle -
+handle SetVehicleBoostActive client - Vehicle -
+handle SetVehicleBrake client - Vehicle -
+handle SetVehicleBrakeLights client - Vehicle -
+handle SetVehicleBulldozerArmPosition client - Vehicle - -
+handle SetVehicleBumperState server - Vehicle - -
+handle SetVehicleBurnout client - Vehicle -
+handle SetVehicleCanBeLockedOn client - Vehicle - -
+handle SetVehicleCanBeTargetted client - Vehicle -
+handle SetVehicleCanBeUsedByFleeingPeds client - Vehicle -
+handle SetVehicleCanBeVisiblyDamaged client - Vehicle -
+handle SetVehicleCanBreak client - Vehicle -
+handle SetVehicleCanDeformWheels client - Vehicle -
+handle SetVehicleCanEngineOperateOnFire client - Vehicle -
+handle SetVehicleCanLeakOil client - Vehicle -
+handle SetVehicleCanLeakPetrol client - Vehicle -
+handle SetVehicleCanSaveInGarage client - Vehicle -
+handle SetVehicleCeilingHeight client - Vehicle -
+handle SetVehicleCheatPowerIncrease client - Vehicle -
+handle SetVehicleClutch client - Vehicle -
+handle SetVehicleColourCombination client - Vehicle -
+handle SetVehicleColourCombination server - Vehicle -
+handle SetVehicleColours client - Vehicle - -
+handle SetVehicleColours server - Vehicle - -
+handle SetVehicleControlsInverted client - Vehicle -
+handle SetVehicleCountermeasureCount client - Vehicle -
+handle SetVehicleCurrentGear client - Vehicle -
+handle SetVehicleCurrentRpm client - Vehicle -
+handle SetVehicleCustomPrimaryColour client - Vehicle - - -
+handle SetVehicleCustomPrimaryColour server - Vehicle - - -
+handle SetVehicleCustomSecondaryColour client - Vehicle - - -
+handle SetVehicleCustomSecondaryColour server - Vehicle - - -
+handle SetVehicleDamage client - Vehicle - - - - - -
+handle SetVehicleDamageModifier client - Vehicle -
+handle SetVehicleDashboardColor client - Vehicle -
+handle SetVehicleDeformationFixed client - Vehicle
+handle SetVehicleDeformationFixed server - Vehicle
+handle SetVehicleDeformationLevel server - Vehicle - -
+handle SetVehicleDirtLevel client - Vehicle -
+handle SetVehicleDirtLevel server - Vehicle -
+handle SetVehicleDisableTowing client - Vehicle -
+handle SetVehicleDoorBroken client - Vehicle - -
+handle SetVehicleDoorBroken server - Vehicle - -
+handle SetVehicleDoorCanBreak client - Vehicle - -
+handle SetVehicleDoorControl client - Vehicle - - -
+handle SetVehicleDoorLatched client - Vehicle - - - -
+handle SetVehicleDoorOpen client - Vehicle - - -
+handle SetVehicleDoorShut client - Vehicle - -
+handle SetVehicleDoorsLocked client - Vehicle -
+handle SetVehicleDoorsLocked server - Vehicle -
+handle SetVehicleDoorsLockedForAllPlayers client - Vehicle -
+handle SetVehicleDoorsLockedForNonScriptPlayers client - Vehicle -
+handle SetVehicleDoorsLockedForPlayer client - Vehicle Player -
+handle SetVehicleDoorsLockedForTeam client - Vehicle - -
+handle SetVehicleDoorsLockedForUnk client - Vehicle -
+handle SetVehicleDoorsShut client - Vehicle -
+handle SetVehicleDropsMoneyWhenBlownUp client - Vehicle -
+handle SetVehicleEngineCanDegrade client - Vehicle -
+handle SetVehicleEngineHealth client - Vehicle -
+handle SetVehicleEngineHealth server - Vehicle -
+handle SetVehicleEngineOn client - Vehicle - - -
+handle SetVehicleEngineTemperature client - Vehicle -
+handle SetVehicleEnveffScale client - Vehicle -
+handle SetVehicleExclusiveDriver client - Vehicle -
+handle SetVehicleExclusiveDriver_2 client - Vehicle Ped -
+handle SetVehicleExplodesOnHighExplosionDamage client - Vehicle -
+handle SetVehicleExplosiveDamageScale client - Vehicle -
+handle SetVehicleExtendedRemovalRange client - Vehicle -
+handle SetVehicleExtra client - Vehicle - -
+handle SetVehicleExtraColours client - Vehicle - -
+handle SetVehicleFixed client - Vehicle
+handle SetVehicleFixed server - Vehicle
+handle SetVehicleFlag client - Vehicle - -
+handle SetVehicleFlightNozzlePosition client - Vehicle -
+handle SetVehicleFlightNozzlePositionImmediate client - Vehicle -
+handle SetVehicleForceAfterburner client - Vehicle -
+handle SetVehicleForwardSpeed client - Vehicle -
+handle SetVehicleFrictionOverride client - Vehicle -
+handle SetVehicleFuelLevel client - Vehicle -
+handle SetVehicleFullbeam client - Vehicle -
+handle SetVehicleGearRatio client - Vehicle - -
+handle SetVehicleGeneratesEngineShockingEvents client - Vehicle -
+handle SetVehicleGravity client - Vehicle -
+handle SetVehicleGravityAmount client - Vehicle -
+handle SetVehicleHandbrake client - Vehicle -
+handle SetVehicleHandlingField client - Vehicle - - -
+handle SetVehicleHandlingFloat client - Vehicle - - -
+handle SetVehicleHandlingHashForAi client - Vehicle -
+handle SetVehicleHandlingInt client - Vehicle - - -
+handle SetVehicleHandlingVector client - Vehicle - - -
+handle SetVehicleHasBeenDrivenFlag client - Vehicle -
+handle SetVehicleHasBeenOwnedByPlayer client - Vehicle -
+handle SetVehicleHasMutedSirens client - Vehicle -
+handle SetVehicleHasStrongAxles client - Vehicle -
+handle SetVehicleHasUnbreakableLights client - Vehicle -
+handle SetVehicleHeadlightShadows client - Vehicle -
+handle SetVehicleHighGear client - Vehicle -
+handle SetVehicleHornVariation client - Vehicle -
+handle SetVehicleInactiveDuringPlayback client - Vehicle -
+handle SetVehicleIndicatorLights client - Vehicle - -
+handle SetVehicleIndividualDoorsLocked client - Vehicle - -
+handle SetVehicleInfluencesWantedLevel client - Vehicle -
+handle SetVehicleInteriorColor client - Vehicle -
+handle SetVehicleInteriorlight client - Vehicle -
+handle SetVehicleIsConsideredByPlayer client - Vehicle -
+handle SetVehicleIsRacing client - Vehicle -
+handle SetVehicleIsStolen client - Vehicle -
+handle SetVehicleIsWanted client - Vehicle -
+handle SetVehicleKeepEngineOnWhenAbandoned client - Vehicle -
+handle SetVehicleKersAllowed client - Vehicle -
+handle SetVehicleLightBroken server - Vehicle - -
+handle SetVehicleLightMultiplier client - Vehicle -
+handle SetVehicleLights client - Vehicle -
+handle SetVehicleLivery client - Vehicle -
+handle SetVehicleLodMultiplier client - Vehicle -
+handle SetVehicleMaxSpeed client - Vehicle -
+handle SetVehicleMissileWarningEnabled client - Vehicle -
+handle SetVehicleMod client - Vehicle - - -
+handle SetVehicleModColor_1 client - Vehicle - - -
+handle SetVehicleModColor_2 client - Vehicle - -
+handle SetVehicleModKit client - Vehicle -
+handle SetVehicleNameDebug client - Vehicle -
+handle SetVehicleNeedsToBeHotwired client - Vehicle -
+handle SetVehicleNeonLightEnabled client - Vehicle - -
+handle SetVehicleNeonLightsColor_2 client - Vehicle -
+handle SetVehicleNeonLightsColour client - Vehicle - - -
+handle SetVehicleNextGear client - Vehicle -
+handle SetVehicleNumberPlateText client - Vehicle -
+handle SetVehicleNumberPlateText server - Vehicle -
+handle SetVehicleNumberPlateTextIndex client - Vehicle -
+handle SetVehicleOilLevel client - Vehicle -
+handle SetVehicleOnGroundProperly client - Vehicle
+handle SetVehicleOutOfControl client - Vehicle - -
+handle SetVehicleParachuteActive client - Vehicle -
+handle SetVehicleParachuteModel client - Vehicle -
+handle SetVehicleParachuteTextureVariation client - Vehicle -
+handle SetVehiclePetrolTankHealth client - Vehicle -
+handle SetVehiclePetrolTankHealth server - Vehicle -
+handle SetVehiclePitchBias client - Vehicle -
+handle SetVehicleProvidesCover client - Vehicle -
+handle SetVehicleRadioEnabled client - Vehicle -
+handle SetVehicleRadioLoud client - Vehicle -
+handle SetVehicleRampLaunchModifier client - Vehicle -
+handle SetVehicleRampSidewaysLaunchMotion client - Vehicle -
+handle SetVehicleRampUpwardsLaunchMotion client - Vehicle -
+handle SetVehicleReceivesRampDamage client - Vehicle -
+handle SetVehicleReduceGrip client - Vehicle -
+handle SetVehicleReduceTraction client - Vehicle -
+handle SetVehicleRocketBoostActive client - Vehicle -
+handle SetVehicleRocketBoostPercentage client - Vehicle -
+handle SetVehicleRocketBoostRefillTime client - Vehicle -
+handle SetVehicleRollBias client - Vehicle -
+handle SetVehicleRoofLivery client - Vehicle -
+handle SetVehicleRudderBroken client - Vehicle -
+handle SetVehicleSearchlight client - Vehicle - -
+handle SetVehicleShadowEffect client - Vehicle - -
+handle SetVehicleShootAtTarget client - Ped Entity - - -
+handle SetVehicleSilent client - Vehicle -
+handle SetVehicleSiren client - Vehicle -
+handle SetVehicleSirenBroken server - Vehicle - -
+handle SetVehicleSt client - Vehicle -
+handle SetVehicleStartupRevSound client - Vehicle - -
+handle SetVehicleSteerBias client - Vehicle -
+handle SetVehicleSteeringAngle client - Vehicle -
+handle SetVehicleSteeringBiasScalar client - Vehicle -
+handle SetVehicleSteeringScale client - Vehicle -
+handle SetVehicleStrong client - Vehicle -
+handle SetVehicleSuspensionHealth client - Vehicle - -
+handle SetVehicleSuspensionHealth server - Vehicle - -
+handle SetVehicleSuspensionHeight client - Vehicle -
+handle SetVehicleTankTurretPosition client - Vehicle - -
+handle SetVehicleTimedExplosion client - Vehicle Ped -
+handle SetVehicleTimedExplosion server - Vehicle Ped -
+handle SetVehicleTowTruckArmPosition client - Vehicle -
+handle SetVehicleTurboPressure client - Vehicle -
+handle SetVehicleTurretSpeedThisFrame client - Vehicle -
+handle SetVehicleTurretUnk client - Vehicle - -
+handle SetVehicleTyreBurst client - Vehicle - - -
+handle SetVehicleTyreBurst server - Vehicle - - -
+handle SetVehicleTyreFixed client - Vehicle -
+handle SetVehicleTyreFixed server - Vehicle -
+handle SetVehicleTyreSmokeColor client - Vehicle - - -
+handle SetVehicleTyresCanBurst client - Vehicle -
+handle SetVehicleUndriveable client - Vehicle -
+handle SetVehicleUnkDamageMultiplier client - Vehicle -
+handle SetVehicleUseAlternateHandling client - Vehicle -
+handle SetVehicleUseCutsceneWheelCompression client - Vehicle - - -
+handle SetVehicleUseHornButtonForNitrous client - Vehicle -
+handle SetVehicleUsePlayerLightSettings client - Vehicle -
+handle SetVehicleUsesLargeRearRamp client - Vehicle -
+handle SetVehicleWeaponImpactPointCount server - Vehicle - -
+handle SetVehicleWeaponRestrictedAmmo client - Vehicle - -
+handle SetVehicleWeaponsDisabled client - Vehicle -
+handle SetVehicleWheelBrakePressure client - Vehicle - -
+handle SetVehicleWheelFlags client - Vehicle - -
+handle SetVehicleWheelHealth client - Vehicle - -
+handle SetVehicleWheelIsPowered client - Vehicle - -
+handle SetVehicleWheelOnFire client - Vehicle - -
+handle SetVehicleWheelOnFire server - Vehicle - -
+handle SetVehicleWheelPower client - Vehicle - -
+handle SetVehicleWheelRimColliderSize client - Vehicle - -
+handle SetVehicleWheelRotationSpeed client - Vehicle - -
+handle SetVehicleWheelSize client - Vehicle -
+handle SetVehicleWheelTireColliderSize client - Vehicle - -
+handle SetVehicleWheelTireColliderWidth client - Vehicle - -
+handle SetVehicleWheelTractionVectorLength client - Vehicle - -
+handle SetVehicleWheelType client - Vehicle -
+handle SetVehicleWheelWidth client - Vehicle -
+handle SetVehicleWheelXOffset client - Vehicle - -
+handle SetVehicleWheelYRotation client - Vehicle - -
+handle SetVehicleWheelieState client - Vehicle -
+handle SetVehicleWheelsCanBreak client - Vehicle -
+handle SetVehicleWheelsCanBreakOffWhenBlowUp client - Vehicle -
+handle SetVehicleWheelsDealDamage client - Vehicle -
+handle SetVehicleWindowTint client - Vehicle -
+handle SetVehicleWrecked server - Vehicle -
+handle SetVehicleXenonLightsColor client - Vehicle -
+handle SetVehicleXenonLightsCustomColor client - Vehicle - - -
+handle SetWaitForCollisionsBeforeProbe client - Entity -
+handle SetWantedLevelDifficulty client - Player -
+handle SetWantedLevelHiddenEvasionTime client - Player - -
+handle SetWeaponAnimationOverride client - Ped -
+handle SetWeaponObjectLiveryColor client - Object - -
+handle SetWeaponObjectTintIndex client - Object -
+handle ShakeCam client - Cam - -
+handle ShootSingleBulletBetweenCoords client - - - - - - - - - - Ped - - -
+handle ShootSingleBulletBetweenCoordsIgnoreEntity client - - - - - - - - - - Ped - - - Entity
+handle ShootSingleBulletBetweenCoordsIgnoreEntityNew client - - - - - - - - - - Ped - - - Entity - - - -
+handle ShowCrewIndicatorOnBlip client - Blip -
+handle ShowFriendIndicatorOnBlip client - Blip -
+handle ShowHasCompletedIndicatorOnBlip client - Blip -
+handle ShowHeadingIndicatorOnBlip client - Blip -
+handle ShowHeightOnBlip client - Blip -
+handle ShowNumberOnBlip client - Blip -
+handle ShowOutlineIndicatorOnBlip client - Blip -
+handle ShowTickOnBlip client - Blip -
+handle SimulatePlayerInputGait client - Player - - - - -
+handle SkipTimeInPlaybackRecordedVehicle client - Vehicle -
+handle SkipToEndAndStopPlaybackRecordedVehicle client - Vehicle
+handle SlideObject client - Object - - - - - - -
+handle SmashVehicleWindow client - Vehicle -
+handle SmashVehicleWindow server - Vehicle -
+handle SoundVehicleHornThisFrame client - Vehicle
+handle SpecialAbilityChargeAbsolute client - Player - -
+handle SpecialAbilityChargeContinuous client - Player Ped
+handle SpecialAbilityChargeLarge client - Player - -
+handle SpecialAbilityChargeMedium client - Player - -
+handle SpecialAbilityChargeNormalized client - Player - -
+handle SpecialAbilityChargeOnMissionFailed client - Player
+handle SpecialAbilityChargeSmall client - Player - -
+handle SpecialAbilityDeactivate client - Player
+handle SpecialAbilityDeactivateFast client - Player
+handle SpecialAbilityDepleteMeter client - Player -
+handle SpecialAbilityFillMeter client - Player -
+handle SpecialAbilityReset client - Player
+handle SpecialFunctionDoNotUse client - Ped -
+handle StabiliseEntityAttachedToHeli client - Vehicle Entity -
+handle StartEntityFire client - Entity
+handle StartExpensiveSynchronousShapeTestLosProbe client - - - - - - - - Entity -
+handle StartNetworkedParticleFxLoopedOnEntity client - - Entity - - - - - - - - - -
+handle StartNetworkedParticleFxLoopedOnEntityBone client - - Entity - - - - - - - - - - -
+handle StartNetworkedParticleFxNonLoopedOnEntity client - - Entity - - - - - - - - - -
+handle StartNetworkedParticleFxNonLoopedOnEntityBone client - - Entity - - - - - - - - - - -
+handle StartNetworkedParticleFxNonLoopedOnPedBone client - - Ped - - - - - - - - - - -
+handle StartParticleFxLoopedOnEntity client - - Entity - - - - - - - - - -
+handle StartParticleFxLoopedOnEntityBone client - - Entity - - - - - - - - - - -
+handle StartParticleFxLoopedOnPedBone client - - Ped - - - - - - - - - - -
+handle StartParticleFxNonLoopedOnEntity client - - Entity - - - - - - - - - -
+handle StartParticleFxNonLoopedOnPedBone client - - Ped - - - - - - - - - - -
+handle StartPlaybackRecordedVehicle client - Vehicle - - -
+handle StartPlaybackRecordedVehicleUsingAi client - Vehicle - - - -
+handle StartPlaybackRecordedVehicleWithFlags client - Vehicle - - - - -
+handle StartPlayerSwitch client - Ped Ped - -
+handle StartPlayerTeleport client - Player - - - - - - -
+handle StartShapeTestBound client - Entity - -
+handle StartShapeTestBoundingBox client - Entity - -
+handle StartShapeTestBox client - - - - - - - - - - - - Entity -
+handle StartShapeTestCapsule client - - - - - - - - - Entity -
+handle StartShapeTestLosProbe client - - - - - - - - Entity -
+handle StartShapeTestSurroundingCoords client - - Entity -
+handle StartShapeTestSweptSphere client - - - - - - - - - Entity -
+handle StartVehicleAlarm client - Vehicle
+handle StartVehicleHorn client - Vehicle - - -
+handle StopAnimPlayback client - Ped - -
+handle StopAnimTask client - Ped - - -
+handle StopBringVehicleToHalt client - Vehicle
+handle StopCamPointing client - Cam
+handle StopCamShaking client - Cam -
+handle StopCurrentPlayingAmbientSpeech client - Ped
+handle StopCurrentPlayingSpeech client - Ped
+handle StopEntityAnim client - Entity - - -
+handle StopEntityFire client - Entity
+handle StopPedRingtone client - Ped
+handle StopPedSpeaking client - Ped -
+handle StopPedSpeakingSynced client - Ped -
+handle StopPedWeaponFiringWhenDropped client - Ped
+handle StopPlaybackRecordedVehicle client - Vehicle
+handle StopSynchronizedEntityAnim client - Entity - -
+handle SuppressCrimeThisFrame client - Player -
+handle SwitchToMultiFirstpart client - Ped - -
+handle SwitchToMultiSecondpart client - Ped
+handle TaskAchieveHeading client - Ped - -
+handle TaskAgitatedAction client - Ped Ped
+handle TaskAimGunAtCoord client - Ped - - - - - -
+handle TaskAimGunAtEntity client - Ped Entity - -
+handle TaskAimGunScripted client - Ped - - -
+handle TaskAimGunScriptedWithTarget client - Ped Ped - - - - - -
+handle TaskArrestPed client - Ped Ped
+handle TaskBoatMission client - Ped Vehicle Vehicle Ped - - - - - - - -
+handle TaskChatToPed client - Ped Ped - - - - - -
+handle TaskClearLookAt client - Ped
+handle TaskClimb client - Ped -
+handle TaskClimbLadder client - Ped -
+handle TaskCombatHatedTargetsAroundPed client - Ped - -
+handle TaskCombatHatedTargetsInArea client - Ped - - - - -
+handle TaskCombatPed client - Ped Ped - -
+handle TaskCombatPed server - Ped Ped - -
+handle TaskCombatPedTimed client - - Ped - -
+handle TaskCower client - Ped -
+handle TaskDriveBy client - Ped Ped Vehicle - - - - - - -
+handle TaskDriveBy server - Ped Ped Vehicle - - - - - - -
+handle TaskEnterVehicle client - Ped Vehicle - - - - -
+handle TaskEnterVehicle server - Ped Vehicle - - - - -
+handle TaskEveryoneLeaveVehicle client - Vehicle
+handle TaskEveryoneLeaveVehicle server - Vehicle
+handle TaskFollowNavMeshToCoord client - Ped - - - - - - - -
+handle TaskFollowNavMeshToCoordAdvanced client - Ped - - - - - - - - - - -
+handle TaskFollowPointRoute client - Ped - -
+handle TaskFollowToOffsetOfEntity client - Ped Entity - - - - - - -
+handle TaskForceMotionState client - Ped - -
+handle TaskGetOffBoat client - Ped Vehicle
+handle TaskGoStraightToCoord client - Ped - - - - - - -
+handle TaskGoStraightToCoord server - Ped - - - - - - -
+handle TaskGoStraightToCoordRelativeToEntity client - Entity Entity - - - - -
+handle TaskGoToCoordAndAimAtHatedEntitiesNearCoord client - Ped - - - - - - - - - - - - - -
+handle TaskGoToCoordAnyMeans client - Ped - - - - Vehicle - - -
+handle TaskGoToCoordAnyMeans server - Ped - - - - Vehicle - - -
+handle TaskGoToCoordAnyMeansExtraParams client - Ped - - - - - - - - - - -
+handle TaskGoToCoordAnyMeansExtraParamsWithCruiseSpeed client - Ped - - - - - - - - - - - -
+handle TaskGoToCoordWhileAimingAtCoord client - Ped - - - - - - - - - - - - - -
+handle TaskGoToCoordWhileAimingAtEntity client - Ped - - - Entity - - - - - - - - -
+handle TaskGoToEntity client - Entity Entity - - - - -
+handle TaskGoToEntity server - Entity Entity - - - - -
+handle TaskGoToEntityWhileAimingAtEntity client - Ped Entity Entity - - - - - - -
+handle TaskGotoEntityAiming client - Ped Entity - -
+handle TaskGotoEntityOffset client - Ped Entity - - - - -
+handle TaskGotoEntityOffsetXy client - Ped Entity - - - - - -
+handle TaskGuardCurrentPosition client - Ped - - -
+handle TaskGuardSphereDefensiveArea client - Ped - - - - - - - - - -
+handle TaskHandsUp client - Ped - Ped - -
+handle TaskHandsUp server - Ped - Ped - -
+handle TaskHeliChase client - Ped Entity - - -
+handle TaskHeliEscortHeli client - Ped Vehicle Vehicle - - -
+handle TaskHeliMission client - Ped Vehicle Vehicle Ped - - - - - - - - - - -
+handle TaskJump client - Ped -
+handle TaskLeaveAnyVehicle client - Ped - -
+handle TaskLeaveAnyVehicle server - Ped - -
+handle TaskLeaveVehicle client - Ped Vehicle -
+handle TaskLeaveVehicle server - Ped Vehicle -
+handle TaskLookAtCoord client - Entity - - - - - -
+handle TaskLookAtEntity client - Ped Entity - - -
+handle TaskMoveNetworkAdvancedByName client - Ped - - - - - - - - - - - -
+handle TaskMoveNetworkByName client - Ped - - - - -
+handle TaskMoveNetworkByNameWithInitParams client - Ped - - - - -
+handle TaskOpenVehicleDoor client - Ped Vehicle - - -
+handle TaskParachute client - Ped -
+handle TaskParachuteToTarget client - Ped - - -
+handle TaskPatrol client - Ped - - - -
+handle TaskPause client - Ped -
+handle TaskPedSlideToCoord client - Ped - - - - -
+handle TaskPedSlideToCoordHdgRate client - Ped - - - - - -
+handle TaskPerformSequence client - Ped -
+handle TaskPerformSequenceFromProgress client - Ped - - -
+handle TaskPerformSequenceLocally client - Ped -
+handle TaskPlaneChase client - Ped Entity - - -
+handle TaskPlaneGotoPreciseVtol client - Ped Vehicle - - - - - - - -
+handle TaskPlaneLand client - Ped Vehicle - - - - - -
+handle TaskPlaneMission client - Ped Vehicle Vehicle Ped - - - - - - - - - -
+handle TaskPlaneTaxi client - Ped Vehicle - - - - -
+handle TaskPlantBomb client - Ped - - - -
+handle TaskPlayAnim client - Ped - - - - - - - - - -
+handle TaskPlayAnim server - Ped - - - - - - - - - -
+handle TaskPlayAnimAdvanced client - Ped - - - - - - - - - - - - - - -
+handle TaskPlayAnimAdvanced server - Ped - - - - - - - - - - - - - - -
+handle TaskPlayPhoneGestureAnimation client - Ped - - - - - - -
+handle TaskPutPedDirectlyIntoCover client - Ped - - - - - - - - - -
+handle TaskPutPedDirectlyIntoMelee client - Ped Ped - - - -
+handle TaskRappelDownWall client - Ped - - - - - - - - - -
+handle TaskRappelFromHeli client - Ped -
+handle TaskReactAndFleePed client - Ped Ped
+handle TaskReactAndFleePed server - Ped Ped
+handle TaskReloadWeapon client - Ped -
+handle TaskScriptedAnimation client - Ped - -
+handle TaskSeekCoverFromPed client - Ped Ped - -
+handle TaskSeekCoverFromPos client - Ped - - - - -
+handle TaskSeekCoverToCoords client - Ped - - - - - - - -
+handle TaskSetBlockingOfNonTemporaryEvents client - Ped -
+handle TaskSetDecisionMaker client - Ped -
+handle TaskSharkCircleCoord client - Ped - - - - -
+handle TaskShockingEventReact client - Ped -
+handle TaskShootAtCoord client - Ped - - - - -
+handle TaskShootAtCoord server - Ped - - - - -
+handle TaskShootAtEntity client - Entity Entity - -
+handle TaskShootAtEntity server - Entity Entity - -
+handle TaskShuffleToNextVehicleSeat client - Ped Vehicle
+handle TaskSkyDive client - Ped
+handle TaskSmartFleeCoord client - Ped - - - - - - -
+handle TaskSmartFleePed client - Ped Ped - - - -
+handle TaskStandGuard client - Ped - - - - -
+handle TaskStandStill client - Ped -
+handle TaskStartScenarioAtPosition client - Ped - - - - - - - -
+handle TaskStartScenarioInPlace client - Ped - - -
+handle TaskStayInCover client - Ped
+handle TaskStealthKill client - Ped Ped - - -
+handle TaskStopPhoneGestureAnimation client - Ped
+handle TaskSubmarineGotoAndStop client - - Vehicle - - - -
+handle TaskSwapWeapon client - Ped -
+handle TaskSweepAimEntity client - Ped - - - - - Vehicle - -
+handle TaskSynchronizedScene client - Ped - - - - - - - - -
+handle TaskThrowProjectile client - Ped - - -
+handle TaskTurnPedToFaceCoord client - Ped - - - -
+handle TaskTurnPedToFaceEntity client - Ped Entity -
+handle TaskUseMobilePhone client - Ped -
+handle TaskUseMobilePhoneTimed client - Ped -
+handle TaskUseNearestScenarioToCoord client - Ped - - - - -
+handle TaskUseNearestScenarioToCoordWarp client - Ped - - - - -
+handle TaskVehicleAimAtCoord client - Ped - - -
+handle TaskVehicleAimAtPed client - Ped Ped
+handle TaskVehicleChase client - Ped Entity
+handle TaskVehicleDriveToCoord client - Ped Vehicle - - - - - - - - -
+handle TaskVehicleDriveToCoordLongrange client - Ped Vehicle - - - - - -
+handle TaskVehicleDriveWander client - Ped Vehicle - -
+handle TaskVehicleEscort client - Ped Vehicle Vehicle - - - - - -
+handle TaskVehicleFollow client - Ped Vehicle Entity - - -
+handle TaskVehicleFollowWaypointRecording client - Ped Vehicle - - - - - - - -
+handle TaskVehicleGotoNavmesh client - Ped Vehicle - - - - - -
+handle TaskVehicleHeliProtect client - Ped Vehicle Entity - - - - -
+handle TaskVehicleMission client - Ped Vehicle Vehicle - - - - - -
+handle TaskVehicleMissionCoorsTarget client - Ped Vehicle - - - - - - - - -
+handle TaskVehicleMissionPedTarget client - Ped Vehicle Ped - - - - - -
+handle TaskVehiclePark client - Ped Vehicle - - - - - - -
+handle TaskVehiclePlayAnim client - Vehicle - -
+handle TaskVehicleShootAtCoord client - Ped - - - -
+handle TaskVehicleShootAtPed client - Ped Ped -
+handle TaskVehicleTempAction client - Ped Vehicle - -
+handle TaskWanderInArea client - Ped - - - - - -
+handle TaskWanderStandard client - Ped - -
+handle TaskWarpPedDirectlyIntoCover client - Ped - - - - -
+handle TaskWarpPedIntoVehicle client - Ped Vehicle -
+handle TaskWarpPedIntoVehicle server - Ped Vehicle -
+handle TaskWrithe client - Ped Ped - -
+handle ToggleUsePickupsForPlayer client - Player - -
+handle ToggleVehicleMod client - Vehicle - -
+handle TrackObjectVisibility client - Object
+handle TrackVehicleVisibility client - Vehicle
+handle TransformToCar client - Vehicle -
+handle TransformToSubmarine client - Vehicle -
+handle TriggerScriptCrcCheckOnPlayer client - Player - -
+handle TriggerSiren client - Vehicle
+handle TriggerVehicleWeaponReload client - Vehicle - Ped
+handle UncuffPed client - Ped
+handle UnpausePlaybackRecordedVehicle client - Vehicle
+handle UpdateLightsOnEntity client - Entity
+handle UpdateNavmeshBlockingObject client - Object - - - - - - - -
+handle UpdatePedHeadBlendData client - Ped - - -
+handle UpdatePlayerTeleport client - Player
+handle UpdateTaskAimGunScriptedTarget client - Ped Ped - - - -
+handle UpdateTaskHandsUpDuration client - Ped -
+handle UpdateTaskSweepAimEntity client - Ped Entity
+handle UseFootstepScriptSweeteners client - Ped - -
+handle UseSirenAsHorn client - Vehicle -
+handle VehToNet client - Vehicle
+handle VehicleWaypointPlaybackOverrideSpeed client - Vehicle -
+handle VehicleWaypointPlaybackPause client - Vehicle
+handle VehicleWaypointPlaybackResume client - Vehicle
+handle VehicleWaypointPlaybackUseDefaultSpeed client - Vehicle
+handle WasPedKilledByStealth client - Ped
+handle WasPedKilledByTakedown client - Ped
+handle WasPedKnockedOut client - Ped
+handle WasPedSkeletonUpdated client - Ped
+handle WashDecalsFromVehicle client - Vehicle -

@@ -161,6 +161,23 @@ fn type_tests_narrow() {
 }
 
 #[test]
+fn native_handle_kinds() {
+    // A handle of another kind: a native's call or a local set once from one.
+    // A ped fits an entity, an entity may be a ped; a local written again, an
+    // unknown side, a wrapper of the same name are left alone.
+    let client = Context { side: FileSide::Client, ..Context::default() };
+    let server = Context { side: FileSide::Server, ..Context::default() };
+    let text = "local ped = PlayerPedId()\nlocal veh = GetVehiclePedIsIn(ped, false)\nSetPedArmour(veh, 100)\nSetPedArmour(ped, 100)\nDisablePlayerFiring(PlayerPedId(), true)\nprint(GetEntityCoords(PlayerId()), GetEntityCoords(veh))\nlocal e = GetEntityAttachedTo(veh)\nSetPedArmour(e, 1)\nlocal moved = PlayerPedId()\nmoved = GetVehiclePedIsIn(moved, false)\nSetPedArmour(moved, 1)\nDoesEntityExist(AddBlipForEntity(veh))\n";
+    let f = run(text, &client);
+    assert_eq!(only(&f, "param-type-mismatch"), ["veh", "PlayerPedId()", "PlayerId()", "AddBlipForEntity(veh)"]);
+    assert!(only(&run(text, &Context::default()), "param-type-mismatch").is_empty());
+    assert!(only(&run(&format!("function SetPedArmour(a, b) end\n{text}"), &client), "param-type-mismatch").iter().all(|s| *s != "veh"));
+    // On the server a player is a source: not a handle kind.
+    let f = run("local ped = GetPlayerPed(source)\nlocal v = GetVehiclePedIsIn(ped, false)\nSetPedArmour(v, 100)\nSetPedArmour(ped, 1)\n", &server);
+    assert_eq!(only(&f, "param-type-mismatch"), ["v"]);
+}
+
+#[test]
 fn native_argument_types() {
     let bad = |src: &str| only(&codes(src), "param-type-mismatch");
     // A string or a function for a number or boolean parameter.

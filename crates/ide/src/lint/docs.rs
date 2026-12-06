@@ -81,7 +81,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("discard-returns", "A call statement whose function is `---@nodiscard` (a local function, a workspace function or the library's: `string.format(...)` alone) (LuaLS)."),
     (
         "param-type-mismatch",
-        "An argument whose type surely does not fit the `---@param` type of a function of the same file. Silent when either side is a type declared elsewhere, a generic, an alias or a `fun` shape, and for the rest of a file whose flow budget ran out (LuaLS). On a native: a string or function for an `integer`, `number` or `boolean` parameter, which FiveM passes as the string's address.",
+        "An argument whose type surely does not fit the `---@param` type of a function of the same file. Silent when either side is a type declared elsewhere, a generic, an alias or a `fun` shape, and for the rest of a file whose flow budget ran out (LuaLS). On a native: a string or function for an `integer`, `number` or `boolean` parameter, which FiveM passes as the string's address; a handle of another kind (a ped for a player, a vehicle for a ped) from a native's call or a local set once from one.",
     ),
     (
         "assign-type-mismatch",
