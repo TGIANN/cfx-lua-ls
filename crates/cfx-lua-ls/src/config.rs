@@ -255,6 +255,7 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
             }
         }
         d.lint.weak_nil_check.get_or_insert(false);
+        d.lint.strict = true;
         if get(v, "type", "checkTableShape").is_none() {
             d.lint.check_table_shape = true;
         }
@@ -500,7 +501,9 @@ mod tests {
         // `cfx.strict` turns on what no other setting gives.
         let mut d = Diagnostics::default();
         apply(&mut d, &serde_json::json!({ "cfx.strict": true, "type.checkTableShape": false, "diagnostics.severity": { "no-unknown": "Hint" } }));
-        assert!(d.lint.strict_nil() && !d.lint.check_table_shape);
+        assert!(d.lint.strict_nil() && !d.lint.check_table_shape && d.lint.strict && !d.lint.unchecked_index);
+        apply(&mut d, &serde_json::json!({ "cfx.noUncheckedIndexedAccess": true }));
+        assert!(d.lint.unchecked_index);
         assert_eq!(d.lint.severity["no-unknown"], Some(cfx_lua_ide::lint::Severity::Hint));
         assert!(d.lint.severity["incomplete-signature-doc"].is_some());
     }

@@ -4458,8 +4458,8 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// undefined-field on basic types (a value a doc types; any with nil
-    /// checked), and with nil checked a field only some classes of a union
+    /// undefined-field on basic types (a value a doc types; any with
+    /// `cfx.strict`), and with `cfx.strict` a field only some classes of a union
     /// have; a computed write elsewhere in the file does not hide either.
     #[test]
     fn undefined_fields_of_basic_types_and_unions() {
@@ -4498,7 +4498,9 @@ print(area, f)
             crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| text[l.range].to_string()).collect()
         };
         assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope"]);
-        assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() }), ["r", "upper", "nope"]);
+        // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
+        assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope"]);
+        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "upper", "nope"]);
         // A computed write (`t[k] = v`) may add any field to a class, not to a number.
         let text = "---@param n number
 ---@param k string
@@ -4517,7 +4519,7 @@ print(g)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// `type.checkTableShape` (`cfx.strict`): a constructor given for classes
+    /// `cfx.strict`: a constructor given for classes
     /// with a field none of them has (a class's own table, and fields its
     /// variable defines, are not excess).
     #[test]
@@ -4560,7 +4562,8 @@ print(x, y, z, w)
             crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()).collect()
         };
         assert!(excess(&crate::lint::LintConfig::default()).is_empty());
-        assert_eq!(excess(&crate::lint::LintConfig { check_table_shape: true, ..Default::default() }), ["extra", "other", "typo", "bad"]);
+        assert!(excess(&crate::lint::LintConfig { check_table_shape: true, luals_compat: true, ..Default::default() }).is_empty());
+        assert_eq!(excess(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["extra", "other", "typo", "bad"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

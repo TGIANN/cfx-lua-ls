@@ -305,6 +305,10 @@ pub struct LintConfig {
     pub check_table_shape: bool,
     /// `cfx.noUncheckedIndexedAccess`: `local v = map[k]` may be nil.
     pub unchecked_index: bool,
+    /// `cfx.strict`: the checks only TypeScript makes (excess constructor
+    /// fields, a field only some classes of a union have, fields of basic
+    /// types on any value).
+    pub strict: bool,
     /// `diagnostics.unusedLocalExclude`: globs of locals never unused.
     pub unused_local_exclude: Vec<String>,
     /// `runtime.special`: a name that behaves as a builtin (`xx.assert` as

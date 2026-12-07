@@ -58,9 +58,11 @@ setting gives them: `no-unknown` (a local whose type cannot be told, as
 `noImplicitAny`), `incomplete-signature-doc` (a `---@param` / `---@return`
 block that leaves something out), nil checked against declared types (as
 `type.weakNilCheck: false`) and table shapes checked field by field (as
-`type.checkTableShape: true`, which also reports a table constructor
-given for a class with a field the class does not have, as TypeScript's
-excess property check). A rule's own `diagnostics.severity`,
+`type.checkTableShape: true`), and the checks only TypeScript makes: a table
+constructor given for a class with a field the class does not have (the
+excess property check, `inject-field`), a field only some classes of a union
+have and a field of a number, boolean or string on any value
+(`undefined-field`). A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`

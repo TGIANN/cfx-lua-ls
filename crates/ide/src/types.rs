@@ -247,6 +247,8 @@ struct Infer<'a> {
     number_to_integer: Cell<bool>,
     table_shape: Cell<bool>,
     unchecked_index: Cell<bool>,
+    /// `cfx.strict`: see `LintConfig::strict`.
+    ts_strict: Cell<bool>,
     /// Answers already worked out; `None` while one is being worked out, so a
     /// cycle (`local function f() return f() end`) ends as `unknown`.
     decls: RefCell<HashMap<usize, Option<T>>>,
@@ -599,6 +601,7 @@ impl<'a> FileTypes<'a> {
         self.inf.number_to_integer.set(c.cast_number_to_integer);
         self.inf.table_shape.set(c.check_table_shape);
         self.inf.unchecked_index.set(c.unchecked_index);
+        self.inf.ts_strict.set(c.strict);
         *self.inf.special.borrow_mut() = c.special.clone();
         self
     }
@@ -1574,13 +1577,13 @@ impl<'a> FileTypes<'a> {
             // With a computed write only basic types are checked, on values a doc
             // types: typing every value of a large file would spend the flow
             // budget the other checks share.
-            let doc_typed = (computed || !inf.strict_nil.get()).then(|| self.doc_typed_value(&object));
+            let doc_typed = (computed || !inf.ts_strict.get()).then(|| self.doc_typed_value(&object));
             if computed && doc_typed == Some(false) {
                 continue;
             }
             let ot = non_nil(inf.expr_type(&object));
             // `n:upper()` on a `number`, `s:nope()` on a `string`: a value a doc
-            // types (any value with nil checked, `cfx.strict`) that is only
+            // types (any value with `cfx.strict`) that is only
             // numbers, booleans and strings, and a field strings lack too.
             let parts = inf.open_aliases(members_of(&ot));
             let basic = |m: &T| matches!(m, T::Int(_) | T::Str(..) | T::Bool(_)) || ["number", "integer", "boolean", "string"].iter().any(|b| is(m, b));
@@ -1597,10 +1600,10 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             // `---@param sh Circle|Square`, `sh.radius`: a field only some of
-            // the classes have (with nil checked, `cfx.strict`; `sh.kind ==
-            // 'circle'` narrows first).
+            // the classes have (`cfx.strict`; `sh.kind == 'circle'` narrows
+            // first).
             if let T::Union(ms) = &ot
-                && inf.strict_nil.get()
+                && inf.ts_strict.get()
                 && let Some(chains_of) = ms.iter().map(|m| match m {
                     T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c),
                     _ => None,
@@ -1865,11 +1868,10 @@ impl<'a> FileTypes<'a> {
                 out.push((t.text_range(), chain.clone(), message(&c, t.text(), String::new())));
             }
         }
-        // `type.checkTableShape` (`cfx.strict`): a constructor given where
-        // classes are expected (`---@type C`, a parameter, a field), not a
-        // class's own table: a named field none of them has (TypeScript's
-        // excess property check).
-        if inf.table_shape.get() {
+        // `cfx.strict`: a constructor given where classes are expected
+        // (`---@type C`, a parameter, a field), not a class's own table: a
+        // named field none of them has (TypeScript's excess property check).
+        if inf.ts_strict.get() {
             for table in inf.root.descendants().filter(|n| n.kind() == TABLE_EXPR && !own_tables.contains(n)) {
                 if inf.exhausted.get() {
                     return out;
@@ -2390,7 +2392,7 @@ impl<'a> FileTypes<'a> {
     }
 
     /// Whether another name of `d`'s `local a, b = ...` is read in a condition
-    /// (`if`, `elseif`, `while`, `assert`, `and` / `or`) between it and `at`.
+    /// (`if`, `elseif`, `while`, `assert`) between it and `at`.
     fn sibling_tested(&self, d: usize, at: &SyntaxNode) -> bool {
         let inf = &self.inf;
         let Some(stat) = inf.decl_stat(d) else { return false };
@@ -2406,9 +2408,8 @@ impl<'a> FileTypes<'a> {
             tok.parent_ancestors().take_while(|a| !matches!(a.kind(), BLOCK | FUNC_BODY)).any(|a| {
                 let parent = a.parent();
                 let cond = parent.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a));
-                let logic = a.kind() == BINARY_EXPR && a.children_with_tokens().any(|t| matches!(t.kind(), AND_KW | OR_KW));
                 let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
-                cond || logic || assert
+                cond || assert
             })
         })
     }
@@ -3378,6 +3379,7 @@ impl<'a> Infer<'a> {
             number_to_integer: Cell::new(false),
             table_shape: Cell::new(false),
             unchecked_index: Cell::new(false),
+            ts_strict: Cell::new(false),
             decls: RefCell::default(),
             globals: RefCell::default(),
             bodies: RefCell::default(),
