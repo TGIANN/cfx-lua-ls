@@ -58,7 +58,9 @@ setting gives them: `no-unknown` (a local whose type cannot be told, as
 `noImplicitAny`), `incomplete-signature-doc` (a `---@param` / `---@return`
 block that leaves something out), nil checked against declared types (as
 `type.weakNilCheck: false`) and table shapes checked field by field (as
-`type.checkTableShape: true`). A rule's own `diagnostics.severity`,
+`type.checkTableShape: true`, which also reports a table constructor
+given for a class with a field the class does not have, as TypeScript's
+excess property check). A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `runtime.version`

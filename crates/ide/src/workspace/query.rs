@@ -4457,4 +4457,51 @@ print(t.id, t.name, t.count, t._tag)
         assert_eq!(got, [("different-requires", "'mod/util'"), ("inject-field", "color")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
+
+    /// `type.checkTableShape` (`cfx.strict`): a constructor given for classes
+    /// with a field none of them has (a class's own table, and fields its
+    /// variable defines, are not excess).
+    #[test]
+    fn excess_constructor_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-excess-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
+");
+        let text = "---@class EA
+---@field n number
+---@field s? string
+
+---@class EB : EA
+---@field b boolean
+
+---@param a EA
+local function use(a) return a end
+
+---@type EA
+local x = { n = 1, s = 'a', extra = 2 }
+---@type EB
+local y = { n = 1, b = true }
+---@type EA|EB
+local z = { n = 1, b = false, other = 1 }
+use({ n = 2, typo = 3 })
+
+---@class EC
+local EC = { own = 1 }
+EC.more = 2
+---@type EC
+local w = { own = 2, more = 3, bad = 4 }
+print(x, y, z, w)
+";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let excess = |config: &crate::lint::LintConfig| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()).collect()
+        };
+        assert!(excess(&crate::lint::LintConfig::default()).is_empty());
+        assert_eq!(excess(&crate::lint::LintConfig { check_table_shape: true, ..Default::default() }), ["extra", "other", "typo", "bad"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

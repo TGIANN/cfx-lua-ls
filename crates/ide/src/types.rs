@@ -1795,9 +1795,11 @@ impl<'a> FileTypes<'a> {
             }
         }
         let mut exact_tables = Vec::new();
+        let mut own_tables = Vec::new();
         for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
             let Some(c) = class_tag(inf.text, &st) else { continue };
             let Some(table) = Self::class_constructor(&st) else { continue };
+            own_tables.push(table.clone());
             let names: Vec<SyntaxToken> = table
                 .children()
                 .filter(|f| f.kind() == FIELD_NAMED)
@@ -1813,6 +1815,34 @@ impl<'a> FileTypes<'a> {
             let Some((chain, fields)) = self.class_chain(&c) else { continue };
             for t in names.iter().filter(|t| !fields.contains(t.text())) {
                 out.push((t.text_range(), chain.clone(), message(&c, t.text(), String::new())));
+            }
+        }
+        // `type.checkTableShape` (`cfx.strict`): a constructor given where
+        // classes are expected (`---@type C`, a parameter, a field), not a
+        // class's own table: a named field none of them has (TypeScript's
+        // excess property check).
+        if inf.table_shape.get() {
+            for table in inf.root.descendants().filter(|n| n.kind() == TABLE_EXPR && !own_tables.contains(n)) {
+                if inf.exhausted.get() {
+                    return out;
+                }
+                let classes: Vec<String> = match inf.expected_type(&table).map(non_nil) {
+                    Some(T::Name(c)) => vec![c],
+                    Some(T::Union(ps)) => {
+                        let Some(cs) = ps.into_iter().filter(|p| !is(p, "nil")).map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect::<Option<Vec<String>>>() else { continue };
+                        cs
+                    }
+                    _ => continue,
+                };
+                let Some(chains) = classes.iter().map(|c| self.class_chain(c)).collect::<Option<Vec<ClassChain>>>() else { continue };
+                let known = |f: &str| chains.iter().any(|(chain, fields)| fields.contains(f) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(f))));
+                let all: Vec<String> = chains.iter().flat_map(|(chain, _)| chain.iter().cloned()).collect();
+                let view = classes.join("|");
+                for t in table.children().filter(|f| f.kind() == FIELD_NAMED).filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)) {
+                    if !known(t.text()) {
+                        out.push((t.text_range(), all.clone(), message(&view, t.text(), String::new())));
+                    }
+                }
             }
         }
         for (o, f, method, object) in &writes {
