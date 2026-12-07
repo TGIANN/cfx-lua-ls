@@ -60,6 +60,9 @@ enum Effect {
     /// These, in order (`while not x do x = f() end`: what the loop writes,
     /// then what its ending says).
     Then(Vec<Effect>),
+    /// One of these held (`type(x) == 'table' or type(x) == 'string'`): what
+    /// each leaves, together.
+    Any(Vec<Effect>),
 }
 
 /// Without nil and `false` (`boolean` is `true`).
@@ -2298,7 +2301,36 @@ impl<'a> FileTypes<'a> {
         if from_call && members_of(&t).iter().all(|m| is(m, "nil")) {
             return false;
         }
+        // `local v, err = f(); if not err then ... end`: a value tested by its
+        // sibling, which the flow does not tie to it (left to `cfx.strict`).
+        if from_call && !inf.strict_nil.get() && self.sibling_tested(d, e) {
+            return false;
+        }
         !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t)
+    }
+
+    /// Whether another name of `d`'s `local a, b = ...` is read in a condition
+    /// (`if`, `elseif`, `while`, `assert`, `and` / `or`) between it and `at`.
+    fn sibling_tested(&self, d: usize, at: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        let Some(stat) = inf.decl_stat(d) else { return false };
+        let own = inf.names.decls[d].range;
+        let siblings: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).filter(|r| !r.contains_range(own)).collect();
+        if siblings.is_empty() {
+            return false;
+        }
+        let ids: Vec<usize> = inf.names.decls.iter().enumerate().filter(|(_, x)| siblings.iter().any(|r| r.contains_range(x.range))).map(|(i, _)| i).collect();
+        let (from, to) = (stat.text_range().end(), at.text_range().start());
+        inf.names.refs.iter().filter(|r| r.range.start() >= from && r.range.end() <= to && matches!(r.target, Target::Decl(i) if ids.contains(&i))).any(|r| {
+            let Some(tok) = inf.root.token_at_offset(r.range.start()).right_biased() else { return false };
+            tok.parent_ancestors().take_while(|a| !matches!(a.kind(), BLOCK | FUNC_BODY)).any(|a| {
+                let parent = a.parent();
+                let cond = parent.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a));
+                let logic = a.kind() == BINARY_EXPR && a.children_with_tokens().any(|t| matches!(t.kind(), AND_KW | OR_KW));
+                let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
+                cond || logic || assert
+            })
+        })
     }
 
     /// A value that surely does not fit a declared type: (its type, the
@@ -3725,6 +3757,7 @@ impl<'a> Infer<'a> {
             },
             Effect::Never => unknown(),
             Effect::Then(xs) => xs.into_iter().fold(t, |t, x| self.apply_effect(t, x)),
+            Effect::Any(xs) => union(xs.into_iter().map(|x| self.apply_effect(t.clone(), x)).collect()),
             Effect::Fill(v) => union(std::iter::once(non_nil(t)).chain(v).filter(|t| !is(t, UNSET)).collect()),
             // `x == 'a' or x == 'b'` on `'a'|'b'|'c'`: the literals tested; a
             // member that is no literal (`string`) stays as it is.
@@ -3740,6 +3773,8 @@ impl<'a> Infer<'a> {
                     .collect();
                 if kept.is_empty() { union(lits.iter().map(widen).collect()) } else { union(kept) }
             }
+            // `type(x) == 'table' or type(x) == 'string'`: each test keeps its own.
+            Effect::Narrow(T::Union(ns)) => union(ns.into_iter().map(|n| self.apply_effect(t.clone(), Effect::Narrow(n))).collect()),
             Effect::Narrow(n) => {
                 // The members of the known type that the check keeps.
                 let fits = |m: &T| {
@@ -4136,8 +4171,7 @@ impl<'a> Infer<'a> {
                     OR_KW if !truth => sides(false),
                     // `x == 'a' or x == K` true: one side held, each says x is set.
                     OR_KW => match (self.type_effect(&l, d, true)?, self.type_effect(&r, d, true)?) {
-                        (Effect::Narrow(a), Effect::Narrow(b)) => Some(Effect::Narrow(union(vec![a, b]))),
-                        (Effect::Narrow(_) | Effect::Truthy, Effect::Narrow(_) | Effect::Truthy) => Some(Effect::Truthy),
+                        (a @ (Effect::Narrow(_) | Effect::Truthy), b @ (Effect::Narrow(_) | Effect::Truthy)) => Some(Effect::Any(vec![a, b])),
                         _ => None,
                     },
                     EQ2 | NEQ => {
@@ -7749,6 +7783,13 @@ local <?w?> = v
         assert_eq!(ty(&format!("{head}if not v then v = key(); if not v then return end end
 local <?w?> = v
 ")), "string");
+        // Each test of an `or` keeps its own members.
+        assert_eq!(ty("---@class Foo
+---@param x Foo|string|integer|nil
+local function f(x)
+    if type(x) == 'table' or type(x) == 'string' then local <?w?> = x end
+end
+"), "string|Foo");
         // `type(x)` tests reach into a union alias.
         assert_eq!(ty("---@alias L string|{ en: string }
 ---@param l L

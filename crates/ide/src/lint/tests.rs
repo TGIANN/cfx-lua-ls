@@ -866,7 +866,9 @@ local function f()
     local g = key()
     if g == K.A or g == 'b' then print(#g) end
     local u = undocumented()
-    print(a.n, b.n, c.n, d.n, e:read(), u.x)
+    local h, err = find()
+    if err then return end
+    print(a.n, b.n, c.n, d.n, e:read(), u.x, h.n)
 end
 f()
 ";
@@ -875,7 +877,7 @@ f()
     // With `cfx.strict`, the inferred returns of the file's functions too.
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["a", "e", "u"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["a", "e", "u", "h"], "{f:?}");
 }
 
 #[test]
