@@ -1654,24 +1654,40 @@ impl Workspace {
         // Callbacks waited for: the waiting function as documented, with what
         // the callback's handlers return.
         let mut callbacks: Vec<(String, String)> = Vec::new();
-        for call in parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
-            let Some(key) = crate::types::ext_call_key(text, &call) else { continue };
-            if let Some(cb) = crate::types::callback_key(text, &call)
-                && !callbacks.iter().any(|(c, _)| *c == cb)
-            {
-                callbacks.push((cb, key.clone()));
-            }
+        // `pcall(F, a)` calls `F` too.
+        let sites = parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)).flat_map(|c| {
+            let inner = crate::types::pcall_target(text, &c).map(|(f, key, shift)| (c.clone(), Some((f, key, shift))));
+            std::iter::once((c, None)).chain(inner)
+        });
+        for (call, pcalled) in sites {
+            let key = match &pcalled {
+                Some((_, key, _)) => key.clone(),
+                None => {
+                    let Some(key) = crate::types::ext_call_key(text, &call) else { continue };
+                    if let Some(cb) = crate::types::callback_key(text, &call)
+                        && !callbacks.iter().any(|(c, _)| *c == cb)
+                    {
+                        callbacks.push((cb, key.clone()));
+                    }
+                    key
+                }
+            };
             if tried.contains(&key) {
                 continue;
             }
-            let Some(callee) = call.first_child() else { continue };
-            let method_call = call.kind() == METHOD_CALL_EXPR;
+            let Some(callee) = (match &pcalled {
+                Some((f, _, _)) => Some(f.clone()),
+                None => call.first_child(),
+            }) else {
+                continue;
+            };
+            let method_call = pcalled.is_none() && call.kind() == METHOD_CALL_EXPR;
             // A native or Lua library function.
             if !method_call && library_arity(names, &callee).is_some() {
                 continue;
             }
             // No argument to check: kept for what it returns.
-            let no_args = call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().next().is_none());
+            let no_args = call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
             let Some((root, mut fields)) = crate::assist::chain(text, names, &callee) else { continue };
             // A local of the same name (the callee is keyed by its text) is not the
             // global; a lone local holding a function is followed (`local send = F`).
@@ -3849,6 +3865,26 @@ Set('on', 'x')
             .collect();
         // `Mode` comes from types.lua; the file's own `Own` hides the other one.
         assert_eq!(found, ["'bad'", "'x'"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pcall_of_another_files_function() {
+        let root = std::env::temp_dir().join(format!("cfx-pcall-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'lib.lua', 's.lua' }\n");
+        write(&root, "app/lib.lua", "---@param id integer\n---@param label? string\n---@return string\nfunction GetItem(id, label) return tostring(id) .. (label or '') end\n");
+        let text = "local ok, v = pcall(GetItem, 'x')\nlocal ok2, v2 = pcall(GetItem, 1, nil)\nlocal ok3 = xpcall(GetItem, print, 2, 3)\nprint(ok, v, ok2, v2, ok3)\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[l.range].to_string())
+            .collect();
+        assert_eq!(found, ["'x'", "3"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

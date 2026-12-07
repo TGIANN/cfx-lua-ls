@@ -1262,6 +1262,27 @@ print(f, g)
 }
 
 #[test]
+fn optional_parameters_and_pcall_arguments() {
+    // Nil checked: `x?` takes nil; `pcall(f, a)` checks `a` against `f`.
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let ctx = Context { config: &config, ..Context::default() };
+    let f = run("---@param job string
+---@param before? number
+local function page(job, before) return job, before end
+---@param x any
+local function use(x)
+    page('a', tonumber(x))
+    page(tonumber(x), 1)
+    pcall(page, 'a', tonumber(x))
+    pcall(page, 1)
+    xpcall(page, print, 'a', 'b')
+end
+use(1)
+", &ctx);
+    assert_eq!(only(&f, "param-type-mismatch"), ["tonumber(x)", "1", "'b'"], "{f:?}");
+}
+
+#[test]
 fn type_test_of_a_field_narrows_the_field() {
     let f = codes("---@param s string
 local function S(s) return s end

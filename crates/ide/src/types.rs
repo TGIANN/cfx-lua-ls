@@ -545,6 +545,12 @@ pub struct FileTypes<'a> {
 }
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
+/// A `fun(...)` parameter's type, `T?` when it is optional (`x?: T`).
+fn fun_param_type(p: &crate::luacats::FunParam) -> Option<T> {
+    let ty = p.ty.clone()?;
+    Some(if p.optional && !matches!(ty, T::Optional(_)) { T::Optional(Box::new(ty)) } else { ty })
+}
+
 fn param_doc_type(tags: &[Tag], n: &str) -> Option<T> {
     let i = tags.iter().position(|t| matches!(t, Tag::Param { name, ty: Some(_), .. } if name == n))?;
     let Tag::Param { ty: Some(ty), .. } = &tags[i] else { return None };
@@ -3126,8 +3132,21 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         let call = arg.parent()?.parent()?;
-        let callee = call.first_child()?;
-        let local = match call.kind() {
+        let mut callee = call.first_child()?;
+        // `pcall(f, a)`: `a` against `f`'s parameters (not `f` itself).
+        if let Some((f, _, shift)) = pcall_target(inf.text, &call).filter(|_| matches!(inf.builtin(&callee).as_ref(), "pcall" | "xpcall")) {
+            let at = arg.parent()?.children().position(|c| c == *arg)?;
+            if at < shift {
+                return None;
+            }
+            let own = inf.function_body(&f).is_some() || inf.file_functions().contains_key(&inf.text[f.text_range()].split_whitespace().collect::<String>());
+            if !own && inf.pcall_funs(&call).is_none() {
+                return None;
+            }
+            callee = f;
+        }
+        let pcalled = callee != call.first_child()?;
+        let local = pcalled || match call.kind() {
             // A local function, or `function M.f()` / `function F()` of this file.
             CALL_EXPR => {
                 inf.function_body(&callee).is_some() || {
@@ -5055,16 +5074,26 @@ impl<'a> Infer<'a> {
                 let mut callee = call.first_child()?;
                 // `pcall(work, fn)`, `xpcall(work, handler, fn)`.
                 let args: Vec<SyntaxNode> = parent.children().collect();
+                let mut shift = 0;
                 match self.builtin(&callee).as_ref() {
                     "pcall" if i >= 1 => {
                         callee = args[0].clone();
                         i -= 1;
+                        shift = 1;
                     }
                     "xpcall" if i >= 2 => {
                         callee = args[0].clone();
                         i -= 2;
+                        shift = 2;
                     }
                     _ => {}
+                }
+                // `pcall(F, a)` with `F` a documented function of another file.
+                if shift > 0
+                    && let Some((fs, _)) = self.pcall_funs(&call)
+                {
+                    let (kept, _) = self.choose_overload(fs, Vec::new(), true, &args[shift..], None)?;
+                    return agreed(kept.iter().map(|f| f.params.get(i).and_then(fun_param_type)));
                 }
                 // `f(1, function(a) end)` with `---@overload fun(a: 1, c: fun(x: number))`;
                 // `send('open', { ... })` with `---@overload fun(a: 'open', d: Open)`.
@@ -5090,7 +5119,7 @@ impl<'a> Infer<'a> {
                 // A function of another file: the overload the arguments pick.
                 if let Some(fs) = self.ext_funs(&call) {
                     let (kept, _) = self.choose_overload(fs, Vec::new(), true, &args, None)?;
-                    return agreed(kept.iter().map(|f| f.params.get(i).and_then(|p| p.ty.clone())));
+                    return agreed(kept.iter().map(|f| f.params.get(i).and_then(fun_param_type)));
                 }
                 let info = if call.kind() == METHOD_CALL_EXPR {
                     let m = crate::api::method_name(&call)?;
@@ -7111,7 +7140,12 @@ impl<'a> Infer<'a> {
                 "pcall" | "xpcall" => {
                     let Some(f) = args.first() else { return vec![name("boolean")] };
                     let mut out = vec![name("boolean")];
-                    let inner = self.callable_returns(f).unwrap_or_else(|| vec![name("any")]);
+                    let ext = || {
+                        let (fs, _) = self.pcall_funs(call)?;
+                        let first = fs.last()?.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>();
+                        fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first).then_some(first)
+                    };
+                    let inner = self.callable_returns(f).or_else(ext).unwrap_or_else(|| vec![name("any")]);
                     out.extend(if inner.is_empty() { vec![name("any")] } else { inner });
                     return out;
                 }
@@ -7258,12 +7292,29 @@ impl<'a> Infer<'a> {
         }
         let callee = call.first_child()?;
         let key = ext_call_key(self.text, call)?;
-        if self.function_body(&callee).is_some() || self.file_functions().contains_key(&key.replace(':', ".")) {
+        self.ext_funs_at(&callee, &key, callback_key(self.text, call))
+    }
+
+    /// The signatures `ext_calls` holds for `f` of `pcall(f, ...)`, and the
+    /// arguments before `f`'s own.
+    fn pcall_funs(&self, call: &SyntaxNode) -> Option<(Vec<FunType>, usize)> {
+        if self.ext_calls.is_empty() {
+            return None;
+        }
+        let (f, key, shift) = pcall_target(self.text, call)?;
+        if !matches!(self.builtin(&call.first_child()?).as_ref(), "pcall" | "xpcall") {
+            return None;
+        }
+        Some((self.ext_funs_at(&f, &key, None)?, shift))
+    }
+
+    fn ext_funs_at(&self, callee: &SyntaxNode, key: &str, cb: Option<String>) -> Option<Vec<FunType>> {
+        if self.function_body(callee).is_some() || self.file_functions().contains_key(&key.replace(':', ".")) {
             return None;
         }
         // The root name is the global here, or the file's one local of that name
         // (`local send = NuiSend`), not a local shadowing either.
-        let funs = callback_key(self.text, call).and_then(|k| self.ext_calls.get(&k)).or_else(|| self.ext_calls.get(&key))?;
+        let funs = cb.and_then(|k| self.ext_calls.get(&k)).or_else(|| self.ext_calls.get(key))?;
         let root = callee.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
         match self.ref_at(root.text_range()).map(|r| r.target) {
             Some(Target::Decl(d)) if !lone_local(self.names, d) => None,
@@ -7895,7 +7946,6 @@ impl<'a> Infer<'a> {
             _ => None,
         });
         let tags = stat.as_ref().map(|s| stat_tags(self.text, s)).unwrap_or_default();
-        let gens = generics(&tags);
         let params: Vec<Option<T>> = body
             .children()
             .find(|c| c.kind() == PARAM_LIST)
@@ -7904,8 +7954,9 @@ impl<'a> Infer<'a> {
                     .filter(|p| p.kind() == PARAM)
                     .map(|p| {
                         let n = p.first_token().map(|t| t.text().to_string()).unwrap_or_default();
-                        // `---@param x? T`: an argument's nil does not bind `T`.
-                        let optional = tags.iter().any(|t| matches!(t, Tag::Param { name, optional: true, ty: Some(T::Name(g)), .. } if *name == n && gens.contains(g)));
+                        // `---@param x? T`: takes nil too (and an argument's nil
+                        // does not bind a generic `T`).
+                        let optional = tags.iter().any(|t| matches!(t, Tag::Param { name, optional: true, ty: Some(_), .. } if *name == n));
                         if optional {
                             return param_doc_type(&tags, &n).map(|t| T::Optional(Box::new(t)));
                         }
@@ -8321,6 +8372,26 @@ pub(crate) fn ext_call_key(text: &str, call: &SyntaxNode) -> Option<String> {
         key.push_str(crate::api::method_name(call)?.text());
     }
     Some(key)
+}
+
+/// `pcall(f, ...)` / `xpcall(f, h, ...)` by its text: `f` (a name or a
+/// dotted field), and how many arguments come before `f`'s own.
+pub(crate) fn pcall_target(text: &str, call: &SyntaxNode) -> Option<(SyntaxNode, String, usize)> {
+    if call.kind() != CALL_EXPR {
+        return None;
+    }
+    let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+    let shift = match &text[callee.text_range()] {
+        "pcall" => 1,
+        "xpcall" => 2,
+        _ => return None,
+    };
+    let f = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|f| matches!(f.kind(), NAME_EXPR | INDEX_EXPR))?;
+    let key: String = text[f.text_range()].split_whitespace().collect();
+    if key.is_empty() || !key.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+        return None;
+    }
+    Some((f, key, shift))
 }
 
 /// A callback waited for (`lib.callback.await('shop:data', ...)`) by the
