@@ -67,13 +67,17 @@ have and a field of a number, boolean or string on any value
 
 ## `cfx.noUncheckedIndexedAccess`
 
-`true` makes `local v = map[k]` (a key that is not a literal, on a
-`table<K, V>`, a `{ [K]: V }` or a class with `---@field [K] V`) a `V` that may
-be nil, so `need-check-nil` asks for a check before `v.x`, as TypeScript's
-`noUncheckedIndexedAccess`. Arrays (`T[]`) are left out: `t[i]` in
-`for i = 1, #t` is set. Not part of `cfx.strict` (in TypeScript neither): a
-read that the code knows is there (`R[key]` for a key taken from `R`) warns
-too. Off by default.
+`true` makes `local v = map[k]` and `v = map[k]` (a key that is not a
+literal, on a `table<K, V>`, a `{ [K]: V }` or a class with `---@field [K] V`)
+a `V` that may be nil, so `need-check-nil` asks for a check before `v.x`, as
+TypeScript's `noUncheckedIndexedAccess`; `map[k].x`, `map[k]:m()` and
+`map[k]()` themselves too, unless an earlier condition of the function tests
+the same `map[k]` (`if map[k] then`, `map[k] and map[k].x`, `assert(map[k])`,
+`if not map[k] then return end`) or it was written. Arrays (`T[]`) are left
+out: `t[i]` in `for i = 1, #t` is set; so is `t[k]` in `for k in pairs(t)`.
+Not part of `cfx.strict` (in TypeScript neither): a read that the code knows is
+there (`R[key]` for a key taken from `R` elsewhere) warns too; on the test
+corpora it gives several hundred findings. Off by default.
 
 ## `runtime.version`
 

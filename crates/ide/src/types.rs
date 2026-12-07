@@ -1837,13 +1837,16 @@ impl<'a> FileTypes<'a> {
     /// (or a `---@type { a: T }` local) that the type does not declare and no
     /// code of the file defines on the class's own variable; with `(exact)`
     /// also writes on that variable and its constructor's fields. (The
-    /// field's range, its name, the class chain, the message.) As with
-    /// undefined-field, the caller checks no other file declares the chain.
-    pub(crate) fn inject_fields(&self) -> Vec<(TextRange, Vec<String>, String)> {
+    /// field's range, the class chain, the message, whether it is an excess
+    /// constructor field of `cfx.strict`.) The caller checks no other file
+    /// declares the chain; for an excess field, that the files declaring it
+    /// can be read, as for undefined-field.
+    pub(crate) fn inject_fields(&self) -> Vec<(TextRange, Vec<String>, String, bool)> {
         let inf = &self.inf;
         let mut out = Vec::new();
         let tables = inf.text.contains("---@type {") || inf.text.contains("---@type{");
-        if inf.classes.is_empty() && !tables {
+        // Excess constructor fields: another file's classes too.
+        if inf.classes.is_empty() && !tables && !(inf.ts_strict.get() && !inf.ext_classes.is_empty()) {
             return out;
         }
         let globals = self.global_classes();
@@ -1875,7 +1878,7 @@ impl<'a> FileTypes<'a> {
         for (c, names) in exact_tables {
             let Some((chain, fields)) = self.class_chain(&c) else { continue };
             for t in names.iter().filter(|t| !fields.contains(t.text())) {
-                out.push((t.text_range(), chain.clone(), message(&c, t.text(), String::new())));
+                out.push((t.text_range(), chain.clone(), message(&c, t.text(), String::new()), false));
             }
         }
         // `cfx.strict`: a constructor given where classes are expected
@@ -1898,9 +1901,20 @@ impl<'a> FileTypes<'a> {
                 let known = |f: &str| chains.iter().any(|(chain, fields)| fields.contains(f) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(f))));
                 let all: Vec<String> = chains.iter().flat_map(|(chain, _)| chain.iter().cloned()).collect();
                 let view = classes.join("|");
-                for t in table.children().filter(|f| f.kind() == FIELD_NAMED).filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)) {
+                let named: Vec<SyntaxToken> = table
+                    .children()
+                    .filter(|f| f.kind() == FIELD_NAMED)
+                    .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME))
+                    .collect();
+                // A constructor sharing no field with the classes: a doc that
+                // does not describe it (ox_target's `OxTargetOption` declares
+                // only `resource`).
+                if !named.iter().any(|t| known(t.text())) {
+                    continue;
+                }
+                for t in named {
                     if !known(t.text()) {
-                        out.push((t.text_range(), all.clone(), message(&view, t.text(), String::new())));
+                        out.push((t.text_range(), all.clone(), message(&view, t.text(), String::new()), true));
                     }
                 }
             }
@@ -1944,7 +1958,7 @@ impl<'a> FileTypes<'a> {
                         continue;
                     }
                     let fix = if own.is_none() { format!("To do so, use `---@class` for `{}`.", o.text()) } else { String::new() };
-                    out.push((f.text_range(), chain, message(&class, f.text(), fix)));
+                    out.push((f.text_range(), chain, message(&class, f.text(), fix), false));
                 }
                 T::Table(shape) if own.is_none() => {
                     // Only a shape a doc comment gives: a constructor's shape takes any field.
@@ -1954,7 +1968,7 @@ impl<'a> FileTypes<'a> {
                         continue;
                     }
                     let view = crate::luacats::view(&T::Table(shape));
-                    out.push((f.text_range(), Vec::new(), message(&view, f.text(), "To allow injection, add `[any]: any` to the definition.".to_string())));
+                    out.push((f.text_range(), Vec::new(), message(&view, f.text(), "To allow injection, add `[any]: any` to the definition.".to_string()), false));
                 }
                 _ => {}
             }
@@ -2385,7 +2399,13 @@ impl<'a> FileTypes<'a> {
             && decl.kind == DeclKind::Local
             && first_value_of(inf, d).is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) && (inf.strict_nil.get() || inf.documented_call(&v)));
         // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` (see `decl_type`).
-        let from_index = !declared && decl.kind == DeclKind::Local && inf.unchecked_index.get() && first_value_of(inf, d).is_some_and(|v| inf.map_read(&v));
+        let from_index = !declared
+            && decl.kind == DeclKind::Local
+            && inf.unchecked_index.get()
+            && (first_value_of(inf, d).is_some_and(|v| inf.map_read(&v))
+                || inf.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write).any(|r| {
+                    inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.map_read(&v))
+                }));
         if !(declared || from_call || from_index) || !maybe_nil(&inf.decl_type(d)) {
             return false;
         }
@@ -2399,6 +2419,45 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t)
+    }
+
+    /// `cfx.noUncheckedIndexedAccess`: `map[k].x`, `map[k]:m()`, `map[k]()` on
+    /// a map read (see `map_read`) whose same text no earlier condition of the
+    /// function tests (`if map[k] then`, `map[k] and map[k].x`, `assert(map[k])`,
+    /// `if not map[k] then return end`), with no write to it in between.
+    pub(crate) fn unchecked_index_use(&self, e: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        if !inf.unchecked_index.get() || e.kind() != INDEX_EXPR || inf.exhausted.get() {
+            return false;
+        }
+        let Some(parent) = e.parent() else { return false };
+        let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
+        if safe || !matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR) || parent.first_child().as_ref() != Some(e) {
+            return false;
+        }
+        // Not the target of a write (`map[k].x = v` creates nothing, but a
+        // missing `map[k]` fails there too: still reported).
+        if !inf.map_read(e) {
+            return false;
+        }
+        let me: String = inf.text[e.text_range()].split_whitespace().collect();
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| inf.root.clone());
+        let start = home.text_range().start();
+        // The same text before it in the function: in a condition or an
+        // `and` / `or` / `assert` / `not`, or written (`map[k] = map[k] or {}`).
+        !home.descendants().filter(|n| n.kind() == INDEX_EXPR && n.text_range().end() <= e.text_range().start() && n.text_range().start() >= start).any(|n| {
+            let t: String = inf.text[n.text_range()].split_whitespace().collect();
+            t == me
+                && n.ancestors().take_while(|a| a != &home).any(|a| {
+                    let p = a.parent();
+                    let cond = p.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT | REPEAT_STAT) && p.first_child().as_ref() == Some(&a));
+                    let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
+                    let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
+                    let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
+                    let written = a.kind() == VAR_LIST;
+                    cond || joined || not || assert || written
+                })
+        })
     }
 
     /// Whether another name of `d`'s `local a, b = ...` is read in a condition
@@ -3724,6 +3783,12 @@ impl<'a> Infer<'a> {
                 }
             }
         }
+        // `cfx.noUncheckedIndexedAccess`: `v = map[k]` may be nil.
+        if self.unchecked_index.get()
+            && let Some(v) = values.get(i).filter(|v| self.map_read(v))
+        {
+            return Some(union(vec![self.expr_type(v), name("nil")]));
+        }
         Some(self.value_at(&values, i))
     }
 
@@ -4205,7 +4270,7 @@ impl<'a> Infer<'a> {
             return false;
         }
         let (Some(object), Some(key)) = (e.first_child(), e.children().nth(1)) else { return false };
-        if key.kind() == LITERAL_EXPR {
+        if key.kind() == LITERAL_EXPR || self.own_pairs_key(&object, &key) {
             return false;
         }
         match non_nil(self.expr_type(&object)) {
@@ -4214,6 +4279,31 @@ impl<'a> Infer<'a> {
             T::Name(c) => self.class_def(&c).is_some_and(|d| !d.indexes.is_empty()),
             _ => false,
         }
+    }
+
+    /// `for k in pairs(t) do ... t[k] ... end`: a key of the table itself
+    /// (`k` not written in the loop; `t` the same text).
+    fn own_pairs_key(&self, object: &SyntaxNode, key: &SyntaxNode) -> bool {
+        if key.kind() != NAME_EXPR {
+            return false;
+        }
+        let Some(Target::Decl(d)) = key.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let decl = &self.names.decls[d];
+        let Some(tok) = self.root.token_at_offset(decl.range.start()).right_biased() else { return false };
+        let Some(lp) = tok.parent_ancestors().find(|a| a.kind() == GENERIC_FOR_STAT) else { return false };
+        // The first name of the loop.
+        if lp.descendants_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text_range()) != Some(decl.range) {
+            return false;
+        }
+        let Some(iter) = lp.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else { return false };
+        let Some(callee) = iter.first_child().filter(|_| iter.kind() == CALL_EXPR) else { return false };
+        if !matches!(self.builtin(&callee).as_ref(), "pairs" | "ipairs") {
+            return false;
+        }
+        let Some(over) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return false };
+        let text = |n: &SyntaxNode| self.text[n.text_range()].split_whitespace().collect::<String>();
+        let written = self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
+        text(&over) == text(object) && !written
     }
 
     /// A value that is never nil or false: a string or number literal, or

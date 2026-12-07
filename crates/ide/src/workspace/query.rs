@@ -2107,20 +2107,21 @@ impl Workspace {
                     .flat_map(|a| a.defs.iter().filter_map(|d| d.path.last().map(String::as_str)))
                     .collect()
             };
+            // Another file's class: not when a resource declaring it has
+            // files that cannot be read (escrow, a dynamic manifest).
+            let unread = |f: &&str| q.entry(f).and_then(|e| e.resource).is_some_and(|r| self.resources[r].escrow || self.resources[r].manifest.dynamic);
+            let checked = |c: &String| {
+                let files = q.class_files(c, cx.res);
+                files.iter().all(|f| *f == k.as_str()) || (!files.contains(&k.as_str()) && !files.iter().any(unread))
+            };
             for (range, chain) in found {
-                // Another file's class: not when a resource declaring it has
-                // files that cannot be read (escrow, a dynamic manifest).
-                let unread = |f: &&str| q.entry(f).and_then(|e| e.resource).is_some_and(|r| self.resources[r].escrow || self.resources[r].manifest.dynamic);
-                let checked = |c: &String| {
-                    let files = q.class_files(c, cx.res);
-                    files.iter().all(|f| *f == k.as_str()) || (!files.contains(&k.as_str()) && !files.iter().any(unread))
-                };
                 if !elsewhere.contains(&text[range]) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
-            for (range, chain, message) in injected {
-                if !elsewhere.contains(&text[range]) && chain.iter().all(|c| q.class_files(c, cx.res).iter().all(|f| *f == k.as_str())) {
+            for (range, chain, message, excess) in injected {
+                let own = |c: &String| q.class_files(c, cx.res).iter().all(|f| *f == k.as_str());
+                if !elsewhere.contains(&text[range]) && chain.iter().all(|c| if excess { checked(c) } else { own(c) }) {
                     push("inject-field", range, message, None);
                 }
             }
@@ -4582,6 +4583,26 @@ print(x, y, z, w)
         assert!(excess(&crate::lint::LintConfig::default()).is_empty());
         assert!(excess(&crate::lint::LintConfig { check_table_shape: true, luals_compat: true, ..Default::default() }).is_empty());
         assert_eq!(excess(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["extra", "other", "typo", "bad"]);
+        // A class of another file of the resource.
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'b.lua' }
+");
+        write(&root, "app/t.lua", "---@class EOther
+---@field id number
+");
+        let other = "---@type EOther
+local o = { id = 1, label = 'x' }
+print(o)
+";
+        write(&root, "app/b.lua", other);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (p2, file2) = (crate::parse(other), root.join("app/b.lua"));
+        let n2 = crate::names(&p2, other);
+        let found: Vec<&str> = crate::workspace::lint_file(&ws, &file2, &p2, other, &n2, &crate::lint::LintConfig { strict: true, ..Default::default() })
+            .iter()
+            .filter(|l| l.code == "inject-field")
+            .map(|l| &other[l.range])
+            .collect();
+        assert_eq!(found, ["label"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

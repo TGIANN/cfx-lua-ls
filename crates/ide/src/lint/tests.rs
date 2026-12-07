@@ -1076,13 +1076,19 @@ local function f(k)
     for i = 1, #list do local d = list[i]; print(d.n) end
     local e = byName.fixed
     print(a.n, b.n, c.n, e.n)
+    print(byName[k].n)
+    if byName[k] then print(byName[k].n) end
+    for name in pairs(byName) do print(byName[name].n) end
+    local g
+    g = byName[k]
+    print(g.n)
 end
 f('x')
 ";
     assert_eq!(only(&codes(src), "need-check-nil"), Vec::<&str>::new());
     let config = crate::lint::LintConfig { unchecked_index: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["a"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["a", "byName[k]", "g"], "{f:?}");
 }
 
 #[test]
