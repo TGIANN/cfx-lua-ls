@@ -6538,6 +6538,32 @@ impl<'a> Infer<'a> {
                         .collect();
                 }
             }
+            // `---@overload`s (`vector(x, y, z)` is a `vector3`): what the one
+            // the arguments pick returns, when those kept agree.
+            if let Some(doc) = item.doc
+                && crate::library::file_text(item.file)[doc].contains("@overload")
+            {
+                let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[doc], TextSize::from(0));
+                let mut own = FunType { params: Vec::new(), rets: Vec::new(), is_async: false };
+                let mut funs = Vec::new();
+                for t in tags.into_iter().map(|t| t.tag) {
+                    match t {
+                        Tag::Param { name, optional, ty, .. } => own.params.push(crate::luacats::FunParam { name, ty, optional }),
+                        Tag::Return { rets, .. } => own.rets.extend(rets),
+                        Tag::Overload(T::Fun(f)) => funs.push(*f),
+                        _ => {}
+                    }
+                }
+                funs.push(own);
+                if let Some((kept, _)) = self.choose_overload(funs, Vec::new(), true, &args, None) {
+                    let all: Vec<Vec<T>> = kept.iter().map(fun_rets).collect();
+                    if let Some(first) = all.first().filter(|r| !r.is_empty())
+                        && all.iter().all(|r| r == first)
+                    {
+                        return first.clone();
+                    }
+                }
+            }
             return crate::library::returns(item);
         }
         vec![unknown()]
@@ -7910,6 +7936,16 @@ local function f(l)
     if type(l) ~= 'table' then local <?w?> = l end
 end
 "), "string");
+    }
+
+    #[test]
+    fn library_overloads_by_arguments() {
+        assert_eq!(ty("local <?v?> = vector(1.0, 2.0, 3.0)
+"), "vector3");
+        assert_eq!(ty("local <?v?> = vec(1.0, 2.0)
+"), "vector2");
+        assert_eq!(ty("local <?v?> = vector(1.0)
+"), "number");
     }
 
     #[test]
