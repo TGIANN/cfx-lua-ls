@@ -824,6 +824,17 @@ fn side_fits(items: &[LibItem], side: FileSide, game: Game) -> bool {
     })
 }
 
+/// The library's names that are not fields (`print`, natives), shortest
+/// first, then by name: the order completion offers them in.
+fn library_globals() -> &'static [(&'static str, &'static [LibItem])] {
+    static NAMES: std::sync::OnceLock<Vec<(&'static str, &'static [LibItem])>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        let mut v: Vec<(&str, &[LibItem])> = library().names().filter(|(n, _)| !n.contains('.')).collect();
+        v.sort_by(|a, b| (a.0.len(), a.0).cmp(&(b.0.len(), b.0)));
+        v
+    })
+}
+
 fn library_completion(label: &str, items: &[LibItem]) -> Completion {
     let lib = library();
     let first = &items[0];
@@ -902,11 +913,10 @@ pub fn complete_with(parse: &Parse, names: &Names, text: &str, offset: TextSize,
         }
         let w = &text[s..i];
         // Not the word being typed.
-        if w.len() >= 3 && i != end && !used.contains(w) {
+        // (Only a match is remembered: a word that does not match never will.)
+        if w.len() >= 3 && i != end && crate::doc_complete::matchkey(word, w) && !used.contains(w) {
             used.insert(w.to_string());
-            if crate::doc_complete::matchkey(word, w) {
-                out.items.push(Completion { label: w.to_string(), kind: CompletionKind::Text, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
-            }
+            out.items.push(Completion { label: w.to_string(), kind: CompletionKind::Text, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
         }
     }
     (had || !out.items.is_empty()).then_some(out)
@@ -956,9 +966,8 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     }
     // LuaLS's match: a prefix, or the typed letters in order of words (`zac` for `zabc`).
     let matches = |label: &str| crate::doc_complete::matchkey(prefix, label);
-    // The library holds thousands of natives: a plain prefix there.
-    let lower = prefix.to_ascii_lowercase();
-    let lib_matches = |label: &str| label.to_ascii_lowercase().starts_with(&lower);
+    // The library holds thousands of natives: a plain prefix there, any case.
+    let lib_matches = |label: &str| label.as_bytes().get(..prefix.len()).is_some_and(|b| b.eq_ignore_ascii_case(prefix.as_bytes()));
     let mut items: Vec<Completion> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut push = |items: &mut Vec<Completion>, c: Completion| {
@@ -1239,11 +1248,15 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     // The library: thousands of natives, so only once a letter is typed.
     let mut incomplete = prefix.is_empty();
     if !prefix.is_empty() {
-        let mut lib_items: Vec<(&str, &[LibItem])> = library()
-            .names()
-            .filter(|(n, list)| !n.contains('.') && lib_matches(n) && side_fits(list, side, game))
+        // Shortest first; only as many as can be shown (an item writes out its
+        // declaration): enough to fill the list past `MAX_ITEMS` even if each
+        // item so far is a name of the library too.
+        let lib_items: Vec<(&str, &[LibItem])> = library_globals()
+            .iter()
+            .filter(|(n, list)| lib_matches(n) && side_fits(list, side, game))
+            .take(MAX_ITEMS + 1 + items.len())
+            .copied()
             .collect();
-        lib_items.sort_by(|a, b| (a.0.len(), a.0).cmp(&(b.0.len(), b.0)));
         for (n, list) in lib_items {
             push(&mut items, library_completion(n, list));
         }

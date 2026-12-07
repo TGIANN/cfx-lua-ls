@@ -30,20 +30,40 @@ fn valid_first(input: &str, other: &str) -> bool {
     if up == o0.to_ascii_uppercase() {
         return true;
     }
-    let ob: Vec<char> = other.chars().collect();
-    let pos = ob.iter().skip(1).position(|&c| c == up).map(|p| p + 1);
-    let Some(pos) = pos else {
-        // A word after a symbol (`a_b` for `B`).
-        return up.is_ascii_uppercase() && ob.windows(2).skip(1).any(|w| !w[0].is_ascii_alphabetic() && w[1] == first.to_ascii_lowercase());
-    };
-    let c = ob[pos];
-    if !c.is_ascii_uppercase() {
-        return true;
+    // The first `up` after the start: fine unless it is a capital right
+    // after another. None: a word after a symbol (`a_b` for `B`), not counting
+    // the first character as the symbol.
+    let lower = first.to_ascii_lowercase();
+    let (mut prev, mut after_symbol) = (o0, false);
+    for (i, c) in other.chars().skip(1).enumerate() {
+        if c == up {
+            return !c.is_ascii_uppercase() || !prev.is_ascii_uppercase();
+        }
+        after_symbol |= i > 0 && !prev.is_ascii_alphabetic() && c == lower;
+        prev = c;
     }
-    !ob[pos - 1].is_ascii_uppercase()
+    up.is_ascii_uppercase() && after_symbol
 }
 
 fn almost_same(input: &str, other: &str) -> bool {
+    // ASCII (nearly every name): the same without allocating.
+    if input.is_ascii() && other.is_ascii() {
+        let (me, ot) = (input.as_bytes(), other.as_bytes());
+        if ot.get(..me.len()).is_some_and(|p| p.eq_ignore_ascii_case(me)) {
+            return true;
+        }
+        let mut counts = [0u32; 128];
+        for &c in ot {
+            counts[usize::from(c.to_ascii_lowercase())] += 1;
+        }
+        return me.iter().all(|&c| {
+            let n = &mut counts[usize::from(c.to_ascii_lowercase())];
+            *n > 0 && {
+                *n -= 1;
+                true
+            }
+        });
+    }
     let (me, ot) = (input.to_lowercase(), other.to_lowercase());
     if ot.starts_with(&me) {
         return true;
@@ -416,4 +436,58 @@ fn function_doc(root: &SyntaxNode, offset: TextSize) -> Option<Completion> {
     let mut c = item(lines.join("\n---"), CompletionKind::Snippet);
     c.detail = Some("doc comment".to_string());
     Some(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matchkey;
+
+    /// The match as first written (allocating), to check the faster one
+    /// against.
+    fn matchkey_ref(input: &str, other: &str) -> bool {
+        if input == other || input.is_empty() {
+            return true;
+        }
+        if input.len() > other.len() {
+            return false;
+        }
+        let (Some(first), Some(o0)) = (input.chars().next(), other.chars().next()) else { return false };
+        let up = first.to_ascii_uppercase();
+        let valid_first = up == o0.to_ascii_uppercase() || {
+            let ob: Vec<char> = other.chars().collect();
+            match ob.iter().skip(1).position(|&c| c == up).map(|p| p + 1) {
+                None => up.is_ascii_uppercase() && ob.windows(2).skip(1).any(|w| !w[0].is_ascii_alphabetic() && w[1] == first.to_ascii_lowercase()),
+                Some(pos) => !ob[pos].is_ascii_uppercase() || !ob[pos - 1].is_ascii_uppercase(),
+            }
+        };
+        let (me, ot) = (input.to_lowercase(), other.to_lowercase());
+        let almost = ot.starts_with(&me) || {
+            let mut counts = std::collections::HashMap::new();
+            for c in ot.chars() {
+                *counts.entry(c).or_insert(0usize) += 1;
+            }
+            me.chars().all(|c| match counts.get_mut(&c) {
+                Some(n) if *n > 0 => {
+                    *n -= 1;
+                    true
+                }
+                _ => false,
+            })
+        };
+        valid_first && almost
+    }
+
+    #[test]
+    fn matchkey_same_as_reference() {
+        let words = [
+            "a", "A", "ab", "zac", "zabc", "GetEntityCoords", "getentitycoords", "gec", "GEC", "Gec", "b", "B", "a_b", "a_B", "_b", "x1", "1x",
+            "PlayerPedId", "ped", "Ped", "PPI", "pPi", "isDead", "IsDead", "dead", "D", "d_e_a_d", "ABC", "AbC", "aBc", "CB", "cb", "ğüş", "Ğ",
+            "aĞb", "_", "__", "a__b", "Config", "cfg", "CFG", "ConfigItems", "ci", "CI", "Ci", "items", "Itmes", "seat", "sat", "set", "tset",
+        ];
+        for a in words {
+            for b in words {
+                assert_eq!(matchkey(a, b), matchkey_ref(a, b), "{a:?} {b:?}");
+            }
+        }
+    }
 }
