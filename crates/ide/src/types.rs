@@ -2968,6 +2968,12 @@ fn literal_type(e: &SyntaxNode) -> Option<T> {
     }
 }
 
+/// A table type a class may take its keys from: `{ [K]: V }`, `T[]`,
+/// `table<K, V>`.
+fn table_like(t: &T) -> bool {
+    matches!(t, T::Table(_) | T::Array(_)) || matches!(t, T::Generic(n, args) if n == "table" && args.len() == 2)
+}
+
 /// A decimal number literal with a fraction (`1.5`, not `2.0` or `1e3`).
 fn fractional_literal(e: &SyntaxNode) -> bool {
     e.kind() == LITERAL_EXPR
@@ -5959,6 +5965,10 @@ impl<'a> Infer<'a> {
                     let Key::Index(k) = key else { return None };
                     fields.iter().find(|f| matches!(&f.key, Key::Index(w) if numeric(w).is_some() && numeric(k).is_some()))
                 })
+                // `{ [string]: T }`: `t.x` and `t['x']`.
+                .or_else(|| {
+                    matches!(key, Key::Name(_) | Key::Index(T::Str(..))).then(|| fields.iter().find(|f| matches!(&f.key, Key::Index(w) if is(w, "string")))).flatten()
+                })
                 // `{ x?: integer }`: `t.x` is `integer?`.
                 .map(|f| if f.optional && !matches!(f.ty, T::Optional(_)) { T::Optional(Box::new(f.ty.clone())) } else { f.ty.clone() }),
             T::Generic(n, args) if self.class_def(n).is_some_and(|c| !c.generics.is_empty()) => {
@@ -5967,8 +5977,12 @@ impl<'a> Infer<'a> {
                 let outer = self.generic_args.replace(true);
                 let t = self.member_of_type(&name(n), key);
                 self.generic_args.set(outer);
-                let t = t?;
-                Some(subst(&t, &map, &c.generics, true))
+                match t {
+                    Some(t) => Some(subst(&t, &map, &c.generics, true)),
+                    // `---@class Wrap<K, V>: { [K]: V }`: the parent with the
+                    // arguments put in (`{ [string]: boolean }`), then the key.
+                    None => c.parent_types.iter().filter(|p| table_like(p)).find_map(|p| self.member_of_type(&subst(p, &map, &c.generics, true), key)),
+                }
             }
             T::Name(n) => {
                 if let Some(a) = self.aliases.get(n) {
@@ -5986,9 +6000,15 @@ impl<'a> Infer<'a> {
                         if let Some(v) = def.indexes.iter().find(|(want, _)| want == kt).or_else(|| def.indexes.iter().find(|(want, _)| fits(want))).map(|(_, v)| v.clone()) {
                             return Some(v);
                         }
-                        // `---@class listB<T>: { [integer]: T }`.
-                        let parents = def.parent_types.clone();
-                        return parents.iter().filter(|p| matches!(p, T::Table(_))).find_map(|p| self.member_of_type(p, key));
+                        // `---@class listB<T>: { [integer]: T }`, `: T[]`, `: table<K, V>`; a
+                        // generic class named bare has `any` for its generics.
+                        let (parents, generics) = (def.parent_types.clone(), def.generics.clone());
+                        let found = parents.iter().filter(|p| table_like(p)).find_map(|p| self.member_of_type(p, key))?;
+                        if !generics.is_empty() && !self.generic_args.get() {
+                            let map: HashMap<String, T> = generics.iter().map(|g| (g.clone(), name("any"))).collect();
+                            return Some(subst(&found, &map, &generics, true));
+                        }
+                        return Some(found);
                     }
                 };
                 let k = &k;
@@ -6000,6 +6020,9 @@ impl<'a> Infer<'a> {
                 }
                 let mut seen = std::collections::HashSet::new();
                 let mut chain = Vec::new();
+                // `---@class Wrap<K, V>: { [K]: V }`: what a table type among the
+                // parents gives, when no class on the way declares the field.
+                let mut from_table: Option<T> = None;
                 while let Some((c, bound)) = todo.pop() {
                     if !seen.insert(c.clone()) || seen.len() > 32 {
                         continue;
@@ -6016,22 +6039,33 @@ impl<'a> Infer<'a> {
                             }
                         }
                     };
+                    // What the class's generics stand for here.
+                    let bind = |ty: T| {
+                        // A generic class named bare (`---@type Storage`): its `T` is `any`.
+                        if c == *n && !def.generics.is_empty() && !self.generic_args.get() {
+                            let map: HashMap<String, T> = def.generics.iter().map(|g| (g.clone(), name("any"))).collect();
+                            return subst(&ty, &map, &def.generics, true);
+                        }
+                        if !bound.is_empty() {
+                            let gens: Vec<String> = bound.keys().cloned().collect();
+                            return subst(&ty, &bound, &gens, true);
+                        }
+                        ty
+                    };
                     let same: Vec<&T> = def.fields.iter().filter(|f| &f.name == k).map(|f| &f.ty).collect();
                     if let Some(first) = same.first() {
                         // A function field declared on several lines is each of them.
                         let ty = if same.len() > 1 && same.iter().all(|t| matches!(t, T::Fun(_))) { T::Union(same.iter().map(|t| (*t).clone()).collect()) } else { (*first).clone() };
                         // `---@field x self`: the class itself.
                         let ty = if is(&ty, "self") { name(n) } else { ty };
-                        // A generic class named bare (`---@type Storage`): its `T` is `any`.
-                        if c == *n && !def.generics.is_empty() && !self.generic_args.get() {
-                            let map: HashMap<String, T> = def.generics.iter().map(|g| (g.clone(), name("any"))).collect();
-                            return Some(subst(&ty, &map, &def.generics, true));
-                        }
-                        if !bound.is_empty() {
-                            let gens: Vec<String> = bound.keys().cloned().collect();
-                            return Some(subst(&ty, &bound, &gens, true));
-                        }
-                        return Some(ty);
+                        return Some(bind(ty));
+                    }
+                    if from_table.is_none() {
+                        from_table = def
+                            .parent_types
+                            .iter()
+                            .filter(|p| table_like(p))
+                            .find_map(|p| self.member_of_type(&bind(p.clone()), &Key::Name(k.clone())));
                     }
                     for p in &def.parent_types {
                         match p {
@@ -6051,9 +6085,11 @@ impl<'a> Infer<'a> {
                 }
                 // Written on the class's variable, seen through any value of it;
                 // else a `---@field [string] T` of the class.
-                chain.iter().find_map(|c| self.written_member(c, k)).or_else(|| {
-                    chain.iter().find_map(|c| self.class_def(c).and_then(|def| def.indexes.iter().find(|(kt, _)| is(kt, "string")).map(|(_, v)| v.clone())))
-                })
+                chain
+                    .iter()
+                    .find_map(|c| self.written_member(c, k))
+                    .or_else(|| chain.iter().find_map(|c| self.class_def(c).and_then(|def| def.indexes.iter().find(|(kt, _)| is(kt, "string")).map(|(_, v)| v.clone()))))
+                    .or(from_table)
             }
             _ => None,
         }
@@ -7445,7 +7481,20 @@ fn subst(t: &T, map: &HashMap<String, T>, gens: &[String], top: bool) -> T {
         T::Array(i) => T::Array(Box::new(s(i))),
         T::Generic(n, args) => T::Generic(n.clone(), args.iter().map(s).collect()),
         T::Tuple(items) => T::Tuple(items.iter().map(s).collect()),
-        T::Table(fields) => T::Table(fields.iter().map(|f| crate::luacats::TableField { key: f.key.clone(), ty: s(&f.ty), optional: f.optional }).collect()),
+        // `{ [K]: V }`: the key type is put in too.
+        T::Table(fields) => T::Table(
+            fields
+                .iter()
+                .map(|f| crate::luacats::TableField {
+                    key: match &f.key {
+                        Key::Index(k) => Key::Index(s(k)),
+                        k => k.clone(),
+                    },
+                    ty: s(&f.ty),
+                    optional: f.optional,
+                })
+                .collect(),
+        ),
         T::Fun(f) => {
             let mut f = (**f).clone();
             for p in &mut f.params {
@@ -7519,6 +7568,21 @@ print(<?x?>)
         // A nil test beside the literal still counts.
         assert_eq!(ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"), "string");
         assert_eq!(ty("---@param s? 'a'|'b'\nlocal function f(s)\nif s and s ~= 'a' then print(<?s?>) end\nend\n"), "'b'");
+    }
+
+    #[test]
+    fn classes_on_table_types() {
+        let classes = "---@class Arr<T>: T[]\n---@class Wrap<K, V>: { [K]: V }\n---@class Map2<V>: table<string, V>\n---@class Plain: { [string]: boolean }\n---@class Sub: Wrap<string, integer>\n\n";
+        let f = |param: &str, read: &str| ty(&format!("{classes}---@param p {param}\nlocal function f(p)\nlocal <?x?> = {read}\nend\n"));
+        assert_eq!(f("Arr<number>", "p[1]"), "number");
+        assert_eq!(f("Wrap<string, boolean>", "p.k"), "boolean");
+        assert_eq!(f("Wrap<string, boolean>", "p['k']"), "boolean");
+        assert_eq!(f("Map2<integer>", "p.k"), "integer");
+        assert_eq!(f("Plain", "p.k"), "boolean");
+        assert_eq!(f("Sub", "p.k"), "integer");
+        assert_eq!(f("{ [string]: number }", "p.k"), "number");
+        // A declared field still wins over the table type.
+        assert_eq!(ty("---@class P2: { [string]: boolean }\n---@field n integer\n\n---@param p P2\nlocal function f(p)\nlocal <?x?> = p.n\nend\n"), "integer");
     }
 
     #[test]
