@@ -3701,8 +3701,18 @@ impl<'a> Infer<'a> {
                     T::Optional(inner) => members_of(&inner).into_iter().chain(std::iter::once(name("nil"))).collect(),
                     m => vec![m],
                 };
+                let count = parts.len();
                 let kept: Vec<T> = parts.into_iter().filter(|m| !gone(m)).collect();
-                if kept.is_empty() { t } else { union(kept) }
+                if kept.len() == count {
+                    return t;
+                }
+                match kept.is_empty() {
+                    // `'a'|'b'` after `x == 'a' or x == 'b'` was false: nothing is
+                    // left (TypeScript's `never`), as `Effect::Never`.
+                    true if matches!(n, T::Str(..) | T::Int(_) | T::Bool(_)) => unknown(),
+                    true => t,
+                    false => union(kept),
+                }
             }
             Effect::Cast(ops) => {
                 let mut t = t;
@@ -4004,10 +4014,16 @@ impl<'a> Infer<'a> {
         side(&l, &r).or_else(|| side(&r, &l))
     }
 
-    /// What a `type(x)` test having the value `truth` says of local `d`:
-    /// `Narrow` (`type(x) ~= 'string'` false), `Exclude` (`type(x) == 'table'`
-    /// false); `nil` tests are left to `checks`.
+    /// What a `type(x)` test, or a comparison of `x` with a literal, having the
+    /// value `truth` says of local `d`: `Narrow` (`type(x) ~= 'string'` false,
+    /// `x ~= 'a'` false), `Exclude` (`type(x) == 'table'` false, `x == 'a'`
+    /// false: `'a'|'b'` is `'b'`); `nil` tests are left to `checks`.
     fn type_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
+        // Both sides hold: what each says, in turn.
+        let both = |a: Option<Effect>, b: Option<Effect>| match (a, b) {
+            (Some(a), Some(b)) => Some(Effect::Then(vec![a, b])),
+            (a, b) => a.or(b),
+        };
         match cond.kind() {
             PAREN_EXPR => self.type_effect(&cond.first_child()?, d, truth),
             NAME_EXPR => self.type_effect(&self.condition_alias(cond, d)?, d, truth),
@@ -4016,11 +4032,26 @@ impl<'a> Infer<'a> {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);
                 let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+                // Both sides true, or both false: what each says, a nil test
+                // included (`not x or x == ''` false: set, and not `''`).
+                let sides = |v: bool| {
+                    let (a, b) = (self.type_effect(&l, d, v), self.type_effect(&r, d, v));
+                    if a.is_none() && b.is_none() {
+                        return None;
+                    }
+                    let nil = |s: &SyntaxNode| (self.checks(s, d) == Some(v)).then(|| self.guard(s, d));
+                    both(a.or_else(|| nil(&l)), b.or_else(|| nil(&r)))
+                };
                 match op {
-                    // Both sides true, or both false.
-                    AND_KW if truth => self.type_effect(&l, d, true).or_else(|| self.type_effect(&r, d, true)),
-                    OR_KW if !truth => self.type_effect(&l, d, false).or_else(|| self.type_effect(&r, d, false)),
+                    AND_KW if truth => sides(true),
+                    OR_KW if !truth => sides(false),
                     EQ2 | NEQ => {
+                        let is_d = |n: &SyntaxNode| {
+                            n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+                        };
+                        if let Some(lit) = [(&l, &r), (&r, &l)].into_iter().find(|(a, _)| is_d(a)).and_then(|(_, b)| literal_type(b)) {
+                            return Some(if (op == EQ2) == truth { Effect::Narrow(lit) } else { Effect::Exclude(lit) });
+                        }
                         let lit = self.type_name_test(&l, &r, d).or_else(|| self.type_name_test(&r, &l, d))?;
                         if lit == "nil" {
                             return None;
@@ -7470,6 +7501,24 @@ local x
 lib.assert(x)
 print(<?x?>)
 "), "string?");
+    }
+
+    #[test]
+    fn literal_comparisons_narrow() {
+        let f = |body: &str| ty(&format!("---@param k 'a'|'b'|'c'\nlocal function f(k)\n{body}\nend\n"));
+        assert_eq!(f("if k == 'a' then else print(<?k?>) end"), "'b'|'c'");
+        assert_eq!(f("if k ~= 'a' then print(<?k?>) end"), "'b'|'c'");
+        assert_eq!(f("if k == 'a' then return end\nprint(<?k?>)"), "'b'|'c'");
+        assert_eq!(f("if k == 'a' or k == 'b' then return end\nprint(<?k?>)"), "'c'");
+        assert_eq!(f("if 'c' ~= k then return end\nprint(<?k?>)"), "'c'");
+        // Every member tested: nothing is left (TypeScript's `never`).
+        assert_eq!(f("if k == 'a' or k == 'b' or k == 'c' then return end\nprint(<?k?>)"), "unknown");
+        // A literal out of a wider type leaves the type.
+        assert_eq!(ty("---@param s string\nlocal function f(s)\nif s == 'a' then return end\nprint(<?s?>)\nend\n"), "string");
+        assert_eq!(ty("---@param n 1|2|string\nlocal function f(n)\nif n == 1 then return end\nprint(<?n?>)\nend\n"), "string|2");
+        // A nil test beside the literal still counts.
+        assert_eq!(ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"), "string");
+        assert_eq!(ty("---@param s? 'a'|'b'\nlocal function f(s)\nif s and s ~= 'a' then print(<?s?>) end\nend\n"), "'b'");
     }
 
     #[test]
