@@ -3889,6 +3889,32 @@ Set('on', 'x')
     }
 
     #[test]
+    fn overloads_of_another_files_function_pair_its_returns() {
+        let root = std::env::temp_dir().join(format!("cfx-ovpair-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'lib.lua', 's.lua' }\n");
+        write(
+            &root,
+            "app/lib.lua",
+            "---@class Item\n---@field name string\n\n---@param id integer\n---@return true\n---@return Item\n---@overload fun(id: integer): false, nil\nfunction FindItem(id) if id > 0 then return true, { name = 'x' } end return false, nil end\n",
+        );
+        let text = "local function use()\n    local f, w = FindItem(1)\n    print(w.name)\n    if f then print(w.name) end\n    local g, x = FindItem(2)\n    if not g then return end\n    print(x.name)\nend\nreturn use\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+        let found: Vec<usize> = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "need-check-nil")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect();
+        // Only the use no test of `f` / `g` guards.
+        assert_eq!(found, [3]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn undefined_doc_names() {
         let root = std::env::temp_dir().join(format!("cfx-udn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

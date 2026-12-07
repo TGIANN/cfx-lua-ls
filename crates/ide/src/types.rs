@@ -545,6 +545,36 @@ pub struct FileTypes<'a> {
 }
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
+/// Whether a documented return is truthy: None when not known.
+fn doc_truthy(inf: &Infer, t: &T) -> Option<bool> {
+    let parts = inf.open_aliases(members_of(t));
+    if has_unknown(t) || mentions_any(t) || parts.is_empty() {
+        return None;
+    }
+    if parts.iter().all(|m| is(m, "nil") || matches!(m, T::Bool(false))) {
+        Some(false)
+    } else if parts.iter().all(|m| !is(m, "nil") && !is(m, "boolean") && !matches!(m, T::Bool(false))) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Whether a documented return is set (not nil): None when not known.
+fn doc_set(inf: &Infer, t: &T) -> Option<bool> {
+    let parts = inf.open_aliases(members_of(t));
+    if has_unknown(t) || mentions_any(t) || parts.is_empty() {
+        return None;
+    }
+    if parts.iter().all(|m| is(m, "nil")) {
+        Some(false)
+    } else if !maybe_nil(t) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// A `fun(...)` parameter's type, `T?` when it is optional (`x?: T`).
 fn fun_param_type(p: &crate::luacats::FunParam) -> Option<T> {
     let ty = p.ty.clone()?;
@@ -6666,22 +6696,7 @@ impl<'a> Infer<'a> {
         if written {
             return None;
         }
-        let body = match call.kind() {
-            CALL_EXPR => self.function_body(&call.first_child()?)?,
-            METHOD_CALL_EXPR => self.method_body(&call.first_child()?, crate::api::method_name(call)?.text())?,
-            _ => return None,
-        };
-        let key = (body.text_range(), i, j);
-        let known = self.pairs.borrow().get(&key).cloned();
-        let rows = match known {
-            Some(r) => r,
-            None => {
-                self.pairs.borrow_mut().insert(key, None);
-                let r = self.return_pairs(&body, i, j);
-                self.pairs.borrow_mut().insert(key, r.clone());
-                r
-            }
-        }?;
+        let rows = self.call_pairs(call, i, j)?;
         // `err ~= nil` holds for a `false` too: no pairing then.
         if nil_test && rows.iter().any(|r| r.2) {
             return None;
@@ -6835,23 +6850,41 @@ impl<'a> Infer<'a> {
         let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
         let Some(i) = names.iter().position(|r| r.contains_range(self.names.decls[d].range)) else { return false };
         let Some(call) = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else { return false };
+        (0..names.len()).filter(|j| *j != i).all(|j| {
+            // Known when no row leaves the test or the value open.
+            self.call_pairs(&call, i, j).is_some_and(|rows| rows.iter().all(|(a, b, _)| a.is_some() && b.is_some()))
+        })
+    }
+
+    /// The rows pairing positions `j` (tested) and `i` of what `call`
+    /// returns: from its body's `return` statements, else from another
+    /// file's signatures (`---@return true, T` with `---@overload fun():
+    /// false, nil`), one row each.
+    fn call_pairs(&self, call: &SyntaxNode, i: usize, j: usize) -> Pairs {
         let body = match call.kind() {
             CALL_EXPR => call.first_child().and_then(|c| self.function_body(&c)),
-            METHOD_CALL_EXPR => call.first_child().and_then(|c| self.method_body(&c, crate::api::method_name(&call)?.text())),
+            METHOD_CALL_EXPR => call.first_child().and_then(|c| self.method_body(&c, crate::api::method_name(call)?.text())),
             _ => None,
         };
-        let Some(body) = body else { return false };
-        (0..names.len()).filter(|j| *j != i).all(|j| {
-            let key = (body.text_range(), i, j);
-            let known = self.pairs.borrow().get(&key).cloned();
-            let rows = known.unwrap_or_else(|| {
-                self.pairs.borrow_mut().insert(key, None);
-                let r = self.return_pairs(&body, i, j);
-                self.pairs.borrow_mut().insert(key, r.clone());
-                r
-            });
-            // Known when no row leaves the test or the value open.
-            rows.is_some_and(|rows| rows.iter().all(|(a, b, _)| a.is_some() && b.is_some()))
+        let Some(body) = body else {
+            let fs = self.ext_funs(call).filter(|fs| fs.len() > 1)?;
+            let at = |g: &FunType, k: usize| g.rets.get(k).map_or_else(|| name("nil"), |r| r.ty.clone());
+            return Some(
+                fs.iter()
+                    .map(|g| {
+                        let (tested, value) = (at(g, j), at(g, i));
+                        (doc_truthy(self, &tested), doc_set(self, &value), matches!(tested, T::Bool(false)))
+                    })
+                    .collect(),
+            );
+        };
+        let key = (body.text_range(), i, j);
+        let known = self.pairs.borrow().get(&key).cloned();
+        known.unwrap_or_else(|| {
+            self.pairs.borrow_mut().insert(key, None);
+            let r = self.return_pairs(&body, i, j);
+            self.pairs.borrow_mut().insert(key, r.clone());
+            r
         })
     }
 
@@ -7264,16 +7297,23 @@ impl<'a> Infer<'a> {
         let fs = self.ext_funs(call)?;
         let (kept, _) = self.choose_overload(fs, Vec::new(), true, args, None)?;
         let all: Vec<Vec<T>> = kept.iter().map(fun_rets).collect();
-        let first = all.first().filter(|r| !r.is_empty())?;
-        if all.iter().any(|r| r != first) {
-            return None;
-        }
+        all.first().filter(|r| !r.is_empty())?;
         let resolved = |t: &T| {
             let mut open = Vec::new();
             open_names(t, &mut open, self);
             if open.is_empty() { t.clone() } else { unknown() }
         };
-        Some(first.iter().map(resolved).collect())
+        // Several signatures fit (`---@return true, T` and `---@overload fun():
+        // false, nil`): each position any of theirs, nil where one gives less.
+        let len = all.iter().map(Vec::len).max().unwrap_or(0);
+        if all.iter().any(|r| r.is_empty()) {
+            return None;
+        }
+        Some(
+            (0..len)
+                .map(|k| union(all.iter().map(|r| r.get(k).map_or_else(|| name("nil"), resolved)).collect()))
+                .collect(),
+        )
     }
 
     /// What calling the value of `f` returns, arguments not considered.
