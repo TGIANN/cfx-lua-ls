@@ -2388,10 +2388,11 @@ impl Workspace {
         let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
         let ranges: Vec<crate::TextRange> = if parens { values.iter().map(|v| v.text_range()).collect() } else { vec![args.text_range()] };
         let method_call = call.kind() == METHOD_CALL_EXPR;
+        // `exports.res:f(a)`: FiveM drops the proxy the `:` passes, so `a` is
+        // f's first parameter (`exports.res.f(a)` is `fivem/export-dot-call`).
+        let export_res = if method_call { api::exports_resource(text, names, &callee) } else { None };
+        let export_call = export_res.is_some();
         let target = if method_call {
-            if api::exports_resource(text, names, &callee).is_some() {
-                return out;
-            }
             let Some(m) = api::method_name(call) else { return out };
             crate::assist::chain(text, names, &callee).map(|(root, mut fields)| {
                 fields.push(m.text().to_string());
@@ -2418,7 +2419,11 @@ impl Workspace {
                 // The library's definition of a global counts too (`print = function() end`
                 // does not make `print(a)` wrong: the library's `print` takes `...`).
                 let lib = if method_call { None } else { library_arity(names, &callee) };
-                let k = match (q.arity(cx, &key.0, &key.1), lib) {
+                let arity = match &export_res {
+                    Some(res) => self.export_arity(q, cx, res, &key.0, &key.1),
+                    None => q.arity(cx, &key.0, &key.1),
+                };
+                let k = match (arity, lib) {
                     (Arity::Unknown, _) | (_, Some((None, _))) => None,
                     (Arity::Known(max, min), None) => Some((max, min)),
                     (Arity::Known(max, _), Some((Some(n), _))) => Some((max.max(n), 0)),
@@ -2430,20 +2435,45 @@ impl Workspace {
             }
         };
         let Some((max, min)) = known else { return out };
-        let shift = usize::from(method_call);
+        let shift = usize::from(method_call && !export_call);
         let count = ranges.len() + shift;
-        if count > max {
+        let open = parens && values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        // `exports.res:Close(...)`: what it forwards may be nothing.
+        if count > max && !(export_call && open && count - 1 <= max) {
             let msg = format!("This function expects a maximum of {max} argument(s) but instead it is receiving {count}.");
             for r in ranges.iter().skip(max.saturating_sub(shift)) {
                 out.push(("redundant-parameter", *r, msg.clone()));
             }
         }
-        let open = parens && values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
         if count < min && !open {
             let msg = format!("This function requires {min} argument(s) but instead it is receiving {count}.");
             out.push(("missing-parameter", call.text_range(), msg));
         }
         out
+    }
+
+    /// `exports.res:f`: the arity of the function the export registers, when
+    /// every registration found agrees (no `...`, `---@overload` or method).
+    fn export_arity(&self, q: &Q, cx: &Cx, res: &str, root: &Ref, fields: &[String]) -> Arity {
+        // Every export of the resource known (no escrow file, no computed name).
+        if !q.exports_raw(res).is_some_and(|raw| raw.3) {
+            return Arity::Unknown;
+        }
+        let r = fields.iter().fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
+        let mut found: Vec<(&FuncDef, Cx)> = Vec::new();
+        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::new());
+        let mut arity = None;
+        for (f, _) in &found {
+            if f.method || !f.overloads.is_empty() {
+                return Arity::Unknown;
+            }
+            let Some(a) = func_arity(f) else { return Arity::Unknown };
+            if arity.is_some_and(|x| x != a) {
+                return Arity::Unknown;
+            }
+            arity = Some(a);
+        }
+        arity.map_or(Arity::Unknown, |(max, min)| Arity::Known(max, min))
     }
 
     /// The function a call calls is `---@nodiscard`: a local function of the
@@ -3220,6 +3250,36 @@ mod tests {
         // Left alone: a fitting value, a class type (`Player`), an undocumented
         // handler, a name no doc types, one whose type partly fits.
         assert_eq!(found, ["'apple'", "5", "true", "'y'", "name"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn export_argument_counts() {
+        let root = std::env::temp_dir().join(format!("cfx-exparity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 's.lua'\n");
+        write(
+            &root,
+            "lib/s.lua",
+            "---@param amount integer\n---@param label? string\nlocal function give(amount, label) print(amount, label) end\nexports('give', give)\nexports('close', function() end)\nexports('any', function(...) print(...) end)\n",
+        );
+        write(&root, "shut/fxmanifest.lua", "server_script 's.lua'\nserver_script 'x.lua'\n");
+        write(&root, "shut/s.lua", "exports('give', function(a) print(a) end)\n");
+        write(&root, "shut/x.lua", "FXAP\u{1}\u{2}");
+        write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
+        let text = "exports.lib:give()\nexports.lib:give(1, 'a', 3)\nexports.lib:give(1)\nexports.lib:close(...)\nexports.lib:close(1)\nexports.lib:any(1, 2, 3)\nexports.shut:give(1, 2)\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/s.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let got: Vec<(&str, &str)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.ends_with("-parameter"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        // Left alone: `...` forwarded, a `...` export, an escrow resource.
+        assert_eq!(got, [("missing-parameter", "exports.lib:give()"), ("redundant-parameter", "3"), ("redundant-parameter", "1")], "{got:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
