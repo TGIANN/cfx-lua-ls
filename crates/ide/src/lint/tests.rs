@@ -881,6 +881,34 @@ f()
 }
 
 #[test]
+fn comparisons_that_never_hold() {
+    let src = "---@class V1
+---@field kind 'car'|'boat'
+
+---@param kind 'car'|'boat'
+---@param n number
+---@param s string
+---@param v V1
+---@param o 'a'|'b'|nil
+local function f(kind, n, s, v, o)
+    if kind == 'bike' then return end
+    if kind == 'car' then return end
+    if n == 'x' then return end
+    if s == 1 then return end
+    if s == 'any' then return end
+    if v.kind ~= 'plane' then return end
+    if o == nil or o == 'c' then return end
+    if type(n) == 'tabel' or type(n) == 'vector3' then return end
+    local busy = false
+    if busy == 'yes' then return end
+end
+f('car', 1, '', { kind = 'car' })
+";
+    let f = codes(src);
+    assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'"], "{f:?}");
+}
+
+#[test]
 fn unchecked_indexed_access() {
     // `cfx.noUncheckedIndexedAccess`: a map read by a computed key may find
     // no entry; arrays and literal keys are left alone.

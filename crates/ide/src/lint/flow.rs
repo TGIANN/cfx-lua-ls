@@ -13,7 +13,18 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     match n.kind() {
         BLOCK if n.parent().is_some_and(|p| matches!(p.kind(), FUNC_BODY | SOURCE_FILE)) => unreachable(l, n),
         RETURN_STAT => redundant_return(l, n),
-        BINARY_EXPR => ambiguity(l, n),
+        BINARY_EXPR => {
+            ambiguity(l, n);
+            if let Some((lit, ty, eq)) = l.types().no_overlap(n) {
+                let always = if eq { "false" } else { "true" };
+                let msg = if ty == "type()" {
+                    format!("This test is always {always}: `type()` never returns {lit}.")
+                } else {
+                    format!("This test is always {always}: a `{ty}` is never {lit}.")
+                };
+                l.push("type/no-overlap", n.text_range(), msg);
+            }
+        }
         TABLE_EXPR => {
             newfield_call(l, n);
             for (range, got, want) in l.types().field_mismatches(n) {

@@ -334,6 +334,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Off by default (several hundred hits per server, mostly loops that run once). `math.floor(x)` (math, string, table, utf8, bit32) called in a `for` loop that never waits: the global and the field are looked up on every iteration; `local floor = math.floor` before the loop. Once per name and loop.",
     ),
     ("perf/runtime-load", "`load` / `loadstring` compiles code at run time."),
+    ("type/no-overlap", "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\")."),
     ("style/redundant-boolean-return", "`if c then return true else return false end` is `return c` (when `c` is a boolean)."),
     ("style/string-key-access", "`t[\"name\"]` with an identifier-like key reads the same as `t.name`."),
     ("naming/local", "A local variable or function not in camelCase."),

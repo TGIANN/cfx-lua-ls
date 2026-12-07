@@ -267,6 +267,12 @@ files (`init.lua`, `lua/`) are left alone.
 | `perf/global-in-loop` | off by default: `math.floor(x)` (math, string, table, utf8, bit32) called in a `for` loop that never waits, once per name and loop | H | |
 | `perf/runtime-load` | `load` / `loadstring` with a non-constant chunk | I | |
 
+## Type checks beyond LuaLS
+
+| id | flags | level | fix |
+|---|---|---|---|
+| `type/no-overlap` | `x == 'c'` or `x ~= 'c'` (a string, number or boolean literal) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'\|'boat'` then `kind == 'bike'`, a `number` compared with a string, a field's literal union); only a value a doc types (a `---@param`, a `---@type` local, a `---@field`: an inferred type misses writes elsewhere), silent on `nil` and when a member of the type is unknown, `any`, a generic or not a basic type or class; also `type(x) == 'tabel'`, a name one or two edits from one `type()` gives (CfxLua's own, `vector3`, are left alone). TypeScript's "no overlap" | W | |
+
 ## Readability and naming
 
 | id | flags | level | fix |

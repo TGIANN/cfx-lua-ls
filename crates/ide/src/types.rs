@@ -2420,6 +2420,70 @@ impl<'a> FileTypes<'a> {
         self.value_mismatch_in(e, want, false)
     }
 
+    /// type/no-overlap: `x == 'c'` (or `~=`) where `x` can never hold the
+    /// literal: neither its declared type nor its type at the test takes it
+    /// (`---@param kind 'car'|'boat'`, `kind == 'bike'`). Only a value a doc
+    /// types; silent on `nil`, and when a member is not
+    /// known (unknown, `any`, a generic). (The literal, the type, whether the
+    /// test is `==`.)
+    pub(crate) fn no_overlap(&self, e: &SyntaxNode) -> Option<(String, String, bool)> {
+        let inf = &self.inf;
+        if e.kind() != BINARY_EXPR || inf.exhausted.get() {
+            return None;
+        }
+        let op = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+        if !matches!(op, EQ2 | NEQ) {
+            return None;
+        }
+        let mut kids = e.children();
+        let (l, r) = (kids.next()?, kids.next()?);
+        let lit_of = |n: &SyntaxNode| {
+            literal_type(n).or_else(|| (n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number")))
+        };
+        let (value, lit) = match (lit_of(&l), lit_of(&r)) {
+            (None, Some(t)) => (l, t),
+            (Some(t), None) => (r, t),
+            _ => return None,
+        };
+        // `type(x) == 'tabel'`: a name `type` never gives, one or two edits
+        // from one it does (CfxLua adds `vector3`, `quat` and more, left alone).
+        if value.kind() == CALL_EXPR
+            && value.first_child().is_some_and(|c| inf.builtin(&c) == "type")
+            && let T::Str(want, _) = &lit
+        {
+            const NAMES: [&str; 8] = ["nil", "number", "string", "boolean", "table", "function", "thread", "userdata"];
+            let typo = !NAMES.contains(&want.as_str()) && NAMES.iter().any(|n| crate::workspace::query::distance(n, want) <= 2);
+            return typo.then(|| (crate::luacats::view(&lit), "type()".to_string(), op == EQ2));
+        }
+        // Only a type a doc gives: an inferred one misses writes elsewhere
+        // (`local busy = false`, set to a string in a callback).
+        if !self.doc_typed_value(&value) {
+            return None;
+        }
+        let declared = match value.kind() {
+            NAME_EXPR => match value.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) {
+                Some(Target::Decl(d)) => self.declared_local(d).unwrap_or_else(|| inf.decl_type(d)),
+                _ => inf.expr_type(&value),
+            },
+            _ => inf.expr_type(&value),
+        };
+        let at = inf.expr_type(&value);
+        // Every member known, and none takes the literal.
+        let never = |t: &T| {
+            let parts = inf.open_aliases(members_of(&non_nil(t.clone())));
+            let known = |m: &T| match m {
+                T::Str(..) | T::Int(_) | T::Bool(_) | T::Table(_) | T::Array(_) | T::Tuple(_) | T::Fun(_) => true,
+                T::Name(n) => BASIC.contains(&n.as_str()) || inf.class_def(n).is_some(),
+                _ => false,
+            };
+            !parts.is_empty() && !has_unknown(t) && !mentions_any(t) && parts.iter().all(known) && parts.iter().all(|m| inf.cast(&lit, m, 0) == Some(false))
+        };
+        if inf.exhausted.get() || !never(&declared) || !never(&at) {
+            return None;
+        }
+        Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(declared)), op == EQ2))
+    }
+
     /// A name or field read whose type a doc gives and the flow walk follows:
     /// a `---@param` parameter, a `---@type` local, a `---@field` of a class
     /// (`(x)` too). Not an upvalue written somewhere: the code between its
