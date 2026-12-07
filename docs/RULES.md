@@ -19,6 +19,12 @@ optimization", docs.fivem.net "Server security" (developers/server-security) and
 Level: E error, W warning, I information, H hint. Fix: the quick fix that
 `check --fix`, the editor and the MCP `check` tool apply.
 
+The editor also offers edits that change what the code means, never applied
+by `check --fix` or the MCP tool: `need-check-nil` "Add `if not x then return
+end`" above the statement, `inject-field` "Add `---@field f T`" to the class
+when this file declares it (`T` from the value written), `param-type-mismatch`
+on a name "Add `---@cast x T`" above the call.
+
 ## How resources are read
 
 - Each resource and side is its own Lua state. A global is visible to the files

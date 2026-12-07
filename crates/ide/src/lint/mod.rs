@@ -14,6 +14,8 @@ pub mod name_style;
 mod spell;
 mod signature;
 mod style;
+mod suggest;
+pub use suggest::suggestions;
 
 pub use docs::{RULE_DOCS, describe};
 

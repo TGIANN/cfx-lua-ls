@@ -834,6 +834,28 @@ fn style_and_spell_checks_from_client_settings() {
 }
 
 #[test]
+fn suggestions_as_code_actions() {
+    let (mut c, handle) = Client::start(json!({}));
+    open(&c, URI, "---@return table?
+local function find() end
+local function f()
+    local t = find()
+    print(t.x)
+end
+f()
+");
+    let actions = c.request(
+        "textDocument/codeAction",
+        json!({ "textDocument": { "uri": URI }, "range": { "start": { "line": 4, "character": 10 }, "end": { "line": 4, "character": 10 } }, "context": { "diagnostics": [] } }),
+    );
+    let found = actions.as_array().unwrap().iter().find(|a| a["title"] == "Add `if not t then return end`").expect("the suggestion");
+    assert!(found["isPreferred"].is_null(), "{found}");
+    assert_eq!(found["edit"]["changes"][URI][0]["newText"], "    if not t then return end
+");
+    c.shutdown(handle);
+}
+
+#[test]
 fn spell_add_word_only_for_clients_that_run_it() {
     let (mut c, handle) = Client::start(json!({}));
     c.notify(

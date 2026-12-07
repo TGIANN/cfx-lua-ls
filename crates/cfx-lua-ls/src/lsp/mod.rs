@@ -1112,6 +1112,26 @@ impl Server<'_> {
                 ..Default::default()
             }));
         }
+        // Edits that change what the code means: offered, never preferred, and
+        // left out of `check --fix`.
+        if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names()) {
+            for l in &lints {
+                for fix in cfx_lua_ide::lint::suggestions(parse, names, &doc.text, l) {
+                    let edits = fix
+                        .edits
+                        .iter()
+                        .map(|(r, t)| TextEdit { range: convert::range(&doc.index, *r, self.encoding), new_text: t.clone() })
+                        .collect();
+                    out.push(lsp_types::CodeActionOrCommand::CodeAction(lsp_types::CodeAction {
+                        title: fix.title,
+                        kind: Some(lsp_types::CodeActionKind::QUICKFIX),
+                        diagnostics: Some(vec![self.lint_diagnostic(doc, l)]),
+                        edit: Some(edit(edits)),
+                        ..Default::default()
+                    }));
+                }
+            }
+        }
         // spell-check, as LuaLS's `solveSpell`: add the word to `Lua.spell.dict`
         // (a client command, offered to clients that run it), then the
         // dictionary's closest words.

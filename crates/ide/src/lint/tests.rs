@@ -881,6 +881,72 @@ f()
 }
 
 #[test]
+fn suggestions_for_the_editor_only() {
+    let apply = |text: &str, fix: &Fix| {
+        let mut out = text.to_string();
+        for (r, t) in fix.edits.iter().rev() {
+            out.replace_range(std::ops::Range::<usize>::from(*r), t);
+        }
+        out
+    };
+    let src = "---@return table?
+local function find() end
+
+---@param n number
+local function want(n) return n end
+
+local function f(s)
+    local t = find()
+    print(t.x)
+    ---@type string
+    local v = s
+    want(v)
+end
+f('a')
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let lints = lint(&p, src, &n, &Context::default());
+    // None of them is a fix `check --fix` applies.
+    assert_eq!(apply_fixes(src, &lints).0, src);
+    let nil = lints.iter().find(|l| l.code == "need-check-nil").expect("need-check-nil");
+    let fixes = super::suggestions(&p, &n, src, nil);
+    assert!(apply(src, &fixes[0]).contains("    local t = find()
+    if not t then return end
+    print(t.x)"), "{fixes:?}");
+    let mismatch = lints.iter().find(|l| l.code == "param-type-mismatch").expect("param-type-mismatch");
+    let fixes = super::suggestions(&p, &n, src, mismatch);
+    assert!(apply(src, &fixes[0]).contains("    local v = s
+    ---@cast v number
+    want(v)"), "{fixes:?}");
+    // inject-field (a workspace rule): the field joins the file's class.
+    let src = "---@class Car
+---@field speed number
+
+---@type Car
+local car = { speed = 1 }
+car.color = 'red'
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let at = src.find("color").unwrap() as u32;
+    let l = Lint {
+        range: TextRange::new(at.into(), (at + 5).into()),
+        code: "inject-field",
+        message: "Fields cannot be injected into the reference of `Car` for `color`.".into(),
+        severity: Severity::Warning,
+        tag: None,
+        fix: None,
+    };
+    let fixes = super::suggestions(&p, &n, src, &l);
+    assert!(apply(src, &fixes[0]).starts_with("---@class Car
+---@field speed number
+---@field color string
+
+"), "{fixes:?}");
+}
+
+#[test]
 fn callbacks_held_to_the_function_type() {
     let src = "---@param cb fun(id: number, name: string): boolean
 local function each(cb) return cb(1, 'a') end
