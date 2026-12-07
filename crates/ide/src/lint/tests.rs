@@ -944,6 +944,43 @@ car.color = 'red'
 ---@field color string
 
 "), "{fixes:?}");
+    // undefined-field: a field the class of the value read lacks.
+    let src = "---@class Car
+---@field speed number
+
+---@param car Car
+local function drive(car)
+    print(car.colour)
+    car:honk()
+end
+drive({ speed = 1 })
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let field = |name: &str, len: u32| {
+        let at = src.find(name).unwrap() as u32;
+        Lint { range: TextRange::new(at.into(), (at + len).into()), code: "undefined-field", message: "Undefined field.".into(), severity: Severity::Warning, tag: None, fix: None }
+    };
+    let fixes = super::suggestions(&p, &n, src, &field("colour", 6));
+    assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field colour any\n"), "{fixes:?}");
+    let fixes = super::suggestions(&p, &n, src, &field("honk", 4));
+    assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field honk function\n"), "{fixes:?}");
+    // assign-type-mismatch: a cast of the local assigned.
+    let src = "---@param s string|number
+local function f(s)
+    ---@type string
+    local v = s
+    return v
+end
+f(1)
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let lints = lint(&p, src, &n, &Context { config: &config, ..Context::default() });
+    let mismatch = lints.iter().find(|l| l.code == "assign-type-mismatch").expect("assign-type-mismatch");
+    let fixes = super::suggestions(&p, &n, src, mismatch);
+    assert!(apply(src, &fixes[0]).contains("    ---@cast s string\n    ---@type string\n    local v = s"), "{fixes:?} {mismatch:?}");
 }
 
 #[test]

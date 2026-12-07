@@ -39,25 +39,74 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
                 out.push(Fix { title: format!("Add `---@field {field} {ty}` to `{class}`"), edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}\n"))] });
             }
         }
-        // `---@cast x T` above the call that passes the name `x`.
-        "param-type-mismatch" => {
+        // `---@field f any` in the file's own `---@class C` of the value read.
+        "undefined-field" => {
+            let field = &text[lint.range];
+            let tok = root.token_at_offset(lint.range.start()).right_biased();
+            let holder = tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | METHOD_CALL_EXPR)));
+            if let Some(holder) = holder
+                && let Some(object) = holder.first_child()
+                && let Some(class) = crate::types::type_at(parse, names, text, object.text_range().end() - TextSize::from(1))
+                && class.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+                && let Some(at) = class_block_end(text, &class)
+            {
+                let ty = if holder.kind() == METHOD_CALL_EXPR { "function" } else { "any" };
+                out.push(Fix { title: format!("Add `---@field {field} {ty}` to `{class}`"), edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}
+"))] });
+            }
+        }
+        // `---@cast x T` above the call that passes the name `x` / the
+        // statement that assigns it (`local v = x`, `v = x`: the range is `v`).
+        "param-type-mismatch" | "assign-type-mismatch" => {
             let arg = root.covering_element(lint.range);
             let arg = arg.as_node().cloned().or_else(|| arg.parent());
+            let arg = if lint.code == "assign-type-mismatch" { arg.and_then(|t| assigned_value(&t)) } else { arg };
             // A local or parameter: `---@cast` names no global.
             let local = |a: &SyntaxNode| names.refs.iter().any(|r| r.range == a.text_range() && matches!(r.target, crate::Target::Decl(_)));
-            if let Some(arg) = arg.filter(|a| a.kind() == NAME_EXPR && a.text_range() == lint.range && local(a))
+            let whole = |a: &SyntaxNode| lint.code == "assign-type-mismatch" || a.text_range() == lint.range;
+            if let Some(arg) = arg.filter(|a| a.kind() == NAME_EXPR && whole(a) && local(a))
                 && let Some(want) = backticked(&lint.message, 1)
                 && !want.starts_with("fun(")
                 && let Some(stat) = statement_at(&root, arg.text_range().start())
             {
                 let name = &text[arg.text_range()];
-                let (at, indent) = line_start(text, stat.text_range().start());
+                // Above the statement's doc lines (`---@type T`), which lead it.
+                let (at, indent) = line_start(text, doc_start(text, stat.text_range().start()));
                 out.push(Fix { title: format!("Add `---@cast {name} {want}`"), edits: vec![(TextRange::empty(at), format!("{indent}---@cast {name} {want}\n"))] });
             }
         }
         _ => {}
     }
     out
+}
+
+/// The value a `local` / assignment statement gives the target `t`.
+fn assigned_value(t: &SyntaxNode) -> Option<SyntaxNode> {
+    let stat = t.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;
+    let targets: Vec<SyntaxNode> = match stat.kind() {
+        LOCAL_STAT => stat.children().filter(|c| c.kind() == LOCAL_NAME).collect(),
+        _ => stat.children().find(|c| c.kind() == VAR_LIST)?.children().collect(),
+    };
+    let i = targets.iter().position(|x| x.text_range().contains_range(t.text_range()))?;
+    stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)
+}
+
+/// Where the `---` lines right above the statement at `offset` begin (their
+/// first non-blank character), else `offset`.
+fn doc_start(text: &str, offset: TextSize) -> TextSize {
+    let line_of = |o: usize| text[..o].rfind('\n').map_or(0, |i| i + 1);
+    let mut start = line_of(usize::from(offset));
+    let mut found = None;
+    while start > 0 {
+        let prev = line_of(start - 1);
+        let line = &text[prev..start];
+        if !line.trim_start().starts_with("---") {
+            break;
+        }
+        found = Some(prev + (line.len() - line.trim_start().len()));
+        start = prev;
+    }
+    found.map_or(offset, |o| TextSize::from(o as u32))
 }
 
 /// The `n`th backticked part of a message.

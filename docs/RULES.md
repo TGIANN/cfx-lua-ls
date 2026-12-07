@@ -22,8 +22,12 @@ Level: E error, W warning, I information, H hint. Fix: the quick fix that
 The editor also offers edits that change what the code means, never applied
 by `check --fix` or the MCP tool: `need-check-nil` "Add `if not x then return
 end`" above the statement, `inject-field` "Add `---@field f T`" to the class
-when this file declares it (`T` from the value written), `param-type-mismatch`
-on a name "Add `---@cast x T`" above the call.
+when this file declares it (`T` from the value written), `undefined-field` "Add
+`---@field f any`" (`function` for a method call) to the class of the value
+read when this file declares it, `param-type-mismatch` on a name "Add
+`---@cast x T`" above the call, `assign-type-mismatch` of a local given a name
+(`local v = x`, `v = x`) "Add `---@cast x T`" above the statement and its doc
+lines.
 
 ## How resources are read
 
