@@ -227,6 +227,15 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/nui-message-encoded",
         "`SendNUIMessage(json.encode(t))`: `SendNUIMessage` encodes the table itself, so the page gets a JSON string.",
     ),
+    (
+        "fivem/nui-message-unhandled",
+        "`SendNUIMessage({ action = 'x' })` or `SendNui('x', data)` (a function sending its parameters as `action` and `data`) where the resource's NUI page has no `useNuiEvent('x')`. Only when every listener of the page's TypeScript sources is read.",
+    ),
+    (
+        "fivem/nui-message-type",
+        "The `data` sent with an NUI action against the TypeScript type its `useNuiEvent<T>('x')` reads: a table lacking a required field or giving one the type has not, a literal of another kind.",
+    ),
+    ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never calls with `fetchNui('x')`."),
     ("fivem/manifest-missing-file", "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource."),
     (
         "fivem/manifest-path-case",

@@ -125,15 +125,22 @@ fn kind(name: &str) -> Option<Kind> {
     })
 }
 
-/// Reads one file into `out`.
-pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
+/// What `tokens` meets in code: a word with the byte and the word before it
+/// (`prev` is `.` for a member, `"` after a string), or a `/** */` comment.
+pub(super) enum Tok<'a> {
+    Word { word: &'a str, start: usize, end: usize, prev: u8, prev_word: &'a str },
+    Doc { comment: &'a str, end: usize },
+}
+
+/// Walks a TypeScript file's words, stepping over comments, strings, template
+/// literals and regular expressions.
+pub(super) fn tokens<'a>(text: &'a str, mut f: impl FnMut(Tok<'a>)) {
     let b = text.as_bytes();
     let mut i = 0;
-    // The last JSDoc comment and where it ended; the last significant byte
-    // (decides whether a `/` starts a regular expression).
-    let mut doc: Option<(String, usize)> = None;
+    // The last significant byte (decides whether a `/` starts a regular
+    // expression) and the word right before.
     let mut prev: u8 = b';';
-    let mut prev_word = String::new();
+    let mut prev_word: &str = "";
     while i < b.len() {
         let c = b[i];
         match c {
@@ -143,7 +150,7 @@ pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
             b'/' if b.get(i + 1) == Some(&b'*') => {
                 let end = text[i + 2..].find("*/").map_or(b.len(), |n| i + 2 + n + 2);
                 if b.get(i + 2) == Some(&b'*') {
-                    doc = Some((jsdoc(&text[i..end]), end));
+                    f(Tok::Doc { comment: &text[i..end], end });
                 }
                 i = end;
             }
@@ -155,7 +162,7 @@ pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
                 i = skip_template(b, i);
                 prev = b'"';
             }
-            b'/' if regex_allowed(prev, &prev_word) => {
+            b'/' if regex_allowed(prev, prev_word) => {
                 i = skip_regex(b, i);
                 prev = b'"';
             }
@@ -165,19 +172,9 @@ pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
                     i += 1;
                 }
                 let word = &text[start..i];
-                let member = prev == b'.';
-                // `globalThis.exports(` / `global.exports(`.
-                let global_member = member && word == "exports" && (text[..start].ends_with("globalThis.") || text[..start].ends_with("global."));
-                if (!member || global_member)
-                    && prev_word != "function"
-                    && let Some(k) = kind(word)
-                    && let Some(open) = next_char(b, i).filter(|&j| b[j] == b'(')
-                {
-                    let doc_text = doc.as_ref().filter(|(_, end)| only_space_or_export(&text[*end..start])).map(|(d, _)| d.clone());
-                    call(text, open, k, doc_text.unwrap_or_default(), file, side, out);
-                }
+                f(Tok::Word { word, start, end: i, prev, prev_word });
                 prev = b'a';
-                prev_word = word.to_string();
+                prev_word = word;
                 continue;
             }
             c if c.is_ascii_whitespace() => {
@@ -189,8 +186,31 @@ pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
                 i += 1;
             }
         }
-        prev_word.clear();
+        prev_word = "";
     }
+}
+
+/// Reads one file into `out`.
+pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
+    let b = text.as_bytes();
+    // The last JSDoc comment and where it ended.
+    let mut doc: Option<(String, usize)> = None;
+    tokens(text, |t| match t {
+        Tok::Doc { comment, end } => doc = Some((jsdoc(comment), end)),
+        Tok::Word { word, start, end, prev, prev_word } => {
+            let member = prev == b'.';
+            // `globalThis.exports(` / `global.exports(`.
+            let global_member = member && word == "exports" && (text[..start].ends_with("globalThis.") || text[..start].ends_with("global."));
+            if (!member || global_member)
+                && prev_word != "function"
+                && let Some(k) = kind(word)
+                && let Some(open) = next_char(b, end).filter(|&j| b[j] == b'(')
+            {
+                let doc_text = doc.as_ref().filter(|(_, e)| only_space_or_export(&text[*e..start])).map(|(d, _)| d.clone());
+                call(text, open, k, doc_text.unwrap_or_default(), file, side, out);
+            }
+        }
+    });
 }
 
 /// Reads the arguments of a call (`open` is its `(`).
@@ -230,7 +250,7 @@ fn call(text: &str, open: usize, k: Kind, doc: String, file: &Path, side: FileSi
 /// A string literal argument starting at or after `at` (whitespace and
 /// comments skipped): its value, its offset and the byte after it. A template
 /// with `${` is not a literal.
-fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)> {
+pub(super) fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)> {
     let b = text.as_bytes();
     let s = next_char(b, at)?;
     let q = b[s];
@@ -247,7 +267,7 @@ fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)> {
 
 /// The parameters of an inline function value (`(a: number, b?) => ...`,
 /// `async (a) =>`, `function (a) {`, `a => ...`).
-fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<String>, bool)>> {
+pub(super) fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<String>, bool)>> {
     let b = text.as_bytes();
     let mut s = next_char(b, at)?;
     for kw in ["async", "function"] {
@@ -299,7 +319,7 @@ fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<String>, bool)
 }
 
 /// Splits on commas outside brackets, braces, parentheses and generics.
-fn split_top(s: &str) -> Vec<&str> {
+pub(super) fn split_top(s: &str) -> Vec<&str> {
     let (mut out, mut depth, mut start) = (Vec::new(), 0i32, 0);
     let b = s.as_bytes();
     let mut i = 0;
@@ -341,7 +361,7 @@ fn split_top_eq(s: &str) -> Option<usize> {
 }
 
 /// The index of the bracket closing the one at `open`.
-fn matching(b: &[u8], open: usize, l: u8, r: u8) -> Option<usize> {
+pub(super) fn matching(b: &[u8], open: usize, l: u8, r: u8) -> Option<usize> {
     let mut depth = 0;
     let mut i = open;
     while i < b.len() {
@@ -369,7 +389,7 @@ fn matching(b: &[u8], open: usize, l: u8, r: u8) -> Option<usize> {
 }
 
 /// The first byte at or after `at` that is not whitespace or a comment.
-fn next_char(b: &[u8], mut at: usize) -> Option<usize> {
+pub(super) fn next_char(b: &[u8], mut at: usize) -> Option<usize> {
     while at < b.len() {
         match b[at] {
             c if c.is_ascii_whitespace() => at += 1,
@@ -392,7 +412,7 @@ fn next_char(b: &[u8], mut at: usize) -> Option<usize> {
 }
 
 /// The byte after a quoted string starting at `at`.
-fn skip_string(b: &[u8], at: usize) -> usize {
+pub(super) fn skip_string(b: &[u8], at: usize) -> usize {
     let q = b[at];
     let mut i = at + 1;
     while i < b.len() {

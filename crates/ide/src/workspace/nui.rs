@@ -1,0 +1,497 @@
+//! A resource's NUI page, read for what its Lua code sends it and what it
+//! calls back: the actions `useNuiEvent<T>('name', ...)` handles (the message
+//! `{ action, data }` that `fivem-nui-react` and the React boilerplate read)
+//! with the type `data` is read as, and the callbacks `fetchNui('name')`
+//! calls. The page's TypeScript types are read as LuaCATS types; a type this
+//! reading does not follow is `any`. The page is the project folder (with
+//! `package.json`) holding the manifest's `ui_page`.
+
+use super::ts::{Tok, fn_params, matching, next_char, skip_string, string_arg, tokens};
+use crate::luacats::{DocType, Key, Quote, TableField};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct NuiIndex {
+    /// The page's project folder.
+    pub root: PathBuf,
+    /// Each action handled, with the type its `data` is read as: the name as
+    /// written and the LuaCATS type (`None`: not written, or the handlers
+    /// disagree).
+    pub handlers: HashMap<String, Option<(String, DocType)>>,
+    /// The callbacks `fetchNui` calls.
+    pub calls: HashSet<String>,
+    /// Every listener of the page was read: a `useNuiEvent` with a string
+    /// literal name, no other `message` listener, no source this does not read.
+    pub handlers_known: bool,
+    /// Every request the page makes to the client was read.
+    pub calls_known: bool,
+    /// The handlers get the message's `data` (the type written is its type).
+    pub payload_known: bool,
+}
+
+/// Folders of the page that hold no sources.
+const SKIP: &[&str] = &["node_modules", ".git", "dist", "build", "out", "public", ".vite", "coverage"];
+
+/// The project folder of the page a `ui_page` path names: the closest folder
+/// holding `package.json`, inside the resource.
+pub(crate) fn page_root(resource: &Path, ui_page: &str) -> Option<PathBuf> {
+    if ui_page.contains("://") {
+        return None;
+    }
+    let mut dir = resource.join(ui_page).parent()?.to_path_buf();
+    while dir.starts_with(resource) {
+        if dir.join("package.json").is_file() {
+            return Some(dir);
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    None
+}
+
+/// Reads the page under `root`.
+pub(crate) fn index(root: &Path) -> NuiIndex {
+    let mut files = Vec::new();
+    let mut unread = false;
+    walk(root, &mut files, &mut unread, 0, false);
+    files.sort();
+    let texts: Vec<String> = files
+        .iter()
+        .filter_map(|f| super::read_capped(f, 4 << 20))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .collect();
+    let mut out = NuiIndex { root: root.to_path_buf(), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
+    let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
+    let mut written: Vec<(String, Option<String>)> = Vec::new();
+    for text in &texts {
+        scan(text, &mut out, &mut decls, &mut written);
+    }
+    let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
+    let mut types: HashMap<String, Option<(String, DocType)>> = HashMap::new();
+    for (name, ty) in written {
+        let t = ty.filter(|_| out.payload_known).map(|t| {
+            let doc = convert(&t, &decls, &mut Vec::new());
+            (t, doc)
+        });
+        match types.get(&name) {
+            Some(old) if *old != t => {
+                types.insert(name, None);
+            }
+            Some(_) => {}
+            None => {
+                types.insert(name, t);
+            }
+        }
+    }
+    out.handlers = types;
+    out
+}
+
+/// The page's TypeScript files; `unread`: it has sources this does not read
+/// (`.vue`, `.svelte`, JavaScript under `src`).
+fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_src: bool) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            if depth < 12 && !SKIP.contains(&name.as_str()) {
+                walk(&path, out, unread, depth + 1, in_src || name == "src");
+            }
+        } else if name.ends_with(".ts") || name.ends_with(".tsx") {
+            if !name.contains(".test.") && !name.contains(".spec.") && !name.contains(".config.") {
+                out.push(path);
+            }
+        } else if name.ends_with(".vue") || name.ends_with(".svelte") || (in_src && (name.ends_with(".js") || name.ends_with(".jsx"))) {
+            *unread = true;
+        }
+    }
+}
+
+/// A type declaration: `interface` (its members and the types it extends) or
+/// `type` (its type).
+#[derive(Debug, Clone, PartialEq)]
+enum Decl {
+    Interface(String, Vec<String>),
+    Alias(String),
+}
+
+/// Reads one file: its handlers, calls and type declarations (a name declared
+/// twice is `None`).
+fn scan(text: &str, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>>, written: &mut Vec<(String, Option<String>)>) {
+    let b = text.as_bytes();
+    // The file defines the hook or the request itself (the boilerplate's
+    // `hooks/useNuiEvent.ts`): its own listener and `fetch` are the hook's.
+    let defines = |name: &str| text.contains(&format!("function {name}")) || text.contains(&format!("{name} ="));
+    let (hook, request) = (defines("useNuiEvent"), defines("fetchNui"));
+    // A hook of the page's own: it matches the message's `action`, and hands
+    // the handler its `data` (not the whole message, as some do).
+    if hook && !(text.contains(".action") || text.contains("{ action")) {
+        out.handlers_known = false;
+    }
+    if hook && !(text.contains(".data.data") || text.contains("data } = event.data") || text.contains("data} = event.data")) {
+        out.payload_known = false;
+    }
+    tokens(text, |t| {
+        let Tok::Word { word, end, prev, prev_word, .. } = t else { return };
+        if prev == b'.' && !matches!(word, "post" | "onmessage" | "addEventListener") {
+            return;
+        }
+        match word {
+            "interface" | "type" if prev_word.is_empty() || prev_word == "export" || prev_word == "declare" => {
+                if let Some((name, decl)) = declaration(text, end, word == "interface") {
+                    decls.entry(name).and_modify(|d| *d = None).or_insert(Some(decl));
+                }
+            }
+            "useNuiEvent" | "fetchNui" if prev_word != "function" => {
+                // `useNuiEvent<T>(` / `fetchNui<T>(`: a call (not the import or
+                // the definition).
+                let Some(mut at) = next_char(b, end) else { return };
+                let mut generic = None;
+                if b[at] == b'<' {
+                    let Some(close) = matching(b, at, b'<', b'>') else { return };
+                    generic = Some(text[at + 1..close].trim().to_string());
+                    let Some(n) = next_char(b, close + 1) else { return };
+                    at = n;
+                }
+                if b[at] != b'(' {
+                    return;
+                }
+                let Some((name, _, after)) = string_arg(text, at + 1) else {
+                    if word == "useNuiEvent" {
+                        out.handlers_known = false;
+                    } else {
+                        out.calls_known = false;
+                    }
+                    return;
+                };
+                if word == "fetchNui" {
+                    out.calls.insert(name);
+                    return;
+                }
+                // The type: `useNuiEvent<T>`, else the handler's parameter.
+                let ty = generic.or_else(|| {
+                    let comma = next_char(b, after).filter(|&j| b[j] == b',')?;
+                    fn_params(text, comma + 1)?.into_iter().next()?.1
+                });
+                written.push((name, ty));
+            }
+            "addEventListener" => {
+                let message = next_char(b, end).filter(|&j| b[j] == b'(').and_then(|j| string_arg(text, j + 1)).is_some_and(|(n, ..)| n == "message");
+                if message && !hook {
+                    out.handlers_known = false;
+                }
+            }
+            "onmessage" => out.handlers_known = false,
+            "fetch" | "post" | "GetParentResourceName" | "axios" if !request => out.calls_known = false,
+            _ => {}
+        }
+    });
+}
+
+/// `interface Name extends A, B { ... }` / `type Name = ...` after the
+/// keyword; generic declarations are left out (their parameters are not
+/// followed).
+fn declaration(text: &str, at: usize, interface: bool) -> Option<(String, Decl)> {
+    let b = text.as_bytes();
+    let s = next_char(b, at)?;
+    let len = text[s..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(text.len() - s);
+    if len == 0 {
+        return None;
+    }
+    let name = text[s..s + len].to_string();
+    let after = next_char(b, s + len)?;
+    if b[after] == b'<' {
+        return None;
+    }
+    if interface {
+        let open = text[after..].find('{').map(|i| after + i)?;
+        let head = text[after..open].trim();
+        let parents = match head.strip_prefix("extends") {
+            Some(list) => list.split(',').map(|p| p.trim().to_string()).collect(),
+            None if head.is_empty() => Vec::new(),
+            None => return None,
+        };
+        let close = matching(b, open, b'{', b'}')?;
+        return Some((name, Decl::Interface(text[open + 1..close].to_string(), parents)));
+    }
+    if b[after] != b'=' {
+        return None;
+    }
+    Some((name, Decl::Alias(type_text(text, after + 1)?)))
+}
+
+/// The type after a `type X =`: to a `;` or the end of a line outside
+/// brackets, where the next line does not go on with `|` / `&`.
+fn type_text(text: &str, at: usize) -> Option<String> {
+    let b = text.as_bytes();
+    let mut depth = 0i32;
+    let mut i = at;
+    while i < b.len() {
+        match b[i] {
+            b'\'' | b'"' | b'`' => {
+                i = skip_string(b, i);
+                continue;
+            }
+            b'{' | b'(' | b'[' | b'<' => depth += 1,
+            b'}' | b')' | b']' => depth -= 1,
+            b'>' if i == 0 || b[i - 1] != b'=' => depth -= 1,
+            b';' if depth <= 0 => break,
+            b'\n' if depth <= 0 => {
+                let done = text[at..i].trim();
+                let next = text[i..].trim_start();
+                if !done.is_empty() && !done.ends_with(['|', '&', '=', ':', ',']) && !next.starts_with(['|', '&']) {
+                    break;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let t = text[at..i].trim();
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+/// Splits on `sep` outside brackets and strings.
+fn split_at(s: &str, sep: u8) -> Vec<&str> {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\'' | b'"' | b'`' => {
+                i = skip_string(b, i);
+                continue;
+            }
+            b'{' | b'(' | b'[' | b'<' => depth += 1,
+            b'}' | b')' | b']' => depth -= 1,
+            b'>' if i == 0 || b[i - 1] != b'=' => depth -= 1,
+            c if c == sep && depth == 0 => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(&s[start..]);
+    out
+}
+
+fn any() -> DocType {
+    DocType::Name("any".to_string())
+}
+
+fn is_nil(t: &DocType) -> bool {
+    matches!(t, DocType::Name(n) if n == "nil")
+}
+
+/// A TypeScript type as a LuaCATS type. `seen`: the declarations being read
+/// (a type naming itself is `any`).
+fn convert(s: &str, decls: &HashMap<String, Decl>, seen: &mut Vec<String>) -> DocType {
+    let s = s.trim().trim_start_matches(['|', '&']).trim();
+    if s.is_empty() || seen.len() > 6 {
+        return any();
+    }
+    let members = split_at(s, b'|');
+    if members.len() > 1 {
+        let mut out: Vec<DocType> = Vec::new();
+        for m in members {
+            let t = convert(m, decls, seen);
+            if is_nil(&t) && out.iter().any(is_nil) {
+                continue;
+            }
+            if matches!(&t, DocType::Name(n) if n == "any") {
+                return any();
+            }
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+        return if out.len() == 1 { out.remove(0) } else { DocType::Union(out) };
+    }
+    if split_at(s, b'&').len() > 1 || s.starts_with("keyof") || s.starts_with("typeof") || s.contains(" extends ") {
+        return any();
+    }
+    if split_at(s, b'=').iter().any(|p| p.starts_with('>')) {
+        return DocType::Name("function".to_string());
+    }
+    if let Some(inner) = s.strip_suffix("[]") {
+        return DocType::Array(Box::new(convert(inner, decls, seen)));
+    }
+    if s.starts_with('(') && s.ends_with(')') {
+        return convert(&s[1..s.len() - 1], decls, seen);
+    }
+    if s.starts_with('{') && s.ends_with('}') {
+        return object(&s[1..s.len() - 1], &[], decls, seen);
+    }
+    if s.starts_with('[') && s.ends_with(']') {
+        return DocType::Tuple(split_at(&s[1..s.len() - 1], b',').into_iter().filter(|p| !p.trim().is_empty()).map(|p| convert(p, decls, seen)).collect());
+    }
+    if let Some(q) = s.chars().next().filter(|c| matches!(c, '\'' | '"')) {
+        return match s[1..].strip_suffix(q) {
+            Some(v) if !v.contains(['\\', q]) => DocType::Str(v.to_string(), Quote(q == '"')),
+            _ => any(),
+        };
+    }
+    if let Ok(n) = s.parse::<i64>() {
+        return DocType::Int(n);
+    }
+    if s.parse::<f64>().is_ok() {
+        return DocType::Name("number".to_string());
+    }
+    match s {
+        "string" | "number" | "boolean" | "function" => return DocType::Name(s.to_string()),
+        "true" | "false" => return DocType::Bool(s == "true"),
+        "null" | "undefined" | "void" => return DocType::Name("nil".to_string()),
+        "bigint" => return DocType::Name("integer".to_string()),
+        "object" | "Object" => return DocType::Name("table".to_string()),
+        "Function" => return DocType::Name("function".to_string()),
+        _ => {}
+    }
+    if let Some(open) = s.find('<').filter(|_| s.ends_with('>')) {
+        let args = split_at(&s[open + 1..s.len() - 1], b',');
+        return match (&s[..open], args.as_slice()) {
+            ("Array" | "ReadonlyArray", [t]) => DocType::Array(Box::new(convert(t, decls, seen))),
+            ("Record", [k, v]) => DocType::Generic("table".to_string(), vec![convert(k, decls, seen), convert(v, decls, seen)]),
+            _ => any(),
+        };
+    }
+    let Some(decl) = decls.get(s).filter(|_| !seen.iter().any(|n| n == s)) else { return any() };
+    seen.push(s.to_string());
+    let t = match decl {
+        Decl::Alias(t) => convert(t, decls, seen),
+        Decl::Interface(body, parents) => object(body, parents, decls, seen),
+    };
+    seen.pop();
+    t
+}
+
+/// An object type's members (and those of the interfaces it extends) as a
+/// table type; `any` when one is not read (a method, a computed key).
+fn object(body: &str, parents: &[String], decls: &HashMap<String, Decl>, seen: &mut Vec<String>) -> DocType {
+    let mut fields: Vec<TableField> = Vec::new();
+    for p in parents {
+        match convert(p, decls, seen) {
+            DocType::Table(f) => fields.extend(f),
+            _ => return any(),
+        }
+    }
+    let members = split_at(body, b';').into_iter().flat_map(|m| split_at(m, b',')).flat_map(|m| split_at(m, b'\n'));
+    // A member split over lines is joined back.
+    let mut joined: Vec<String> = Vec::new();
+    for m in members {
+        let t = m.trim();
+        if t.is_empty() || t.starts_with("//") {
+            continue;
+        }
+        match joined.last_mut() {
+            Some(last) if t.starts_with(['|', '&']) || last.trim_end().ends_with([':', '|', '&']) => {
+                last.push(' ');
+                last.push_str(t);
+            }
+            _ => joined.push(t.to_string()),
+        }
+    }
+    for m in joined {
+        let m = m.trim().trim_start_matches("readonly ").trim();
+        // `[key: string]: V`: a table keyed by what the index takes.
+        if let Some(rest) = m.strip_prefix('[') {
+            let Some(close) = rest.find(']') else { return any() };
+            let key = rest[..close].split(':').nth(1).map_or_else(any, |k| convert(k, decls, seen));
+            let Some(value) = rest[close + 1..].trim().strip_prefix(':') else { return any() };
+            fields.push(TableField { key: Key::Index(key), ty: convert(value, decls, seen), optional: true });
+            continue;
+        }
+        let name_len = m.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '"' || c == '\'')).unwrap_or(m.len());
+        let name = m[..name_len].trim_matches(['"', '\'']).to_string();
+        let rest = m[name_len..].trim_start();
+        let (optional, rest) = match rest.strip_prefix('?') {
+            Some(r) => (true, r.trim_start()),
+            None => (false, rest),
+        };
+        if name.is_empty() {
+            return any();
+        }
+        let ty = match rest.strip_prefix(':') {
+            Some(t) => convert(t, decls, seen),
+            // `name(a: T): R`: a method.
+            None if rest.starts_with(['(', '<']) => DocType::Name("function".to_string()),
+            None => return any(),
+        };
+        // A value that may be `undefined` may be left out of a Lua table.
+        let optional = optional || is_nil(&ty) || matches!(&ty, DocType::Union(m) if m.iter().any(is_nil));
+        fields.retain(|f| f.key != Key::Name(name.clone()));
+        fields.push(TableField { key: Key::Name(name), ty, optional });
+    }
+    DocType::Table(fields)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(files: &[(&str, &str)]) -> NuiIndex {
+        let root = std::env::temp_dir().join(format!("cfx-nui-{}-{}", std::process::id(), files.len()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (p, t) in files {
+            let path = root.join(p);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, t).unwrap();
+        }
+        let out = index(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        out
+    }
+
+    fn shown(i: &NuiIndex, action: &str) -> String {
+        crate::luacats::view(&i.handlers[action].as_ref().unwrap().1)
+    }
+
+    #[test]
+    fn handlers_calls_and_types() {
+        let i = read(&[
+            (
+                "src/types.ts",
+                "export interface Base { id: number }\nexport interface Open extends Base {\n  label: string;\n  icon?: string\n  kind: 'a' | \"b\"\n  items: Item[]\n  extra: string | undefined\n}\ntype Item = {\n  name: string,\n  count: number,\n}\nexport type Mode =\n  | 'on'\n  | 'off';\n",
+            ),
+            (
+                "src/App.tsx",
+                "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nimport type { Open, Mode } from './types';\n// useNuiEvent('commented', () => {})\nuseNuiEvent<Open>('open', (d) => set(d));\nuseNuiEvent('mode', (m: Mode) => {});\nuseNuiEvent<Record<string, number>>('counts', () => {});\nuseNuiEvent('close', () => {});\nfetchNui<boolean>('uiLoaded');\nconst s = 'fetchNui(\"notACall\")';\n",
+            ),
+            ("vite.config.ts", "export default { fetch: 1 }"),
+        ]);
+        assert!(i.handlers_known && i.calls_known, "{i:?}");
+        let mut names: Vec<&String> = i.handlers.keys().collect();
+        names.sort();
+        assert_eq!(names, ["close", "counts", "mode", "open"]);
+        assert_eq!(shown(&i, "open"), "{ id: number, label: string, icon?: string, kind: 'a'|\"b\", items: { name: string, count: number }[], extra?: string|nil }");
+        assert_eq!(i.handlers["open"].as_ref().unwrap().0, "Open");
+        assert_eq!(shown(&i, "mode"), "'on'|'off'");
+        assert_eq!(shown(&i, "counts"), "table<string, number>");
+        assert!(i.handlers["close"].is_none());
+        assert_eq!(i.calls.iter().collect::<Vec<_>>(), ["uiLoaded"]);
+    }
+
+    #[test]
+    fn listeners_not_read() {
+        // Another library's `useNuiEvent(app, name)`, a raw listener, a Vue page.
+        assert!(!read(&[("src/App.tsx", "useNuiEvent(APP, 'open', () => {});\n")]).handlers_known);
+        assert!(!read(&[("src/App.tsx", "window.addEventListener('message', (e) => {});\n")]).handlers_known);
+        assert!(!read(&[("src/App.vue", "<script></script>")]).handlers_known);
+        // The boilerplate's own hook: its listener is the hook's.
+        let hook = "export const useNuiEvent = <T,>(action: string, handler: (data: T) => void) => {\n  window.addEventListener('message', (e) => { if (e.data.action === action) handler(e.data.data) });\n};\nexport async function fetchNui<T>(name: string, data?: unknown): Promise<T> {\n  return (await fetch(`https://${GetParentResourceName()}/${name}`)).json();\n}\n";
+        let i = read(&[("src/hooks.ts", hook), ("src/App.tsx", "useNuiEvent<number>('n', () => {});\nfetchNui('go');\n")]);
+        assert!(i.handlers_known && i.calls_known, "{i:?}");
+        // A hook handing the handler the whole message: names, but no types.
+        let whole = "export function useNuiEvent<T>(action: string, handler: (m: T) => void) {\n  window.addEventListener('message', (event) => { const data = event.data; if (data.action === action) handler(data) });\n}\n";
+        let i = read(&[("src/nui.ts", whole), ("src/App.tsx", "useNuiEvent<{ data: number }>('n', () => {});\n")]);
+        assert!(i.handlers_known && !i.payload_known && i.handlers["n"].is_none(), "{i:?}");
+        // A request this does not read.
+        assert!(!read(&[("src/App.tsx", "fetch(`https://${GetParentResourceName()}/go`);\n")]).calls_known);
+    }
+}

@@ -12,6 +12,7 @@ pub(crate) mod locale;
 pub(crate) mod query;
 #[cfg(test)]
 pub(crate) use query::distance;
+mod nui;
 mod ts;
 mod weapons;
 
@@ -144,6 +145,14 @@ struct Resource {
     /// What its TypeScript sources register (a resource with a `tsconfig.json`
     /// or `package.json`, built into the JavaScript the manifest loads).
     ts: ts::TsIndex,
+    /// Its `ui_page`'s TypeScript project: what the page handles and calls.
+    nui: Option<nui::NuiIndex>,
+}
+
+/// The NUI page project of a resource's manifest.
+fn nui_of(root: &Path, manifest: &Manifest) -> Option<nui::NuiIndex> {
+    let page = manifest.entries.iter().find(|e| e.kind == crate::manifest::EntryKind::UiPage)?;
+    nui::page_root(root, &page.value).map(|r| nui::index(&r))
 }
 
 /// `exports('name', ...)` in a JavaScript file: the literal names, and whether
@@ -545,7 +554,7 @@ impl Workspace {
     fn add(&mut self, manifests: Vec<PathBuf>, lua: Vec<PathBuf>, sql: Vec<PathBuf>) {
         let first_new = self.resources.len();
         // Resources: when two manifests nest, the deepest folder owns a file.
-        let parsed: Vec<(PathBuf, Manifest, ts::TsIndex)> = manifests
+        let parsed: Vec<(PathBuf, Manifest, ts::TsIndex, Option<nui::NuiIndex>)> = manifests
             .par_iter()
             .filter_map(|m| {
                 let text = std::fs::read_to_string(m).ok()?;
@@ -553,10 +562,12 @@ impl Workspace {
                 let root = m.parent()?.to_path_buf();
                 let typescript = root.join("tsconfig.json").is_file() || root.join("package.json").is_file();
                 let ts = if typescript { ts::index(&root) } else { ts::TsIndex::default() };
-                Some((root, Manifest::parse(&parse, &text), ts))
+                let manifest = Manifest::parse(&parse, &text);
+                let nui = nui_of(&root, &manifest);
+                Some((root, manifest, ts, nui))
             })
             .collect();
-        for (root, manifest, ts) in parsed {
+        for (root, manifest, ts, nui) in parsed {
             let k = key(&root);
             if self.by_root.contains_key(&k) {
                 // `fxmanifest.lua` wins over `__resource.lua`; keep the first.
@@ -581,6 +592,7 @@ impl Workspace {
                 js_exports,
                 foreign,
                 ts,
+                nui,
             });
             self.by_root.insert(k, id);
             if self.by_name.contains_key(&name.to_lowercase()) {
@@ -905,6 +917,18 @@ impl Workspace {
     /// TypeScript index is read again. `true` when the exports or events changed.
     pub fn update_ts(&mut self, path: &Path) -> bool {
         let Some((id, rel)) = self.resource_of(path) else { return false };
+        // A source of the NUI page.
+        if let Some(page) = self.resources[id].nui.as_ref().map(|n| n.root.clone())
+            && path.starts_with(&page)
+        {
+            let index = nui::index(&page);
+            let r = &mut self.resources[id];
+            if r.nui.as_ref() == Some(&index) {
+                return false;
+            }
+            r.nui = Some(index);
+            return true;
+        }
         if !ts::is_source(&rel) {
             return false;
         }

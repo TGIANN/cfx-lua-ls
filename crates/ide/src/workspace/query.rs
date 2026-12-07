@@ -1848,6 +1848,8 @@ impl Workspace {
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
         // The file's types, for a name sent with an event: built on first use.
         let event_types = std::cell::OnceCell::new();
+        // Functions called here that send the NUI page a message, by callee text.
+        let mut nui_senders: HashMap<String, Option<(usize, usize)>> = HashMap::new();
         let mut translations: Option<Option<usize>> = None;
         // Each plugin's own per-file state for `Plugin::translation`.
         let mut translation_state: Vec<Option<Box<dyn std::any::Any>>> = crate::plugins::ALL.iter().map(|_| None).collect();
@@ -1919,6 +1921,9 @@ impl Workspace {
             match n.kind() {
                 CALL_EXPR => {
                     if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config, path) {
+                        push(code, range, message, None);
+                    }
+                    if let Some((code, range, message)) = self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
                         push(code, range, message, None);
                     }
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
@@ -2865,48 +2870,154 @@ impl Workspace {
             if wants.is_empty() || wants.len() != typed.len() {
                 continue;
             }
-            // A table constructor against the handlers' table shape or class:
-            // fields it lacks, fields they do not have.
-            if v.kind() == TABLE_EXPR && wants.iter().all(|w| doc_accepts(w, "table") != Some(false)) {
-                if self.info(path).globals_unknown {
-                    continue;
-                }
-                // The handlers' classes, which the sending file need not name.
-                let root = call.ancestors().last()?;
-                let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-                let ext = self.visible_classes(path, text, &named, &[]);
-                let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
-                let found: Option<Vec<_>> = wants.iter().map(|w| types.table_against(v, w)).collect();
-                if let Some(found) = found {
-                    let want = crate::luacats::view(wants[0]);
-                    // Missing in every handler's view, or extra in every one.
-                    if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
-                        let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
-                        return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but the table lacks {list}.")));
-                    }
-                    if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
-                        return Some(("fivem/event-argument-type", *range, format!("The handlers of `{shown}` take `{want}` here, which has no field `{name}`.")));
-                    }
-                }
-                continue;
+            if let Some((range, tail)) = self.sent_against(v, &wants, call, text, names, types, config, path) {
+                let want = crate::luacats::view(wants[0]);
+                return Some(("fivem/event-argument-type", range, format!("The handlers of `{shown}` take `{want}` here{tail}")));
             }
-            let (kinds, what) = match sent_kind(v) {
-                Some(kind) => (vec![kind], format!("a {kind}")),
-                None if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => {
-                    let root = call.ancestors().last()?;
-                    let types = types.get_or_init(|| crate::types::FileTypes::from_root(root, names, text).with_config(config));
-                    let Some((kinds, shown)) = types.sent_kinds(v) else { continue };
-                    (kinds, format!("`{shown}`"))
-                }
-                None => continue,
-            };
-            if !kinds.iter().all(|kind| wants.iter().all(|w| doc_accepts(w, kind) == Some(false))) {
-                continue;
-            }
-            let want = crate::luacats::view(wants[0]);
-            return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but {what} is sent.")));
         }
         None
+    }
+
+    /// A value sent where each of `wants` is the type taken: a table
+    /// constructor against their table shape or class (fields it lacks in
+    /// every one, a named field none has), a literal or a name a doc types
+    /// against their kinds. The finding's range and the end of its message.
+    #[allow(clippy::too_many_arguments)]
+    fn sent_against<'t>(
+        &self,
+        v: &cfx_lua_syntax::SyntaxNode,
+        wants: &[&crate::luacats::DocType],
+        call: &cfx_lua_syntax::SyntaxNode,
+        text: &'t str,
+        names: &'t crate::Names,
+        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        config: &crate::lint::LintConfig,
+        path: &std::path::Path,
+    ) -> Option<(crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        if v.kind() == TABLE_EXPR && wants.iter().all(|w| doc_accepts(w, "table") != Some(false)) {
+            if self.info(path).globals_unknown {
+                return None;
+            }
+            // The wanted classes, which the sending file need not name.
+            let root = call.ancestors().last()?;
+            let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
+            let ext = self.visible_classes(path, text, &named, &[]);
+            let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+            let found: Vec<_> = wants.iter().map(|w| types.table_against(v, w)).collect::<Option<_>>()?;
+            // Missing in every one, or extra in every one.
+            if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
+                let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+                return Some((v.text_range(), format!(", but the table lacks {list}.")));
+            }
+            let (range, name) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n)))?;
+            return Some((*range, format!(", which has no field `{name}`.")));
+        }
+        let (kinds, what) = match sent_kind(v) {
+            Some(kind) => (vec![kind], format!("a {kind}")),
+            None if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => {
+                let root = call.ancestors().last()?;
+                let types = types.get_or_init(|| crate::types::FileTypes::from_root(root, names, text).with_config(config));
+                let (kinds, shown) = types.sent_kinds(v)?;
+                (kinds, format!("`{shown}`"))
+            }
+            None => return None,
+        };
+        if !kinds.iter().all(|kind| wants.iter().all(|w| doc_accepts(w, kind) == Some(false))) {
+            return None;
+        }
+        Some((v.text_range(), format!(", but {what} is sent.")))
+    }
+
+    /// The NUI page's side of `SendNUIMessage({ action = 'x', data = v })`, of
+    /// a call to a function sending it (`SendNui('x', v)`) and of
+    /// `RegisterNUICallback('x', cb)`: an action the page has no
+    /// `useNuiEvent('x')` for, `data` against the type that handler reads, a
+    /// callback no `fetchNui('x')` calls. Only when every listener and request
+    /// of the page was read.
+    #[allow(clippy::too_many_arguments)]
+    fn nui_lint<'t>(
+        &self,
+        q: &Q,
+        cx: &Cx,
+        text: &'t str,
+        names: &'t crate::Names,
+        call: &cfx_lua_syntax::SyntaxNode,
+        senders: &mut HashMap<String, Option<(usize, usize)>>,
+        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        config: &crate::lint::LintConfig,
+        path: &std::path::Path,
+    ) -> Option<(&'static str, crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        if cx.side == FileSide::Server || call.kind() != CALL_EXPR {
+            return None;
+        }
+        let page = self.resources[cx.res?].nui.as_ref().filter(|p| !p.handlers.is_empty())?;
+        let callee = call.first_child()?;
+        let args = call.children().find(|c| c.kind() == ARG_LIST).filter(|a| a.first_token().is_some_and(|t| t.kind() == L_PAREN))?;
+        let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
+        let global = callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()));
+        let callee_text = text[callee.text_range()].trim();
+        if global && matches!(callee_text, "RegisterNUICallback" | "RegisterNuiCallback") {
+            let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
+            let name = crate::util::unquote(text[first.text_range()].trim())?;
+            if !page.calls_known || page.calls.is_empty() || page.calls.contains(name) {
+                return None;
+            }
+            let near = near_field(name, &page.calls.iter().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+            return Some(("fivem/nui-callback-uncalled", first.text_range(), format!("The NUI page never calls `fetchNui('{name}')`: nothing reaches this callback.{near}")));
+        }
+        if !page.handlers_known {
+            return None;
+        }
+        let (action, data) = if global && callee_text == "SendNUIMessage" {
+            crate::util::nui_message_fields(values.first()?)?
+        } else {
+            // Only a call whose first argument is a string may name an action.
+            values.first().filter(|f| f.kind() == LITERAL_EXPR && text[f.text_range()].trim_start().starts_with(['"', '\'']))?;
+            let sender = match senders.get(callee_text) {
+                Some(s) => *s,
+                None => {
+                    let s = self.nui_sender(q, cx, text, names, &callee);
+                    senders.insert(callee_text.to_string(), s);
+                    s
+                }
+            };
+            let (ai, di) = sender?;
+            (values.get(ai)?.clone(), values.get(di).cloned())
+        };
+        if action.kind() != LITERAL_EXPR {
+            return None;
+        }
+        let name = crate::util::unquote(text[action.text_range()].trim())?;
+        match page.handlers.get(name) {
+            None => {
+                let near = near_field(name, &page.handlers.keys().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+                Some(("fivem/nui-message-unhandled", action.text_range(), format!("The NUI page has no `useNuiEvent('{name}')`: nothing handles this message.{near}")))
+            }
+            Some(Some((shown, want))) => {
+                let (range, tail) = self.sent_against(&data?, &[want], call, text, names, types, config, path)?;
+                Some(("fivem/nui-message-type", range, format!("The NUI page's `useNuiEvent('{name}')` reads `{shown}` here{tail}")))
+            }
+            Some(None) => None,
+        }
+    }
+
+    /// The parameters a called function sends the NUI page as `action` and
+    /// `data` (`function SendNui(method, data) SendNUIMessage({ action =
+    /// method, data = data }) end`): every function the name may hold does it
+    /// with the same two.
+    fn nui_sender(&self, q: &Q, cx: &Cx, text: &str, names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Option<(usize, usize)> {
+        let (root, fields) = crate::assist::chain(text, names, callee)?;
+        let r = fields.into_iter().fold(root, |r, f| Ref::Field(Box::new(r), f));
+        q.budget.set(BUDGET);
+        if !q.funcs_complete(&r, cx, &mut HashSet::new()) {
+            return None;
+        }
+        let mut found = Vec::new();
+        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::new());
+        let first = found.first()?.0.nui?;
+        found.iter().all(|(f, _)| f.nui == Some(first) && !f.method).then_some((usize::from(first.0), usize::from(first.1)))
     }
 
     fn net_event_local_only(&self, call: &cfx_lua_syntax::SyntaxNode, text: &str, cx: &Cx, overlay: &api::FileApi) -> Option<(crate::TextRange, String)> {
@@ -3347,6 +3458,64 @@ TriggerServerEvent('app:buy', { [k] = 1 })
         // Left alone: a full table, an optional field left out, a plain
         // `table`, a computed key.
         assert_eq!(found, ["{ id = 1 } `amount`.", "price `price`.", "{ name = 'a' } `count`.", "extra `extra`."], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_page_contract() {
+        let root = std::env::temp_dir().join(format!("cfx-nui-ws-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_scripts { 'client/nui.lua', 'client/main.lua' }\nfiles { 'web/build/index.html' }\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types.ts", "export interface OpenData {\n  id: number;\n  label: string;\n  icon?: string;\n}\nexport type Mode = 'on' | 'off';\n");
+        write(
+            &root,
+            "app/web/src/App.tsx",
+            "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent<Mode>('mode', () => {});\nuseNuiEvent('close', () => {});\nfetchNui('uiLoaded');\n",
+        );
+        write(&root, "app/client/nui.lua", "function SendNui(method, data)\n    SendNUIMessage({ action = method, data = data })\nend\n");
+        let text = "SendNui('open', { id = 1, label = 'x' })
+SendNui('opne', { id = 1, label = 'x' })
+SendNui('open', { id = 1 })
+SendNui('open', { id = 1, label = 'x', lable = 2 })
+SendNUIMessage({ action = 'mode', data = 5 })
+SendNUIMessage({ action = 'mode', data = 'on' })
+SendNUIMessage({ action = 'close' })
+RegisterNUICallback('uiLoaded', function(_, cb) cb('ok') end)
+RegisterNUICallback('uiLoadd', function(_, cb) cb('ok') end)
+local function send(a, d) SendNUIMessage({ action = a, data = d }) end
+send('nope', {})
+print('opne')
+";
+        write(&root, "app/client/main.lua", text);
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/client/main.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {} | {}", l.code, &text[l.range], l.message))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "fivem/nui-message-unhandled 'opne' | The NUI page has no `useNuiEvent('opne')`: nothing handles this message. Did you mean `open`?",
+                "fivem/nui-message-type { id = 1 } | The NUI page's `useNuiEvent('open')` reads `OpenData` here, but the table lacks `label`.",
+                "fivem/nui-message-type lable | The NUI page's `useNuiEvent('open')` reads `OpenData` here, which has no field `lable`.",
+                "fivem/nui-message-type 5 | The NUI page's `useNuiEvent('mode')` reads `Mode` here, but a number is sent.",
+                "fivem/nui-callback-uncalled 'uiLoadd' | The NUI page never calls `fetchNui('uiLoadd')`: nothing reaches this callback. Did you mean `uiLoaded`?",
+                "fivem/nui-message-unhandled 'nope' | The NUI page has no `useNuiEvent('nope')`: nothing handles this message.",
+            ],
+            "{found:#?}"
+        );
+        // A page source edited: its index is read again.
+        let app = root.join("app/web/src/App.tsx");
+        write(&root, "app/web/src/App.tsx", "useNuiEvent<OpenData>('open', () => {});\nuseNuiEvent('opne', () => {});\n");
+        assert!(ws.update_ts(&app));
+        assert!(!ws.update_ts(&app));
+        let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
+        assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

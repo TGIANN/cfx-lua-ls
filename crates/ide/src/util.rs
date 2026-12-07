@@ -44,6 +44,28 @@ fn trivia_len(green: &GreenNodeData, from_end: bool) -> Option<TextSize> {
     None
 }
 
+/// The message `useNuiEvent` reads (`fivem-nui-react` and the React
+/// boilerplate): `{ action = a, data = d }` as a table constructor, other
+/// fields allowed: the values of `action` and of `data` (absent: the page gets
+/// `undefined`).
+pub(crate) fn nui_message_fields(table: &SyntaxNode) -> Option<(SyntaxNode, Option<SyntaxNode>)> {
+    if table.kind() != TABLE_EXPR {
+        return None;
+    }
+    let mut action = None;
+    let mut data = None;
+    for field in table.children().filter(|f| f.kind() == FIELD_NAMED) {
+        let Some(key) = field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let value = field.children().last();
+        match key.text() {
+            "action" => action = value,
+            "data" => data = value,
+            _ => {}
+        }
+    }
+    Some((action?, data))
+}
+
 /// A quoted string's contents, `None` when it is not closed by the same quote
 /// (an unterminated string the parser recovered).
 pub(crate) fn unquote(s: &str) -> Option<&str> {
