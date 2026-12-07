@@ -3062,10 +3062,94 @@ impl<'a> FileTypes<'a> {
         if arg.kind() == INDEX_EXPR {
             got = truthy(got);
         }
+        // A documented function passed where a `fun(...)` is wanted: its
+        // parameters and returns against that shape.
+        if let T::Fun(wf) = non_nil(want.clone())
+            && arg.kind() == NAME_EXPR
+            && let Some(gf) = inf.function_body(arg).and_then(|b| self.documented_signature(&b))
+        {
+            let mismatch = !inf.exhausted.get() && self.callback_mismatch(&wf, &gf);
+            return mismatch.then(|| (crate::luacats::view(&T::Fun(Box::new(gf))), crate::luacats::view(&non_nil(want))));
+        }
         if inf.exhausted.get() || inf.cast(&got, &want, 0) != Some(false) {
             return None;
         }
         Some((crate::luacats::view(&got), crate::luacats::view(&want)))
+    }
+
+    /// A function's own doc as a `fun(...)` type: its parameters in order
+    /// (untyped where no `---@param` names one) and `---@return`s. None
+    /// without a `---@param` or `---@return`.
+    fn documented_signature(&self, body: &SyntaxNode) -> Option<FunType> {
+        let inf = &self.inf;
+        let tags = stat_tags(inf.text, &inf.doc_stat_of(body)?);
+        if !tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })) {
+            return None;
+        }
+        let mut params = Vec::new();
+        for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
+            let tok = p.first_token()?;
+            let n = if tok.kind() == DOT3 { "...".to_string() } else { tok.text().to_string() };
+            let (ty, optional) = tags
+                .iter()
+                .find_map(|t| match t {
+                    Tag::Param { name, optional, ty, .. } if *name == n => Some((ty.clone(), *optional)),
+                    _ => None,
+                })
+                .unwrap_or((None, false));
+            params.push(crate::luacats::FunParam { name: n, ty, optional });
+        }
+        let rets = tags
+            .into_iter()
+            .filter_map(|t| match t {
+                Tag::Return { rets, .. } => Some(rets),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        Some(FunType { params, rets, is_async: false })
+    }
+
+    /// A callback `got` that surely does not fit the function type `want`:
+    /// a parameter not taking what `want` passes there, a parameter it
+    /// requires that `want` never passes, or a return `want` cannot use.
+    fn callback_mismatch(&self, want: &FunType, got: &FunType) -> bool {
+        let inf = &self.inf;
+        let known = |t: &T| !has_unknown(t) && !mentions_any(t) && !matches!(t, T::Name(n) if n.len() == 1);
+        if got.params.first().is_some_and(|p| p.name == "self") || want.params.first().is_some_and(|p| p.name == "self") {
+            return false;
+        }
+        let open = want.params.iter().any(|p| p.name == "...");
+        for (i, gp) in got.params.iter().enumerate() {
+            if gp.name == "..." {
+                break;
+            }
+            match want.params.get(i) {
+                Some(wp) if wp.name == "..." => break,
+                Some(wp) => {
+                    if let (Some(e), Some(p)) = (&wp.ty, &gp.ty)
+                        && known(e)
+                        && known(p)
+                        && inf.cast(e, p, 0) == Some(false)
+                    {
+                        return true;
+                    }
+                }
+                // A parameter `want` never passes: nil there, which its type
+                // must take.
+                None if !open => {
+                    if let Some(p) = &gp.ty
+                        && !gp.optional
+                        && known(p)
+                        && !maybe_nil(p)
+                    {
+                        return true;
+                    }
+                }
+                None => break,
+            }
+        }
+        want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && inf.cast(&g.ty, &w.ty, 0) == Some(false))
     }
 
     /// `C(x)` on a local `---@class C` with `---@overload fun(x: T): C`: an

@@ -881,6 +881,48 @@ f()
 }
 
 #[test]
+fn callbacks_held_to_the_function_type() {
+    let src = "---@param cb fun(id: number, name: string): boolean
+local function each(cb) return cb(1, 'a') end
+
+---@param id string
+---@return boolean
+local function byString(id) return id == 'x' end
+
+---@param id number
+---@param name string
+---@param extra table
+---@return boolean
+local function threeParams(id, name, extra) return extra ~= nil end
+
+---@param id number
+---@return string
+local function wrongReturn(id) return tostring(id) end
+
+---@param id number
+---@param name? string
+---@param extra? table
+---@return boolean
+local function fits(id, name, extra) return id > 0 and name ~= nil and extra == nil end
+
+local function undocumented(id) return id end
+
+---@param ... any
+local function open(cb) return cb end
+
+each(byString)
+each(threeParams)
+each(wrongReturn)
+each(fits)
+each(undocumented)
+each(function(id, name) return #name > id end)
+open(byString)
+";
+    let f = codes(src);
+    assert_eq!(only(&f, "param-type-mismatch"), ["byString", "threeParams", "wrongReturn"], "{f:?}");
+}
+
+#[test]
 fn values_paired_by_their_returns() {
     let src = "---@class Item
 ---@field name string
