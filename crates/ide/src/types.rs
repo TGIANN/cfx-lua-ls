@@ -1493,9 +1493,11 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let mut out = Vec::new();
         let enums = if inf.text.contains("@enum") { self.enum_fields() } else { Vec::new() };
-        if inf.classes.is_empty() && inf.ext_classes.is_empty() && enums.is_empty() && !inf.text.contains("@type") {
+        if inf.classes.is_empty() && inf.ext_classes.is_empty() && enums.is_empty() && !inf.text.contains("@type") && !inf.text.contains("@param") {
             return out;
         }
+        // A computed write somewhere: only fields of basic types are checked.
+        let mut computed = false;
         // Every name the file writes as a field, anywhere, with what it is
         // written on: a write on a value of another class does not hide it.
         enum Writer {
@@ -1522,7 +1524,7 @@ impl<'a> FileTypes<'a> {
             }
             // A computed write (`t[k] = v`, `rawset`) may set any name.
             if n.kind() == INDEX_EXPR && n.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&n).is_none() {
-                return out;
+                computed = true;
             }
         }
         let globals = self.global_classes();
@@ -1563,13 +1565,57 @@ impl<'a> FileTypes<'a> {
                 return out;
             }
             // `X.C` on an `---@enum X` without `C`.
-            if let Some((name, keys)) = self.enum_of(&object, &enums) {
+            if !computed && let Some((name, keys)) = self.enum_of(&object, &enums) {
                 if !keys.contains(field.text()) && !written.contains_key(field.text()) {
                     out.push((field.text_range(), vec![name]));
                 }
                 continue;
             }
-            let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
+            // With a computed write only basic types are checked, on values a doc
+            // types: typing every value of a large file would spend the flow
+            // budget the other checks share.
+            let doc_typed = (computed || !inf.strict_nil.get()).then(|| self.doc_typed_value(&object));
+            if computed && doc_typed == Some(false) {
+                continue;
+            }
+            let ot = non_nil(inf.expr_type(&object));
+            // `n:upper()` on a `number`, `s:nope()` on a `string`: a value a doc
+            // types (any value with nil checked, `cfx.strict`) that is only
+            // numbers, booleans and strings, and a field strings lack too.
+            let parts = inf.open_aliases(members_of(&ot));
+            let basic = |m: &T| matches!(m, T::Int(_) | T::Str(..) | T::Bool(_)) || ["number", "integer", "boolean", "string"].iter().any(|b| is(m, b));
+            if !parts.is_empty()
+                && parts.iter().all(basic)
+                && doc_typed != Some(false)
+                && !written.contains_key(field.text())
+                && !(parts.iter().any(|m| matches!(m, T::Str(..)) || is(m, "string")) && !crate::library::library().get(&format!("string.{}", field.text())).is_empty())
+            {
+                out.push((field.text_range(), Vec::new()));
+                continue;
+            }
+            if computed {
+                continue;
+            }
+            // `---@param sh Circle|Square`, `sh.radius`: a field only some of
+            // the classes have (with nil checked, `cfx.strict`; `sh.kind ==
+            // 'circle'` narrows first).
+            if let T::Union(ms) = &ot
+                && inf.strict_nil.get()
+                && let Some(chains_of) = ms.iter().map(|m| match m {
+                    T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c),
+                    _ => None,
+                }).collect::<Option<Vec<ClassChain>>>()
+            {
+                let lacking: Vec<&ClassChain> = chains_of.iter().filter(|(_, fields)| !fields.contains(field.text())).collect();
+                if !lacking.is_empty() && lacking.len() < chains_of.len() {
+                    let names: Vec<String> = lacking.iter().flat_map(|(chain, _)| chain.iter().cloned()).collect();
+                    if !hidden(field.text(), &names) {
+                        out.push((field.text_range(), names));
+                    }
+                }
+                continue;
+            }
+            let T::Name(class) = ot else { continue };
             // A library module's class (`---@type tablelib`): its functions.
             if inf.declared_class(&class).is_none()
                 && let Some(members) = crate::library::module_members(&class)
@@ -4311,6 +4357,14 @@ impl<'a> Infer<'a> {
                     && writes.is_empty()
                     && then.children().last().is_some_and(|l| matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT))
                     && let Some(f) = self.type_effect(&cond, d, false)
+                {
+                    return Some(f);
+                }
+                // `if sh.kind == 'circle' then return end`: not the circle after it.
+                if simple
+                    && writes.is_empty()
+                    && then.children().last().is_some_and(|l| matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT))
+                    && let Some(f) = self.field_effect(&cond, d, false)
                 {
                     return Some(f);
                 }

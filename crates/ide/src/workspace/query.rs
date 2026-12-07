@@ -4458,6 +4458,65 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// undefined-field on basic types (a value a doc types; any with nil
+    /// checked), and with nil checked a field only some classes of a union
+    /// have; a computed write elsewhere in the file does not hide either.
+    #[test]
+    fn undefined_fields_of_basic_types_and_unions() {
+        let root = std::env::temp_dir().join(format!("cfx-basicfields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
+");
+        let text = "---@class C1
+---@field kind 'circle'
+---@field r number
+
+---@class C2
+---@field kind 'square'
+---@field side number
+
+---@param sh C1|C2
+local function area(sh)
+    local a = sh.r
+    if sh.kind == 'circle' then return sh.r + a end
+    return sh.side
+end
+
+---@param n number
+---@param s string
+local function f(n, s)
+    return n:upper(), s:upper(), s:nope(), ('x'):len()
+end
+print(area, f)
+";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let undefined = |config: &crate::lint::LintConfig| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope"]);
+        assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() }), ["r", "upper", "nope"]);
+        // A computed write (`t[k] = v`) may add any field to a class, not to a number.
+        let text = "---@param n number
+---@param k string
+local function g(n, k)
+    local t = {}
+    t[k] = 1
+    return n.x, t
+end
+print(g)
+";
+        write(&root, "app/a.lua", text);
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let got: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default()).iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
+        assert_eq!(got, ["x"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// `type.checkTableShape` (`cfx.strict`): a constructor given for classes
     /// with a field none of them has (a class's own table, and fields its
     /// variable defines, are not excess).
