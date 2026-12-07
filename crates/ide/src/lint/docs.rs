@@ -85,15 +85,15 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "assign-type-mismatch",
-        "A value written to a field of a `---@class` of the same file that surely does not fit the field's `---@field` type. Deviations from LuaLS: the value must be a literal, constructor, call or a fixed `---@type` local (names and `a or b` may be narrowed where the inference does not see), and nil is not checked.",
+        "A value written to a field of a `---@class` of the same file that surely does not fit the field's `---@field` type. Deviations from LuaLS: the value must be a literal, constructor, call or a fixed `---@type` local, or a name or field a doc types where none of its members fits (`a or b` and partly fitting names may be narrowed where the inference does not see; they are checked with nil, `cfx.strict`), and nil is not checked.",
     ),
     (
         "cast-local-type",
-        "A local assigned a value that surely does not fit its `---@type` (or a parameter its `---@param`). Deviations from LuaLS: a local typed by its first value is not checked (`local found = false`, then `found = item`), the value must be a literal, constructor, call or a fixed `---@type` local, and nil is not checked.",
+        "A local assigned a value that surely does not fit its `---@type` (or a parameter its `---@param`). Deviations from LuaLS: a local typed by its first value is not checked (`local found = false`, then `found = item`), the value must be a literal, constructor, call or a fixed `---@type` local, or a name a doc types where none of its members fits, and nil is not checked.",
     ),
     (
         "return-type-mismatch",
-        "A returned literal, table or function that surely does not fit the function's `---@return` type at that position; other values (names, calls) and functions with `---@overload` are left alone, and nil is not checked (LuaLS).",
+        "A returned literal, table or function, or a name or field a doc types where none of its members fits, that surely does not fit the function's `---@return` type at that position; other values (names, calls) and functions with `---@overload` are left alone, and nil is not checked (LuaLS).",
     ),
     (
         "missing-fields",

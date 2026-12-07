@@ -206,11 +206,19 @@ fn returns(l: &mut Linter, g: &DocGroup) {
         let count = values.len();
         // `---@overload`s may return other types.
         let overloaded = g.tags.iter().any(|t| matches!(t.tag, Tag::Overload(..)));
-        // Literals and constructors only: the flow inference may miss a
-        // narrowing on a name (`if type(v) ~= 'table' then return v end`).
-        let checked = values.iter().zip(&rets).filter(|(v, _)| !overloaded && matches!(v.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR));
+        // Literals and constructors, and names and fields a doc types where
+        // none of their members fits (the flow inference may miss a narrowing:
+        // `if type(v) ~= 'table' then return v end`).
+        let checked = values.iter().zip(&rets).filter(|(_, _)| !overloaded);
         for (v, r) in checked {
-            if let Some((got, want)) = l.types().value_mismatch(v, &r.ty) {
+            let found = if matches!(v.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR) {
+                l.types().value_mismatch(v, &r.ty)
+            } else if l.types().doc_typed_value(v) {
+                l.types().doc_value_mismatch(v, &r.ty, false)
+            } else {
+                None
+            };
+            if let Some((got, want)) = found {
                 let index = values.iter().position(|x| x == v).map_or(1, |i| i + 1);
                 let msg = format!("Annotations specify that return value #{index} has a type of `{want}`, returning value of type `{got}` here instead.");
                 l.push("return-type-mismatch", v.text_range(), msg);

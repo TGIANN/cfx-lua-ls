@@ -2307,6 +2307,58 @@ impl<'a> FileTypes<'a> {
         self.value_mismatch_in(e, want, false)
     }
 
+    /// A name or field read whose type a doc gives and the flow walk follows:
+    /// a `---@param` parameter, a `---@type` local, a `---@field` of a class
+    /// (`(x)` too). Not an upvalue written somewhere: the code between its
+    /// writes and this read is not followed.
+    pub(crate) fn doc_typed_value(&self, e: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        match e.kind() {
+            PAREN_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
+            NAME_EXPR => {
+                let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let decl = &inf.names.decls[d];
+                if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) || self.declared_local(d).is_none() {
+                    return false;
+                }
+                let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d))
+            }
+            INDEX_EXPR => {
+                let (Some(object), Some(field)) = (e.first_child(), crate::lint::field_name(e)) else { return false };
+                match non_nil(inf.expr_type(&object)) {
+                    T::Name(c) | T::Generic(c, _) => inf.class_def(&c).is_some_and(|def| def.fields.iter().any(|f| f.name == field.text())),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// `value_mismatch_in` for a `doc_typed_value`: only when none of its
+    /// members other than nil fits (`string|number` given for `string` is
+    /// left alone, as a narrowing the flow walk misses would leave it), unless
+    /// nil is checked (`cfx.strict`, `type.weakNilCheck` off), which takes
+    /// every mismatch.
+    pub(crate) fn doc_value_mismatch(&self, e: &SyntaxNode, want: &T, drop_nil: bool) -> Option<(String, String)> {
+        let inf = &self.inf;
+        let found = self.value_mismatch_in(e, want, drop_nil)?;
+        if inf.strict_nil.get() {
+            return Some(found);
+        }
+        let mut got = inf.expr_type(e);
+        if e.kind() == INDEX_EXPR {
+            got = truthy(got);
+        }
+        // A class given for another class may still have its fields (Lua
+        // tables are not nominal): left to `cfx.strict`.
+        let class = |m: &T| matches!(m, T::Name(c) | T::Generic(c, _) if !BASIC.contains(&c.as_str()) && c != "table" && inf.class_def(c).is_some());
+        let wants_class = members_of(&inf.expand(want)).iter().any(class);
+        let parts: Vec<T> = members_of(&got).into_iter().filter(|m| !is(m, "nil")).collect();
+        let parts = inf.open_aliases(parts);
+        (!parts.is_empty() && parts.iter().all(|m| !(wants_class && class(m)) && inf.cast(m, want, 0) == Some(false))).then_some(found)
+    }
+
     /// `drop_nil`: the slot takes nil whatever its type (`{ a, nil }`, `t[1] = v`).
     fn value_mismatch_in(&self, e: &SyntaxNode, want: &T, drop_nil: bool) -> Option<(String, String)> {
         let inf = &self.inf;
@@ -2380,13 +2432,18 @@ impl<'a> FileTypes<'a> {
             // `n and tostring(n)` is (`string?` when `n` may be nil).
             let Some(value) = values.get(i).filter(|v| !(i + 1 == values.len() && vars.len() > values.len() && matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR))) else { continue };
             let and = var.kind() == NAME_EXPR && value.kind() == BINARY_EXPR && value.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW);
-            if !matches!(value.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
-                && !and
-                && !inf.fixed_doc_local(value)
-                && !(inf.table_shape.get() && value.kind() == NAME_EXPR)
-            {
+            let plain = matches!(value.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
+                || and
+                || inf.fixed_doc_local(value)
+                || (inf.table_shape.get() && value.kind() == NAME_EXPR);
+            // A parameter, local or field a doc types: see `doc_value_mismatch`.
+            let doc_only = !plain && self.doc_typed_value(value);
+            if !plain && !doc_only {
                 continue;
             }
+            let mismatch = |value: &SyntaxNode, want: &T, drop_nil: bool| {
+                if doc_only { self.doc_value_mismatch(value, want, drop_nil) } else { self.value_mismatch_in(value, want, drop_nil) }
+            };
             if inf.exhausted.get() {
                 return out;
             }
@@ -2415,7 +2472,7 @@ impl<'a> FileTypes<'a> {
                             if has_unknown(&want) || mentions_any(&want) || is(&want, "nil") || (nil_value && init.kind() == TABLE_EXPR) {
                                 continue;
                             }
-                            if let Some((got, want)) = self.value_mismatch(value, &want) {
+                            if let Some((got, want)) = mismatch(value, &want, false) {
                                 out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
                             }
                             continue;
@@ -2427,7 +2484,7 @@ impl<'a> FileTypes<'a> {
                     if is(&want, "nil") || has_unknown(&want) {
                         continue;
                     }
-                    if let Some((got, want)) = self.value_mismatch(value, &want) {
+                    if let Some((got, want)) = mismatch(value, &want, false) {
                         out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
                     }
                 }
@@ -2441,7 +2498,7 @@ impl<'a> FileTypes<'a> {
                     }
                     // `t[k] = v`: the slot takes nil.
                     let bracket = var.children_with_tokens().any(|e| e.kind() == L_BRACK);
-                    if let Some((got, want)) = self.value_mismatch_in(value, &want, bracket) {
+                    if let Some((got, want)) = mismatch(value, &want, bracket) {
                         out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
                     }
                 }
@@ -2489,13 +2546,15 @@ impl<'a> FileTypes<'a> {
         let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for ((name, value), want) in names.iter().zip(&values).zip(&tys) {
-            if !matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) && !inf.fixed_doc_local(value) {
+            let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
+            if !plain && !self.doc_typed_value(value) {
                 continue;
             }
             if is(want, "nil") || has_unknown(want) || mentions_any(want) {
                 continue;
             }
-            if let Some((got, want)) = self.value_mismatch(value, want) {
+            let found = if plain { self.value_mismatch(value, want) } else { self.doc_value_mismatch(value, want, false) };
+            if let Some((got, want)) = found {
                 out.push((name.text_range(), got, want));
             }
         }

@@ -879,6 +879,43 @@ f()
 }
 
 #[test]
+fn doc_typed_names_are_checked_when_no_member_fits() {
+    let src = "---@class GA
+---@field n number
+---@field s string
+---@class GB
+---@field s string
+---@param n number
+---@return string
+local function f(n) return n end
+---@param a GA
+---@param v string|number
+---@param o string?
+---@return GB
+local function g(a, v, o)
+    ---@type string
+    local x = a.n
+    ---@type string
+    local y = v
+    ---@type string
+    local z = o
+    a.s = a.n
+    print(x, y, z)
+    return a
+end
+f(1); g({ n = 1, s = '' }, 1)
+";
+    let f = codes(src);
+    // `string|number` and `string?` may be a string: only with nil checked.
+    assert_eq!(only(&f, "return-type-mismatch"), ["n"], "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["x", "a.s"], "{f:?}");
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "assign-type-mismatch"), ["x", "y", "z", "a.s"], "{f:?}");
+    assert_eq!(only(&f, "return-type-mismatch"), ["n", "a"], "{f:?}");
+}
+
+#[test]
 fn and_value_that_may_be_nil_does_not_fit_a_parameter() {
     // LuaLS (nil checked): `n and tostring(n)` is `string?`, the parameter takes no nil.
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
