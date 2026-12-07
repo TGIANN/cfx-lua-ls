@@ -287,17 +287,24 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
     }
     // The returns again with the parameters typed: the doc lines put above the
     // function's first line in a copy of the text.
-    let stat = body.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
-    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
-    let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
-    let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
-    let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
-    let parse2 = crate::parse(&copy);
-    let names2 = crate::names(&parse2, &copy);
-    let start2 = body_start + TextSize::from(doc.len() as u32);
-    let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
-    let (_, rets2) = FileTypes::from_root(parse2.syntax(), &names2, &copy).inferred_signature(&body2);
-    let rets = rets.into_iter().zip(rets2).map(|(a, b)| if a == "any" { b } else { a }).collect();
+    // Anything that does not line up keeps the first reading.
+    let again = || -> Option<Vec<String>> {
+        let stat = body.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+        let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+        let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
+        let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
+        let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
+        let parse2 = crate::parse(&copy);
+        let names2 = crate::names(&parse2, &copy);
+        let start2 = body_start + TextSize::from(doc.len() as u32);
+        let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
+        let (_, rets2) = FileTypes::from_root(parse2.syntax(), &names2, &copy).inferred_signature(&body2);
+        (rets2.len() == rets.len()).then_some(rets2)
+    };
+    let rets = match again() {
+        Some(rets2) => rets.into_iter().zip(rets2).map(|(a, b)| if a == "any" { b } else { a }).collect(),
+        None => rets,
+    };
     Some((params, rets))
 }
 

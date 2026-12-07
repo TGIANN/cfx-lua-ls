@@ -865,6 +865,12 @@ fn generate_doc_on_a_function_header() {
     );
     let found = actions.as_array().unwrap().iter().find(|a| a["title"] == "Generate doc comment").expect("the action");
     assert_eq!(found["kind"], "refactor.rewrite");
+    // Not among the quick fixes when only those are asked for.
+    let only = c.request(
+        "textDocument/codeAction",
+        json!({ "textDocument": { "uri": URI }, "range": { "start": { "line": 0, "character": 16 }, "end": { "line": 0, "character": 16 } }, "context": { "diagnostics": [], "only": ["quickfix"] } }),
+    );
+    assert!(only.as_array().unwrap().iter().all(|a| a["title"] != "Generate doc comment"), "{only}");
     assert_eq!(found["edit"]["changes"][URI][0]["newText"], "---@param a integer\n---@param b integer\n---@return integer\n");
     c.shutdown(handle);
 }

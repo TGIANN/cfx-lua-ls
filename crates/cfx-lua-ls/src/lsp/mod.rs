@@ -199,7 +199,7 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
         }),
         inlay_hint_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(lsp_types::CodeActionProviderCapability::Options(lsp_types::CodeActionOptions {
-            code_action_kinds: Some(vec![lsp_types::CodeActionKind::QUICKFIX]),
+            code_action_kinds: Some(vec![lsp_types::CodeActionKind::QUICKFIX, lsp_types::CodeActionKind::REFACTOR_REWRITE]),
             ..Default::default()
         })),
         ..Default::default()
@@ -1207,6 +1207,15 @@ impl Server<'_> {
                     ..Default::default()
                 }));
             }
+        }
+        // `context.only`: the kinds asked for and their sub-kinds.
+        if let Some(only) = &p.context.only {
+            out.retain(|a| match a {
+                lsp_types::CodeActionOrCommand::CodeAction(a) => a.kind.as_ref().is_some_and(|k| {
+                    only.iter().any(|o| k.as_str() == o.as_str() || k.as_str().starts_with(&format!("{}.", o.as_str())))
+                }),
+                lsp_types::CodeActionOrCommand::Command(_) => true,
+            });
         }
         Some(out)
     }

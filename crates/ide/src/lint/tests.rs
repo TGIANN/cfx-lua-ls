@@ -1016,6 +1016,14 @@ print(done(1))
     assert!(super::generate_doc(&p, &n, src, at("local function done")).is_none());
     let fix = super::generate_doc(&p, &n, src, at("Log")).expect("a doc for Log");
     assert_eq!(fix.edits[0].1, "---@param ... any\n");
+    assert_eq!(fix.edits[0].0, TextRange::empty(at("function Log")));
+    // Indented, below a plain comment: at the code's line, with its indent.
+    let src = "local function outer()\n    -- adds\n    local function add(a, b)\n        return a + b\n    end\n    return add(1, 2)\nend\n";
+    let p = parse(src);
+    let n = names(&p, src);
+    let fix = super::generate_doc(&p, &n, src, TextSize::from(src.find("add(a").unwrap() as u32)).expect("a doc for add");
+    assert_eq!(fix.edits[0].1, "    ---@param a integer\n    ---@param b integer\n    ---@return integer\n");
+    assert_eq!(fix.edits[0].0, TextRange::empty(TextSize::from(src.find("    local function add").unwrap() as u32)));
 }
 
 #[test]

@@ -107,7 +107,9 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
     if lines.is_empty() {
         return None;
     }
-    let (at, indent) = line_start(text, stat.text_range().start());
+    // Right above the statement's code: below a plain `--` comment it leads with.
+    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+    let (at, indent) = line_start(text, first.text_range().start());
     let block: String = lines.iter().map(|l| format!("{indent}---{l}\n")).collect();
     Some(Fix { title: "Generate doc comment".to_string(), edits: vec![(TextRange::empty(at), block)] })
 }
