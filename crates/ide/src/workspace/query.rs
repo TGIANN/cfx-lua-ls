@@ -1902,7 +1902,7 @@ impl Workspace {
             }
             match n.kind() {
                 CALL_EXPR => {
-                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config) {
+                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config, path) {
                         push(code, range, message, None);
                     }
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
@@ -2652,6 +2652,7 @@ impl Workspace {
         overlay: &api::FileApi,
         types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
         config: &crate::lint::LintConfig,
+        path: &std::path::Path,
     ) -> Option<(&'static str, crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let callee = call.first_child()?;
@@ -2814,6 +2815,31 @@ impl Workspace {
         for (i, v) in sent.iter().enumerate() {
             let wants: Vec<&crate::luacats::DocType> = typed.iter().filter_map(|t| t.as_ref()?.get(i)?.as_ref()).collect();
             if wants.is_empty() || wants.len() != typed.len() {
+                continue;
+            }
+            // A table constructor against the handlers' table shape or class:
+            // fields it lacks, fields they do not have.
+            if v.kind() == TABLE_EXPR && wants.iter().all(|w| doc_accepts(w, "table") != Some(false)) {
+                if self.info(path).globals_unknown {
+                    continue;
+                }
+                // The handlers' classes, which the sending file need not name.
+                let root = call.ancestors().last()?;
+                let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
+                let ext = self.visible_classes(path, text, &named, &[]);
+                let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+                let found: Option<Vec<_>> = wants.iter().map(|w| types.table_against(v, w)).collect();
+                if let Some(found) = found {
+                    let want = crate::luacats::view(wants[0]);
+                    // Missing in every handler's view, or extra in every one.
+                    if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
+                        let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+                        return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but the table lacks {list}.")));
+                    }
+                    if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
+                        return Some(("fivem/event-argument-type", *range, format!("The handlers of `{shown}` take `{want}` here, which has no field `{name}`.")));
+                    }
+                }
                 continue;
             }
             let (kinds, what) = match sent_kind(v) {
@@ -3194,6 +3220,55 @@ mod tests {
         // Left alone: a fitting value, a class type (`Player`), an undocumented
         // handler, a name no doc types, one whose type partly fits.
         assert_eq!(found, ["'apple'", "5", "true", "'y'", "name"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn event_table_shapes() {
+        let root = std::env::temp_dir().join(format!("cfx-evshape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 's.lua'
+client_script 'c.lua'
+");
+        write(
+            &root,
+            "app/s.lua",
+            "---@class BuyData
+---@field id integer
+---@field amount number
+---@field note? string
+
+---@param data BuyData
+RegisterNetEvent('app:buy', function(data) print(data.id, data.amount) end)
+---@param info { name: string, count: integer }
+RegisterNetEvent('app:give', function(info) print(info.name, info.count) end)
+---@param any table
+RegisterNetEvent('app:any', function(any) print(any) end)
+",
+        );
+        let text = "TriggerServerEvent('app:buy', { id = 1 })
+TriggerServerEvent('app:buy', { id = 1, amount = 2, price = 3 })
+TriggerServerEvent('app:buy', { id = 1, amount = 2, note = 'x' })
+TriggerServerEvent('app:give', { name = 'a' })
+TriggerServerEvent('app:give', { name = 'a', count = 1 })
+TriggerServerEvent('app:give', { name = 'a', count = 1, extra = true })
+TriggerServerEvent('app:any', { x = 1 })
+local k = 'id'
+TriggerServerEvent('app:buy', { [k] = 1 })
+";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "fivem/event-argument-type")
+            .map(|l| format!("{} {}", &text[l.range], l.message.rsplit(' ').next().unwrap_or_default()))
+            .collect();
+        // Left alone: a full table, an optional field left out, a plain
+        // `table`, a computed key.
+        assert_eq!(found, ["{ id = 1 } `amount`.", "price `price`.", "{ name = 'a' } `count`.", "extra `extra`."], "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -1347,27 +1347,7 @@ impl<'a> FileTypes<'a> {
             T::Union(ps) => ps.into_iter().filter(|p| !is(p, "nil")).map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect::<Option<Vec<String>>>()?,
             _ => return None,
         };
-        let mut given: Vec<String> = Vec::new();
-        let mut pos = 0;
-        for field in table.children() {
-            match field.kind() {
-                FIELD_NAMED => given.extend(field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())),
-                FIELD_POS => {
-                    pos += 1;
-                    given.push(format!("[{pos}]"));
-                }
-                FIELD_INDEXED => {
-                    let key = field.children().next().filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token());
-                    // A computed key may be any of them.
-                    let k = key.as_ref()?;
-                    match k.kind() {
-                        NUMBER => given.push(format!("[{}]", k.text())),
-                        _ => given.push(crate::util::unquote(k.text())?.to_string()),
-                    }
-                }
-                _ => {}
-            }
-        }
+        let given = given_fields(table)?;
         let mut best: Option<(String, Vec<String>)> = None;
         for class in classes {
             let missing = self.class_missing(&class, &given)?;
@@ -1379,6 +1359,53 @@ impl<'a> FileTypes<'a> {
             }
         }
         best
+    }
+
+    /// A table constructor against a type it is sent as (an event handler's
+    /// `---@param`): the required fields it leaves out, and its named fields
+    /// the type does not have (only when it shares one with the type). A
+    /// class (another file's too) or a `{ a: T }` shape; None for anything
+    /// else, a computed key, a class with `[K]` fields.
+    pub(crate) fn table_against(&self, table: &SyntaxNode, want: &T) -> Option<TableFit> {
+        let inf = &self.inf;
+        if table.kind() != TABLE_EXPR || inf.exhausted.get() {
+            return None;
+        }
+        let given = given_fields(table)?;
+        let (missing, known): (Vec<String>, std::collections::HashSet<String>) = match non_nil(want.clone()) {
+            T::Name(c) => {
+                if inf.class_def(&c).is_some_and(|d| !d.indexes.is_empty()) {
+                    return None;
+                }
+                let missing = self.class_missing(&c, &given)?;
+                let (_, fields) = self.class_chain(&c)?;
+                (missing, fields)
+            }
+            T::Table(shape) => {
+                let mut missing = Vec::new();
+                let mut known = std::collections::HashSet::new();
+                for f in &shape {
+                    let Key::Name(n) = &f.key else { return None };
+                    known.insert(n.clone());
+                    if !f.optional && !maybe_nil(&f.ty) && !given.contains(n) {
+                        missing.push(n.clone());
+                    }
+                }
+                (missing, known)
+            }
+            _ => return None,
+        };
+        let named: Vec<SyntaxToken> = table
+            .children()
+            .filter(|f| f.kind() == FIELD_NAMED)
+            .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME))
+            .collect();
+        let excess = if named.iter().any(|t| known.contains(t.text())) {
+            named.iter().filter(|t| !known.contains(t.text())).map(|t| (t.text_range(), t.text().to_string())).collect()
+        } else {
+            Vec::new()
+        };
+        Some((missing, excess))
     }
 
     /// The required fields of a class of this file (parents included) not in
@@ -3397,6 +3424,32 @@ fn first_value_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
     let range = inf.names.decls[d].range;
     let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(range))?;
     stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)
+}
+
+/// The keys a table constructor gives (`[1]` for positional ones); None
+/// with a computed key, which may be any of them.
+fn given_fields(table: &SyntaxNode) -> Option<Vec<String>> {
+    let mut given: Vec<String> = Vec::new();
+    let mut pos = 0;
+    for field in table.children() {
+        match field.kind() {
+            FIELD_NAMED => given.extend(field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())),
+            FIELD_POS => {
+                pos += 1;
+                given.push(format!("[{pos}]"));
+            }
+            FIELD_INDEXED => {
+                let key = field.children().next().filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token());
+                let k = key.as_ref()?;
+                match k.kind() {
+                    NUMBER => given.push(format!("[{}]", k.text())),
+                    _ => given.push(crate::util::unquote(k.text())?.to_string()),
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(given)
 }
 
 /// The call giving local `d` its value: its own (`local v = f()`), or the
@@ -8135,6 +8188,9 @@ fn open_names(t: &T, out: &mut Vec<String>, inf: &Infer) {
 
 /// What a call needs to know about the function called.
 /// A class with its parents, and the `---@field` names they declare.
+/// A table against a type: the required fields it lacks, its named fields
+/// the type does not have.
+pub(crate) type TableFit = (Vec<String>, Vec<(TextRange, String)>);
 type ClassChain = (Vec<String>, std::collections::HashSet<String>);
 
 /// `T?`, `T|nil` or `nil`.
