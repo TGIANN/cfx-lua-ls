@@ -2420,6 +2420,45 @@ impl<'a> FileTypes<'a> {
         self.value_mismatch_in(e, want, false)
     }
 
+    /// What a value a doc types may be, as `type()` names it (`string`,
+    /// `number`, `boolean`, `table`, `function`; nil left out), with its type
+    /// shown; None when a member is of another kind or not known.
+    pub(crate) fn sent_kinds(&self, e: &SyntaxNode) -> Option<(Vec<&'static str>, String)> {
+        let inf = &self.inf;
+        if !self.doc_typed_value(e) {
+            return None;
+        }
+        let t = non_nil(inf.expr_type(e));
+        if inf.exhausted.get() || has_unknown(&t) || mentions_any(&t) {
+            return None;
+        }
+        let mut kinds = Vec::new();
+        for m in inf.open_aliases(members_of(&t)) {
+            let k = match &m {
+                T::Str(..) => "string",
+                T::Int(_) => "number",
+                T::Bool(_) => "boolean",
+                T::Fun(_) => "function",
+                T::Table(_) | T::Array(_) | T::Tuple(_) => "table",
+                T::Generic(g, _) if g == "table" => "table",
+                T::Name(n) => match n.as_str() {
+                    "string" => "string",
+                    "number" | "integer" => "number",
+                    "boolean" => "boolean",
+                    "function" => "function",
+                    "table" => "table",
+                    "nil" => continue,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            if !kinds.contains(&k) {
+                kinds.push(k);
+            }
+        }
+        (!kinds.is_empty()).then(|| (kinds, crate::luacats::view(&t)))
+    }
+
     /// type/no-overlap: `x == 'c'` (or `~=`) where `x` can never hold the
     /// literal: neither its declared type nor its type at the test takes it
     /// (`---@param kind 'car'|'boat'`, `kind == 'bike'`). Only a value a doc

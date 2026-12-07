@@ -251,7 +251,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/event-argument-type",
-        "A trigger sending a literal string, number or boolean, or a table constructor, where the `---@param` type of every handler of the event takes no such value (`TriggerServerEvent('shop:buy', 'apple')` to a handler documented `---@param amount integer`).",
+        "A trigger sending a literal string, number or boolean, a table constructor, or a name a doc types (none of its kinds fitting), where the `---@param` type of every handler of the event takes no such value (`TriggerServerEvent('shop:buy', 'apple')` to a handler documented `---@param amount integer`).",
     ),
     (
         "fivem/wrong-side-native",

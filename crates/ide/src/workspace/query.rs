@@ -1830,6 +1830,8 @@ impl Workspace {
             crate::assets::lints(self, parse, text, &mut |code, range, message| push(code, range, message, None));
         }
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
+        // The file's types, for a name sent with an event: built on first use.
+        let event_types = std::cell::OnceCell::new();
         let mut translations: Option<Option<usize>> = None;
         // Each plugin's own per-file state for `Plugin::translation`.
         let mut translation_state: Vec<Option<Box<dyn std::any::Any>>> = crate::plugins::ALL.iter().map(|_| None).collect();
@@ -1900,7 +1902,7 @@ impl Workspace {
             }
             match n.kind() {
                 CALL_EXPR => {
-                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay) {
+                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config) {
                         push(code, range, message, None);
                     }
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
@@ -2637,15 +2639,18 @@ impl Workspace {
     /// sender's resource without `...` and all of them agree, and no escrow
     /// resource is involved.
     #[allow(clippy::too_many_arguments)]
-    fn event_arity_lint(
+    #[allow(clippy::too_many_arguments)]
+    fn event_arity_lint<'t>(
         &self,
         q: &Q,
         cx: &Cx,
         k: &str,
-        text: &str,
-        names: &crate::Names,
+        text: &'t str,
+        names: &'t crate::Names,
         call: &cfx_lua_syntax::SyntaxNode,
         overlay: &api::FileApi,
+        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        config: &crate::lint::LintConfig,
     ) -> Option<(&'static str, crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let callee = call.first_child()?;
@@ -2803,15 +2808,28 @@ impl Workspace {
             ));
         }
         // fivem/event-argument-type: a literal or table sent where every
-        // handler's `---@param` type surely takes no such value.
+        // handler's `---@param` type surely takes no such value; a name a doc
+        // types when none of its kinds fits.
         for (i, v) in sent.iter().enumerate() {
-            let Some(kind) = sent_kind(v) else { continue };
             let wants: Vec<&crate::luacats::DocType> = typed.iter().filter_map(|t| t.as_ref()?.get(i)?.as_ref()).collect();
-            if wants.is_empty() || wants.len() != typed.len() || !wants.iter().all(|w| doc_accepts(w, kind) == Some(false)) {
+            if wants.is_empty() || wants.len() != typed.len() {
+                continue;
+            }
+            let (kinds, what) = match sent_kind(v) {
+                Some(kind) => (vec![kind], format!("a {kind}")),
+                None if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => {
+                    let root = call.ancestors().last()?;
+                    let types = types.get_or_init(|| crate::types::FileTypes::from_root(root, names, text).with_config(config));
+                    let Some((kinds, shown)) = types.sent_kinds(v) else { continue };
+                    (kinds, format!("`{shown}`"))
+                }
+                None => continue,
+            };
+            if !kinds.iter().all(|kind| wants.iter().all(|w| doc_accepts(w, kind) == Some(false))) {
                 continue;
             }
             let want = crate::luacats::view(wants[0]);
-            return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but a {kind} is sent.")));
+            return Some(("fivem/event-argument-type", v.text_range(), format!("The handlers of `{shown}` take `{want}` here, but {what} is sent.")));
         }
         None
     }
@@ -3161,7 +3179,7 @@ mod tests {
             "app/s.lua",
             "---@param amount integer\n---@param label? string\nlocal function buy(amount, label) print(amount, label) end\nRegisterNetEvent('app:buy', buy)\n---@param data table|string\nlocal function save(data) print(data) end\nRegisterNetEvent('app:save', save)\n---@param p Player\nlocal function hit(p) print(p) end\nRegisterNetEvent('app:hit', hit)\nRegisterNetEvent('app:raw', function(a) print(a) end)\n---@param n integer\nRegisterNetEvent('app:inline', function(n) print(n) end)\n",
         );
-        let text = "TriggerServerEvent('app:buy', 'apple')\nTriggerServerEvent('app:buy', 2, 5)\nTriggerServerEvent('app:buy', 2, 'ok')\nTriggerServerEvent('app:save', {})\nTriggerServerEvent('app:save', true)\nTriggerServerEvent('app:hit', 'x')\nTriggerServerEvent('app:raw', 'x')\nlocal v = 'x'\nTriggerServerEvent('app:buy', v)\nTriggerServerEvent('app:inline', 'y')\n";
+        let text = "TriggerServerEvent('app:buy', 'apple')\nTriggerServerEvent('app:buy', 2, 5)\nTriggerServerEvent('app:buy', 2, 'ok')\nTriggerServerEvent('app:save', {})\nTriggerServerEvent('app:save', true)\nTriggerServerEvent('app:hit', 'x')\nTriggerServerEvent('app:raw', 'x')\nlocal v = 'x'\nTriggerServerEvent('app:buy', v)\nTriggerServerEvent('app:inline', 'y')\n---@param name string\n---@param mixed string|number\nlocal function send(name, mixed)\n    TriggerServerEvent('app:buy', name)\n    TriggerServerEvent('app:buy', mixed)\nend\nsend('a', 1)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -3173,8 +3191,8 @@ mod tests {
             .map(|l| &text[l.range])
             .collect();
         // Left alone: a fitting value, a class type (`Player`), an undocumented
-        // handler, a value that is no literal.
-        assert_eq!(found, ["'apple'", "5", "true", "'y'"]);
+        // handler, a name no doc types, one whose type partly fits.
+        assert_eq!(found, ["'apple'", "5", "true", "'y'", "name"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
