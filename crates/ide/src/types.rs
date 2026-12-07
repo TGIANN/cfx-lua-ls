@@ -22,6 +22,12 @@ mod hover;
 const MAX_DEPTH: usize = 40;
 const FLOW_BUDGET: usize = 20_000;
 
+/// One `return` of a function, for two of its positions: whether the
+/// tested one is truthy, whether the other is set (None: not known).
+type Pair = (Option<bool>, Option<bool>);
+/// Every `return` of a function as a `Pair`; None when a count is open.
+type Pairs = Option<Vec<Pair>>;
+
 /// What an earlier statement does to a local, seen from a later read.
 enum Effect {
     /// Sets it (or declares it): the walk stops here with this type.
@@ -254,6 +260,10 @@ struct Infer<'a> {
     decls: RefCell<HashMap<usize, Option<T>>>,
     globals: RefCell<HashMap<String, Option<T>>>,
     bodies: RefCell<HashMap<TextRange, Option<Vec<T>>>>,
+    /// Per function body and two return positions: whether each `return`
+    /// gives a truthy value at the second and a non-nil one at the first
+    /// (None: not known); None when a return's count is open.
+    pairs: RefCell<HashMap<(TextRange, usize, usize), Pairs>>,
     /// The type of each expression node asked (its type depends on where it
     /// is, so the node is the key).
     exprs: RefCell<HashMap<(TextRange, cfx_lua_syntax::SyntaxKind), Option<T>>>,
@@ -2380,12 +2390,12 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         let t = inf.expr_type(e);
-        if from_call && members_of(&t).iter().all(|m| is(m, "nil")) {
+        if from_call && members_of(&inf.decl_type(d)).iter().all(|m| is(m, "nil")) {
             return false;
         }
         // `local v, err = f(); if not err then ... end`: a value tested by its
         // sibling, which the flow does not tie to it (left to `cfx.strict`).
-        if from_call && !inf.strict_nil.get() && self.sibling_tested(d, e) {
+        if from_call && !inf.strict_nil.get() && self.sibling_tested(d, e) && !inf.paired(d) {
             return false;
         }
         !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t)
@@ -3486,6 +3496,7 @@ impl<'a> Infer<'a> {
             decls: RefCell::default(),
             globals: RefCell::default(),
             bodies: RefCell::default(),
+            pairs: RefCell::default(),
             exprs: RefCell::default(),
         }
     }
@@ -4360,12 +4371,26 @@ impl<'a> Infer<'a> {
         };
         match cond.kind() {
             PAREN_EXPR => self.type_effect(&cond.first_child()?, d, truth),
-            NAME_EXPR => self.type_effect(&self.condition_alias(cond, d)?, d, truth),
+            NAME_EXPR => match self.condition_alias(cond, d) {
+                Some(a) => self.type_effect(&a, d, truth),
+                None => self.sibling_effect(cond, d, truth),
+            },
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.type_effect(&cond.first_child()?, d, !truth),
             BINARY_EXPR => {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);
                 let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+                // `err == nil` / `err ~= nil`: as `not err` / `err` for a
+                // sibling whose values are never `false`.
+                if matches!(op, EQ2 | NEQ) {
+                    let nil = |n: &SyntaxNode| n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NIL_KW);
+                    let other = if nil(&r) { Some(&l) } else if nil(&l) { Some(&r) } else { None };
+                    if let Some(o) = other.filter(|o| o.kind() == NAME_EXPR)
+                        && let Some(f) = self.sibling_effect_nil(o, d, (op == NEQ) == truth)
+                    {
+                        return Some(f);
+                    }
+                }
                 // Both sides true, or both false: what each says, a nil test
                 // included (`not x or x == ''` false: set, and not `''`).
                 let sides = |v: bool| {
@@ -4529,11 +4554,20 @@ impl<'a> Infer<'a> {
                 {
                     return Some(Effect::Fill(writes.iter().filter_map(|w| value_of(w)).collect()));
                 }
-                // `if t then return end` with `t` itself: falsy after it.
+                // `if t then return end` with `t` itself: falsy after it. Not
+                // through `local v = t and t.x` (`v` false leaves `t` open).
+                let joined = |c: &SyntaxNode| {
+                    let mut c = c.clone();
+                    while c.kind() == PAREN_EXPR && let Some(inner) = c.first_child() {
+                        c = inner;
+                    }
+                    c.kind() == BINARY_EXPR && c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                };
                 if simple
                     && writes.is_empty()
                     && cond.kind() == NAME_EXPR
                     && self.checks(&cond, d) == Some(true)
+                    && !self.condition_alias(&cond, d).is_some_and(|a| joined(&a))
                     && then.children().last().is_some_and(|l| matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT))
                 {
                     return Some(Effect::Falsy);
@@ -6279,6 +6313,170 @@ impl<'a> Infer<'a> {
     /// `local ok = x ~= nil` read as a condition (`if not ok then return end`):
     /// the test it holds, when it is about local `d`, `ok` is never written
     /// again and `d` is not written between the two.
+    /// `local v, err = f()` and a test of `err` (or `ok` of `local ok, v`):
+    /// what `f`'s own `return` statements say of `v` when the test holds as
+    /// `truth`: nil in every return that fits, or set in every one.
+    fn sibling_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
+        self.sibling_pick(cond, d, |(sib, _)| sib.is_none_or(|t| t == truth))
+    }
+
+    /// As `sibling_effect` for `err ~= nil` (`set`) / `err == nil`: a return
+    /// giving `false` there leaves the pairing unknown.
+    fn sibling_effect_nil(&self, cond: &SyntaxNode, d: usize, set: bool) -> Option<Effect> {
+        self.sibling_pick(cond, d, |(sib, _)| sib.is_none_or(|t| t == set))
+    }
+
+    fn sibling_pick(&self, cond: &SyntaxNode, d: usize, fits: impl Fn(&Pair) -> bool) -> Option<Effect> {
+        let Target::Decl(s) = self.ref_at(cond.first_token()?.text_range())?.target else { return None };
+        if s == d {
+            return None;
+        }
+        let stat = self.decl_stat(d)?;
+        if stat.kind() != LOCAL_STAT || self.decl_stat(s).as_ref() != Some(&stat) {
+            return None;
+        }
+        let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
+        let pos = |x: usize| names.iter().position(|r| r.contains_range(self.names.decls[x].range));
+        let (i, j) = (pos(d)?, pos(s)?);
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
+        let [call] = values.as_slice() else { return None };
+        // Neither name written between the declaration and the test.
+        let (from, to) = (stat.text_range().end(), cond.text_range().start());
+        let written = self.names.refs.iter().any(|r| {
+            r.range.start() >= from
+                && r.range.end() <= to
+                && matches!(r.target, Target::Decl(x) if x == d || x == s)
+                && matches!(r.access, crate::names::Access::Write | crate::names::Access::ReadWrite)
+        });
+        if written {
+            return None;
+        }
+        let body = match call.kind() {
+            CALL_EXPR => self.function_body(&call.first_child()?)?,
+            METHOD_CALL_EXPR => self.method_body(&call.first_child()?, crate::api::method_name(call)?.text())?,
+            _ => return None,
+        };
+        let key = (body.text_range(), i, j);
+        let known = self.pairs.borrow().get(&key).cloned();
+        let rows = match known {
+            Some(r) => r,
+            None => {
+                self.pairs.borrow_mut().insert(key, None);
+                let r = self.return_pairs(&body, i, j);
+                self.pairs.borrow_mut().insert(key, r.clone());
+                r
+            }
+        }?;
+        let picked: Vec<Option<bool>> = rows.iter().filter(|r| fits(r)).map(|r| r.1).collect();
+        if picked.is_empty() {
+            return None;
+        }
+        if picked.iter().all(|v| *v == Some(false)) {
+            Some(Effect::Nil)
+        } else if picked.iter().all(|v| *v == Some(true)) {
+            Some(Effect::NonNil)
+        } else {
+            None
+        }
+    }
+
+    /// For each `return` of `body` (and the end, when it can be reached):
+    /// whether position `j` is truthy and position `i` set.
+    fn return_pairs(&self, body: &SyntaxNode, i: usize, j: usize) -> Option<Vec<Pair>> {
+        let mut rows = Vec::new();
+        for r in body.descendants().filter(|n| n.kind() == RETURN_STAT) {
+            if r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() != Some(body) {
+                continue;
+            }
+            let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+            // `return g()` / `return ...` as the last value: the count is open.
+            if values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) && values.len() <= i.max(j) {
+                return None;
+            }
+            let at = |k: usize| values.get(k);
+            rows.push((at(j).map_or(Some(false), |v| self.truthy_value(v)), at(i).map_or(Some(false), |v| self.truthy_value(v).filter(|t| *t).or_else(|| self.set_value(v)))));
+        }
+        // No `return` at all: a stub its doc speaks for, not known.
+        if rows.is_empty() {
+            return None;
+        }
+        // Falling off the end returns nothing.
+        let last = body.children().find(|c| c.kind() == BLOCK).and_then(|b| b.children().last());
+        if !last.is_some_and(|l| l.kind() == RETURN_STAT) {
+            rows.push((Some(false), Some(false)));
+        }
+        Some(rows)
+    }
+
+    /// Whether a returned value is truthy: None when not known; falsy only
+    /// as a literal.
+    fn truthy_value(&self, v: &SyntaxNode) -> Option<bool> {
+        match v.kind() {
+            PAREN_EXPR => self.truthy_value(&v.first_child()?),
+            LITERAL_EXPR => match v.first_token()?.kind() {
+                NIL_KW | FALSE_KW => Some(false),
+                _ => Some(true),
+            },
+            TABLE_EXPR | FUNCTION_EXPR => Some(true),
+            _ => {
+                let t = self.expr_type(v);
+                let parts = members_of(&t);
+                // Nil only from a literal: an inferred nil may be a guess (the
+                // second value of a call not known).
+                if has_unknown(&t) || mentions_any(&t) || parts.is_empty() {
+                    None
+                } else if parts.iter().all(|m| !is(m, "nil") && !is(m, "boolean") && !matches!(m, T::Bool(false))) {
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    /// Whether a returned value is set (not nil): None when not known; nil
+    /// only as a literal.
+    fn set_value(&self, v: &SyntaxNode) -> Option<bool> {
+        if v.kind() == LITERAL_EXPR {
+            return Some(v.first_token()?.kind() != NIL_KW);
+        }
+        let t = self.expr_type(v);
+        if has_unknown(&t) || mentions_any(&t) || members_of(&t).iter().all(|m| is(m, "nil")) {
+            None
+        } else if !maybe_nil(&t) {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    /// Whether `d` of `local v, err = f()` has a sibling whose `return`
+    /// pairing with it is known (see `sibling_effect`).
+    fn paired(&self, d: usize) -> bool {
+        let Some(stat) = self.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
+        let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
+        let Some(i) = names.iter().position(|r| r.contains_range(self.names.decls[d].range)) else { return false };
+        let Some(call) = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else { return false };
+        let body = match call.kind() {
+            CALL_EXPR => call.first_child().and_then(|c| self.function_body(&c)),
+            METHOD_CALL_EXPR => call.first_child().and_then(|c| self.method_body(&c, crate::api::method_name(&call)?.text())),
+            _ => None,
+        };
+        let Some(body) = body else { return false };
+        (0..names.len()).filter(|j| *j != i).all(|j| {
+            let key = (body.text_range(), i, j);
+            let known = self.pairs.borrow().get(&key).cloned();
+            let rows = known.unwrap_or_else(|| {
+                self.pairs.borrow_mut().insert(key, None);
+                let r = self.return_pairs(&body, i, j);
+                self.pairs.borrow_mut().insert(key, r.clone());
+                r
+            });
+            // Known when no row leaves the test or the value open.
+            rows.is_some_and(|rows| rows.iter().all(|(a, b)| a.is_some() && b.is_some()))
+        })
+    }
+
     fn condition_alias(&self, cond: &SyntaxNode, d: usize) -> Option<SyntaxNode> {
         let Target::Decl(a) = self.ref_at(cond.first_token()?.text_range())?.target else { return None };
         if a == d || self.written_decls().contains(&a) {

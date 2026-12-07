@@ -881,6 +881,46 @@ f()
 }
 
 #[test]
+fn values_paired_by_their_returns() {
+    let src = "---@class Item
+---@field name string
+
+---@return Item?
+---@return string? err
+local function find(id)
+    if id == 0 then return nil, 'none' end
+    return { name = 'a' }, nil
+end
+
+---@return table? state
+local function G(e)
+    return e and e.state
+end
+
+local function use(id)
+    local it, err = find(id)
+    if err then return end
+    print(it.name)
+    local a, e2 = find(id)
+    if not e2 then return end
+    print(a.name)
+    local b, e3 = find(id)
+    if e3 ~= nil then print(b.name) end
+    local c, e4 = find(id)
+    if e4 == nil then print(c.name) end
+    local s = G(id)
+    local stored = s and s.x
+    if stored then return stored end
+    if s and id then s:set() end
+end
+use(1)
+";
+    let f = codes(src);
+    // The test of `err` says `it` is set; `not e2` false and `e3 ~= nil` say nil.
+    assert_eq!(only(&f, "need-check-nil"), ["a", "b"], "{f:?}");
+}
+
+#[test]
 fn comparisons_that_never_hold() {
     let src = "---@class V1
 ---@field kind 'car'|'boat'
