@@ -270,6 +270,37 @@ struct Infer<'a> {
     exprs: RefCell<HashMap<(TextRange, cfx_lua_syntax::SyntaxKind), Option<T>>>,
 }
 
+/// A parameter of an inferred signature: its name, type and whether a call
+/// leaves it out (`name?`).
+pub type InferredParam = (String, String, bool);
+
+/// The doc a function at `body_start` (its `FUNC_BODY`) lacks, from what
+/// the file shows: each parameter from the calls of it in the file (the
+/// union of what they pass, `any` when not known or wider than three
+/// types), its returns from its `return` statements. `self` is left out.
+pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: TextSize) -> Option<(Vec<InferredParam>, Vec<String>)> {
+    let root = parse.syntax();
+    let body = root.descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == body_start)?;
+    let (params, rets) = FileTypes::from_root(root, names, text).inferred_signature(&body);
+    if !rets.iter().any(|r| r == "any") || params.iter().all(|p| p.1 == "any") {
+        return Some((params, rets));
+    }
+    // The returns again with the parameters typed: the doc lines put above the
+    // function's first line in a copy of the text.
+    let stat = body.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+    let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
+    let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
+    let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
+    let parse2 = crate::parse(&copy);
+    let names2 = crate::names(&parse2, &copy);
+    let start2 = body_start + TextSize::from(doc.len() as u32);
+    let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
+    let (_, rets2) = FileTypes::from_root(parse2.syntax(), &names2, &copy).inferred_signature(&body2);
+    let rets = rets.into_iter().zip(rets2).map(|(a, b)| if a == "any" { b } else { a }).collect();
+    Some((params, rets))
+}
+
 /// The type of the name (or `function` keyword) at `offset`, LuaLS style.
 pub fn type_at(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<String> {
     type_at_with(parse, names, text, offset, &TypeSettings::default())
@@ -1395,6 +1426,89 @@ impl<'a> FileTypes<'a> {
             }
         }
         best
+    }
+
+    fn inferred_signature(&self, body: &SyntaxNode) -> (Vec<InferredParam>, Vec<String>) {
+        let inf = &self.inf;
+        let params: Vec<String> = body
+            .children()
+            .filter(|c| c.kind() == PARAM_LIST)
+            .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
+            .filter_map(|p| p.first_token().map(|t| t.text().to_string()))
+            .collect();
+        let mut seen: Vec<Vec<T>> = vec![Vec::new(); params.len()];
+        let mut open = vec![false; params.len()];
+        let mut short = vec![false; params.len()];
+        for call in inf.root.descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
+            let Some(callee) = call.first_child() else { continue };
+            let target = match call.kind() {
+                CALL_EXPR => inf.function_body(&callee),
+                _ => crate::api::method_name(&call).and_then(|m| inf.method_body(&callee, m.text())).filter(|b| !inf.dot_defined(b)),
+            };
+            // `A.m(obj, x)` on `function A:m(x)`: its arguments are shifted.
+            let colon = body.parent().is_some_and(|h| h.kind() == FUNCTION_STAT) && !inf.dot_defined(body);
+            if target.as_ref() != Some(body) || (call.kind() == CALL_EXPR && colon) {
+                continue;
+            }
+            let Some(list) = call.children().find(|c| c.kind() == ARG_LIST) else { continue };
+            let args: Vec<SyntaxNode> = if list.first_token().is_some_and(|t| t.kind() == L_PAREN) { list.children().collect() } else { vec![list.clone()] };
+            for k in 0..params.len() {
+                match args.get(k) {
+                    // `f(g())`: the rest may be anything.
+                    Some(a) if k + 1 == args.len() && matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) => open[k] = true,
+                    Some(a) => seen[k].push(widen_deep(&inf.expr_type(a))),
+                    None if args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) => open[k] = true,
+                    None => short[k] = true,
+                }
+            }
+        }
+        let shown = |t: &T| -> Option<String> {
+            let parts = members_of(&non_nil(t.clone()));
+            if parts.is_empty() || has_unknown(t) || mentions_any(t) || parts.len() > 3 {
+                return None;
+            }
+            let v = crate::luacats::view(&non_nil(t.clone()));
+            (!v.contains('\n') && v.len() <= 60).then_some(v)
+        };
+        let params = params
+            .into_iter()
+            .enumerate()
+            .map(|(k, p)| {
+                if p == "..." || open[k] || seen[k].is_empty() {
+                    return (p, "any".to_string(), false);
+                }
+                let mut t = union(seen[k].clone());
+                // `1` and `0.5` passed: a `number`.
+                if members_of(&t).iter().any(|m| is(m, "number")) {
+                    t = union(members_of(&t).into_iter().filter(|m| !is(m, "integer")).collect());
+                }
+                let optional = short[k] || maybe_nil(&t);
+                match shown(&t) {
+                    Some(v) => (p, v, optional),
+                    None => (p, "any".to_string(), false),
+                }
+            })
+            .collect();
+        let returns = body.descendants().any(|n| {
+            n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body) && n.children().any(|c| c.kind() == EXPR_LIST)
+        });
+        let rets = if returns {
+            inf.body_returns(body)
+                .iter()
+                .map(|t| {
+                    let w = widen_deep(t);
+                    match shown(&w) {
+                        Some(v) if maybe_nil(&w) => format!("{v}?"),
+                        Some(v) => v,
+                        None if members_of(&w).iter().all(|m| is(m, "nil")) && !has_unknown(&w) => "nil".to_string(),
+                        None => "any".to_string(),
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        (params, rets)
     }
 
     /// A table constructor against a type it is sent as (an event handler's

@@ -856,6 +856,20 @@ f()
 }
 
 #[test]
+fn generate_doc_on_a_function_header() {
+    let (mut c, handle) = Client::start(json!({}));
+    open(&c, URI, "local function add(a, b)\n    return a + b\nend\nprint(add(1, 2))\n");
+    let actions = c.request(
+        "textDocument/codeAction",
+        json!({ "textDocument": { "uri": URI }, "range": { "start": { "line": 0, "character": 16 }, "end": { "line": 0, "character": 16 } }, "context": { "diagnostics": [] } }),
+    );
+    let found = actions.as_array().unwrap().iter().find(|a| a["title"] == "Generate doc comment").expect("the action");
+    assert_eq!(found["kind"], "refactor.rewrite");
+    assert_eq!(found["edit"]["changes"][URI][0]["newText"], "---@param a integer\n---@param b integer\n---@return integer\n");
+    c.shutdown(handle);
+}
+
+#[test]
 fn spell_add_word_only_for_clients_that_run_it() {
     let (mut c, handle) = Client::start(json!({}));
     c.notify(

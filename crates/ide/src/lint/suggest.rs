@@ -80,6 +80,38 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
     out
 }
 
+/// "Generate doc comment" on the header of a function with no `---` lines
+/// above it (`function f(a)`, `local function f(a)`, `M.f = function(a)`):
+/// `---@param` / `---@return` lines with the types the file shows.
+pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+    let root = parse.syntax();
+    let tok = root.token_at_offset(offset).right_biased()?;
+    let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+    let body = stat.descendants().find(|n| n.kind() == FUNC_BODY)?;
+    // `local f = function(a)` / `M.f = function(a)`: the value is the function.
+    if matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT) && body.parent().and_then(|f| f.parent()).and_then(|l| l.parent()).as_ref() != Some(&stat) {
+        return None;
+    }
+    // Only on the header: the statement's start to the end of its parameters.
+    let header_end = body.children().find(|c| c.kind() == PARAM_LIST).map_or(body.text_range().start(), |l| l.text_range().end());
+    if offset > header_end {
+        return None;
+    }
+    // Documented: `---` lines lead the statement (inside it, as its leading
+    // comments, or right above it).
+    let leading = stat.children_with_tokens().map_while(|e| e.into_token()).take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
+    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---")) || doc_start(text, stat.text_range().start()) != stat.text_range().start() {
+        return None;
+    }
+    let lines = crate::doc_complete::doc_lines(parse, names, text, &body);
+    if lines.is_empty() {
+        return None;
+    }
+    let (at, indent) = line_start(text, stat.text_range().start());
+    let block: String = lines.iter().map(|l| format!("{indent}---{l}\n")).collect();
+    Some(Fix { title: "Generate doc comment".to_string(), edits: vec![(TextRange::empty(at), block)] })
+}
+
 /// The value a `local` / assignment statement gives the target `t`.
 fn assigned_value(t: &SyntaxNode) -> Option<SyntaxNode> {
     let stat = t.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;

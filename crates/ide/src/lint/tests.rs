@@ -984,6 +984,41 @@ f(1)
 }
 
 #[test]
+fn doc_generated_from_the_file() {
+    let src = "---@class Car
+---@field speed number
+
+local function price(car, tax, label)
+    if not label then return nil end
+    return car.speed * tax
+end
+
+---@type Car
+local car = { speed = 1 }
+price(car, 2, 'a')
+price(car, 0.5)
+
+function Log(...)
+    print(...)
+end
+
+---@param x number
+local function done(x) return x end
+print(done(1))
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let fix = super::generate_doc(&p, &n, src, at("local function price")).expect("a doc for price");
+    assert_eq!(fix.edits[0].1, "---@param car Car\n---@param tax number\n---@param label? string\n---@return number?\n");
+    // Not inside the body, not on a documented function.
+    assert!(super::generate_doc(&p, &n, src, at("return car.speed")).is_none());
+    assert!(super::generate_doc(&p, &n, src, at("local function done")).is_none());
+    let fix = super::generate_doc(&p, &n, src, at("Log")).expect("a doc for Log");
+    assert_eq!(fix.edits[0].1, "---@param ... any\n");
+}
+
+#[test]
 fn callbacks_held_to_the_function_type() {
     let src = "---@param cb fun(id: number, name: string): boolean
 local function each(cb) return cb(1, 'a') end

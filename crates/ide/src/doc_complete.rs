@@ -106,7 +106,7 @@ pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSiz
     let after = line.strip_prefix("---")?;
     // `---` / `--- ` above a function: its doc lines.
     if after.trim().is_empty() {
-        return function_doc(&root, offset).map(|c| vec![c]);
+        return function_doc(parse, names, text, offset).map(|c| vec![c]);
     }
     let body = after.trim_start().strip_prefix('@')?;
     let tag_len = body.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
@@ -415,27 +415,33 @@ fn visible_locals(parse: &Parse, names: &Names, offset: TextSize, word: &str) ->
 
 /// `---|` above a function: `---@param` lines for its parameters and a
 /// `---@return`, as one snippet.
-fn function_doc(root: &SyntaxNode, offset: TextSize) -> Option<Completion> {
-    let body = next_function(root, offset)?;
+fn function_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Completion> {
+    let root = parse.syntax();
+    let body = next_function(&root, offset)?;
     // Only the function right below the comment.
     let holder = body.parent()?;
     let stat = holder.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
     if !stat.text_range().contains(offset) && stat.text_range().start() < offset {
         return None;
     }
-    let mut lines: Vec<String> = params(&body).into_iter().filter(|p| p != "self").map(|p| format!("@param {p} any")).collect();
-    let returns = body.descendants().any(|n| {
-        n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(&body) && n.children().any(|c| c.kind() == EXPR_LIST)
-    });
-    if returns {
-        lines.push("@return any".to_string());
-    }
+    // The types the file shows (its calls, its `return` statements), else `any`.
+    let lines = doc_lines(parse, names, text, &body);
     if lines.is_empty() {
         return None;
     }
     let mut c = item(lines.join("\n---"), CompletionKind::Snippet);
     c.detail = Some("doc comment".to_string());
     Some(c)
+}
+
+/// `@param` / `@return` lines (without `---`) for a function's doc block.
+pub(crate) fn doc_lines(parse: &Parse, names: &Names, text: &str, body: &SyntaxNode) -> Vec<String> {
+    let Some((ps, rets)) = crate::types::inferred_signature(parse, names, text, body.text_range().start()) else {
+        return params(body).into_iter().filter(|p| p != "self").map(|p| format!("@param {p} any")).collect();
+    };
+    let mut lines: Vec<String> = ps.into_iter().map(|(p, t, opt)| format!("@param {p}{} {t}", if opt { "?" } else { "" })).collect();
+    lines.extend(rets.into_iter().map(|r| format!("@return {r}")));
+    lines
 }
 
 #[cfg(test)]

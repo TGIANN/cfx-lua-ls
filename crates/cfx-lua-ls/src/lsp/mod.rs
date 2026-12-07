@@ -1132,6 +1132,22 @@ impl Server<'_> {
                 }
             }
         }
+        // On an undocumented function's header: its doc block, typed from the file.
+        if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
+            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start())
+        {
+            let edits = fix
+                .edits
+                .iter()
+                .map(|(r, t)| TextEdit { range: convert::range(&doc.index, *r, self.encoding), new_text: t.clone() })
+                .collect();
+            out.push(lsp_types::CodeActionOrCommand::CodeAction(lsp_types::CodeAction {
+                title: fix.title,
+                kind: Some(lsp_types::CodeActionKind::REFACTOR_REWRITE),
+                edit: Some(edit(edits)),
+                ..Default::default()
+            }));
+        }
         // spell-check, as LuaLS's `solveSpell`: add the word to `Lua.spell.dict`
         // (a client command, offered to clients that run it), then the
         // dictionary's closest words.
