@@ -5861,7 +5861,15 @@ impl<'a> Infer<'a> {
         if !matches!(value.kind(), BINARY_EXPR | UNARY_EXPR | PAREN_EXPR | NAME_EXPR) {
             return None;
         }
-        let (from, to) = (value.text_range().end(), cond.text_range().start());
+        // From the test to its use, or over the whole of a loop the use is in
+        // and the test is not: `d` written late in the loop reaches the next turn.
+        let outer = cond
+            .ancestors()
+            .filter(|n| matches!(n.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT))
+            .filter(|n| !n.text_range().contains_range(value.text_range()))
+            .last();
+        let from = value.text_range().end();
+        let to = outer.map_or(cond.text_range().start(), |l| l.text_range().end());
         let refs = &self.names.refs;
         let start = refs.partition_point(|r| r.range.start() < from);
         let written = refs[start..].iter().take_while(|r| r.range.start() < to).any(|r| r.target == Target::Decl(d) && r.access == Access::Write);

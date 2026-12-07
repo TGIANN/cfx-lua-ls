@@ -10,7 +10,7 @@
 //! so deep chains and nested tables stay cheap.
 
 use crate::luacats::{DocType, Key, Tag};
-use crate::names::{Names, Target};
+use crate::names::{DeclKind, Names, Target};
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
@@ -188,7 +188,8 @@ pub struct FileApi {
     pub name_strings: Vec<String>,
     /// Tables handed to a function that may add fields to them (`Merge(Config,
     /// t)`, `setmetatable(Config, mt)`, `rawset`): not a Lua or FiveM library
-    /// function that only reads them.
+    /// function that only reads them. Also the object of a method that writes
+    /// `self[k] = v`.
     pub passed: Vec<Ref>,
     /// The `---@class` blocks of the file.
     pub classes: Vec<ClassDef>,
@@ -854,6 +855,15 @@ impl Builder<'_> {
                             }
                         }
                     }
+                    // `self[k] = v` in `function cache:set(k, v)`: cache gets
+                    // fields by a computed key.
+                    if path.last().is_some_and(|f| f == "[]")
+                        && let Owner::Local(d) = &owner
+                        && let Some(object) = self.self_object(*d)
+                    {
+                        let r = path[..path.len() - 1].iter().fold(object, |r, f| Ref::Field(Box::new(r), f.clone()));
+                        self.api.passed.push(r);
+                    }
                     self.def(owner, path, value, offset, n);
                 }
             }
@@ -938,7 +948,13 @@ impl Builder<'_> {
             if !matches!(a.kind(), NAME_EXPR | INDEX_EXPR) {
                 continue;
             }
-            let r = self.reference(&a, 0);
+            let mut r = self.reference(&a, 0);
+            // `rawset(self, k, v)` in a method: the method's object.
+            if let Ref::Local(d) = r
+                && let Some(object) = self.self_object(d)
+            {
+                r = object;
+            }
             if matches!(r, Ref::Global(_) | Ref::Local(_) | Ref::Field(..)) {
                 self.api.passed.push(r);
             }
@@ -997,6 +1013,19 @@ impl Builder<'_> {
             return r.clone();
         }
         Ref::Local(d)
+    }
+
+    /// The object of `function obj:m()` that local `d`, its `self`, stands for.
+    fn self_object(&self, d: u32) -> Option<Ref> {
+        let decl = self.names.decls.get(d as usize).filter(|x| x.kind == DeclKind::SelfParam)?;
+        match decl.self_of? {
+            Target::Decl(o) => Some(self.local_ref(o as u32)),
+            // The object's name: the last reference before the `:`.
+            Target::Global => {
+                let r = self.names.refs.iter().rev().find(|r| r.range.end() <= decl.range.start())?;
+                Some(Ref::Global(self.text[r.range].to_string()))
+            }
+        }
     }
 
     /// The function a `function () end` expression is.
