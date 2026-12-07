@@ -1676,19 +1676,28 @@ impl<'a> FileTypes<'a> {
             // `---@param sh Circle|Square`, `sh.radius`: a field only some of
             // the classes have (`cfx.strict`; `sh.kind == 'circle'` narrows
             // first).
+            // A basic member has no fields but a string's library functions
+            // (`Box|string`, `res.v` after `pcall` without testing `ok`).
             if let T::Union(ms) = &ot
                 && inf.ts_strict.get()
-                && let Some(chains_of) = ms.iter().map(|m| match m {
-                    T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c),
-                    _ => None,
-                }).collect::<Option<Vec<ClassChain>>>()
-            {
-                let lacking: Vec<&ClassChain> = chains_of.iter().filter(|(_, fields)| !fields.contains(field.text())).collect();
-                if !lacking.is_empty() && lacking.len() < chains_of.len() {
-                    let names: Vec<String> = lacking.iter().flat_map(|(chain, _)| chain.iter().cloned()).collect();
-                    if !hidden(field.text(), &names) {
-                        out.push((field.text_range(), names));
+                && let Some(rows) = inf.open_aliases(ms.clone()).iter().map(|m| match m {
+                    T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c).map(|(chain, fields)| (chain, fields.contains(field.text()), false)),
+                    m if basic(m) => {
+                        let stringy = matches!(m, T::Str(..)) || is(m, "string");
+                        let has = stringy && !crate::library::library().get(&format!("string.{}", field.text())).is_empty();
+                        Some((vec![crate::luacats::view(&widen(m))], has, true))
                     }
+                    _ => None,
+                }).collect::<Option<Vec<(Vec<String>, bool, bool)>>>()
+            {
+                // A write of the name may be on one of the classes; no write gives
+                // a string or a number a field.
+                let lacking: Vec<&(Vec<String>, bool, bool)> = rows.iter().filter(|(_, has, _)| !has).collect();
+                let classes: Vec<String> = lacking.iter().filter(|r| !r.2).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
+                let open = !classes.is_empty() && hidden(field.text(), &classes);
+                if !lacking.is_empty() && lacking.len() < rows.len() && (!open || lacking.iter().any(|r| r.2)) {
+                    let names: Vec<String> = lacking.iter().filter(|r| r.2 || !open).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
+                    out.push((field.text_range(), names));
                 }
                 continue;
             }
@@ -6696,6 +6705,20 @@ impl<'a> Infer<'a> {
         if written {
             return None;
         }
+        // `local ok, res = pcall(f)` (`cfx.strict`): `ok` true leaves what `f`
+        // returns, false the error, which may be any value `error()` was given.
+        if (i, j) == (1, 0)
+            && !nil_test
+            && let Some(rs) = self.pcall_rets(call)
+        {
+            let r = rs.first().cloned().unwrap_or_else(|| name("nil"));
+            let stringy = members_of(&r).iter().any(|m| is(m, "string") || matches!(m, T::Str(..)) || has_unknown(m) || mentions_any(m));
+            return match (fits(&(Some(true), None, false)), fits(&(Some(false), None, false))) {
+                (true, false) if !stringy && self.ts_strict.get() => Some(Effect::Exclude(name("string"))),
+                (false, true) => Some(Effect::Also(vec![unknown()])),
+                _ => None,
+            };
+        }
         let rows = self.call_pairs(call, i, j)?;
         // `err ~= nil` holds for a `false` too: no pairing then.
         if nil_test && rows.iter().any(|r| r.2) {
@@ -7171,14 +7194,25 @@ impl<'a> Infer<'a> {
                     return vec![name(&c)];
                 }
                 "pcall" | "xpcall" => {
-                    let Some(f) = args.first() else { return vec![name("boolean")] };
+                    if args.is_empty() {
+                        return vec![name("boolean")];
+                    }
                     let mut out = vec![name("boolean")];
-                    let ext = || {
-                        let (fs, _) = self.pcall_funs(call)?;
-                        let first = fs.last()?.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>();
-                        fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first).then_some(first)
-                    };
-                    let inner = self.callable_returns(f).or_else(ext).unwrap_or_else(|| vec![name("any")]);
+                    let inner = self.pcall_rets(call);
+                    // `cfx.strict`: the second value is the error when `ok` is false
+                    // (a message, or what `error()` was given); `if ok` takes it out.
+                    if self.ts_strict.get()
+                        // Not for a function that gives nothing (or only nil) first.
+                        && let Some(rs) = inner.as_ref().filter(|rs| {
+                            !rs.iter().any(has_unknown) && !rs.iter().any(mentions_any) && rs.first().is_some_and(|r| !members_of(r).iter().all(|m| is(m, "nil")))
+                        })
+                    {
+                        let first = rs.first().cloned().unwrap_or_else(|| name("nil"));
+                        out.push(union(vec![first, name("string")]));
+                        out.extend(rs.iter().skip(1).cloned());
+                        return out;
+                    }
+                    let inner = inner.unwrap_or_else(|| vec![name("any")]);
                     out.extend(if inner.is_empty() { vec![name("any")] } else { inner });
                     return out;
                 }
@@ -7314,6 +7348,39 @@ impl<'a> Infer<'a> {
                 .map(|k| union(all.iter().map(|r| r.get(k).map_or_else(|| name("nil"), resolved)).collect()))
                 .collect(),
         )
+    }
+
+    /// What `f` of `pcall(f, ...)` / `xpcall(f, h, ...)` returns: a function
+    /// of this file, or another file's documented one.
+    fn pcall_rets(&self, call: &SyntaxNode) -> Option<Vec<T>> {
+        if !matches!(self.builtin(&call.first_child()?).as_ref(), "pcall" | "xpcall") {
+            return None;
+        }
+        let f = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
+        // A `---@generic` function's returns depend on the arguments.
+        if let Some(info) = self.callee_info(&f) {
+            return info.generics.is_empty().then_some(info.rets);
+        }
+        self.callable_returns(&f).or_else(|| {
+            let (fs, _) = self.pcall_funs(call)?;
+            let first = fs.last()?.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>();
+            // No returns kept: not known (`ext_calls` drops them when the
+            // value may be another function), not "returns nothing".
+            if first.is_empty() || !fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first) {
+                return None;
+            }
+            // A name this file cannot resolve (a `---@generic T`) is unknown.
+            Some(
+                first
+                    .iter()
+                    .map(|t| {
+                        let mut open = Vec::new();
+                        open_names(t, &mut open, self);
+                        if open.is_empty() { t.clone() } else { unknown() }
+                    })
+                    .collect(),
+            )
+        })
     }
 
     /// What calling the value of `f` returns, arguments not considered.

@@ -60,9 +60,11 @@ block that leaves something out), nil checked against declared types (as
 `type.weakNilCheck: false`) and table shapes checked field by field (as
 `type.checkTableShape: true`), and the checks only TypeScript makes: a table
 constructor given for a class with a field the class does not have (the
-excess property check, `inject-field`), a field only some classes of a union
-have and a field of a number, boolean or string on any value
-(`undefined-field`). A rule's own `diagnostics.severity`,
+excess property check, `inject-field`), a field only some members of a union
+have (classes, or a class with a number, boolean or string: `Box|string`) and
+a field of a number, boolean or string on any value (`undefined-field`), and
+the second value of `pcall(f)` typed as what `f` returns or the error
+(`Box|string`) until `ok` is tested. A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`

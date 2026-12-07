@@ -2131,7 +2131,9 @@ impl Workspace {
                 files.iter().all(|f| *f == k.as_str()) || (!files.contains(&k.as_str()) && !files.iter().any(unread))
             };
             for (range, chain) in found {
-                if !elsewhere.contains(&text[range]) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
+                // Lacking only on a string, number or boolean member: no write anywhere gives it one.
+                let basic = !chain.is_empty() && chain.iter().all(|c| matches!(c.as_str(), "string" | "number" | "integer" | "boolean"));
+                if (basic || !elsewhere.contains(&text[range])) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
@@ -3911,6 +3913,33 @@ Set('on', 'x')
             .collect();
         // Only the use no test of `f` / `g` guards.
         assert_eq!(found, [3]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pcall_results() {
+        let root = std::env::temp_dir().join(format!("cfx-pcallres-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'lib.lua', 's.lua' }\n");
+        write(&root, "app/lib.lua", "---@class Box\n---@field v string\nBox = {}\n");
+        let text = "---@param id integer\n---@return Box\nlocal function get(id) return setmetatable({ v = tostring(id) }, Box) end\n\n---@param x Box|number\nlocal function use(x)\n    local ok, res = pcall(get, 1)\n    print(res.v)\n    if ok then print(res.v) end\n    if not ok then print(res.message) return end\n    print(res.v, x.v)\nend\nreturn use\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lines = |config: &crate::lint::LintConfig| -> Vec<(usize, String)> {
+            crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, config)
+                .into_iter()
+                .filter(|l| l.code == "undefined-field")
+                .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, text[l.range].to_string()))
+                .collect()
+        };
+        // The failure branch holds the error, whatever `error()` was given.
+        assert_eq!(lines(&crate::lint::LintConfig::default()), []);
+        // `cfx.strict`: `res` is `Box|string` until `ok` is tested; a field
+        // a basic member lacks.
+        let strict = crate::lint::LintConfig { strict: true, ..Default::default() };
+        assert_eq!(lines(&strict), [(8, "v".to_string()), (11, "v".to_string())]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
