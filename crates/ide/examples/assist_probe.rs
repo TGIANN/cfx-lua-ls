@@ -1,11 +1,12 @@
 //! Times hover, completion and signature help apart, without the workspace, at
 //! every 997th character as the gate does, and prints the slowest positions:
 //! `cargo run --release -p cfx-lua-ide --example assist_probe -- <folder>...`.
-//! `ASSIST_AT=<file>:<offset>` times only that position, 20 times.
+//! `ASSIST_AT=<file>:<offset>` times only that position, 20 times (field
+//! references too).
 
 use cfx_lua_ide::library::Game;
 use cfx_lua_ide::manifest::FileSide;
-use cfx_lua_ide::{FileCtx, TextSize, complete, hover, is_escrow, names, parse, signature_help};
+use cfx_lua_ide::{FileCtx, TextSize, complete, field_references, hover, is_escrow, names, parse, signature_help};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -30,13 +31,14 @@ fn main() {
         let text = std::fs::read_to_string(file).unwrap();
         let (p, n) = (parse(&text), names(&parse(&text), &text));
         let at = TextSize::from(off.parse::<u32>().unwrap());
-        for (name, f) in [("hover", 0), ("complete", 1), ("signature", 2)] {
+        for (name, f) in [("hover", 0), ("complete", 1), ("signature", 2), ("field references", 3)] {
             let t = Instant::now();
             for _ in 0..20 {
                 match f {
                     0 => drop(hover(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
                     1 => drop(complete(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Client))),
-                    _ => drop(signature_help(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
+                    2 => drop(signature_help(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
+                    _ => drop(field_references(&p, &n, at)),
                 }
             }
             println!("{name}: {:?} per call", t.elapsed() / 20);

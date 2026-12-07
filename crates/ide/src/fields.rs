@@ -286,11 +286,13 @@ pub fn field_references(parse: &Parse, names: &Names, offset: TextSize) -> Optio
     if let (Base::Global(g), []) = (&at.owner.0, at.owner.1.as_slice())
         && g == "_G"
     {
+        // The text once: a slice of the tree's text walks its tokens each time.
+        let text = root.to_string();
         out.extend(
             names
                 .refs
                 .iter()
-                .filter(|r| r.target == Target::Global && root.text().slice(r.range) == at.field.as_str())
+                .filter(|r| r.target == Target::Global && text[r.range] == at.field)
                 .map(|r| (r.range, matches!(r.access, crate::names::Access::Write | crate::names::Access::ReadWrite))),
         );
     }
@@ -455,6 +457,15 @@ mod tests {
             out.replace_range(std::ops::Range::<usize>::from(r), new);
         }
         Ok(out)
+    }
+
+    #[test]
+    fn g_field_is_the_global() {
+        // `_G.Foo` and the global `Foo`, from either spelling; not `Food`.
+        let text = "_G.Foo = 1\nprint(Foo, Food)\nFoo = 2\n";
+        let want = ["Foo", "Foo", "Foo"];
+        assert_eq!(refs(text, "Foo = 1"), want);
+        assert_eq!(refs(text, "Foo, "), want);
     }
 
     #[test]
