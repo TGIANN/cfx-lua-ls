@@ -881,6 +881,35 @@ f()
 }
 
 #[test]
+fn unchecked_indexed_access() {
+    // `cfx.noUncheckedIndexedAccess`: a map read by a computed key may find
+    // no entry; arrays and literal keys are left alone.
+    let src = "---@class MI
+---@field n number
+
+---@type table<string, MI>
+local byName = {}
+---@type MI[]
+local list = {}
+---@param k string
+local function f(k)
+    local a = byName[k]
+    local b = byName[k]
+    if not b then return end
+    local c = list[1]
+    for i = 1, #list do local d = list[i]; print(d.n) end
+    local e = byName.fixed
+    print(a.n, b.n, c.n, e.n)
+end
+f('x')
+";
+    assert_eq!(only(&codes(src), "need-check-nil"), Vec::<&str>::new());
+    let config = crate::lint::LintConfig { unchecked_index: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "need-check-nil"), ["a"], "{f:?}");
+}
+
+#[test]
 fn doc_typed_names_are_checked_when_no_member_fits() {
     let src = "---@class GA
 ---@field n number

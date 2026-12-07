@@ -63,6 +63,16 @@ given for a class with a field the class does not have, as TypeScript's
 excess property check). A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
+## `cfx.noUncheckedIndexedAccess`
+
+`true` makes `local v = map[k]` (a key that is not a literal, on a
+`table<K, V>`, a `{ [K]: V }` or a class with `---@field [K] V`) a `V` that may
+be nil, so `need-check-nil` asks for a check before `v.x`, as TypeScript's
+`noUncheckedIndexedAccess`. Arrays (`T[]`) are left out: `t[i]` in
+`for i = 1, #t` is set. Not part of `cfx.strict` (in TypeScript neither): a
+read that the code knows is there (`R[key]` for a key taken from `R`) warns
+too. Off by default.
+
 ## `runtime.version`
 
 `"Lua 5.4"` (the default) reads files as CfxLua 5.4: FiveM for GTA V Legacy,

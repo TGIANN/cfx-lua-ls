@@ -246,6 +246,7 @@ struct Infer<'a> {
     weak_union: Cell<bool>,
     number_to_integer: Cell<bool>,
     table_shape: Cell<bool>,
+    unchecked_index: Cell<bool>,
     /// Answers already worked out; `None` while one is being worked out, so a
     /// cycle (`local function f() return f() end`) ends as `unknown`.
     decls: RefCell<HashMap<usize, Option<T>>>,
@@ -597,6 +598,7 @@ impl<'a> FileTypes<'a> {
         self.inf.weak_union.set(c.weak_union_check);
         self.inf.number_to_integer.set(c.cast_number_to_integer);
         self.inf.table_shape.set(c.check_table_shape);
+        self.inf.unchecked_index.set(c.unchecked_index);
         *self.inf.special.borrow_mut() = c.special.clone();
         self
     }
@@ -2324,7 +2326,9 @@ impl<'a> FileTypes<'a> {
         let from_call = !declared
             && decl.kind == DeclKind::Local
             && first_value_of(inf, d).is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) && (inf.strict_nil.get() || inf.documented_call(&v)));
-        if !(declared || from_call) || !maybe_nil(&inf.decl_type(d)) {
+        // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` (see `decl_type`).
+        let from_index = !declared && decl.kind == DeclKind::Local && inf.unchecked_index.get() && first_value_of(inf, d).is_some_and(|v| inf.map_read(&v));
+        if !(declared || from_call || from_index) || !maybe_nil(&inf.decl_type(d)) {
             return false;
         }
         let t = inf.expr_type(e);
@@ -3327,6 +3331,7 @@ impl<'a> Infer<'a> {
             weak_union: Cell::new(false),
             number_to_integer: Cell::new(false),
             table_shape: Cell::new(false),
+            unchecked_index: Cell::new(false),
             decls: RefCell::default(),
             globals: RefCell::default(),
             bodies: RefCell::default(),
@@ -3602,7 +3607,12 @@ impl<'a> Infer<'a> {
                 }
                 let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 if !values.is_empty() {
-                    return self.value_at(&values, i);
+                    let t = self.value_at(&values, i);
+                    // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` may find no entry.
+                    if self.unchecked_index.get() && values.get(i).is_some_and(|v| self.map_read(v)) && !has_unknown(&t) && !mentions_any(&t) {
+                        return union(vec![t, name("nil")]);
+                    }
+                    return t;
                 }
                 // Declared empty: the first value written to it.
                 for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
@@ -3938,6 +3948,25 @@ impl<'a> Infer<'a> {
                 }
             }
             _ => None,
+        }
+    }
+
+    /// `map[k]` with a key that is not a literal, on a `table<K, V>`, a
+    /// `{ [K]: V }` or a class with `---@field [K] V` (not an array: `t[i]`
+    /// in `for i = 1, #t` is set).
+    fn map_read(&self, e: &SyntaxNode) -> bool {
+        if e.kind() != INDEX_EXPR || !e.children_with_tokens().any(|c| c.kind() == L_BRACK) {
+            return false;
+        }
+        let (Some(object), Some(key)) = (e.first_child(), e.children().nth(1)) else { return false };
+        if key.kind() == LITERAL_EXPR {
+            return false;
+        }
+        match non_nil(self.expr_type(&object)) {
+            T::Generic(g, args) => g == "table" && args.len() == 2,
+            T::Table(fields) => fields.iter().any(|f| matches!(f.key, Key::Index(_))),
+            T::Name(c) => self.class_def(&c).is_some_and(|d| !d.indexes.is_empty()),
+            _ => false,
         }
     }
 

@@ -181,6 +181,9 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     if let Some(b) = get(v, "cfx", "lualsCompat").and_then(Value::as_bool) {
         d.lint.luals_compat = b;
     }
+    if let Some(b) = get(v, "cfx", "noUncheckedIndexedAccess").and_then(Value::as_bool) {
+        d.lint.unchecked_index = b;
+    }
     if let Some(b) = get(v, "cfx", "gameAssets").and_then(Value::as_bool) {
         d.lint.game_assets = b;
     }
