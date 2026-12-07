@@ -2535,7 +2535,7 @@ impl<'a> FileTypes<'a> {
     /// types; silent on `nil`, and when a member is not
     /// known (unknown, `any`, a generic). (The literal, the type, whether the
     /// test is `==`.)
-    pub(crate) fn no_overlap(&self, e: &SyntaxNode) -> Option<(String, String, bool)> {
+    pub(crate) fn no_overlap(&self, e: &SyntaxNode) -> Option<(String, String, bool, bool)> {
         let inf = &self.inf;
         if e.kind() != BINARY_EXPR || inf.exhausted.get() {
             return None;
@@ -2562,7 +2562,7 @@ impl<'a> FileTypes<'a> {
         {
             const NAMES: [&str; 8] = ["nil", "number", "string", "boolean", "table", "function", "thread", "userdata"];
             let typo = !NAMES.contains(&want.as_str()) && NAMES.iter().any(|n| crate::workspace::query::distance(n, want) <= 2);
-            return typo.then(|| (crate::luacats::view(&lit), "type()".to_string(), op == EQ2));
+            return typo.then(|| (crate::luacats::view(&lit), "type()".to_string(), op == EQ2, false));
         }
         // Only a type a doc gives: an inferred one misses writes elsewhere
         // (`local busy = false`, set to a string in a callback).
@@ -2577,20 +2577,48 @@ impl<'a> FileTypes<'a> {
             _ => inf.expr_type(&value),
         };
         let at = inf.expr_type(&value);
-        // Every member known, and none takes the literal.
-        let never = |t: &T| {
+        // Every member known (`Some(true)`: none takes the literal).
+        let fits = |t: &T| {
             let parts = inf.open_aliases(members_of(&non_nil(t.clone())));
             let known = |m: &T| match m {
                 T::Str(..) | T::Int(_) | T::Bool(_) | T::Table(_) | T::Array(_) | T::Tuple(_) | T::Fun(_) => true,
                 T::Name(n) => BASIC.contains(&n.as_str()) || inf.class_def(n).is_some(),
                 _ => false,
             };
-            !parts.is_empty() && !has_unknown(t) && !mentions_any(t) && parts.iter().all(known) && parts.iter().all(|m| inf.cast(&lit, m, 0) == Some(false))
+            (!parts.is_empty() && !has_unknown(t) && !mentions_any(t) && parts.iter().all(known)).then(|| parts.iter().all(|m| inf.cast(&lit, m, 0) == Some(false)))
         };
-        if inf.exhausted.get() || !never(&declared) || !never(&at) {
+        if inf.exhausted.get() || fits(&at) != Some(true) {
             return None;
         }
-        Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(declared)), op == EQ2))
+        match fits(&declared) {
+            Some(true) => Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(declared)), op == EQ2, false)),
+            // `if kind == 'car' then ... elseif kind == 'car'`: the type takes
+            // it, an earlier test of the same local in this function left it
+            // out (a local never written, so only tests narrowed it).
+            Some(false) if self.narrowed_by_tests(&value) => Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(at)), op == EQ2, true)),
+            _ => None,
+        }
+    }
+
+    /// A local or parameter read in the function that declares it, never
+    /// written after its declaration.
+    fn narrowed_by_tests(&self, e: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        if e.kind() != NAME_EXPR {
+            return false;
+        }
+        let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let decl = &inf.names.decls[d];
+        if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) {
+            return false;
+        }
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+        let decl_home = inf.root.token_at_offset(decl.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        // A parameter's name sits in its own function's parameter list.
+        if home != decl_home {
+            return false;
+        }
+        !inf.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
     }
 
     /// A name or field read whose type a doc gives and the flow walk follows:
@@ -3938,6 +3966,19 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// What every condition in `conds` being false says of `d`.
+    fn all_false(&self, conds: &[SyntaxNode], d: usize) -> Vec<Effect> {
+        let mut out = Vec::new();
+        if let Some(c) = conds.iter().find(|c| self.checks(c, d) == Some(false)) {
+            out.push(self.guard(c, d));
+        } else if let Some(f) = conds.iter().find_map(|c| self.falsy_when(c, d, false)) {
+            out.push(f);
+        }
+        // `type(x) == 'table'` false: not a table.
+        out.extend(conds.iter().filter_map(|c| self.type_effect(c, d, false)));
+        out
+    }
+
     /// A local read at `e`: the last write before it in the same or an
     /// enclosing block, narrowed by the checks around it (`if x then`,
     /// `x and x.y`, `if not x then return end`, `assert(x)`) and widened by
@@ -4011,13 +4052,7 @@ impl<'a> Infer<'a> {
                                 })
                                 .flatten()
                                 .collect();
-                            if let Some(c) = conds.iter().find(|c| self.checks(c, d) == Some(false)) {
-                                effects.push(self.guard(c, d));
-                            } else if let Some(f) = conds.iter().find_map(|c| self.falsy_when(c, d, false)) {
-                                effects.push(f);
-                            }
-                            // Every condition before the `else` was false: `type(x) == 'table'` no more.
-                            effects.extend(conds.iter().filter_map(|c| self.type_effect(c, d, false)));
+                            effects.extend(self.all_false(&conds, d));
                         }
                         FUNC_BODY if self.names.decls[d].range.start() >= owner.text_range().start() && owner.text_range().contains_range(self.names.decls[d].range) => {
                             break self.decl_type(d)
@@ -4067,11 +4102,7 @@ impl<'a> Infer<'a> {
                             .chain(i.children().filter(move |c| c.kind() == ELSEIF_CLAUSE && c.text_range().start() < before).map(|c| c.first_child()))
                     });
                     let earlier: Vec<SyntaxNode> = earlier.flatten().collect();
-                    if let Some(c) = earlier.iter().find(|c| self.checks(c, d) == Some(false)) {
-                        effects.push(self.guard(c, d));
-                    } else if let Some(f) = earlier.iter().find_map(|c| self.falsy_when(c, d, false)) {
-                        effects.push(f);
-                    }
+                    effects.extend(self.all_false(&earlier, d));
                 }
                 FUNC_BODY if parent.text_range().contains_range(self.names.decls[d].range) => break self.decl_type(d),
                 _ => {}
@@ -4356,7 +4387,11 @@ impl<'a> Infer<'a> {
             match c.kind() {
                 PAREN_EXPR | UNARY_EXPR => c.first_child().is_some_and(|i| by_truth(inf, &i, d)),
                 NAME_EXPR => inf.condition_alias(c, d).is_none_or(|e| by_truth(inf, &e, d)),
-                BINARY_EXPR => c.children().any(|k| inf.checks(&k, d).is_some() && by_truth(inf, &k, d)),
+                // `x == nil` says nothing of `false`; `a and b` / `a or b` as their sides.
+                BINARY_EXPR => {
+                    c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                        && c.children().any(|k| inf.checks(&k, d).is_some() && by_truth(inf, &k, d))
+                }
                 _ => false,
             }
         }

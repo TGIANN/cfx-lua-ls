@@ -15,9 +15,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         RETURN_STAT => redundant_return(l, n),
         BINARY_EXPR => {
             ambiguity(l, n);
-            if let Some((lit, ty, eq)) = l.types().no_overlap(n) {
+            if let Some((lit, ty, eq, handled)) = l.types().no_overlap(n) {
                 let always = if eq { "false" } else { "true" };
-                let msg = if ty == "type()" {
+                let msg = if handled {
+                    format!("This test is always {always}: an earlier test already ruled out {lit}, it is a `{ty}` here.")
+                } else if ty == "type()" {
                     format!("This test is always {always}: `type()` never returns {lit}.")
                 } else {
                     format!("This test is always {always}: a `{ty}` is never {lit}.")

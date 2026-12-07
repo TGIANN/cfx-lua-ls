@@ -1077,6 +1077,36 @@ f('car', 1, '', { kind = 'car' })
 ";
     let f = codes(src);
     assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'"], "{f:?}");
+    // An earlier test of the same unwritten local ruled the value out; a
+    // written one, a closure and a loop that may break are left alone.
+    let src = "---@param kind 'car'|'boat'|'bike'
+---@param n integer
+---@param ms number|false|nil
+local function h(kind, n, ms)
+    if kind == 'car' then
+        print(1)
+    elseif kind == 'car' then
+        print(2)
+    end
+    if kind == 'boat' then return end
+    if kind == 'boat' or kind == 'bike' then print(3) end
+    for _ = 1, n do
+        if kind == 'bike' then break end
+    end
+    local cb = function() return kind == 'boat' end
+    if ms == nil then return cb end
+    if ms == false then return cb end
+end
+
+---@param mode 'a'|'b'
+local function g(mode)
+    if mode ~= 'a' then mode = 'a' end
+    if mode == 'b' then return end
+end
+h('car', 1, false)
+g('a')
+";
+    assert_eq!(only(&codes(src), "type/no-overlap"), ["kind == 'car'", "kind == 'boat'"]);
     // EmmyLua's name for the check silences it.
     let src = "---@param n number
 local function g(n)
