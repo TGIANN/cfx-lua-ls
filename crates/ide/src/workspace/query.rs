@@ -3549,6 +3549,58 @@ SendNui('row', { id = 1, tags = {} })
     }
 
     #[test]
+    fn nui_page_library_from_a_json_plugin() {
+        let root = std::env::temp_dir().join(format!("cfx-nui-plugin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/App.tsx",
+            "import { onNui, callNui } from 'my-nui';\ninterface Open { id: number }\nonNui<Open>('open', () => {});\ncallNui('ready');\n",
+        );
+        let text = "SendNUIMessage({ type = 'opne', payload = { id = 1 } })
+SendNUIMessage({ type = 'open', payload = {} })
+SendNUIMessage({ action = 'opne' })
+RegisterNUICallback('raedy', function(_, cb) cb('ok') end)
+";
+        write(&root, "app/c.lua", text);
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found = |ws: &Workspace| -> Vec<String> {
+            crate::workspace::lint_file(ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code.starts_with("fivem/nui-"))
+                .map(|l| format!("L{} {} {}", text[..usize::from(l.range.start())].matches('\n').count() + 1, &text[l.range], l.message))
+                .collect()
+        };
+        // The built-in library is not this page's: nothing is checked.
+        assert!(found(&ws).is_empty(), "{:?}", found(&ws));
+        // A plugin naming the page's library and keys: the page is read again.
+        let plugin = r#"{ "format": 1, "nuiPages": [ { "listen": "onNui", "request": "callNui", "action": "type", "data": "payload", "package": "my-nui" } ] }"#;
+        assert!(ws.set_plugins(&[("my-nui.json".into(), plugin.into())]).is_empty());
+        let got = found(&ws);
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert!(got[0].starts_with("L1 'opne' The NUI page has no `onNui('opne')`") && got[0].ends_with("Did you mean `open`?"), "{got:?}");
+        assert!(got[1].starts_with("L2 {} The NUI page's `onNui('open')` reads `Open` here, but the table lacks `id`."), "{got:?}");
+        assert!(got[2].starts_with("L4 'raedy' The NUI page never calls `callNui('raedy')`"), "{got:?}");
+        // Keys left out are `action` and `data`.
+        let plugin = r#"{ "format": 1, "nuiPages": [ { "listen": "onNui", "request": "callNui" } ] }"#;
+        assert!(ws.set_plugins(&[("my-nui.json".into(), plugin.into())]).is_empty());
+        let got = found(&ws);
+        // Only the `action` line is an action now; the callback is still uncalled.
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got[0].starts_with("L3 'opne' The NUI page has no `onNui('opne')`") && got[1].starts_with("L4 'raedy'"), "{got:?}");
+        // Another package's `onNui`: the page's listeners are not this library's.
+        let plugin = r#"{ "format": 1, "nuiPages": [ { "listen": "onNui", "request": "callNui", "package": "other" } ] }"#;
+        assert!(ws.set_plugins(&[("my-nui.json".into(), plugin.into())]).is_empty());
+        assert!(found(&ws).iter().all(|g| g.starts_with("L4 'raedy'")), "{:?}", found(&ws));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn net_events_only_fired_by_the_server() {
         let root = std::env::temp_dir().join(format!("cfx-netev-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

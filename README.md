@@ -126,7 +126,7 @@ event whose handlers document their parameters is checked against them.
 `"cfx.strict": true` turns on the stricter checks TypeScript's `strict` stands
 for ([configuration](docs/CONFIGURATION.md#cfxstrict)).
 
-**146 rules.** Every LuaLS diagnostic, plus 83 of its own, reported as you type:
+**150 rules.** Every LuaLS diagnostic, plus 87 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 
