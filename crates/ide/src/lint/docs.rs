@@ -101,7 +101,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "need-check-nil",
-        "A local used as an object (`x.f`, `x:m()`, `x()`) or written key (`t[x] = v`) that may still be nil there: its doc comment says so (`---@type T?`, `---@param x? T`) and no check before it rules nil out (`if x`, `x and`, `if not x then return end`, `type(x) == 'table'`, `assert(x)`, `while not x do x = f() end`, a test kept in a local: `local ok = x and f(x)`, then `if ok then x.y end`). `x?.f` is checked by the operator. Deviation from LuaLS: upvalues read inside another function are not checked, and locals typed only by their values never are. A known gap that still warns: a loop bounded by `#(x or {})`.",
+        "A local used as an object (`x.f`, `x:m()`, `x()`) or written key (`t[x] = v`) that may still be nil there: its doc comment says so (`---@type T?`, `---@param x? T`), or it is set from a call whose `---@return` may give nil (`io.open`, `tonumber`; with `cfx.strict` also an undocumented function of the file), and no check before it rules nil out (`if x`, `x and`, `if not x then return end`, `type(x) == 'table'`, `assert(x)`, `while not x do x = f() end`, `x == K` with `K` never nil, a refill in the branch that saw nil, a test kept in a local: `local ok = x and f(x)`, then `if ok then x.y end`). `x?.f` is checked by the operator. Deviation from LuaLS: upvalues read inside another function are not checked, and other locals typed only by their values never are. A known gap that still warns: a loop bounded by `#(x or {})`.",
     ),
     (
         "inject-field",

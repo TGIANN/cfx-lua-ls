@@ -838,6 +838,47 @@ print(f1, f2, f3)
 }
 
 #[test]
+fn nil_from_a_documented_call() {
+    // `---@return T?` (the library's `io.open` too): the local may be nil; a
+    // check, a refill in the branch that saw nil, or `x == K` clears it.
+    let src = "---@class R
+---@field n integer
+---@return R|nil
+local function find() end
+---@return R
+local function make() end
+local K = { A = 'a' }
+---@return string|nil
+local function key() end
+local function undocumented() if K.A then return nil end return {} end
+local function f()
+    local a = find()
+    local b = find()
+    if not b then return end
+    local c = find()
+    if c then print(1) else c = make() end
+    local d = find()
+    if not d then
+        d = find()
+        if not d then return end
+    end
+    local e = io.open('x')
+    local g = key()
+    if g == K.A or g == 'b' then print(#g) end
+    local u = undocumented()
+    print(a.n, b.n, c.n, d.n, e:read(), u.x)
+end
+f()
+";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["a", "e"], "{f:?}");
+    // With `cfx.strict`, the inferred returns of the file's functions too.
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "need-check-nil"), ["a", "e", "u"], "{f:?}");
+}
+
+#[test]
 fn and_value_that_may_be_nil_does_not_fit_a_parameter() {
     // LuaLS (nil checked): `n and tostring(n)` is `string?`, the parameter takes no nil.
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };

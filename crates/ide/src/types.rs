@@ -2285,10 +2285,19 @@ impl<'a> FileTypes<'a> {
             DeclKind::Param => true,
             _ => false,
         };
-        if !declared || !maybe_nil(&inf.decl_type(d)) {
+        // `local f = io.open(p)`: a call whose `---@return` (or, with
+        // `cfx.strict`, whose body) says it may give nil, and some value too (a
+        // function that returns nothing is another matter).
+        let from_call = !declared
+            && decl.kind == DeclKind::Local
+            && first_value_of(inf, d).is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) && (inf.strict_nil.get() || inf.documented_call(&v)));
+        if !(declared || from_call) || !maybe_nil(&inf.decl_type(d)) {
             return false;
         }
         let t = inf.expr_type(e);
+        if from_call && members_of(&t).iter().all(|m| is(m, "nil")) {
+            return false;
+        }
         !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t)
     }
 
@@ -3692,6 +3701,7 @@ impl<'a> Infer<'a> {
                     T::Union(ps) => ps,
                     m => vec![m],
                 };
+                let parts = self.open_aliases(parts);
                 let kept: Vec<T> = parts.into_iter().filter(fits).collect();
                 if kept.is_empty() { n } else { union(kept) }
             }
@@ -3707,6 +3717,7 @@ impl<'a> Infer<'a> {
                     T::Optional(inner) => members_of(&inner).into_iter().chain(std::iter::once(name("nil"))).collect(),
                     m => vec![m],
                 };
+                let parts = self.open_aliases(parts);
                 let count = parts.len();
                 let kept: Vec<T> = parts.into_iter().filter(|m| !gone(m)).collect();
                 if kept.len() == count {
@@ -3804,6 +3815,19 @@ impl<'a> Infer<'a> {
             }
             _ => None,
         }
+    }
+
+    /// A value that is never nil or false: a string or number literal, or
+    /// a value whose known type has neither.
+    fn surely_truthy(&self, e: &SyntaxNode) -> bool {
+        if e.kind() == LITERAL_EXPR {
+            return e.first_token().is_some_and(|t| matches!(t.kind(), STRING | NUMBER | TRUE_KW));
+        }
+        if !matches!(e.kind(), NAME_EXPR | INDEX_EXPR | PAREN_EXPR) {
+            return false;
+        }
+        let t = self.expr_type(e);
+        !has_unknown(&t) && !mentions_any(&t) && members_of(&t).iter().all(|m| !is(m, "nil") && !is(m, "boolean") && !matches!(m, T::Bool(false)))
     }
 
     /// What `cond` having the value `truth` says of local `d` being falsy:
@@ -4051,12 +4075,23 @@ impl<'a> Infer<'a> {
                 match op {
                     AND_KW if truth => sides(true),
                     OR_KW if !truth => sides(false),
+                    // `x == 'a' or x == K` true: one side held, each says x is set.
+                    OR_KW => match (self.type_effect(&l, d, true)?, self.type_effect(&r, d, true)?) {
+                        (Effect::Narrow(a), Effect::Narrow(b)) => Some(Effect::Narrow(union(vec![a, b]))),
+                        (Effect::Narrow(_) | Effect::Truthy, Effect::Narrow(_) | Effect::Truthy) => Some(Effect::Truthy),
+                        _ => None,
+                    },
                     EQ2 | NEQ => {
                         let is_d = |n: &SyntaxNode| {
                             n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
                         };
                         if let Some(lit) = [(&l, &r), (&r, &l)].into_iter().find(|(a, _)| is_d(a)).and_then(|(_, b)| literal_type(b)) {
                             return Some(if (op == EQ2) == truth { Effect::Narrow(lit) } else { Effect::Exclude(lit) });
+                        }
+                        // `x == K` true, with `K` never nil or false: x is set (only
+                        // that way round: `x ~= K` says nothing of x being nil).
+                        if (op == EQ2) == truth && [(&l, &r), (&r, &l)].into_iter().any(|(a, b)| is_d(a) && !is_d(b) && self.surely_truthy(b)) {
+                            return Some(Effect::Truthy);
                         }
                         let lit = self.type_name_test(&l, &r, d).or_else(|| self.type_name_test(&r, &l, d))?;
                         if lit == "nil" {
@@ -4148,8 +4183,40 @@ impl<'a> Infer<'a> {
                         return Some(self.guard(&cond, d));
                     }
                     if simple && !writes.is_empty() {
+                        // `if not x then x = f(); if not x then return end end`: what
+                        // the branch's own statements after its last write say.
+                        let last = writes.last().and_then(|w| self.root.token_at_offset(w.range.start()).right_biased()?.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT));
+                        if let Some(last) = last.filter(|a| a.parent().as_ref() == Some(&then))
+                            && let Some(mut t) = writes.last().and_then(|w| value_of(w))
+                        {
+                            for st in last.siblings(rowan::Direction::Next).skip(1) {
+                                match self.stat_effect(&st, d) {
+                                    Some(Effect::Set(x)) => t = x,
+                                    Some(e) => t = self.apply_effect(t, e),
+                                    None => {}
+                                }
+                            }
+                            return Some(Effect::Fill(vec![t]));
+                        }
                         return Some(Effect::Fill(writes.iter().filter_map(|w| value_of(w)).collect()));
                     }
+                }
+                // `if x then ... else x = V end`, `if not x then x = V else ... end`:
+                // set either way, by the branch where it was nil writing it last.
+                if let Some(else_block) = s.children().find(|c| c.kind() == ELSE_CLAUSE).and_then(|e| e.children().find(|c| c.kind() == BLOCK))
+                    && !s.children().any(|c| c.kind() == ELSEIF_CLAUSE)
+                    && !writes.is_empty()
+                    && let Some(filled) = match self.checks(&cond, d) {
+                        Some(true) => Some(&else_block),
+                        Some(false) => Some(&then),
+                        None => None,
+                    }
+                    && writes.iter().all(|w| {
+                        self.root.token_at_offset(w.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref()
+                            == Some(filled)
+                    })
+                {
+                    return Some(Effect::Fill(writes.iter().filter_map(|w| value_of(w)).collect()));
                 }
                 // `if t then return end` with `t` itself: falsy after it.
                 if simple
@@ -5167,6 +5234,18 @@ impl<'a> Infer<'a> {
             T::Name(n) if depth < 8 => self.aliases.get(n).is_some_and(|a| self.wants_literal(a, depth + 1)),
             _ => false,
         }
+    }
+
+    /// Members that name a union alias (`---@alias L string|table`) become
+    /// its members, for a type test to keep or drop each.
+    fn open_aliases(&self, parts: Vec<T>) -> Vec<T> {
+        parts
+            .into_iter()
+            .flat_map(|m| match &m {
+                T::Name(n) if matches!(self.aliases.get(n), Some(T::Union(_) | T::Optional(_))) => members_of(&self.expand(&m)),
+                _ => vec![m],
+            })
+            .collect()
     }
 
     fn expand(&self, t: &T) -> T {
@@ -7093,6 +7172,23 @@ impl<'a> Infer<'a> {
     }
 
     /// The function body a name or expression refers to, in this file.
+    /// Whether what a call returns comes from a doc (`---@return`, the
+    /// library, another file's documented function, a `fun()` type), not from
+    /// the body of an undocumented function of this file.
+    fn documented_call(&self, call: &SyntaxNode) -> bool {
+        let Some(callee) = call.first_child() else { return false };
+        let body = if call.kind() == METHOD_CALL_EXPR {
+            crate::api::method_name(call).and_then(|m| self.method_body(&callee, m.text()))
+        } else {
+            self.function_body(&callee)
+        };
+        let Some(body) = body else { return true };
+        // The statement the function's doc sits on: `function f()`, `local
+        // function f()`, `local f = function()`, `t.f = function()`.
+        let stat = body.ancestors().skip(1).find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT | FIELD_NAMED));
+        stat.is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Return { .. })))
+    }
+
     fn function_body(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             FUNCTION_EXPR => e.children().find(|c| c.kind() == FUNC_BODY),
@@ -7568,6 +7664,39 @@ print(<?x?>)
         // A nil test beside the literal still counts.
         assert_eq!(ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"), "string");
         assert_eq!(ty("---@param s? 'a'|'b'\nlocal function f(s)\nif s and s ~= 'a' then print(<?s?>) end\nend\n"), "'b'");
+    }
+
+    #[test]
+    fn narrowing_by_equality_refill_and_alias_members() {
+        let head = "---@return string|nil
+local function key() end
+local K = { A = 'a' }
+local v = key()
+";
+        // `x == K` (K never nil or false), `or` of two such tests.
+        assert_eq!(ty(&format!("{head}if v == K.A then local <?w?> = v end
+")), "string");
+        assert_eq!(ty(&format!("{head}if v == 'a' or v == 'b' then local <?w?> = v end
+")), "string");
+        assert_eq!(ty(&format!("{head}if v == K.A or v == 'b' then local <?w?> = v end
+")), "string");
+        // `x ~= K` says nothing of nil.
+        assert_eq!(ty(&format!("{head}if v ~= K.A then local <?w?> = v end
+")), "string|nil");
+        // Set again in the branch where it was nil.
+        assert_eq!(ty(&format!("{head}if v then print(1) else v = 'x' end
+local <?w?> = v
+")), "string");
+        assert_eq!(ty(&format!("{head}if not v then v = key(); if not v then return end end
+local <?w?> = v
+")), "string");
+        // `type(x)` tests reach into a union alias.
+        assert_eq!(ty("---@alias L string|{ en: string }
+---@param l L
+local function f(l)
+    if type(l) ~= 'table' then local <?w?> = l end
+end
+"), "string");
     }
 
     #[test]
