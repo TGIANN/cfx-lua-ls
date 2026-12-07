@@ -14,6 +14,8 @@ const NAMES: &[&str] = &[
     "\"lib\"", "imports/", "Ox.", "getLocale", "locales_path",
     // Framework objects, item lists and translation calls.
     "QBShared", "QBX", "qbx", "xPlayer", "itemsData", "addInventoryItem", "MySQL", "Lang:t", "_U(",
+    // NUI page libraries.
+    "useNuiEvent", "fetchNui", "fivem-nui-react",
 ];
 
 /// Uses left in a file, and why they stay.

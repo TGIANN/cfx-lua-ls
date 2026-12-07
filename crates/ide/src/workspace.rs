@@ -149,10 +149,14 @@ struct Resource {
     nui: Option<nui::NuiIndex>,
 }
 
-/// The NUI page project of a resource's manifest.
-fn nui_of(root: &Path, manifest: &Manifest) -> Option<nui::NuiIndex> {
+/// The NUI page project of a resource's manifest, read by the page libraries
+/// the plugins describe.
+fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage]) -> Option<nui::NuiIndex> {
+    if pages.is_empty() {
+        return None;
+    }
     let page = manifest.entries.iter().find(|e| e.kind == crate::manifest::EntryKind::UiPage)?;
-    nui::page_root(root, &page.value).map(|r| nui::index(&r))
+    nui::page_root(root, &page.value).map(|r| nui::index(&r, pages))
 }
 
 /// `exports('name', ...)` in a JavaScript file: the literal names, and whether
@@ -554,6 +558,7 @@ impl Workspace {
     fn add(&mut self, manifests: Vec<PathBuf>, lua: Vec<PathBuf>, sql: Vec<PathBuf>) {
         let first_new = self.resources.len();
         // Resources: when two manifests nest, the deepest folder owns a file.
+        let pages = self.plugins.data.nui_pages.clone();
         let parsed: Vec<(PathBuf, Manifest, ts::TsIndex, Option<nui::NuiIndex>)> = manifests
             .par_iter()
             .filter_map(|m| {
@@ -563,7 +568,7 @@ impl Workspace {
                 let typescript = root.join("tsconfig.json").is_file() || root.join("package.json").is_file();
                 let ts = if typescript { ts::index(&root) } else { ts::TsIndex::default() };
                 let manifest = Manifest::parse(&parse, &text);
-                let nui = nui_of(&root, &manifest);
+                let nui = nui_of(&root, &manifest, &pages);
                 Some((root, manifest, ts, nui))
             })
             .collect();
@@ -917,29 +922,30 @@ impl Workspace {
     /// TypeScript index is read again. `true` when the exports or events changed.
     pub fn update_ts(&mut self, path: &Path) -> bool {
         let Some((id, rel)) = self.resource_of(path) else { return false };
-        // A source of the NUI page.
+        // A source of the NUI page (a page whose `package.json` is the
+        // resource's own holds the resource's other sources too).
+        let mut page_changed = false;
         if let Some(page) = self.resources[id].nui.as_ref().map(|n| n.root.clone())
             && path.starts_with(&page)
         {
-            let index = nui::index(&page);
+            let index = nui::index(&page, &self.plugins.data.nui_pages);
             let r = &mut self.resources[id];
-            if r.nui.as_ref() == Some(&index) {
-                return false;
+            if r.nui.as_ref() != Some(&index) {
+                r.nui = Some(index);
+                page_changed = true;
             }
-            r.nui = Some(index);
-            return true;
         }
         if !ts::is_source(&rel) {
-            return false;
+            return page_changed;
         }
         let root = &self.resources[id].root;
         if !(root.join("tsconfig.json").is_file() || root.join("package.json").is_file()) {
-            return false;
+            return page_changed;
         }
         let index = ts::index(root);
         let r = &mut self.resources[id];
         if r.ts.exports == index.exports && r.ts.events == index.events {
-            return false;
+            return page_changed;
         }
         r.ts = index;
         self.ts_events = self.resources.iter().flat_map(|r| &r.ts.events).map(|e| e.name.clone()).collect();
@@ -1001,9 +1007,21 @@ impl Workspace {
     fn rescan(&mut self) {
         let plugins = self.plugins.clone();
         *self = Workspace::scan_with(&self.folders, &self.library);
+        let pages = plugins.data.nui_pages != self.plugins.data.nui_pages;
         self.plugins = plugins;
         if !self.plugins.data.item_lists.is_empty() {
             self.reread_user_lists();
+        }
+        if pages {
+            self.reread_nui_pages();
+        }
+    }
+
+    /// Every resource's NUI page, read again by the plugins in force.
+    fn reread_nui_pages(&mut self) {
+        let pages = self.plugins.data.nui_pages.clone();
+        for r in &mut self.resources {
+            r.nui = nui_of(&r.root, &r.manifest, &pages);
         }
     }
 
@@ -1017,10 +1035,14 @@ impl Workspace {
     pub fn set_plugins(&mut self, user: &[(String, String)]) -> Vec<String> {
         let (plugins, errors) = crate::plugin::Plugins::with_user(user);
         let lists = plugins.data.item_lists != self.plugins.data.item_lists;
+        let pages = plugins.data.nui_pages != self.plugins.data.nui_pages;
         self.plugins = std::sync::Arc::new(plugins);
         self.load_order = Default::default();
         if lists {
             self.reread_user_lists();
+        }
+        if pages {
+            self.reread_nui_pages();
         }
         errors
     }

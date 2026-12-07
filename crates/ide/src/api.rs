@@ -95,9 +95,10 @@ pub struct FuncDef {
     pub nil_ok: Vec<bool>,
     /// `---@overload fun(...)` lines above the function.
     pub overloads: Vec<crate::luacats::FunType>,
-    /// It sends the NUI page `SendNUIMessage({ action = a, data = d })` with
-    /// two of its parameters: their indexes (`SendNui(method, data)`).
-    pub nui: Option<(u8, u8)>,
+    /// It sends the NUI page `SendNUIMessage({ k = p, ... })` with some of its
+    /// parameters as fields: each key with the parameter's index
+    /// (`SendNui(method, data)` sending `{ action = method, data = data }`).
+    pub nui: Vec<(String, u8)>,
 }
 
 /// `---@class Name: Parent` with the `---@field`s under it.
@@ -414,7 +415,7 @@ struct Builder<'a> {
     top: std::collections::HashSet<u32>,
     returns: Vec<(TextSize, Ref)>,
     wrappers: Vec<(TextSize, Wrapper)>,
-    nui_senders: Vec<(TextSize, (u8, u8))>,
+    nui_senders: Vec<(TextSize, Vec<(String, u8)>)>,
     /// Locals with a declared type (`---@type`, `---@param`).
     typed: HashMap<u32, DocType>,
     /// Locals a `---@class` comment names.
@@ -598,7 +599,7 @@ impl Builder<'_> {
             returns: Vec::new(),
             nil_ok: Vec::new(),
             overloads: Vec::new(),
-            nui: None,
+            nui: Vec::new(),
         });
         self.funcs.insert(body.text_range().start(), i);
         i
@@ -1215,20 +1216,20 @@ impl Builder<'_> {
                     }
                     self.api.dynamic_exports = true;
                 }
-                // `SendNUIMessage({ action = a, data = d })` with two parameters of
-                // the function it is in: a function other code sends the page through.
+                // `SendNUIMessage({ k = p })` with parameters of the function it
+                // is in: a function other code sends the page through.
                 "SendNUIMessage" => {
                     if let Some(rowan::NodeOrToken::Node(t)) = a.first()
-                        && let Some((action, Some(data))) = crate::util::nui_message_fields(t)
-                        && action.kind() == NAME_EXPR
-                        && data.kind() == NAME_EXPR
                         && let Some(body) = Self::enclosing_body(call)
-                        && let Some(ai) = Self::param_index(&body, &self.text[action.text_range()])
-                        && let Some(di) = Self::param_index(&body, &self.text[data.text_range()])
-                        && ai < 256
-                        && di < 256
                     {
-                        self.nui_senders.push((body.text_range().start(), (ai as u8, di as u8)));
+                        let fields: Vec<(String, u8)> = crate::util::named_fields(t)
+                            .into_iter()
+                            .filter(|(_, v)| v.kind() == NAME_EXPR)
+                            .filter_map(|(k, v)| Some((k, u8::try_from(Self::param_index(&body, &self.text[v.text_range()])?).ok()?)))
+                            .collect();
+                        if !fields.is_empty() {
+                            self.nui_senders.push((body.text_range().start(), fields));
+                        }
                     }
                 }
                 "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent" => {
@@ -1482,7 +1483,7 @@ fn finish(mut b: Builder) -> FileApi {
     }
     for (body, n) in std::mem::take(&mut b.nui_senders) {
         if let Some(&f) = b.funcs.get(&body) {
-            b.api.funcs[f as usize].nui = Some(n);
+            b.api.funcs[f as usize].nui = n;
         }
     }
     // A field set again to a value the summary cannot follow adds nothing.

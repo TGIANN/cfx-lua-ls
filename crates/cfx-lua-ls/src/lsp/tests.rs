@@ -784,6 +784,35 @@ function Send(action, id) end
 }
 
 #[test]
+fn nui_page_edit_reaches_the_lua_diagnostics() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-nui-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let res = root.join("app");
+    std::fs::create_dir_all(res.join("web/src")).unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "ui_page 'web/build/index.html'\nclient_script 'client.lua'\n").unwrap();
+    std::fs::write(res.join("web/package.json"), "{}").unwrap();
+    let app = res.join("web/src/App.tsx");
+    std::fs::write(&app, "useNuiEvent('open', () => {});\n").unwrap();
+    let text = "SendNUIMessage({ action = 'close' })\n";
+    std::fs::write(res.join("client.lua"), text).unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let file = to_uri(&res.join("client.lua"));
+    let (c, handle) = Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": text } }));
+    let unhandled = |d: &Value| d["diagnostics"].as_array().unwrap().iter().any(|x| x["code"] == "fivem/nui-message-unhandled");
+    assert!(unhandled(&c.diagnostics()));
+    // The page gets the handler: the Lua file's diagnostic goes.
+    std::fs::write(&app, "useNuiEvent('open', () => {});\nuseNuiEvent('close', () => {});\n").unwrap();
+    c.notify("workspace/didChangeWatchedFiles", json!({ "changes": [{ "uri": to_uri(&app), "type": 2 }] }));
+    assert!(!unhandled(&c.diagnostics()));
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn style_and_spell_checks_from_client_settings() {
     let root = std::env::temp_dir().join(format!("cfx-lua-ls-style-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();

@@ -1849,7 +1849,7 @@ impl Workspace {
         // The file's types, for a name sent with an event: built on first use.
         let event_types = std::cell::OnceCell::new();
         // Functions called here that send the NUI page a message, by callee text.
-        let mut nui_senders: HashMap<String, Option<(usize, usize)>> = HashMap::new();
+        let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
         let mut translations: Option<Option<usize>> = None;
         // Each plugin's own per-file state for `Plugin::translation`.
         let mut translation_state: Vec<Option<Box<dyn std::any::Any>>> = crate::plugins::ALL.iter().map(|_| None).collect();
@@ -2931,9 +2931,10 @@ impl Workspace {
 
     /// The NUI page's side of `SendNUIMessage({ action = 'x', data = v })`, of
     /// a call to a function sending it (`SendNui('x', v)`) and of
-    /// `RegisterNUICallback('x', cb)`: an action the page has no
-    /// `useNuiEvent('x')` for, `data` against the type that handler reads, a
-    /// callback no `fetchNui('x')` calls. Only when every listener and request
+    /// `RegisterNUICallback('x', cb)`, by the page library a plugin describes
+    /// (its listener, request and message keys): an action the page has no
+    /// listener for, the data against the type that listener reads, a
+    /// callback the page never requests. Only when every listener and request
     /// of the page was read.
     #[allow(clippy::too_many_arguments)]
     fn nui_lint<'t>(
@@ -2943,7 +2944,7 @@ impl Workspace {
         text: &'t str,
         names: &'t crate::Names,
         call: &cfx_lua_syntax::SyntaxNode,
-        senders: &mut HashMap<String, Option<(usize, usize)>>,
+        senders: &mut HashMap<String, Vec<(String, u8)>>,
         types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
@@ -2952,7 +2953,8 @@ impl Workspace {
         if cx.side == FileSide::Server || call.kind() != CALL_EXPR {
             return None;
         }
-        let page = self.resources[cx.res?].nui.as_ref().filter(|p| !p.handlers.is_empty())?;
+        let index = self.resources[cx.res?].nui.as_ref().filter(|p| !p.handlers.is_empty())?;
+        let page = index.page.as_ref()?;
         let callee = call.first_child()?;
         let args = call.children().find(|c| c.kind() == ARG_LIST).filter(|a| a.first_token().is_some_and(|t| t.kind() == L_PAREN))?;
         let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
@@ -2961,63 +2963,59 @@ impl Workspace {
         if global && matches!(callee_text, "RegisterNUICallback" | "RegisterNuiCallback") {
             let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
             let name = crate::util::unquote(text[first.text_range()].trim())?;
-            if !page.calls_known || page.calls.is_empty() || page.calls.contains(name) {
+            if !index.calls_known || index.calls.is_empty() || index.calls.contains(name) {
                 return None;
             }
-            let near = near_field(name, &page.calls.iter().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
-            return Some(("fivem/nui-callback-uncalled", first.text_range(), format!("The NUI page never calls `fetchNui('{name}')`: nothing reaches this callback.{near}")));
+            let near = near_field(name, &index.calls.iter().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+            let request = &page.request;
+            return Some(("fivem/nui-callback-uncalled", first.text_range(), format!("The NUI page never calls `{request}('{name}')`: nothing reaches this callback.{near}")));
         }
-        if !page.handlers_known {
+        if !index.handlers_known {
             return None;
         }
         let (action, data) = if global && callee_text == "SendNUIMessage" {
-            crate::util::nui_message_fields(values.first()?)?
+            let fields = crate::util::named_fields(values.first()?);
+            let get = |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone());
+            (get(&page.action)?, get(&page.data))
         } else {
             // Only a call whose first argument is a string may name an action.
             values.first().filter(|f| f.kind() == LITERAL_EXPR && text[f.text_range()].trim_start().starts_with(['"', '\'']))?;
-            let sender = match senders.get(callee_text) {
-                Some(s) => *s,
-                None => {
-                    let s = self.nui_sender(q, cx, text, names, &callee);
-                    senders.insert(callee_text.to_string(), s);
-                    s
-                }
-            };
-            let (ai, di) = sender?;
-            (values.get(ai)?.clone(), values.get(di).cloned())
+            let sent = senders.entry(callee_text.to_string()).or_insert_with(|| self.nui_sender(q, cx, text, names, &callee));
+            let arg = |k: &str| sent.iter().find(|(f, _)| f == k).and_then(|(_, i)| values.get(usize::from(*i)).cloned());
+            (arg(&page.action)?, arg(&page.data))
         };
         if action.kind() != LITERAL_EXPR {
             return None;
         }
         let name = crate::util::unquote(text[action.text_range()].trim())?;
-        match page.handlers.get(name) {
+        let listen = &page.listen;
+        match index.handlers.get(name) {
             None => {
-                let near = near_field(name, &page.handlers.keys().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
-                Some(("fivem/nui-message-unhandled", action.text_range(), format!("The NUI page has no `useNuiEvent('{name}')`: nothing handles this message.{near}")))
+                let near = near_field(name, &index.handlers.keys().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+                Some(("fivem/nui-message-unhandled", action.text_range(), format!("The NUI page has no `{listen}('{name}')`: nothing handles this message.{near}")))
             }
             Some(Some((shown, want))) => {
                 let (range, tail) = self.sent_against(&data?, &[want], call, text, names, types, config, path)?;
-                Some(("fivem/nui-message-type", range, format!("The NUI page's `useNuiEvent('{name}')` reads `{shown}` here{tail}")))
+                Some(("fivem/nui-message-type", range, format!("The NUI page's `{listen}('{name}')` reads `{shown}` here{tail}")))
             }
             Some(None) => None,
         }
     }
 
-    /// The parameters a called function sends the NUI page as `action` and
-    /// `data` (`function SendNui(method, data) SendNUIMessage({ action =
-    /// method, data = data }) end`): every function the name may hold does it
-    /// with the same two.
-    fn nui_sender(&self, q: &Q, cx: &Cx, text: &str, names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Option<(usize, usize)> {
-        let (root, fields) = crate::assist::chain(text, names, callee)?;
+    /// The fields a called function sends the NUI page from its parameters
+    /// (`function SendNui(method, data) SendNUIMessage({ action = method, data
+    /// = data }) end`): every function the name may hold sends the same ones.
+    fn nui_sender(&self, q: &Q, cx: &Cx, text: &str, names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Vec<(String, u8)> {
+        let Some((root, fields)) = crate::assist::chain(text, names, callee) else { return Vec::new() };
         let r = fields.into_iter().fold(root, |r, f| Ref::Field(Box::new(r), f));
         q.budget.set(BUDGET);
         if !q.funcs_complete(&r, cx, &mut HashSet::new()) {
-            return None;
+            return Vec::new();
         }
         let mut found = Vec::new();
         q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::new());
-        let first = found.first()?.0.nui?;
-        found.iter().all(|(f, _)| f.nui == Some(first) && !f.method).then_some((usize::from(first.0), usize::from(first.1)))
+        let Some((first, _)) = found.first() else { return Vec::new() };
+        if found.iter().all(|(f, _)| f.nui == first.nui && !f.method) { first.nui.clone() } else { Vec::new() }
     }
 
     fn net_event_local_only(&self, call: &cfx_lua_syntax::SyntaxNode, text: &str, cx: &Cx, overlay: &api::FileApi) -> Option<(crate::TextRange, String)> {
@@ -3467,11 +3465,15 @@ TriggerServerEvent('app:buy', { [k] = 1 })
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_scripts { 'client/nui.lua', 'client/main.lua' }\nfiles { 'web/build/index.html' }\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types.ts", "export interface OpenData {\n  id: number;\n  label: string;\n  icon?: string;\n}\nexport type Mode = 'on' | 'off';\n");
+        write(
+            &root,
+            "app/web/src/types.ts",
+            "export interface OpenData {\n  /** The row's id; a comment. */\n  id: number; // trailing comment\n  label: string\n  icon?: string;\n}\nexport type Mode = 'on' | 'off';\nexport interface Counts { [name: string]: number }\nexport interface Row { id: number; tags: string[]; note: string | null }\n",
+        );
         write(
             &root,
             "app/web/src/App.tsx",
-            "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent<Mode>('mode', () => {});\nuseNuiEvent('close', () => {});\nfetchNui('uiLoaded');\n",
+            "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent<Mode>('mode', () => {});\nuseNuiEvent('close', () => {});\nuseNuiEvent<Record<string, number>>('rec', () => {});\nuseNuiEvent<Counts>('counts', () => {});\nuseNuiEvent<Row[]>('rows', () => {});\nuseNuiEvent<Row>('row', () => {});\nfetchNui('uiLoaded');\n",
         );
         write(&root, "app/client/nui.lua", "function SendNui(method, data)\n    SendNUIMessage({ action = method, data = data })\nend\n");
         let text = "SendNui('open', { id = 1, label = 'x' })
@@ -3486,6 +3488,10 @@ RegisterNUICallback('uiLoadd', function(_, cb) cb('ok') end)
 local function send(a, d) SendNUIMessage({ action = a, data = d }) end
 send('nope', {})
 print('opne')
+SendNui('rec', { a = 1, b = 2 })
+SendNui('counts', { a = 1 })
+SendNui('rows', { { id = 1, tags = { 'x' } } })
+SendNui('row', { id = 1, tags = {} })
 ";
         write(&root, "app/client/main.lua", text);
         let mut ws = Workspace::scan(std::slice::from_ref(&root));
@@ -3516,6 +3522,29 @@ print('opne')
         assert!(!ws.update_ts(&app));
         let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
         assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_page_sharing_the_resources_package_json() {
+        // One `package.json` at the resource's root: the page's project is the
+        // whole resource, and an edited client source still refreshes the
+        // resource's TypeScript exports.
+        let root = std::env::temp_dir().join(format!("cfx-nui-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "core/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'dist/client.js'\n");
+        write(&root, "core/package.json", "{}");
+        write(&root, "core/client/main.ts", "exports('Foo', () => 1);\n");
+        write(&root, "core/web/src/App.tsx", "useNuiEvent('open', () => {});\n");
+        write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\n");
+        write(&root, "app/c.lua", "");
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let names = |ws: &Workspace| ws.exports_of(&root.join("app/c.lua"), "core").unwrap().items.into_iter().map(|i| i.name).collect::<Vec<_>>();
+        assert_eq!(names(&ws), ["Foo"]);
+        let client = root.join("core/client/main.ts");
+        std::fs::write(&client, "exports('Bar', () => 1);\n").unwrap();
+        assert!(ws.update_ts(&client));
+        assert_eq!(names(&ws), ["Bar"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

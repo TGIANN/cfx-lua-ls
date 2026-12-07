@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "name": "fivem-nui-react",
+  "description": "The NUI page hooks of fivem-nui-react and the FiveM React boilerplate: useNuiEvent<T>('x', handler) gets the data of the message { action = 'x', data = ... }, fetchNui('x') calls RegisterNUICallback('x').",
+  "nuiPages": [
+    {
+      "listen": "useNuiEvent",
+      "request": "fetchNui",
+      "action": "action",
+      "data": "data",
+      "package": "fivem-nui-react"
+    }
+  ]
+}

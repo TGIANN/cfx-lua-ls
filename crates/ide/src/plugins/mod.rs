@@ -14,6 +14,7 @@ mod ox_inventory;
 mod tgiann_inventory;
 mod qb_inventory;
 mod common_setters;
+mod nui_react;
 
 /// Every built-in plugin.
 pub(crate) static ALL: &[&dyn Plugin] = &[
@@ -28,4 +29,5 @@ pub(crate) static ALL: &[&dyn Plugin] = &[
     &tgiann_inventory::TgiannInventory,
     &qb_inventory::QbInventory,
     &common_setters::CommonSetters,
+    &nui_react::NuiReact,
 ];

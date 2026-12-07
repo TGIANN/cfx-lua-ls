@@ -1,13 +1,14 @@
 //! A resource's NUI page, read for what its Lua code sends it and what it
-//! calls back: the actions `useNuiEvent<T>('name', ...)` handles (the message
-//! `{ action, data }` that `fivem-nui-react` and the React boilerplate read)
-//! with the type `data` is read as, and the callbacks `fetchNui('name')`
-//! calls. The page's TypeScript types are read as LuaCATS types; a type this
-//! reading does not follow is `any`. The page is the project folder (with
-//! `package.json`) holding the manifest's `ui_page`.
+//! calls back, by the page library a plugin describes (`nuiPages`): the
+//! actions its listener handles (`listen<T>('x', handler)`, for the message
+//! whose action key is `'x'`) with the type the handler reads, and the NUI
+//! callbacks its request function calls. The page's TypeScript types are read
+//! as LuaCATS types; a type this reading does not follow is `any`. The page is
+//! the project folder (with `package.json`) holding the manifest's `ui_page`.
 
 use super::ts::{Tok, fn_params, matching, next_char, skip_string, string_arg, tokens};
 use crate::luacats::{DocType, Key, Quote, TableField};
+use crate::plugin::NuiPage;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -15,18 +16,20 @@ use std::path::{Path, PathBuf};
 pub(crate) struct NuiIndex {
     /// The page's project folder.
     pub root: PathBuf,
-    /// Each action handled, with the type its `data` is read as: the name as
+    /// The page library the sources use.
+    pub page: Option<NuiPage>,
+    /// Each action handled, with the type the handler reads: the name as
     /// written and the LuaCATS type (`None`: not written, or the handlers
     /// disagree).
     pub handlers: HashMap<String, Option<(String, DocType)>>,
-    /// The callbacks `fetchNui` calls.
+    /// The NUI callbacks the page calls.
     pub calls: HashSet<String>,
-    /// Every listener of the page was read: a `useNuiEvent` with a string
+    /// Every listener of the page was read: the library's, with a string
     /// literal name, no other `message` listener, no source this does not read.
     pub handlers_known: bool,
     /// Every request the page makes to the client was read.
     pub calls_known: bool,
-    /// The handlers get the message's `data` (the type written is its type).
+    /// The handlers get the message's data key (the type written is its type).
     pub payload_known: bool,
 }
 
@@ -51,8 +54,9 @@ pub(crate) fn page_root(resource: &Path, ui_page: &str) -> Option<PathBuf> {
     None
 }
 
-/// Reads the page under `root`.
-pub(crate) fn index(root: &Path) -> NuiIndex {
+/// Reads the page under `root` by the first library of `pages` its sources
+/// use (two in one page: neither is trusted).
+pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
     let mut files = Vec::new();
     let mut unread = false;
     walk(root, &mut files, &mut unread, 0, false);
@@ -62,11 +66,25 @@ pub(crate) fn index(root: &Path) -> NuiIndex {
         .filter_map(|f| super::read_capped(f, 4 << 20))
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .collect();
-    let mut out = NuiIndex { root: root.to_path_buf(), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
+    let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, p, unread)).filter(|i| !i.handlers.is_empty() || !i.calls.is_empty()).collect();
+    match found.len() {
+        0 => NuiIndex { root: root.to_path_buf(), ..Default::default() },
+        1 => found.remove(0),
+        _ => {
+            let mut i = found.remove(0);
+            i.handlers_known = false;
+            i.calls_known = false;
+            i
+        }
+    }
+}
+
+fn index_by(root: &Path, texts: &[String], page: &NuiPage, unread: bool) -> NuiIndex {
+    let mut out = NuiIndex { root: root.to_path_buf(), page: Some(page.clone()), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
     let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
-    for text in &texts {
-        scan(text, &mut out, &mut decls, &mut written);
+    for text in texts {
+        scan(text, page, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
     let mut types: HashMap<String, Option<(String, DocType)>> = HashMap::new();
@@ -118,20 +136,48 @@ enum Decl {
     Alias(String),
 }
 
+/// Where an `import { ... name ... } from 'x'` of the file takes `name` from.
+fn imported_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = text;
+    while let Some(i) = rest.find("import") {
+        let after = &rest[i + "import".len()..];
+        let Some(from) = after.find("from") else { break };
+        let names = &after[..from];
+        if names.contains('{') && names.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name) {
+            let src = after[from + 4..].trim_start();
+            let q = src.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+            return src[1..].split(q).next();
+        }
+        rest = after;
+    }
+    None
+}
+
 /// Reads one file: its handlers, calls and type declarations (a name declared
 /// twice is `None`).
-fn scan(text: &str, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>>, written: &mut Vec<(String, Option<String>)>) {
+fn scan(text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>>, written: &mut Vec<(String, Option<String>)>) {
     let b = text.as_bytes();
-    // The file defines the hook or the request itself (the boilerplate's
-    // `hooks/useNuiEvent.ts`): its own listener and `fetch` are the hook's.
+    let (listen, request) = (page.listen.as_str(), page.request.as_str());
+    // The file defines the listener or the request itself (the boilerplate's
+    // own hook): its own `message` listener and `fetch` are the hook's.
     let defines = |name: &str| text.contains(&format!("function {name}")) || text.contains(&format!("{name} ="));
-    let (hook, request) = (defines("useNuiEvent"), defines("fetchNui"));
-    // A hook of the page's own: it matches the message's `action`, and hands
-    // the handler its `data` (not the whole message, as some do).
-    if hook && !(text.contains(".action") || text.contains("{ action")) {
+    let (hook, own_request) = (defines(listen), defines(request));
+    // A hook of the page's own: it matches the message's action key, and hands
+    // the handler the data key (not the whole message, as some do).
+    let (action, data) = (page.action.as_str(), page.data.as_str());
+    if hook && !(text.contains(&format!(".{action}")) || text.contains(&format!("{{ {action}"))) {
         out.handlers_known = false;
     }
-    if hook && !(text.contains(".data.data") || text.contains("data } = event.data") || text.contains("data} = event.data")) {
+    if hook && ![format!(".data.{data}"), format!("{data} }} = event.data"), format!("{data}}} = event.data")].iter().any(|p| text.contains(p.as_str())) {
+        out.payload_known = false;
+    }
+    // A listener of the same name from another package.
+    let local = |src: &str| src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/');
+    if let Some(src) = imported_from(text, listen)
+        && !local(src)
+        && page.package.as_deref().is_some_and(|p| p != src)
+    {
+        out.handlers_known = false;
         out.payload_known = false;
     }
     tokens(text, |t| {
@@ -145,9 +191,9 @@ fn scan(text: &str, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>
                     decls.entry(name).and_modify(|d| *d = None).or_insert(Some(decl));
                 }
             }
-            "useNuiEvent" | "fetchNui" if prev_word != "function" => {
-                // `useNuiEvent<T>(` / `fetchNui<T>(`: a call (not the import or
-                // the definition).
+            w if (w == listen || w == request) && prev_word != "function" => {
+                // `listen<T>(` / `request<T>(`: a call (not the import or the
+                // definition).
                 let Some(mut at) = next_char(b, end) else { return };
                 let mut generic = None;
                 if b[at] == b'<' {
@@ -160,18 +206,18 @@ fn scan(text: &str, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>
                     return;
                 }
                 let Some((name, _, after)) = string_arg(text, at + 1) else {
-                    if word == "useNuiEvent" {
+                    if w == listen {
                         out.handlers_known = false;
                     } else {
                         out.calls_known = false;
                     }
                     return;
                 };
-                if word == "fetchNui" {
+                if w == request {
                     out.calls.insert(name);
                     return;
                 }
-                // The type: `useNuiEvent<T>`, else the handler's parameter.
+                // The type: `listen<T>`, else the handler's parameter.
                 let ty = generic.or_else(|| {
                     let comma = next_char(b, after).filter(|&j| b[j] == b',')?;
                     fn_params(text, comma + 1)?.into_iter().next()?.1
@@ -185,10 +231,38 @@ fn scan(text: &str, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>
                 }
             }
             "onmessage" => out.handlers_known = false,
-            "fetch" | "post" | "GetParentResourceName" | "axios" if !request => out.calls_known = false,
+            "fetch" | "post" | "GetParentResourceName" | "axios" if !own_request => out.calls_known = false,
             _ => {}
         }
     });
+}
+
+/// The text without its `//` and `/* */` comments (strings kept).
+fn strip_comments(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    let mut kept = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\'' | b'"' | b'`' => {
+                i = skip_string(b, i);
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                out.push_str(&s[kept..i]);
+                i = s[i..].find('\n').map_or(b.len(), |n| i + n);
+                kept = i;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                out.push_str(&s[kept..i]);
+                i = s[i + 2..].find("*/").map_or(b.len(), |n| i + 2 + n + 2);
+                kept = i;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&s[kept.min(b.len())..]);
+    out
 }
 
 /// `interface Name extends A, B { ... }` / `type Name = ...` after the
@@ -215,12 +289,12 @@ fn declaration(text: &str, at: usize, interface: bool) -> Option<(String, Decl)>
             None => return None,
         };
         let close = matching(b, open, b'{', b'}')?;
-        return Some((name, Decl::Interface(text[open + 1..close].to_string(), parents)));
+        return Some((name, Decl::Interface(strip_comments(&text[open + 1..close]), parents)));
     }
     if b[after] != b'=' {
         return None;
     }
-    Some((name, Decl::Alias(type_text(text, after + 1)?)))
+    Some((name, Decl::Alias(strip_comments(&type_text(text, after + 1)?))))
 }
 
 /// The type after a `type X =`: to a `;` or the end of a line outside
@@ -443,7 +517,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, t).unwrap();
         }
-        let out = index(&root);
+        let out = index(&root, &crate::plugin::Plugins::builtin().data.nui_pages);
         std::fs::remove_dir_all(&root).unwrap();
         out
     }

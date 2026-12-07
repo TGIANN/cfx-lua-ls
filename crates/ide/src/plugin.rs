@@ -442,6 +442,22 @@ pub struct Data {
     pub asset_calls: HashMap<String, Vec<(usize, crate::assets::AssetRole)>>,
     /// The same for a method on any object (`xPlayer.addWeapon`).
     pub asset_methods: HashMap<String, Vec<(usize, crate::assets::AssetRole)>>,
+    /// How a NUI page library listens for Lua's messages and calls back.
+    pub nui_pages: Vec<NuiPage>,
+}
+
+/// A NUI page library (`nuiPages`): the page's listener (`listen<T>('x',
+/// handler)`, called for the message whose `action` key is `'x'`, with its
+/// `data` key), its request to a NUI callback (`request('x')`), and the
+/// package both come from (a listener imported from another package is not
+/// this one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NuiPage {
+    pub listen: String,
+    pub request: String,
+    pub action: String,
+    pub data: String,
+    pub package: Option<String>,
 }
 
 /// `"model"`, `"weapon"`... in `assetCalls` / `assetMethods`.
@@ -689,6 +705,28 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                     out.net_handlers.insert(path.clone(), NetHandler { sender_first });
                 }
             }
+            "nuiPages" => match value.as_array() {
+                Some(list) => {
+                    for spec in list {
+                        let s = |k: &str| spec.get(k).and_then(Value::as_str).map(str::to_string);
+                        let (Some(listen), Some(request)) = (s("listen"), s("request")) else {
+                            bad("nuiPages: each needs \"listen\" and \"request\"".to_string());
+                            continue;
+                        };
+                        let page = NuiPage {
+                            listen,
+                            request,
+                            action: s("action").unwrap_or_else(|| "action".to_string()),
+                            data: s("data").unwrap_or_else(|| "data".to_string()),
+                            package: s("package"),
+                        };
+                        if !out.nui_pages.contains(&page) {
+                            out.nui_pages.push(page);
+                        }
+                    }
+                }
+                None => bad("nuiPages: a list of { listen, request, action, data, package }".to_string()),
+            },
             "netArgSinks" => match value.as_array() {
                 Some(list) => out.net_arg_sinks.extend(list.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase)),
                 None => bad("netArgSinks: a list of method names".to_string()),
