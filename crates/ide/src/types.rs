@@ -6732,6 +6732,7 @@ impl<'a> Infer<'a> {
                 _ => Some(true),
             },
             TABLE_EXPR | FUNCTION_EXPR => Some(true),
+            _ if matches!(self.guarded(v), Some(Effect::Truthy)) => Some(true),
             _ => {
                 let t = self.expr_type(v);
                 let parts = members_of(&t);
@@ -6754,6 +6755,9 @@ impl<'a> Infer<'a> {
         if v.kind() == LITERAL_EXPR {
             return Some(v.first_token()?.kind() != NIL_KW);
         }
+        if matches!(self.guarded(v), Some(Effect::Truthy | Effect::NonNil)) {
+            return Some(true);
+        }
         let t = self.expr_type(v);
         if has_unknown(&t) || mentions_any(&t) || members_of(&t).iter().all(|m| is(m, "nil")) {
             None
@@ -6761,6 +6765,37 @@ impl<'a> Infer<'a> {
             Some(true)
         } else {
             None
+        }
+    }
+
+    /// A local returned after a check that leaves the function otherwise
+    /// (`if not m then return nil end ... return acc, m`), its type unknown:
+    /// `Truthy` or `NonNil`. Only statements before the `return` in its own
+    /// and enclosing blocks of the same function, none writing it.
+    fn guarded(&self, v: &SyntaxNode) -> Option<Effect> {
+        if v.kind() != NAME_EXPR {
+            return None;
+        }
+        let Target::Decl(d) = self.ref_at(v.first_token()?.text_range())?.target else { return None };
+        let mut node = v.ancestors().find(|a| a.parent().is_some_and(|p| p.kind() == BLOCK))?;
+        loop {
+            let mut prev = node.prev_sibling();
+            while let Some(s) = prev {
+                match self.stat_effect(&s, d) {
+                    Some(e @ (Effect::Truthy | Effect::NonNil)) => return Some(e),
+                    Some(_) => return None,
+                    None => {}
+                }
+                prev = s.prev_sibling();
+            }
+            let owner = node.parent()?.parent()?;
+            node = match owner.kind() {
+                FUNC_BODY | SOURCE_FILE => return None,
+                // In a branch: its condition may say it (`if m then return acc, m end`).
+                IF_STAT | ELSEIF_CLAUSE if owner.first_child().is_some_and(|c| self.checks(&c, d) == Some(true)) => return Some(self.guard(&owner.first_child()?, d)),
+                ELSEIF_CLAUSE | ELSE_CLAUSE => owner.parent()?,
+                _ => owner,
+            };
         }
     }
 

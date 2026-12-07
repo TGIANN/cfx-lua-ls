@@ -1051,10 +1051,25 @@ local function probe(id)
     return { name = 'b' }, true
 end
 
+local function lookup(id) return id end
+
+---@return table|nil acc
+---@return table|nil m
+local function memberOf(id)
+    local acc = lookup(id)
+    if not acc then return nil end
+    local m = lookup(id)
+    if not m or m.a ~= acc.u then return nil end
+    return acc, m
+end
+
 local function use(id)
     local it, err = find(id)
     if err then return end
     print(it.name)
+    local acc, m = memberOf(id)
+    if not acc then return end
+    print(m.id)
     local i2, e5 = find2(id)
     if e5 then return end
     print(i2.name)
@@ -1077,7 +1092,12 @@ use(1)
     let f = codes(src);
     // The test of `err` says `it` is set (`find2` returns in both branches);
     // `not e2` false and `e3 ~= nil` say nil; `ok ~= nil` holds for `false` too.
+    // `memberOf` returns `acc, m` after checks that leave otherwise.
     assert_eq!(only(&f, "need-check-nil"), ["w", "a", "b"], "{f:?}");
+    // Strict, where only the pairing can tell.
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(!only(&f, "need-check-nil").contains(&"m".to_string()), "{f:?}");
 }
 
 #[test]
