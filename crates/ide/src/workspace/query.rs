@@ -4520,6 +4520,32 @@ print(area, f)
         // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
         assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope"]);
         assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "upper", "nope"]);
+        // The union's classes declared in another file of the resource.
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'u.lua' }
+");
+        write(&root, "app/t.lua", "---@class UA
+---@field kind 'a'
+---@field r number
+
+---@class UB
+---@field kind 'b'
+---@field s number
+");
+        let other = "---@param x UA|UB
+local function h(x) return x.r end
+print(h)
+";
+        write(&root, "app/u.lua", other);
+        let ws2 = Workspace::scan(std::slice::from_ref(&root));
+        let (p2, n2) = (crate::parse(other), crate::names(&crate::parse(other), other));
+        let found: Vec<&str> = crate::workspace::lint_file(&ws2, &root.join("app/u.lua"), &p2, other, &n2, &crate::lint::LintConfig { strict: true, ..Default::default() })
+            .iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| &other[l.range])
+            .collect();
+        assert_eq!(found, ["r"]);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
+");
         // A computed write (`t[k] = v`) may add any field to a class, not to a number.
         let text = "---@param n number
 ---@param k string
@@ -4570,7 +4596,13 @@ local EC = { own = 1 }
 EC.more = 2
 ---@type EC
 local w = { own = 2, more = 3, bad = 4 }
-print(x, y, z, w)
+
+---@class EOpts
+---@field colour? number
+
+---@type EOpts
+local o = { color = 1 }
+print(x, y, z, w, o)
 ";
         write(&root, "app/a.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -4582,16 +4614,19 @@ print(x, y, z, w)
         };
         assert!(excess(&crate::lint::LintConfig::default()).is_empty());
         assert!(excess(&crate::lint::LintConfig { check_table_shape: true, luals_compat: true, ..Default::default() }).is_empty());
-        assert_eq!(excess(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["extra", "other", "typo", "bad"]);
+        assert_eq!(excess(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["extra", "other", "typo", "bad", "color"]);
         // A class of another file of the resource.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'b.lua' }
 ");
         write(&root, "app/t.lua", "---@class EOther
 ---@field id number
 ");
+        // Sharing no field with another file's class: a doc that does not describe it.
         let other = "---@type EOther
 local o = { id = 1, label = 'x' }
-print(o)
+---@type EOther
+local q = { name = 'y' }
+print(o, q)
 ";
         write(&root, "app/b.lua", other);
         let ws = Workspace::scan(std::slice::from_ref(&root));

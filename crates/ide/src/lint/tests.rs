@@ -1005,10 +1005,32 @@ local function G(e)
     return e and e.state
 end
 
+---@return Item?
+---@return string? err
+local function find2(id)
+    if id == 0 then
+        return nil, 'none'
+    else
+        return { name = 'a' }, nil
+    end
+end
+
+---@return Item?
+---@return boolean
+local function probe(id)
+    if id == 0 then return nil, false end
+    return { name = 'b' }, true
+end
+
 local function use(id)
     local it, err = find(id)
     if err then return end
     print(it.name)
+    local i2, e5 = find2(id)
+    if e5 then return end
+    print(i2.name)
+    local w, ok = probe(id)
+    if ok ~= nil then print(w.name) end
     local a, e2 = find(id)
     if not e2 then return end
     print(a.name)
@@ -1024,8 +1046,9 @@ end
 use(1)
 ";
     let f = codes(src);
-    // The test of `err` says `it` is set; `not e2` false and `e3 ~= nil` say nil.
-    assert_eq!(only(&f, "need-check-nil"), ["a", "b"], "{f:?}");
+    // The test of `err` says `it` is set (`find2` returns in both branches);
+    // `not e2` false and `e3 ~= nil` say nil; `ok ~= nil` holds for `false` too.
+    assert_eq!(only(&f, "need-check-nil"), ["w", "a", "b"], "{f:?}");
 }
 
 #[test]
@@ -1054,6 +1077,15 @@ f('car', 1, '', { kind = 'car' })
 ";
     let f = codes(src);
     assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'"], "{f:?}");
+    // EmmyLua's name for the check silences it.
+    let src = "---@param n number
+local function g(n)
+    ---@diagnostic disable-next-line: impossible-comparison
+    return n == ''
+end
+g(1)
+";
+    assert!(only(&codes(src), "type/no-overlap").is_empty());
 }
 
 #[test]

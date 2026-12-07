@@ -43,7 +43,9 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
         "param-type-mismatch" => {
             let arg = root.covering_element(lint.range);
             let arg = arg.as_node().cloned().or_else(|| arg.parent());
-            if let Some(arg) = arg.filter(|a| a.kind() == NAME_EXPR && a.text_range() == lint.range)
+            // A local or parameter: `---@cast` names no global.
+            let local = |a: &SyntaxNode| names.refs.iter().any(|r| r.range == a.text_range() && matches!(r.target, crate::Target::Decl(_)));
+            if let Some(arg) = arg.filter(|a| a.kind() == NAME_EXPR && a.text_range() == lint.range && local(a))
                 && let Some(want) = backticked(&lint.message, 1)
                 && !want.starts_with("fun(")
                 && let Some(stat) = statement_at(&root, arg.text_range().start())

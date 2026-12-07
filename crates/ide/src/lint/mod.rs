@@ -714,7 +714,9 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
     if marks.is_empty() {
         return lints.into_iter().filter(|d| first.insert((d.code, d.range.start()))).collect();
     }
-    let matches = |codes: &Option<Vec<String>>, code: &str| codes.as_ref().is_none_or(|c| c.iter().any(|x| x == code));
+    // EmmyLua's name for the same check silences `type/no-overlap` too.
+    let same = |x: &str, code: &str| x == code || (code == "type/no-overlap" && x == "impossible-comparison");
+    let matches = |codes: &Option<Vec<String>>, code: &str| codes.as_ref().is_none_or(|c| c.iter().any(|x| same(x, code)));
     lints
         .into_iter()
         .filter(|d| {

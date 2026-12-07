@@ -23,8 +23,9 @@ const MAX_DEPTH: usize = 40;
 const FLOW_BUDGET: usize = 20_000;
 
 /// One `return` of a function, for two of its positions: whether the
-/// tested one is truthy, whether the other is set (None: not known).
-type Pair = (Option<bool>, Option<bool>);
+/// tested one is truthy, whether the other is set (None: not known), and
+/// whether the tested one is a literal `false`.
+type Pair = (Option<bool>, Option<bool>, bool);
 /// Every `return` of a function as a `Pair`; None when a count is open.
 type Pairs = Option<Vec<Pair>>;
 
@@ -1909,7 +1910,7 @@ impl<'a> FileTypes<'a> {
                 // A constructor sharing no field with the classes: a doc that
                 // does not describe it (ox_target's `OxTargetOption` declares
                 // only `resource`).
-                if !named.iter().any(|t| known(t.text())) {
+                if !named.iter().any(|t| known(t.text())) && classes.iter().all(|c| !inf.classes.contains_key(c)) {
                     continue;
                 }
                 for t in named {
@@ -6491,16 +6492,16 @@ impl<'a> Infer<'a> {
     /// what `f`'s own `return` statements say of `v` when the test holds as
     /// `truth`: nil in every return that fits, or set in every one.
     fn sibling_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
-        self.sibling_pick(cond, d, |(sib, _)| sib.is_none_or(|t| t == truth))
+        self.sibling_pick(cond, d, false, |(sib, _, _)| sib.is_none_or(|t| t == truth))
     }
 
     /// As `sibling_effect` for `err ~= nil` (`set`) / `err == nil`: a return
     /// giving `false` there leaves the pairing unknown.
     fn sibling_effect_nil(&self, cond: &SyntaxNode, d: usize, set: bool) -> Option<Effect> {
-        self.sibling_pick(cond, d, |(sib, _)| sib.is_none_or(|t| t == set))
+        self.sibling_pick(cond, d, true, |(sib, _, _)| sib.is_none_or(|t| t == set))
     }
 
-    fn sibling_pick(&self, cond: &SyntaxNode, d: usize, fits: impl Fn(&Pair) -> bool) -> Option<Effect> {
+    fn sibling_pick(&self, cond: &SyntaxNode, d: usize, nil_test: bool, fits: impl Fn(&Pair) -> bool) -> Option<Effect> {
         let Target::Decl(s) = self.ref_at(cond.first_token()?.text_range())?.target else { return None };
         if s == d {
             return None;
@@ -6541,6 +6542,10 @@ impl<'a> Infer<'a> {
                 r
             }
         }?;
+        // `err ~= nil` holds for a `false` too: no pairing then.
+        if nil_test && rows.iter().any(|r| r.2) {
+            return None;
+        }
         let picked: Vec<Option<bool>> = rows.iter().filter(|r| fits(r)).map(|r| r.1).collect();
         if picked.is_empty() {
             return None;
@@ -6568,18 +6573,42 @@ impl<'a> Infer<'a> {
                 return None;
             }
             let at = |k: usize| values.get(k);
-            rows.push((at(j).map_or(Some(false), |v| self.truthy_value(v)), at(i).map_or(Some(false), |v| self.truthy_value(v).filter(|t| *t).or_else(|| self.set_value(v)))));
+            let literal_false = at(j).is_some_and(|v| v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == FALSE_KW));
+            rows.push((at(j).map_or(Some(false), |v| self.truthy_value(v)), at(i).map_or(Some(false), |v| self.truthy_value(v).filter(|t| *t).or_else(|| self.set_value(v))), literal_false));
         }
         // No `return` at all: a stub its doc speaks for, not known.
         if rows.is_empty() {
             return None;
         }
-        // Falling off the end returns nothing.
-        let last = body.children().find(|c| c.kind() == BLOCK).and_then(|b| b.children().last());
-        if !last.is_some_and(|l| l.kind() == RETURN_STAT) {
-            rows.push((Some(false), Some(false)));
+        // The end, when it may be reached, returns nothing; whether it is
+        // reached is not always known.
+        if !body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| self.block_ends(&b)) {
+            rows.push((None, None, false));
         }
         Some(rows)
+    }
+
+    /// Whether a block surely leaves before its end: a `return`, `error()`,
+    /// or an `if` with an `else` whose branches all do.
+    fn block_ends(&self, block: &SyntaxNode) -> bool {
+        let Some(last) = block.children().last() else { return false };
+        match last.kind() {
+            RETURN_STAT => true,
+            CALL_STAT => last.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit")),
+            DO_STAT => last.children().find(|c| c.kind() == BLOCK).is_some_and(|b| self.block_ends(&b)),
+            IF_STAT => {
+                let blocks: Vec<SyntaxNode> = last
+                    .children()
+                    .flat_map(|c| match c.kind() {
+                        BLOCK => vec![c],
+                        ELSEIF_CLAUSE | ELSE_CLAUSE => c.children().filter(|b| b.kind() == BLOCK).collect(),
+                        _ => Vec::new(),
+                    })
+                    .collect();
+                last.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(|b| self.block_ends(b))
+            }
+            _ => false,
+        }
     }
 
     /// Whether a returned value is truthy: None when not known; falsy only
@@ -6647,7 +6676,7 @@ impl<'a> Infer<'a> {
                 r
             });
             // Known when no row leaves the test or the value open.
-            rows.is_some_and(|rows| rows.iter().all(|(a, b)| a.is_some() && b.is_some()))
+            rows.is_some_and(|rows| rows.iter().all(|(a, b, _)| a.is_some() && b.is_some()))
         })
     }
 
