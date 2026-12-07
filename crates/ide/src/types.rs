@@ -6216,7 +6216,7 @@ impl<'a> Infer<'a> {
         });
         if global
             && let Some(n) = lib_name
-            && let Some(item) = crate::library::library().get(&n).iter().find(|i| i.function)
+            && let Some(item) = crate::library::library().get(&n).iter().find(|i| i.function).map(crate::library::resolved)
         {
             // `---@generic K, V` (`next`): the arguments bind them, an unbound
             // one is nil.
@@ -6521,7 +6521,7 @@ impl<'a> Infer<'a> {
             return None;
         }
         let lib = crate::library::library();
-        let item = lib.get(&path).iter().find(|i| i.doc.is_some())?;
+        let item = lib.get(&path).iter().map(crate::library::resolved).find(|i| i.doc.is_some())?;
         let r = item.doc?;
         let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[r], TextSize::from(0));
         let tags: Vec<Tag> = tags.into_iter().map(|t| t.tag).collect();
@@ -7568,6 +7568,18 @@ print(<?x?>)
         // A nil test beside the literal still counts.
         assert_eq!(ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"), "string");
         assert_eq!(ty("---@param s? 'a'|'b'\nlocal function f(s)\nif s and s ~= 'a' then print(<?s?>) end\nend\n"), "'b'");
+    }
+
+    #[test]
+    fn library_aliases_return_what_they_name() {
+        // `vec3 = vector3`, and a native's old name: the function they name.
+        assert_eq!(ty("local <?v?> = vec3(1, 2, 3)
+"), "vector3");
+        assert_eq!(ty("local <?v?> = GetObjectOffsetFromCoords(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+"), "vector3");
+        assert_eq!(ty("local function dir(z) return vec3(-math.sin(z), math.cos(z), 0.0) end
+local <?d?> = dir(1)
+"), "vector3");
     }
 
     #[test]

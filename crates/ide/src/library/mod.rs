@@ -240,7 +240,31 @@ pub fn aliases() -> &'static std::collections::HashMap<String, crate::luacats::D
 }
 
 /// The `---@return` types of a library function.
+/// The item that documents a function: itself, or for an alias with no
+/// `@param` / `@return` of its own
+/// (`vec3 = vector3`, a native's old name `GetObjectOffsetFromCoords =
+/// GetOffsetFromCoordAndHeadingInWorldCoords`) the function it names.
+pub fn resolved(item: &LibItem) -> &LibItem {
+    let mut at = item;
+    for _ in 0..4 {
+        // Its own doc may only say `---@deprecated`.
+        if !at.function || at.doc.is_some_and(|r| file_text(at.file)[r].contains("@param") || file_text(at.file)[r].contains("@return")) {
+            break;
+        }
+        let text = file_text(at.file);
+        let rest = text[usize::from(at.range.end())..].lines().next().unwrap_or_default();
+        let Some(target) = rest.trim_start().strip_prefix('=').map(str::trim).filter(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')) else {
+            break;
+        };
+        let game = at.game;
+        let Some(next) = library().get(target).iter().find(|i| i.function && (i.game == game || i.game == Game::Any || game == Game::Any)) else { break };
+        at = next;
+    }
+    at
+}
+
 pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
+    let item = resolved(item);
     let Some(r) = item.doc else { return Vec::new() };
     let (tags, _) = crate::luacats::parse_block(&file_text(item.file)[r], TextSize::from(0));
     tags.into_iter()
