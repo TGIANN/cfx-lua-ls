@@ -73,12 +73,21 @@ struct Cx<'a> {
     root: SyntaxNode,
     names: &'a Names,
     text: &'a str,
+    /// `decl_all` by local and depth: a local set from itself (`s = s .. x`)
+    /// asks for its own values again at each depth.
+    memo: std::cell::RefCell<std::collections::HashMap<(usize, u32), Vec<Lit>>>,
+}
+
+impl<'a> Cx<'a> {
+    fn new(root: &SyntaxNode, names: &'a Names, text: &'a str) -> Self {
+        Cx { root: root.clone(), names, text, memo: Default::default() }
+    }
 }
 
 /// The literals the local declared at `decl` is given (its value and every
 /// assignment), joined as LuaLS shows them: `true|false`, `1`, `'a'|'b'`.
 pub(crate) fn decl_value(root: &SyntaxNode, names: &Names, text: &str, decl: usize) -> Option<String> {
-    let cx = Cx { root: root.clone(), names, text };
+    let cx = Cx::new(root, names, text);
     let mut shown: Vec<String> = Vec::new();
     for l in cx.decl_all(decl, 0) {
         let s = l.shown();
@@ -92,7 +101,7 @@ pub(crate) fn decl_value(root: &SyntaxNode, names: &Names, text: &str, decl: usi
 
 /// The literals a list of values gives, joined as `decl_value` joins them.
 pub(crate) fn literals_shown(root: &SyntaxNode, names: &Names, text: &str, values: &[SyntaxNode]) -> Option<String> {
-    let cx = Cx { root: root.clone(), names, text };
+    let cx = Cx::new(root, names, text);
     let mut shown: Vec<String> = Vec::new();
     for v in values {
         if let Some(l) = cx.eval(v, 0) {
@@ -117,7 +126,7 @@ fn sort_literals(shown: &mut [String]) {
 
 /// The value of a literal expression as LuaLS shows it (`0xff` is `255`).
 pub(crate) fn literal_shown(root: &SyntaxNode, names: &Names, text: &str, e: &SyntaxNode) -> Option<String> {
-    let cx = Cx { root: root.clone(), names, text };
+    let cx = Cx::new(root, names, text);
     cx.eval(e, 0).map(|l| l.shown())
 }
 
@@ -153,6 +162,15 @@ impl Cx<'_> {
 
     /// Every literal a local is given: its value and its assignments.
     fn decl_all(&self, di: usize, depth: u32) -> Vec<Lit> {
+        if let Some(known) = self.memo.borrow().get(&(di, depth)) {
+            return known.clone();
+        }
+        let out = self.decl_all_inner(di, depth);
+        self.memo.borrow_mut().insert((di, depth), out.clone());
+        out
+    }
+
+    fn decl_all_inner(&self, di: usize, depth: u32) -> Vec<Lit> {
         let mut out = Vec::new();
         if depth > MAX_DEPTH {
             return out;
@@ -433,4 +451,24 @@ fn parse_int(s: &str) -> Option<i64> {
         return u64::from_str_radix(h, 16).ok().map(|v| v as i64);
     }
     s.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn local_set_from_itself_many_times() {
+        // Each write asks for the local's own values again: once per depth,
+        // not once per path (20 writes took 20 s).
+        let mut text = String::from("local s = ''\n");
+        for i in 0..20 {
+            text.push_str(&format!("if c{i} then s = s .. 'a' end\n"));
+        }
+        text.push_str("print(s)\n");
+        let p = crate::parse(&text);
+        let n = crate::names(&p, &text);
+        let t = std::time::Instant::now();
+        let shown = super::decl_value(&p.syntax(), &n, &text, 0);
+        assert!(t.elapsed() < std::time::Duration::from_secs(2), "{:?}", t.elapsed());
+        assert_eq!(shown.as_deref(), Some("\"a\"|''"));
+    }
 }
