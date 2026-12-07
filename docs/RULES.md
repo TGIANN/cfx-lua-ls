@@ -27,7 +27,13 @@ when this file declares it (`T` from the value written), `undefined-field` "Add
 read when this file declares it, `param-type-mismatch` on a name "Add
 `---@cast x T`" above the call, `assign-type-mismatch` of a local given a name
 (`local v = x`, `v = x`) "Add `---@cast x T`" above the statement and its doc
-lines.
+lines. On the header of a function with no `---` lines (`function f(a)`,
+`local function f(a)`, `M.f = function(a)`) "Generate doc comment" writes
+`---@param` and `---@return` lines with the types the file shows: a parameter
+is what the file's calls pass (`integer` and `number` as `number`, `p?` when
+a call leaves it out or passes nil, `any` when unknown, wider than three types
+or passed on from a call), a return what its `return` statements give with
+those parameter types. The same lines fill the `---` snippet above a function.
 
 ## How resources are read
 
