@@ -317,6 +317,12 @@ fn ox_lib_rules() {
     assert_eq!(only(&f, "ox/cache-vehicle"), ["GetVehiclePedIsIn(PlayerPedId(), false)"]);
     assert_eq!(only(&f, "ox/cache-resource"), ["GetCurrentResourceName()"]);
     assert_eq!(only(&f, "ox/request-asset"), ["while"]);
+    // A loop with a timeout still; not one that also polls a cancel key.
+    let more = "local t = GetGameTimer()
+while not HasModelLoaded(m) do RequestModel(m) if GetGameTimer() - t > 5000 then break end Wait(0) end
+while not HasModelLoaded(n) do DisableControlAction(0, 73, true) if IsDisabledControlJustPressed(0, 73) then break end Wait(0) end
+";
+    assert_eq!(only(&run(more, &client_ox()), "ox/request-asset"), ["while"]);
     assert_eq!(only(&f, "ox/callback"), ["QBCore.Functions.TriggerCallback('x', function() end)"]);
     // Without ox_lib in the manifest: none of them.
     assert!(codes(text).iter().all(|(c, _)| !c.starts_with("ox/")));
@@ -361,6 +367,11 @@ print(w, other, players, pedCount, h)
     // `lib.addCommand` exists on the server only: a client command's suggestion is not reported.
     assert!(only(&f, "ox/add-command").is_empty());
     assert_eq!(only(&f, "ox/raycast"), ["StartShapeTestLosProbe(0, 0, 0, 1, 1, 1, -1, 0, 4)"]);
+    // The synchronous probe is read in the same frame: ox_lib has none.
+    let sync = "local h = StartExpensiveSynchronousShapeTestLosProbe(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 17, obj, 4)
+print(GetShapeTestResult(h))
+";
+    assert!(only(&run(sync, &client_ox()), "ox/raycast").is_empty());
     // Client natives in a server file: none of the client suggestions.
     let server = Context { side: FileSide::Server, active: crate::plugin::Active::named(&["ox_lib"]), ..Context::default() };
     let f = run(text, &server);

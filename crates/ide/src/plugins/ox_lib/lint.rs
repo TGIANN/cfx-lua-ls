@@ -126,7 +126,9 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
             "IsControlJustPressed" | "IsControlJustReleased" if client && l.in_loop() => {
                 l.push("ox/keybind", r, "Polling a control every frame: ox_lib's `lib.addKeybind` reacts to the key without a loop.");
             }
-            "StartShapeTestLosProbe" | "StartExpensiveSynchronousShapeTestLosProbe" if client => {
+            // Not the synchronous probe: ox_lib's raycast waits a frame and always
+            // ignores `cache.ped`, which a same-frame test cannot do with.
+            "StartShapeTestLosProbe" if client => {
                 l.push("ox/raycast", r, "ox_lib's `lib.raycast.fromCoords` / `lib.raycast.cam` run the shape test and wait for the result.");
             }
             // `lib.addCommand` is a server function: a client command keeps its own suggestion, and a file that
@@ -185,6 +187,16 @@ fn request_loop(l: &mut Linter, stat: &SyntaxNode) {
         "HasWeaponAssetLoaded" => "lib.requestWeaponAsset",
         _ => return,
     };
+    // A loop that does more than request and wait (a cancel key, a loading
+    // overlay) keeps what the helper has no room for.
+    let more = stat.children().filter(|c| c.kind() == BLOCK).flat_map(|b| b.descendants()).any(|c| match c.kind() {
+        METHOD_CALL_EXPR => true,
+        CALL_EXPR => !l.callee(&c).is_some_and(|f| f.starts_with("Request") || f == native || matches!(f.as_str(), "Wait" | "Citizen.Wait" | "GetGameTimer" | "print")),
+        _ => false,
+    });
+    if more {
+        return;
+    }
     let Some(kw) = stat.first_token() else { return };
     let kw = stat
         .children_with_tokens()

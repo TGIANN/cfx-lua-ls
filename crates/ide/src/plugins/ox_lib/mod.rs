@@ -139,7 +139,7 @@ const RULES: &[Rule] = &[
     Rule { code: "ox/cache-vehicle", severity: Some(Severity::Information), doc: "ox_lib keeps the local player's vehicle in `cache.vehicle` (`false` on foot, not `0`)." },
     Rule { code: "ox/cache-weapon", severity: Some(Severity::Hint), doc: "ox_lib keeps the current weapon in `cache.weapon` (`false` when unarmed)." },
     Rule { code: "ox/cache-resource", severity: Some(Severity::Information), doc: "ox_lib keeps the resource name in `cache.resource`." },
-    Rule { code: "ox/request-asset", severity: Some(Severity::Information), doc: "A request-and-wait loop for a model / dict / asset: `lib.requestModel` and friends do it with a timeout." },
+    Rule { code: "ox/request-asset", severity: Some(Severity::Information), doc: "A request-and-wait loop for a model / dict / asset that does nothing else: `lib.requestModel` and friends do it with a timeout." },
     Rule { code: "ox/callback", severity: Some(Severity::Hint), doc: "Framework callbacks (ESX / QBCore): `lib.callback` / `lib.callback.register`." },
     Rule { code: "ox/notify", severity: Some(Severity::Hint), doc: "Native or framework notifications: `lib.notify`." },
     Rule { code: "ox/text-ui", severity: Some(Severity::Hint), doc: "Per-frame help text: `lib.showTextUI` / `lib.hideTextUI`." },
@@ -147,5 +147,5 @@ const RULES: &[Rule] = &[
     Rule { code: "ox/closest", severity: Some(Severity::Hint), doc: "Entity pool scans and framework closest-entity helpers: `lib.getClosest*` / `lib.getNearby*`." },
     Rule { code: "ox/keybind", severity: Some(Severity::Hint), doc: "Key polling in a loop or `RegisterKeyMapping`: `lib.addKeybind`." },
     Rule { code: "ox/add-command", severity: Some(Severity::Hint), doc: "Manual `chat:addSuggestion` in a server file that does not use `lib.addCommand` (server only), which registers the command with its suggestion and permissions." },
-    Rule { code: "ox/raycast", severity: Some(Severity::Hint), doc: "Hand-rolled shape tests: `lib.raycast.fromCoords` / `lib.raycast.cam`." },
+    Rule { code: "ox/raycast", severity: Some(Severity::Hint), doc: "Hand-rolled asynchronous shape tests: `lib.raycast.fromCoords` / `lib.raycast.cam`." },
 ];
