@@ -989,6 +989,35 @@ open(byString)
 }
 
 #[test]
+fn later_names_of_a_call() {
+    // `local ok, v = f()`: `v` from the call's second `---@return`.
+    let src = "---@class Item
+---@field name string
+
+---@return boolean
+---@return Item?
+local function probe(id)
+    if id == 0 then return false, nil end
+    return true, { name = 'b' }
+end
+
+local function use(id)
+    local ok, w = probe(id)
+    if ok then print(w.name) end
+    local ok2, w2 = probe(id)
+    print(w2.name, ok2)
+    local ok3, w3 = probe(id)
+    if not ok3 then return end
+    print(w3.name)
+    local hit, w4 = probe(id)
+    return hit and w4.name
+end
+use(1)
+";
+    assert_eq!(only(&codes(src), "need-check-nil"), ["w2"]);
+}
+
+#[test]
 fn values_paired_by_their_returns() {
     let src = "---@class Item
 ---@field name string

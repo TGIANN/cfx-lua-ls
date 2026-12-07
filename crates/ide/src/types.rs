@@ -2398,7 +2398,7 @@ impl<'a> FileTypes<'a> {
         // function that returns nothing is another matter).
         let from_call = !declared
             && decl.kind == DeclKind::Local
-            && first_value_of(inf, d).is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) && (inf.strict_nil.get() || inf.documented_call(&v)));
+            && call_of(inf, d).is_some_and(|v| inf.strict_nil.get() || inf.documented_call(&v));
         // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` (see `decl_type`).
         let from_index = !declared
             && decl.kind == DeclKind::Local
@@ -2462,7 +2462,8 @@ impl<'a> FileTypes<'a> {
     }
 
     /// Whether another name of `d`'s `local a, b = ...` is read in a condition
-    /// (`if`, `elseif`, `while`, `assert`) between it and `at`.
+    /// (`if`, `elseif`, `while`, `assert`, an `and` / `or` operand) between it
+    /// and `at`.
     fn sibling_tested(&self, d: usize, at: &SyntaxNode) -> bool {
         let inf = &self.inf;
         let Some(stat) = inf.decl_stat(d) else { return false };
@@ -2479,7 +2480,11 @@ impl<'a> FileTypes<'a> {
                 let parent = a.parent();
                 let cond = parent.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a));
                 let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
-                cond || assert
+                // `hit ~= nil and normal.x`, `local rel = z and z - feet`.
+                let joined = parent.as_ref().is_some_and(|p| {
+                    p.kind() == BINARY_EXPR && p.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                });
+                cond || assert || joined
             })
         })
     }
@@ -3394,6 +3399,21 @@ fn first_value_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
     stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)
 }
 
+/// The call giving local `d` its value: its own (`local v = f()`), or the
+/// last value spreading over it (`local ok, v = f()`).
+fn call_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
+    let stat = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT)?;
+    let range = inf.names.decls[d].range;
+    let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(range))?;
+    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
+    let v = match values.get(i) {
+        Some(v) => v.clone(),
+        None if i >= values.len() => values.last().cloned()?,
+        None => return None,
+    };
+    matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR).then_some(v)
+}
+
 /// Literal types as their base types, through unions (`'A'|'B'` is `string`).
 fn widen_deep(t: &T) -> T {
     match t {
@@ -4090,6 +4110,9 @@ impl<'a> Infer<'a> {
                             // `not x and x`, `x or x`.
                             (Some(AND_KW), _) if let Some(f) = self.falsy_when(&l, d, true) => effects.push(f),
                             (Some(OR_KW), _) if let Some(f) = self.falsy_when(&l, d, false) => effects.push(f),
+                            // `err == nil and v.x`, `k == 'a' and ...`: one way only.
+                            (Some(AND_KW), _) if let Some(f) = self.type_effect(&l, d, true) => effects.push(f),
+                            (Some(OR_KW), _) if let Some(f) = self.type_effect(&l, d, false) => effects.push(f),
                             _ => {}
                         }
                     }
