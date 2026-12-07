@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.14.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.13.0...v1.14.0) (2026-12-07)
+
+
+### New Features
+
+* callbacks typed across sides (lib.callback.await gets the handler's return; ox, ESX and QBCore callback arguments checked against the handler) ([aa87cb9](https://github.com/TGIANN/cfx-lua-ls/commit/aa87cb9cdb6479b487deee74c0f6c7ec0ff2e14e))
+* **cli:** check --strict (cfx.strict, warnings fail), --coverage and --min-coverage (share of locals with a known type) ([713e625](https://github.com/TGIANN/cfx-lua-ls/commit/713e6259a26cc4ba18d0c058b481e168d1a438c5))
+* **lint:** a misspelt field on an undocumented table of the resource (Config.Itmes for Items), with a quick fix ([79e4fa0](https://github.com/TGIANN/cfx-lua-ls/commit/79e4fa00d47b8b074868595c4d9f24512127ea90))
+* **lint:** a native given a handle of another kind (a ped for a player, a vehicle for a ped), kinds from docs.fivem.net ([1526b89](https://github.com/TGIANN/cfx-lua-ls/commit/1526b89387ff96b44d927da873af0887863d7666))
+* **lint:** did you mean and a quick fix for any misspelt doc type, declared classes, aliases and enums included ([7805b0c](https://github.com/TGIANN/cfx-lua-ls/commit/7805b0c61224edfcd74780b6857ff6bb9078e753))
+* **types:** a callback waited for has the ---[@return](https://github.com/return) types its handlers document; check --strict --coverage keeps the strict level ([021b2c6](https://github.com/TGIANN/cfx-lua-ls/commit/021b2c69d9d5dd1977e9a72e63c12b1a5782871b))
+* **types:** a loop that ends only once a local is set narrows it, whatever the loop writes ([f6442ba](https://github.com/TGIANN/cfx-lua-ls/commit/f6442babb1a7e1f57d800b4dc9854645593e8a94))
+* **types:** a test kept in a local narrows what it tests (local ok = x ~= nil; if not ok then return end) ([a9f3a2f](https://github.com/TGIANN/cfx-lua-ls/commit/a9f3a2fc09ca3f624debc49c7cf43df3a03a7a54))
+* **types:** what a documented function of another file or an export returns reaches the caller ([1312b74](https://github.com/TGIANN/cfx-lua-ls/commit/1312b74895cebbd99ca99d5edce48d499e5b53e0))
+
+
+### Bug Fixes
+
+* **lint:** a QBCore callback waited for without its result function (TriggerCallback(name, ...)) is checked from the argument after the name ([6f590df](https://github.com/TGIANN/cfx-lua-ls/commit/6f590df7f8c69414b6d021d225fe709025812656))
+* **lint:** fivem/unknown-item checks tgiann-lib's player methods (xPlayer:addItem, removeItem, getItemByName, search); itemMethods takes "colon": true ([a165024](https://github.com/TGIANN/cfx-lua-ls/commit/a1650244bf3068f95edf0f8b2e795e65addb99a5))
+* **lint:** no misspelt-field hint on a table filled by a computed key, a metatable or a function it is handed to ([bf41dd8](https://github.com/TGIANN/cfx-lua-ls/commit/bf41dd88a962b0d8b8d360efa939abe58be825d0))
+* **ox_lib:** ox/raycast leaves the synchronous probe alone; ox/request-asset skips a loop that does more than request and wait ([01cf262](https://github.com/TGIANN/cfx-lua-ls/commit/01cf2621490d0c9a4f29f4d84ef42fa82129921d))
+* **types,lint:** a kept test goes stale when a loop rewrites what it tests; a table filled through self[k] = v in its method is not closed ([e4bea77](https://github.com/TGIANN/cfx-lua-ls/commit/e4bea7727a1238204360642da7e51e2e86162664))
+
+
+### Performance
+
+* **completion:** fuzzy match without allocating, library names sorted once, only the items shown are built ([042fd6b](https://github.com/TGIANN/cfx-lua-ls/commit/042fd6b78c378cb3abcde494984cd360391675dd))
+* **hover:** a local's literal values are worked out once per local and depth (s = s .. x written many times took seconds) ([6ecb522](https://github.com/TGIANN/cfx-lua-ls/commit/6ecb52215c2b130a2ee0f5a6fdb5bc6ee67bb298))
+* **lint:** native handle checks look up the handle facts first and remember the file's own globals (check back to its speed before them) ([0dd4f51](https://github.com/TGIANN/cfx-lua-ls/commit/0dd4f51284eeeefcf0cc682fa684232310ad4e1d))
+* **references:** a `_G.x` field compares the global names with the file's text, not a slice of the tree per name ([0925771](https://github.com/TGIANN/cfx-lua-ls/commit/092577174b890f85b91391d57f7be7621d15e37d))
+
 ## [1.13.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.12.0...v1.13.0) (2026-12-06)
 
 
