@@ -881,6 +881,29 @@ f()
 }
 
 #[test]
+fn shape_fields_given() {
+    // With `cfx.strict` a constructor lacking a required field of a shape
+    // (LuaLS: none).
+    let src = "---@alias Opts { name: string, count: number, tag?: string, note: string? }
+---@type { a: number }
+local x = { a = 1 }
+---@param o Opts
+---@param m { [string]: number }
+local function g(o, m) return o.nmae, o.name, m.any end
+local t = { a = 1 }
+g({ name = 'a' }, {})
+g({ name = 'a', count = 1 }, {})
+g({}, {})
+print(x.b, t.b, x.a)
+";
+    let f = codes(src);
+    assert!(only(&f, "missing-fields").is_empty(), "{f:?}");
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "missing-fields"), ["{ name = 'a' }"], "{f:?}");
+}
+
+#[test]
 fn safe_navigation_checks_its_object() {
     // `p?.job` true: `p` is set, as with `p and p.job`; false says nothing.
     let src = "---@class PD

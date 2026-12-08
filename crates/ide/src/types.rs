@@ -1415,8 +1415,28 @@ impl<'a> FileTypes<'a> {
         if inf.exhausted.get() {
             return None;
         }
+        let want = non_nil(inf.expected_type(table)?);
+        // `cfx.strict`: a `{ a: T }` shape (or an alias of one), as TypeScript
+        // checks an object literal; LuaLS does not. Not an empty `{}`: Lua
+        // code gives one for "none" and fills one later.
+        if let T::Table(fs) = inf.expand(&want)
+            && inf.ts_strict.get()
+            && !fs.is_empty()
+            && table.children().next().is_some()
+            && fs.iter().all(|f| matches!(f.key, Key::Name(_)))
+        {
+            let given = given_fields(table)?;
+            let missing: Vec<String> = fs
+                .iter()
+                .filter_map(|f| match &f.key {
+                    Key::Name(n) if !f.optional && !nil_able(&f.ty) && !given.contains(n) => Some(n.clone()),
+                    _ => None,
+                })
+                .collect();
+            return (!missing.is_empty()).then(|| (crate::luacats::view(&want), missing));
+        }
         // `A|B`: the table must have what one of them needs.
-        let classes: Vec<String> = match non_nil(inf.expected_type(table)?) {
+        let classes: Vec<String> = match want {
             T::Name(c) => vec![c],
             T::Union(ps) => ps.into_iter().filter(|p| !is(p, "nil")).map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect::<Option<Vec<String>>>()?,
             _ => return None,
@@ -1792,6 +1812,18 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             if computed {
+                continue;
+            }
+            // `---@type { name: string }`, `item.nmae`: a value a doc types as a
+            // shape (an alias of one, or a union of them) without `[K]` fields,
+            // none of which has the field, and no code writes the name.
+            let shape = |m: &T| matches!(m, T::Table(fs) if !fs.is_empty() && fs.iter().all(|f| matches!(f.key, Key::Name(_))));
+            let parts: Vec<T> = parts.into_iter().flat_map(|m| members_of(&inf.expand(&m))).collect();
+            if !parts.is_empty() && parts.iter().all(shape) {
+                let lacks = |m: &T| matches!(m, T::Table(fs) if !fs.iter().any(|f| matches!(&f.key, Key::Name(n) if n == field.text())));
+                if parts.iter().all(lacks) && !written.contains_key(field.text()) && doc_typed.unwrap_or_else(|| self.doc_typed_value(&object)) {
+                    out.push((field.text_range(), Vec::new()));
+                }
                 continue;
             }
             // `---@param sh Circle|Square`, `sh.radius`: a field only some of

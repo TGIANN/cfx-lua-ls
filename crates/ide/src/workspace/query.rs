@@ -5496,7 +5496,15 @@ end
 local function f(n, s)
     return n:upper(), s:upper(), s:nope(), ('x'):len()
 end
-print(area, f, warn, late)
+
+---@alias Opts { name: string, count: number }
+---@type { a: number }
+local x = { a = 1 }
+---@param o Opts
+---@param m { [string]: number }
+local function g(o, m) return o.nmae, o.name, m.any end
+local t = { a = 1 }
+print(area, f, warn, late, g, x.b, t.b, x.a)
 ";
         write(&root, "app/a.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5506,10 +5514,10 @@ print(area, f, warn, late)
         let undefined = |config: &crate::lint::LintConfig| -> Vec<String> {
             crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| text[l.range].to_string()).collect()
         };
-        assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope"]);
+        assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope", "nmae", "b"]);
         // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
-        assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope"]);
-        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope"]);
+        assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope", "nmae", "b"]);
+        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope", "nmae", "b"]);
         // The union's classes declared in another file of the resource.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'u.lua' }
 ");
