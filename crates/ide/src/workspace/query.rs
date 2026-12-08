@@ -5032,18 +5032,25 @@ OldThing()
     /// handled: no argument-count finding against a Lua handler.
     /// A TypeScript export's types reach Lua: an interface parameter as a
     /// table shape, a written return type, a function given by name; an
-    /// `async` function's return is not followed.
+    /// `async` function's return is not followed, nor a type the export's file
+    /// takes from a package (another file declares one of the same name), nor
+    /// a value made by a call (`wrap(inner)` is not a signature).
     #[test]
     fn typescript_export_types() {
         let root = std::env::temp_dir().join(format!("cfx-ts-types-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "core/fxmanifest.lua", "server_script 'dist/server.js'\n");
         write(&root, "core/tsconfig.json", "{}");
-        write(&root, "core/src/server/types.ts", "export interface Item { name: string; count: number }\nexport type Mode = 'add' | 'remove';\n");
+        write(&root, "core/src/server/types.ts", "export interface Item { name: string; count: number }\nexport type Mode = 'add' | 'remove';\nexport interface Opts { a: number }\n");
         write(
             &root,
             "core/src/server/main.ts",
             "exports('Give', (src: number, item: Item, mode?: Mode) => true);\nexports('GetItem', (name: string): Item => ({ name, count: 1 }));\nexports('Later', async (n: number): Promise<Item> => ({ name: '', count: n }));\nfunction take(src: number, item: Item): boolean { return true }\nexports('Take', take);\n",
+        );
+        write(
+            &root,
+            "core/src/server/other.ts",
+            "import { Opts } from '@lib/shared';\nimport type { Mode } from './types';\nexports('Configure', (o: Opts, m: Mode) => {});\nfunction inner(a: number) {}\nconst wrapped = wrap(inner);\nexports('Wrapped', wrapped);\n",
         );
         write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
         let text = "exports.core:Give(1, { name = 'a', count = 1 }, 'add')
@@ -5055,6 +5062,12 @@ local item = exports.core:GetItem('a')
 print(item.nmae)
 local later = exports.core:Later(1)
 print(later.whatever)
+---@param s string
+local function needs(s) end
+needs(exports.core:Take(1, { name = 'a', count = 1 }))
+needs(exports.core:Later(1))
+exports.core:Configure('loose', 'nope')
+exports.core:Wrapped('x')
 ";
         write(&root, "app/s.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5072,6 +5085,8 @@ print(later.whatever)
                 "param-type-mismatch 'ad' | Cannot assign `'ad'` to parameter `('add'|'remove')?`.",
                 "param-type-mismatch 'apple' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
                 "param-type-mismatch 'pear' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
+                "param-type-mismatch exports.core:Take(1, { name = 'a', count = 1 }) | Cannot assign `boolean` to parameter `string`.",
+                "param-type-mismatch 'nope' | Cannot assign `'nope'` to parameter `'add'|'remove'`.",
             ],
             "{found:#?}"
         );

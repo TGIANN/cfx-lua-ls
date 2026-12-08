@@ -4,6 +4,7 @@
 //! reads calls whose first argument is a string literal.
 
 use crate::manifest::FileSide;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// One export a TypeScript file registers.
@@ -95,6 +96,39 @@ fn sources(root: &Path) -> Vec<(PathBuf, FileSide)> {
     out
 }
 
+/// The names a file imports from a package (`import { A, B as C } from
+/// "pkg"`, `import D from "pkg"`; a path starting with `.` or `/` is the
+/// resource's own).
+fn package_imports(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("import ") {
+        let at_start = i == 0 || rest.as_bytes()[i - 1] == b'\n';
+        rest = &rest[i + 7..];
+        if !at_start {
+            continue;
+        }
+        let Some(from) = rest.find(" from ") else { break };
+        let head = &rest[..from];
+        let spec = rest[from + 6..].trim_start();
+        if head.contains(';') || !spec.starts_with(['"', '\'']) || spec[1..].starts_with(['.', '/']) {
+            continue;
+        }
+        let head = head.trim().trim_start_matches("type ").trim();
+        let (default, braces) = match head.find('{') {
+            Some(b) => (&head[..b], head[b + 1..].split('}').next().unwrap_or("")),
+            None => (head, ""),
+        };
+        for part in default.split(',').chain(braces.split(',')) {
+            let local = part.trim().trim_start_matches("type ").rsplit(" as ").next().unwrap_or("").trim();
+            if !local.is_empty() && local.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') {
+                out.push(local.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// The exports and events of a resource's TypeScript sources.
 pub(crate) fn index(root: &Path) -> TsIndex {
     let mut out = TsIndex::default();
@@ -103,14 +137,21 @@ pub(crate) fn index(root: &Path) -> TsIndex {
         let Some(bytes) = super::read_capped(&file, 4 << 20) else { continue };
         let text = String::from_utf8_lossy(&bytes).into_owned();
         scan(&text, &file, side, &mut out);
-        texts.push(text);
+        texts.push((file, text));
     }
-    // The exports' types, read with every declaration of the resource.
+    // The exports' types, read with every declaration of the resource; a name
+    // the export's file takes from a package is not followed (another file
+    // may declare one of the same name).
     if out.exports.iter().any(|e| e.ret_text.is_some() || e.params.iter().flatten().any(|(_, t, _)| t.is_some())) {
-        let decls = super::nui::declarations(texts.iter().map(String::as_str));
+        let decls = super::nui::declarations(texts.iter().map(|(_, t)| t.as_str()));
+        let mut own: HashMap<PathBuf, HashMap<String, super::nui::Decl>> = HashMap::new();
         for e in &mut out.exports {
-            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(|t| super::nui::lua_type(t, &decls))).collect();
-            e.ret = e.ret_text.as_deref().and_then(|t| super::nui::lua_type(t, &decls));
+            let decls = match texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| package_imports(t)).filter(|n| n.iter().any(|n| decls.contains_key(n))) {
+                Some(names) => own.entry(e.file.clone()).or_insert_with(|| decls.iter().filter(|(k, _)| !names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()),
+                None => &decls,
+            };
+            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(|t| super::nui::lua_type(t, decls))).collect();
+            e.ret = e.ret_text.as_deref().and_then(|t| super::nui::lua_type(t, decls));
         }
     }
     out
@@ -325,7 +366,15 @@ fn value_signature(text: &str, at: usize) -> Option<Signature> {
         let at = if prev_word == "function" {
             Some(end)
         } else if matches!(prev_word, "const" | "let" | "var") {
-            next_char(b, end).filter(|&j| b[j] == b'=' && b.get(j + 1) != Some(&b'=')).map(|j| j + 1)
+            // A function value: `(`, `<T>(`, `async`, `function` or `a =>`
+            // (not a call such as `wrap(inner)`).
+            next_char(b, end).filter(|&j| b[j] == b'=' && b.get(j + 1) != Some(&b'=')).map(|j| j + 1).filter(|&v| {
+                let Some(s) = next_char(b, v) else { return false };
+                let word = text[s..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(text.len() - s);
+                matches!(b[s], b'(' | b'<')
+                    || matches!(&text[s..s + word], "async" | "function")
+                    || (word > 0 && next_char(b, s + word).is_some_and(|k| text[k..].starts_with("=>")))
+            })
         } else {
             None
         };
