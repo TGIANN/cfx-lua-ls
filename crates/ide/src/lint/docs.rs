@@ -242,7 +242,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/event-argument-field",
-        "A field an event handler reads on a parameter (`RegisterNetEvent('res:x', function(data) ... data.y ...)`) that no trigger of the event sends (every trigger sends a table constructor there).",
+        "A field an event handler reads on a parameter (`RegisterNetEvent('res:x', function(data) ... data.y ...)`) that no trigger of the event sends (every trigger sends a table constructor there); a callback handler's against its waits.",
     ),
     (
         "fivem/nui-callback-reply",

@@ -446,6 +446,9 @@ struct Builder<'a> {
     /// only through what the function returns or stores (`ESX.Players[id] =
     /// xPlayer`), so that value stands in for it.
     inner: HashMap<u32, Ref>,
+    /// Where the name of a callback's registration or wait is written: not an
+    /// event-like string elsewhere.
+    callback_names: Vec<u32>,
 }
 
 /// The comment lines a statement starts with (its node begins at the comments
@@ -1374,11 +1377,40 @@ impl Builder<'_> {
         }
         // A callback's handler (`lib.callback.register(name, fn)`): kept with
         // the event handlers under the net event the callback travels as.
+        if self.callback(call, &callee, true).or_else(|| self.callback(call, &callee, false)).is_some() {
+            self.callback_names.push(first_offset);
+        }
         if let Some(event) = self.callback(call, &callee, true)
             && let Some(rowan::NodeOrToken::Node(v)) = a.get(1)
         {
             let r = self.reference(v, 0);
             self.api.event_handlers.push((event, r, false));
+        }
+        // What a callback's waiting call sends (after the name, the delay or
+        // the result's function), as for `Trigger*Event`.
+        if let Some(event) = self.callback(call, &callee, false)
+            && let Some(c) = crate::plugin::callback_call(callee_text)
+        {
+            let mut skip = Some(c.skip);
+            if c.optional_cb {
+                skip = match a.get(c.skip - 1) {
+                    Some(rowan::NodeOrToken::Node(n)) if n.kind() == FUNCTION_EXPR => skip,
+                    Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), LITERAL_EXPR | TABLE_EXPR) => Some(c.skip - 1),
+                    None => Some(c.skip - 1),
+                    // A name there may be the function: what is sent is not known.
+                    _ => None,
+                };
+            }
+            let sent = skip.map(|s| a.get(s..).unwrap_or_default()).unwrap_or_default();
+            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+            let args = sent
+                .iter()
+                .map(|v| match v {
+                    rowan::NodeOrToken::Node(t) if t.kind() == TABLE_EXPR => table_keys(t),
+                    _ => None,
+                })
+                .collect();
+            self.api.event_sends.push(EventSend { name: event, args, spread });
         }
         // A system's event functions (`aiLib.onClientEvent`); a callback
         // travels as the net event `<callback prefix><name>`.
@@ -1526,6 +1558,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         typed: HashMap::new(),
         bound: HashMap::new(),
         inner: HashMap::new(),
+        callback_names: Vec::new(),
         api: FileApi::default(),
         funcs: HashMap::new(),
         tables: HashMap::new(),
@@ -1569,7 +1602,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     b.api.passed.retain(|r| seen.insert(r.clone()));
     // Event-like strings that are not the name argument of an event call.
     let calls: std::collections::HashSet<u32> =
-        b.api.events_handled.iter().chain(&b.api.events_triggered).map(|(_, o)| *o).collect();
+        b.api.events_handled.iter().chain(&b.api.events_triggered).map(|(_, o)| *o).chain(b.callback_names.iter().copied()).collect();
     for (o, s) in event_like {
         if !calls.contains(&o) && !b.api.event_strings.contains(&s) {
             b.api.event_strings.push(s);

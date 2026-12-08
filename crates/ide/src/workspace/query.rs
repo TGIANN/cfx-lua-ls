@@ -3123,14 +3123,33 @@ impl Workspace {
     fn event_field_lints(&self, cx: &Cx, k: &str, text: &str, names: &crate::Names, call: &cfx_lua_syntax::SyntaxNode, overlay: &api::FileApi) -> Vec<(&'static str, crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
-        let Some((name, func)) = (|| {
-            let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
-            if !matches!(text[callee.text_range()].trim(), "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent") || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
+        // The handler, and for a callback's (`lib.callback.register(name, fn)`)
+        // the net event it travels as and the parameters before what is sent.
+        let Some((name, func, callback)) = (|| {
+            let callee = call.first_child()?;
+            let callee_text = text[callee.text_range()].trim();
+            let cb = crate::plugin::callback_call(callee_text).filter(|c| c.register && callee.kind() == INDEX_EXPR);
+            if cb.is_none() && (callee.kind() != NAME_EXPR || !matches!(callee_text, "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent")) {
+                return None;
+            }
+            // A callback's object may be a local (`local ESX = exports.es_extended:getSharedObject()`).
+            if cb.is_none() && !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
                 return None;
             }
             let args: Vec<_> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
             let name = crate::util::unquote(text[args.first().filter(|a| a.kind() == LITERAL_EXPR)?.text_range()].trim())?.to_string();
-            Some((name, args.get(1).filter(|f| f.kind() == FUNCTION_EXPR)?.clone()))
+            let callback = match cb {
+                Some(c) => Some((
+                    format!("{}{name}", c.prefix),
+                    match cx.side {
+                        FileSide::Server => c.shift.0,
+                        FileSide::Client => c.shift.1?,
+                        _ => return None,
+                    },
+                )),
+                None => None,
+            };
+            Some((name, args.get(1).filter(|f| f.kind() == FUNCTION_EXPR)?.clone(), callback))
         })() else {
             return out;
         };
@@ -3139,17 +3158,24 @@ impl Workspace {
             _ => return out,
         };
         let own = name.split_once(':').is_some_and(|(prefix, _)| prefix.eq_ignore_ascii_case(&res.name));
-        if !own || self.event_strings.contains_key(&name) || overlay.event_strings.contains(&name) || self.ts_events.contains(&name) {
+        // The name in another string: a function may wait for it or trigger
+        // it (`registerAction('res:x', ...)`).
+        let repeated = self.event_strings.contains_key(&name) || overlay.event_strings.contains(&name);
+        if !own || repeated || self.ts_events.contains(&name) {
             return out;
         }
-        // Every trigger, this file's as it is now.
+        let (event, shift) = callback.clone().unwrap_or_else(|| (name.clone(), 0));
+        let (shown, name) = (name, event);
+        let senders = if callback.is_some() { "waits" } else { "triggers" };
+        // Every trigger, this file's as it is now (a callback's: every wait,
+        // and no other function reaching it).
         let mut sends: Vec<&api::EventSend> = Vec::new();
         for (path, e) in &self.files {
             let api = if path.as_str() == k { overlay } else { &e.api };
             let triggers = api.events_triggered.iter().filter(|(n, _)| *n == name).count();
             let before = sends.len();
             sends.extend(api.event_sends.iter().filter(|s| s.name == name));
-            if sends.len() - before != triggers {
+            if (callback.is_none() && sends.len() - before != triggers) || (callback.is_some() && triggers > 0) {
                 return out;
             }
         }
@@ -3162,7 +3188,8 @@ impl Workspace {
             .map(|l| l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).filter(|t| t.kind() == NAME).collect())
             .unwrap_or_default();
         let root = func.ancestors().last();
-        for (i, param) in params.iter().enumerate() {
+        for (i, param) in params.iter().enumerate().skip(shift) {
+            let i = i - shift;
             // The fields sent here: every trigger sends a table constructor.
             let Some(mut sent) = sends
                 .iter()
@@ -3194,7 +3221,7 @@ impl Workspace {
                 let near = near_field(key.text(), &sent).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
                 let what = sent.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ");
                 let what = if what.is_empty() { "an empty table".to_string() } else { what };
-                out.push(("fivem/event-argument-field", key.text_range(), format!("The triggers of `{name}` send {what} here: no `{}`.{near}", key.text())));
+                out.push(("fivem/event-argument-field", key.text_range(), format!("The {senders} of `{shown}` send {what} here: no `{}`.{near}", key.text())));
             }
         }
         out
@@ -3882,8 +3909,19 @@ local d = { a = 1 }
 TriggerServerEvent('myres:other', d)
 TriggerServerEvent('free:buy', { item = 'x' })
 TriggerServerEvent('myres:spread', { a = 1 }, table.unpack({}))
+CreateThread(function()
+    local r = lib.callback.await('myres:shop', false, { item = 'x', amout = 1 })
+    lib.callback.await('myres:shop', false, { item = 'y', amout = 2 })
+    lib.callback.await('myres:other2', false, { a = 1 })
+    lib.callback.await('myres:wrapped', false, { a = 1 })
+end)
+registerAction('myres:wrapped', function(data) return data end)
+local ESX = exports.es_extended:getSharedObject()
+ESX.TriggerServerCallback('myres:esx', function() end, { a = 1 })
 ",
         );
+        write(&root, "other/fxmanifest.lua", "client_script 'c.lua'\n");
+        write(&root, "other/c.lua", "lib.callback.await(GetName(), false, { b = 1 })\n");
         let text = "RegisterNetEvent('myres:buy', function(data)
     print(data.item, data.count, data.note, data.itme)
 end)
@@ -3894,6 +3932,11 @@ end)
 RegisterNetEvent('myres:other', function(data) print(data.b) end)
 RegisterNetEvent('free:buy', function(data) print(data.zzz) end)
 RegisterNetEvent('myres:spread', function(a, b) print(a.b, b.c) end)
+lib.callback.register('myres:shop', function(source, data) return data.item, data.amount end)
+lib.callback.register('myres:other2', function(source, data) return data.a end)
+lib.callback.register('myres:wrapped', function(source, data) return data.b end)
+local ESX = exports.es_extended:getSharedObject()
+ESX.RegisterServerCallback('myres:esx', function(source, cb, data) cb(data.b) end)
 ";
         write(&root, "myres/s.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -3912,6 +3955,8 @@ RegisterNetEvent('myres:spread', function(a, b) print(a.b, b.c) end)
             [
                 "itme | The triggers of `myres:buy` send `count`, `item`, `note` here: no `itme`. Did you mean `item`?",
                 "b | The triggers of `myres:spread` send `a` here: no `b`.",
+                "amount | The waits of `myres:shop` send `amout`, `item` here: no `amount`. Did you mean `amout`?",
+                "b | The waits of `myres:esx` send `a` here: no `b`.",
             ],
             "{got:#?}"
         );
