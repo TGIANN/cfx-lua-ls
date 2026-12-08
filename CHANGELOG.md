@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.15.1](https://github.com/TGIANN/cfx-lua-ls/compare/v1.15.0...v1.15.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* a length reaches its comparison or local through and / or, and a write in a loop around the use counts ([26fc906](https://github.com/TGIANN/cfx-lua-ls/commit/26fc90669e7956ea672b98a60651e7c63b7d43e3))
+* a length tests the list only inside a comparison, a length local counts while unwritten before the test, and Lua strings decode \z and \u{} ([df01cf2](https://github.com/TGIANN/cfx-lua-ls/commit/df01cf20b4c398ee0d28abde8d56062a8a88f063))
+* query comments are read in the string's value, and the first-row check matches the list by its declaration and tests only compared lengths ([6cf84e5](https://github.com/TGIANN/cfx-lua-ls/commit/6cf84e52f3fa99f2743ccc3c5e9e2180bb71f20c))
+
 ## [1.15.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.14.0...v1.15.0) (2026-12-08)
 
 
