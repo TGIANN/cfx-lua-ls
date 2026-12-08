@@ -1117,11 +1117,28 @@ local t5 = MySQL.query.await('SELECT name FROM users', {})
 local c5b = (#t5)
 if c5b == 0 then return end
 print(t5[1].name)
+local t6 = MySQL.query.await('SELECT name FROM users', {})
+if #t6 then print(t6[1].name) end
+local t7 = MySQL.query.await('SELECT name FROM users', {})
+local c7 = t7 and #t7 or 0
+if c7 == 0 then return end
+c7 = c7 - 1
+print(c7, t7[1].name)
+local t8 = MySQL.query.await('SELECT name FROM users', {})
+local c8 = #t8
+c8 = 1
+if c8 == 0 then return end
+print(t8[1].name)
+local t9 = MySQL.query.await('SELECT name FROM users', {})
+local c9 = flag and #t9 or 1
+if c9 > 0 then print(t9[1].name) end
+local k6 = MySQL.query.await('SELECT \\z   COUNT(*) AS n FROM users', {})
+print(k6[1].n)
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]", "MySQL.query.await('SELECT name FROM users', {})[1]", "x[1]", "z[1]", "n1[1]", "s1[1]", "k2[1]", "k4[1]", "k5[1]", "t1[1]", "t2[1]", "t3[1]"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]", "MySQL.query.await('SELECT name FROM users', {})[1]", "x[1]", "z[1]", "n1[1]", "s1[1]", "k2[1]", "k4[1]", "k5[1]", "t1[1]", "t2[1]", "t3[1]", "t6[1]", "t8[1]", "t9[1]"], "{f:?}");
     // A local table of the same name is not the system's.
     let src = "local MySQL = { query = {} }\nlocal rows = MySQL.query.await('SELECT name FROM users', {})\nprint(rows[1].name)\n";
     assert!(only(&run(src, &Context { config: &config, ..Context::default() }), "need-check-nil").is_empty());

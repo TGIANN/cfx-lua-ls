@@ -4628,10 +4628,20 @@ impl<'a> Infer<'a> {
             None => self.text[c.text_range()].trim() == name,
         };
         // `value`: a length (`#rows`, `n` of `local n = #rows`), a test only
-        // when compared, not as a bare `and` / `or` operand (`rows and #rows or 0`).
+        // in a comparison (`#rows == 0`, `(#rows) > 0`), guarded from there.
         let guarded = |n: &SyntaxNode, value: bool| {
-            // A value passes through `(...)` and `and` / `or` untested.
-            let top = if value { flow_top(n) } else { n.clone() };
+            let top = if value {
+                let mut v = n.clone();
+                while let Some(p) = v.parent().filter(|p| p.kind() == PAREN_EXPR) {
+                    v = p;
+                }
+                match v.parent().filter(|p| p.kind() == BINARY_EXPR && has_op(p, &[EQ2, NEQ, LT, LTEQ, GT, GTEQ])) {
+                    Some(cmp) => cmp,
+                    None => return false,
+                }
+            } else {
+                n.clone()
+            };
             top.ancestors().take_while(|a| a != &home).any(|a| {
                 let p = a.parent();
                 let cond = p.as_ref().is_some_and(|p| match p.kind() {
@@ -4640,9 +4650,7 @@ impl<'a> Infer<'a> {
                     REPEAT_STAT => p.last_child().as_ref() == Some(&a),
                     _ => false,
                 });
-                let joined = a.kind() == BINARY_EXPR
-                    && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
-                    && a != top;
+                let joined = a.kind() == BINARY_EXPR && has_op(&a, &[AND_KW, OR_KW]);
                 let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
                 let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
                 // The index itself written (`map[k] = map[k] or {}`).
@@ -4651,7 +4659,7 @@ impl<'a> Infer<'a> {
             })
         };
         let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| same(&c));
-        // Locals set to the length (`local n = #rows`) and never written again.
+        // Locals set to the length (`local n = #rows`).
         let mut lens: Vec<usize> = Vec::new();
         let mut walk = home.preorder();
         while let Some(event) = walk.next() {
@@ -4672,7 +4680,15 @@ impl<'a> Infer<'a> {
                     }
                     (true, true)
                 }
-                NAME_EXPR if list => (lens.iter().any(|&d| target(&n) == Some(Target::Decl(d))), true),
+                // Still the length: not written between the two.
+                NAME_EXPR if list => {
+                    let to = target(&n);
+                    let held = lens.iter().any(|&d| {
+                        to == Some(Target::Decl(d))
+                            && !self.names.refs.iter().any(|w| w.target == Target::Decl(d) && matches!(w.access, Access::Write | Access::ReadWrite) && w.range.start() < r.start())
+                    });
+                    (held, true)
+                }
                 CALL_EXPR if list => (n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| same(&a)), false),
                 _ => (false, false),
             };
@@ -4684,18 +4700,28 @@ impl<'a> Infer<'a> {
     }
 
     /// The local `#rows` is the value of (`local a, n = x, #rows`: `n`; also
-    /// `(#rows)` and `rows and #rows or 0`), when it is never written again.
+    /// `(#rows)` and `rows and #rows or 0`).
     fn length_local(&self, len: &SyntaxNode) -> Option<usize> {
-        let value = flow_top(len);
+        let mut value = len.clone();
+        while let Some(p) = value.parent().filter(|p| p.kind() == PAREN_EXPR) {
+            value = p;
+        }
+        // `x and #rows or 0`: the length, or 0.
+        let zero = |e: Option<SyntaxNode>| e.is_some_and(|e| e.kind() == LITERAL_EXPR && self.text[e.text_range()].trim() == "0");
+        if let Some(or) = value
+            .parent()
+            .filter(|and| and.kind() == BINARY_EXPR && has_op(and, &[AND_KW]) && and.last_child().as_ref() == Some(&value))
+            .and_then(|and| and.parent().filter(|or| or.kind() == BINARY_EXPR && has_op(or, &[OR_KW]) && or.first_child().as_ref() == Some(&and) && zero(or.last_child())))
+        {
+            value = or;
+        }
         let list = value.parent().filter(|l| l.kind() == EXPR_LIST)?;
         let stat = list.parent().filter(|l| l.kind() == LOCAL_STAT)?;
         let i = list.children().position(|c| c == value)?;
         let local = stat.children().filter(|c| c.kind() == LOCAL_NAME).nth(i)?;
         // The name, not one of its attribute (`local <const> n`).
         let name = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?;
-        let d = self.decl_at(name.text_range())?;
-        let written = self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
-        (!written).then_some(d)
+        self.decl_at(name.text_range())
     }
 
     /// `cfx.strict`: `rows[1]` of a local holding a list of rows that may be
@@ -9034,16 +9060,9 @@ fn subst(t: &T, map: &HashMap<String, T>, gens: &[String], top: bool) -> T {
     }
 }
 
-/// The outermost expression `e`'s value reaches through `(...)` and `and` /
-/// `or` (`rows and #rows or 0` for `#rows`).
-fn flow_top(e: &SyntaxNode) -> SyntaxNode {
-    let mut top = e.clone();
-    while let Some(p) = top.parent().filter(|p| {
-        p.kind() == PAREN_EXPR || (p.kind() == BINARY_EXPR && p.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW)))
-    }) {
-        top = p;
-    }
-    top
+/// A binary expression whose operator is one of `ops`.
+fn has_op(e: &SyntaxNode, ops: &[cfx_lua_syntax::SyntaxKind]) -> bool {
+    e.children_with_tokens().filter_map(|x| x.into_token()).any(|t| ops.contains(&t.kind()))
 }
 
 #[cfg(test)]

@@ -98,6 +98,14 @@ pub(crate) fn lua_string(lit: &str) -> String {
                 let h: String = (0..2).filter_map(|_| it.next_if(u8::is_ascii_hexdigit)).map(char::from).collect();
                 bytes.push(u8::from_str_radix(&h, 16).unwrap_or(0));
             }
+            // `\z` skips the white space after it, line breaks too.
+            b'z' => while it.next_if(u8::is_ascii_whitespace).is_some() {},
+            b'u' if it.next_if_eq(&b'{').is_some() => {
+                let h: String = std::iter::from_fn(|| it.next_if(u8::is_ascii_hexdigit)).map(char::from).collect();
+                it.next_if_eq(&b'}');
+                let c = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}');
+                bytes.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            }
             b'0'..=b'9' => {
                 let mut d = String::from(char::from(e));
                 while d.len() < 3 && let Some(n) = it.next_if(u8::is_ascii_digit) {
