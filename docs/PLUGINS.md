@@ -9,7 +9,8 @@ with its data (`plugin.json`) and its Rust code (rules, readers, hooks):
 `ox_lib`, `ai-lib`, `oxmysql`, `es_extended`, `qb-core`, `qbx_core`,
 `tgiann-core`, `ox_inventory`, `tgiann-inventory`, `qb-inventory`,
 `common-setters` (money, item and job setters many frameworks share), and
-`fivem-nui-react` (the NUI page library the `fivem/nui-*` rules read).
+`fivem-nui-react` and `fivem-nui-react-lib` (the NUI page libraries the
+`fivem/nui-*` rules read).
 
 Your own framework, core or inventory is added with a JSON plugin: the globals
 an `@resource/file.lua` import defines, the calls that take an item name, an

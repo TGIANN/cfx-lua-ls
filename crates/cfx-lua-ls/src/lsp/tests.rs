@@ -861,6 +861,14 @@ fn nui_page_edit_reaches_the_lua_diagnostics() {
     std::fs::write(&app, "useNuiEvent('open', () => {});\nuseNuiEvent('close', () => {});\n").unwrap();
     c.notify("workspace/didChangeWatchedFiles", json!({ "changes": [{ "uri": to_uri(&app), "type": 2 }] }));
     assert!(!unhandled(&c.diagnostics()));
+    // A JavaScript file of the page is read too: its edit reaches the Lua file.
+    let menu = res.join("web/src/Menu.jsx");
+    std::fs::write(&menu, "useNuiEvent('menu', () => {});\n").unwrap();
+    let text = "SendNUIMessage({ action = 'menu' })\n";
+    c.notify("textDocument/didChange", json!({ "textDocument": { "uri": file, "version": 2 }, "contentChanges": [{ "text": text }] }));
+    assert!(unhandled(&c.diagnostics()), "before the page's .jsx is seen");
+    c.notify("workspace/didChangeWatchedFiles", json!({ "changes": [{ "uri": to_uri(&menu), "type": 1 }] }));
+    assert!(!unhandled(&c.diagnostics()));
     c.shutdown(handle);
     std::fs::remove_dir_all(&root).unwrap();
 }
