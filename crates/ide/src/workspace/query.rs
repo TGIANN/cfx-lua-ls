@@ -2904,7 +2904,6 @@ impl Workspace {
     /// sender's resource without `...` and all of them agree, and no escrow
     /// resource is involved.
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
     fn event_arity_lint<'t>(
         &self,
         q: &Q,
