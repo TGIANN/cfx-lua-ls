@@ -1,5 +1,84 @@
 # Changelog
 
+## [1.15.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.14.0...v1.15.0) (2026-12-08)
+
+
+### New Features
+
+* callback results reach the result function of lib.callback, ESX.TriggerServerCallback and QBCore.Functions.TriggerCallback, typed from what the handler returns or hands to cb ([c558706](https://github.com/TGIANN/cfx-lua-ls/commit/c55870664f1743e2fceee4534c28a166f3b21f9c))
+* **cfx.strict:** `pcall(f)`'s second value is `R|string` until `ok` is tested; union fields on basic members ([fe996a2](https://github.com/TGIANN/cfx-lua-ls/commit/fe996a2d06a4f5739b899e16de4b187e31c25015))
+* **config:** `cfx.noUncheckedIndexedAccess`, `local v = map[k]` may be nil (TypeScript's `noUncheckedIndexedAccess`) ([1325b68](https://github.com/TGIANN/cfx-lua-ls/commit/1325b68b34178a16749ac4cf4490d1fbeafed7b8))
+* esx/unchecked-player and tgiann/unchecked-player, sharing the qb player-getter check ([1691daf](https://github.com/TGIANN/cfx-lua-ls/commit/1691daf4390dd9752003fc8506aa03ca57fa9f07))
+* **fivem/event-argument-type:** a name a doc types, sent where no handler takes any of its kinds ([1ff02b5](https://github.com/TGIANN/cfx-lua-ls/commit/1ff02b5751dd9876f7d9d3a0b06f0bd58800c640))
+* **fivem/event-argument-type:** table shapes, fields a sent table lacks or the handler's type does not have ([cbe5dab](https://github.com/TGIANN/cfx-lua-ls/commit/cbe5dab13e6b24edab14537a97c80158b3eae82a))
+* fivem/unknown-event, a trigger whose handler is registered only in other letter case or without stray quotes ([74a8bf7](https://github.com/TGIANN/cfx-lua-ls/commit/74a8bf74237fafef9b39851aeddb3630802cd2a0))
+* **fivem:** `fivem/nui-callback-field` and `fivem/nui-callback-reply`, a NUI callback's data and reply against the page's requests ([c8412ac](https://github.com/TGIANN/cfx-lua-ls/commit/c8412ac2f16e7ca7e764193932e1d22649d513ec))
+* **fivem:** fivem/event-argument-field also checks a callback handler's fields against the tables its waits send ([f190ceb](https://github.com/TGIANN/cfx-lua-ls/commit/f190ceb12d3e85f307a62f1a526ee070d3794d74))
+* **fivem:** fivem/event-argument-field, a handler's field read that no trigger of the event sends ([c4de92f](https://github.com/TGIANN/cfx-lua-ls/commit/c4de92f774da69e11ed4346371386dc0871b1ba9))
+* **fivem:** fivem/handle-kind, a ped, vehicle or object handle passed to a native parameter of another kind ([a4b6bbf](https://github.com/TGIANN/cfx-lua-ls/commit/a4b6bbf9d75377266068ea49c6f58bd1fa36cb53))
+* **fivem:** fivem/sql-parameter-count, a literal query's ? placeholders against the values list ([0883ed6](https://github.com/TGIANN/cfx-lua-ls/commit/0883ed6aa443f5803278814087355f0f49e5aced))
+* **fivem:** NUI contract against the page's TypeScript (`fivem/nui-message-unhandled`, `fivem/nui-message-type`, `fivem/nui-callback-uncalled`) ([f101640](https://github.com/TGIANN/cfx-lua-ls/commit/f10164071b090bc7f784f7b404e6506627f8ab87))
+* **fivem:** NUI pages in JavaScript and fivem-nui-react-lib's hooks (nameArg, imported, otherRequests in nuiPages) ([3fdc254](https://github.com/TGIANN/cfx-lua-ls/commit/3fdc254edf4ff729b51c9878233ea3e2670f00a4))
+* **inject-field:** with `type.checkTableShape` (`cfx.strict`), a table constructor given for classes with a field none of them has ([ad16021](https://github.com/TGIANN/cfx-lua-ls/commit/ad160212269d8ab50a49e40cbd3e78e4a27e87c7))
+* **lsp:** "Generate doc comment" on an undocumented function, typed from the file ([0648b8d](https://github.com/TGIANN/cfx-lua-ls/commit/0648b8d6b3412b3f7da27834442c7cf9931f9c5e))
+* **lsp:** editor-only suggestions for `need-check-nil`, `inject-field` and `param-type-mismatch` ([e12b859](https://github.com/TGIANN/cfx-lua-ls/commit/e12b859487ad63adb30587085815cef24660670e))
+* **lsp:** NUI action, callback and data field completion, hover and go-to-definition from the page's TypeScript ([822591f](https://github.com/TGIANN/cfx-lua-ls/commit/822591ff4ca653843761d3ec216e054e12cfbeff))
+* **lsp:** suggestions for `undefined-field` (`---[@field](https://github.com/field) f any`) and `assign-type-mismatch` (`---[@cast](https://github.com/cast) x T`) ([828da59](https://github.com/TGIANN/cfx-lua-ls/commit/828da59aa4211feb3b15add2b961f45f9b5f16f8))
+* **missing-parameter, redundant-parameter:** `exports.res:f()` against the function the export registers ([ca02c2e](https://github.com/TGIANN/cfx-lua-ls/commit/ca02c2ead74527aa4e38cc71930dfceb7a1922e5))
+* MySQL.query.await rows typed from .sql tables; for-in loop values over ipairs/pairs take the table's element; insert/update results are numbers in strict ([b88eca8](https://github.com/TGIANN/cfx-lua-ls/commit/b88eca88372398b273fe079558bf9f0fa26dc0ed))
+* MySQL.scalar.await takes the type of the column its query selects, nil with cfx.strict unless it counts ([2432818](https://github.com/TGIANN/cfx-lua-ls/commit/2432818d544d9260bef15800e2dc84ae8160c293))
+* MySQL.single.await rows complete and hover their columns, typed from the CREATE TABLE of the workspace's .sql files ([83dd5be](https://github.com/TGIANN/cfx-lua-ls/commit/83dd5bea2b95ba97bcf81542e4dcb6871cd9fade))
+* **need-check-nil:** `local v, err = f()` paired by `f`'s own returns ([32d8d96](https://github.com/TGIANN/cfx-lua-ls/commit/32d8d961436f1c293b3b1b6c995ac62bbba15006))
+* **need-check-nil:** a local set from a call whose `---[@return](https://github.com/return)` may give nil (`io.open`, `tonumber`) ([c6d5aa6](https://github.com/TGIANN/cfx-lua-ls/commit/c6d5aa6e2026ad9991d6cfc26c8682c65e5a41ef))
+* **need-check-nil:** later names of a call (`local ok, v = f()`), and tests inside `and` / `or` ([3fc7d64](https://github.com/TGIANN/cfx-lua-ls/commit/3fc7d64a43d8e54a56ffd901ef0bafe38c20dcde))
+* **need-check-nil:** pair another file's returns by its signatures (`---[@return](https://github.com/return) true, T` + `---[@overload](https://github.com/overload) fun(): false, nil`) ([63ae990](https://github.com/TGIANN/cfx-lua-ls/commit/63ae990b6b3887ebeeedd7c97d2ebf74c30b58a0))
+* **nui:** a type a page or export file imports under another name reads as the declared one ([9430483](https://github.com/TGIANN/cfx-lua-ls/commit/94304835d694428b9c6c441a657b54cdb54b3bd6))
+* **param-type-mismatch:** `pcall(f, a)` / `xpcall(f, h, a)` arguments against `f`'s parameters; fix optional parameters under nil checks ([1274746](https://github.com/TGIANN/cfx-lua-ls/commit/1274746ebfd10a71a24c8a236745f129340bd570))
+* **param-type-mismatch:** a documented function passed for a `fun(...)` parameter is held to that shape ([74684e3](https://github.com/TGIANN/cfx-lua-ls/commit/74684e3a003695c84a4419e560e48db257c37547))
+* strict MySQL.single.await rows may be nil (oxmysql plugin, aggregate-only queries exempt) and a Generate class code action on table constructors ([7cee0f4](https://github.com/TGIANN/cfx-lua-ls/commit/7cee0f47654a407291f13230526c33eae19e62e5))
+* the first-row check and row typing read [[...]] queries, a row taken straight from the call and a length kept in a local ([f1364d6](https://github.com/TGIANN/cfx-lua-ls/commit/f1364d6c36d10e555941cd129587d2ee2a82ed69))
+* **type/no-overlap:** a comparison that can never hold (`kind == 'bike'` for `---[@param](https://github.com/param) kind 'car'|'boat'`, `type(x) == 'tabel'`) ([ec01e1b](https://github.com/TGIANN/cfx-lua-ls/commit/ec01e1be3cce22c5438bdbb82db03a93810283c6))
+* **type/no-overlap:** a value an earlier test already ruled out (`elseif kind == 'car'` after `if kind == 'car'`) ([8221c66](https://github.com/TGIANN/cfx-lua-ls/commit/8221c66e7c97bf70e5fd7e7f63b4a5e201c8f465))
+* **type:** excess constructor fields for other files' classes; `noUncheckedIndexedAccess` for `map[k].x` and `v = map[k]` ([c1c47fe](https://github.com/TGIANN/cfx-lua-ls/commit/c1c47fe1d6ac40517009d8ef6ed43dbf1e465397))
+* **types:** a class on a table type gives its keys (`Wrap<K, V>: { [K]: V }`, `: T[]`, `: table<string, V>`, through subclasses) ([505cce5](https://github.com/TGIANN/cfx-lua-ls/commit/505cce53606c50dde386db87cbc36b19cc210f55))
+* **types:** a comparison with a literal narrows both ways (`k == 'a'` false leaves `'b'|'c'`, every member tested leaves nothing) ([c4b9b82](https://github.com/TGIANN/cfx-lua-ls/commit/c4b9b82c22268c13347a365fa4b14a4d7193685a))
+* **types:** fields of { a: T } shapes: undefined-field on reads, strict missing-fields on constructors ([1e2ffe3](https://github.com/TGIANN/cfx-lua-ls/commit/1e2ffe36a829683f4d6b951ce6defe6726d6010b))
+* **types:** names and fields a doc types are checked against the declared type when none of their members fits ([ad48b1e](https://github.com/TGIANN/cfx-lua-ls/commit/ad48b1e62c8dc33c38c3193bc11740a2911edafa))
+* **types:** strict mode infers the return of another file's function without ---[@return](https://github.com/return) from its plain returns ([c854c26](https://github.com/TGIANN/cfx-lua-ls/commit/c854c26fe153459b36b0c922b877a59d05aaffaf))
+* **types:** strict mode narrows a union on a truthy discriminant field and in and/or chains ([b2b3ac4](https://github.com/TGIANN/cfx-lua-ls/commit/b2b3ac4131bc353f0da39033cccd799ef0319b3a))
+* **undefined-field:** fields of numbers, booleans and strings (`n:upper()` on a `number`), and with `cfx.strict` a field only some classes of a union have ([fee2208](https://github.com/TGIANN/cfx-lua-ls/commit/fee2208ee908be55595f512f24f1fe61cecb5fa1))
+* with cfx.strict the first row of a SELECT list may be nil until the list or the row is tested ([9b980c0](https://github.com/TGIANN/cfx-lua-ls/commit/9b980c03178c02b82c7e2beca631fb32fb2990f7))
+* **workspace:** an async TypeScript export's Promise&lt;T&gt; return reaches Lua as T ([255f0d8](https://github.com/TGIANN/cfx-lua-ls/commit/255f0d8d6db0dccb12d5d31fd680e9394699f91f))
+* **workspace:** TypeScript exports' parameter and return types reach Lua callers, and `exports['my-res']:f()` calls are checked ([4ee85a9](https://github.com/TGIANN/cfx-lua-ls/commit/4ee85a9040c63b88e149822a053a584866ed6175))
+
+
+### Bug Fixes
+
+* a callback whose handler hands cb anything but a table or a literal gives no result type ([212960b](https://github.com/TGIANN/cfx-lua-ls/commit/212960b422c178b302a1d4eb9cfd132df9c95c0b))
+* a length kept in a local counts by its declaration, and SQL comments are blanked before a query is read ([4a6ed4e](https://github.com/TGIANN/cfx-lua-ls/commit/4a6ed4eef2f74391b11ca6dafe7d6f8f0258cd7a))
+* a tested index counts for a local copy too, and the first-row check skips upvalues, rewritten or shadowed lists and scans only after the query ([513ac3c](https://github.com/TGIANN/cfx-lua-ls/commit/513ac3cd232a6fabcd37e1483eab62019e002ba0))
+* clippy, the length-local match keeps one guard call ([af30f67](https://github.com/TGIANN/cfx-lua-ls/commit/af30f673c3e5758e141a67b213658658f40be15b))
+* **config:** the checks only TypeScript makes follow `cfx.strict` itself, not LuaLS's `type.weakNilCheck` / `type.checkTableShape` / `cfx.lualsCompat` ([385fc84](https://github.com/TGIANN/cfx-lua-ls/commit/385fc84fab76df2346c92d67970ca4ae6c354022))
+* **fivem:** drop fivem/handle-kind, which repeated the native handle check; network ids and server ids join that check ([5e5f9c5](https://github.com/TGIANN/cfx-lua-ls/commit/5e5f9c5410c7c5513590799c59d9c5b5a8d89fa3))
+* **fivem:** the oxmysql plugin says which calls are prepared (rawExecute too), handle-kind looks names up by position, a union of promises stays unread ([94c395d](https://github.com/TGIANN/cfx-lua-ls/commit/94c395d2010e97645fc3115c71baee483e51482d))
+* Generate class names from the name token; MySQL.single aggregate check reads concatenated queries, top-level FROM only, HAVING not exempt ([e1f28e4](https://github.com/TGIANN/cfx-lua-ls/commit/e1f28e4ca119dd49a733ac19487af1d2dd59463d))
+* keep .sql tables when item lists are read again, hide rows of unknown tables, key columns never nil, JSON columns any, stable table pick ([57ec98f](https://github.com/TGIANN/cfx-lua-ls/commit/57ec98f5523556beb3abc2207d35852bcdfcfacb))
+* **lsp:** "Generate doc comment" below a leading `--` comment, keeps the first reading when the second does not line up; advertise `refactor.rewrite` and honour `context.only` ([611fc60](https://github.com/TGIANN/cfx-lua-ls/commit/611fc60bb3d76593976dc5d5adf5f8be5f3c1000))
+* **need-check-nil:** pair a returned local set by a check that leaves otherwise (`if not m then return nil end ... return acc, m`) ([83b4a4c](https://github.com/TGIANN/cfx-lua-ls/commit/83b4a4cf36eea034773465dd3eac322e96e1d0bd))
+* **tgiann:** unchecked-player counts a player given to tgiCore.* only (tgiann-lib v5 tgiLib.* return nil for a nil player) ([1b9bffe](https://github.com/TGIANN/cfx-lua-ls/commit/1b9bffec6a2ebe14078accddd9afa001d18a162b))
+* **type:** holes in the new checks found on review ([0d9c825](https://github.com/TGIANN/cfx-lua-ls/commit/0d9c825b58cd3c87b555aba2e2de6ca1b8ef856d))
+* **types:** `type(x) == 'table' or type(x) == 'string'` keeps each test's own members (`Foo|string`, not `table|string`); `local v, err = f()` tested by `err` is left to `cfx.strict` ([146045c](https://github.com/TGIANN/cfx-lua-ls/commit/146045cd107c73395e51380896bb69547ea1aaeb))
+* **types:** `x?.f` true narrows `x` as `x and x.f` does ([e70f251](https://github.com/TGIANN/cfx-lua-ls/commit/e70f25195ccd5bacf11a7f4abb6e5084e5d1dda6))
+* **types:** a library alias returns what the function it names returns (`vec3(...)` is a `vector3`, not nil) ([5f828ca](https://github.com/TGIANN/cfx-lua-ls/commit/5f828cadf16100ea037a40c0f0f37473c1a4cf3e))
+* **types:** a library function's `---[@overload](https://github.com/overload)`s pick what a call returns (`vector(x, y, z)` and `vec(x, y, z)` are `vector3`, not `number`) ([8248d0c](https://github.com/TGIANN/cfx-lua-ls/commit/8248d0c8ceffc052b9294a4ef9bee9927b29e4f2))
+* **workspace:** a misspelt field of a local inside a function is checked by its first value (an export's or callback's table in a thread) ([590f519](https://github.com/TGIANN/cfx-lua-ls/commit/590f5199e370737ad0c1927078fecb11bc339735))
+* **workspace:** a TypeScript export's type its file imports from a package stays unchecked, and a value made by a call is not read as a signature ([8c9c9ce](https://github.com/TGIANN/cfx-lua-ls/commit/8c9c9ce735d4c7844294560f4b2320aac3aea523))
+
+
+### Code Refactoring
+
+* **plugins:** NUI page library from the `nuiPages` plugin key (built in: `fivem-nui-react`), refresh TS exports when the page shares the resource root ([77563b7](https://github.com/TGIANN/cfx-lua-ls/commit/77563b7456f0911257061cf12a354e97bc5b0668))
+
 ## [1.14.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.13.0...v1.14.0) (2026-12-07)
 
 
