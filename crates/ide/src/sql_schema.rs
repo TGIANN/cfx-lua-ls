@@ -1,0 +1,228 @@
+//! Tables of the `CREATE TABLE` statements in `.sql` files, and the row a
+//! plain single-table `SELECT` gives: its fields by name, typed from the
+//! table's columns as the database driver hands them to Lua.
+
+use crate::luacats::DocType;
+
+/// The class name a row of a query is known by: the table and, for a list of
+/// columns, each field as `name=column` (`column` empty for an expression).
+const ROW_CLASS: &str = "sql.row:";
+
+/// A table: its lower-case name and columns.
+pub(crate) type Table = (String, Vec<Column>);
+/// A row's fields as (name, column), `None` for every column of the table.
+pub(crate) type RowFields = Option<Vec<(String, String)>>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Column {
+    pub name: String,
+    pub ty: DocType,
+}
+
+/// The tables `text` creates, by lower-case name, with their columns.
+pub(crate) fn tables(text: &str) -> Vec<Table> {
+    let lower = text.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = lower[from..].find("create table") {
+        let start = from + i + "create table".len();
+        from = start;
+        let rest = lower[start..].trim_start();
+        let rest = rest.strip_prefix("if not exists").map_or(rest, str::trim_start);
+        let at = lower.len() - rest.len();
+        let Some(open) = lower[at..].find('(').map(|o| at + o) else { break };
+        let name = lower[at..open].trim().rsplit('.').next().unwrap_or("").trim_matches(|c| matches!(c, '`' | '"' | '\'' | ' '));
+        if name.is_empty() || name.contains(char::is_whitespace) {
+            continue;
+        }
+        let Some(items) = top_level_items(&text[open + 1..]) else { continue };
+        let columns: Vec<Column> = items.iter().filter_map(|it| column(it)).collect();
+        if !columns.is_empty() {
+            out.push((name.to_string(), columns));
+        }
+    }
+    out
+}
+
+/// The comma-separated items up to the closing parenthesis, quotes skipped.
+fn top_level_items(body: &str) -> Option<Vec<&str>> {
+    let mut items = Vec::new();
+    let (mut depth, mut start, mut quote) = (0i32, 0, None::<char>);
+    for (i, c) in body.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"' | '`') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') if depth == 0 => {
+                items.push(&body[start..i]);
+                return Some(items);
+            }
+            (None, ')') => depth -= 1,
+            (None, ',') if depth == 0 => {
+                items.push(&body[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A column definition (`` `money` DECIMAL(10,2) NOT NULL ``); keys and
+/// constraints give none.
+fn column(item: &str) -> Option<Column> {
+    let item = item.trim();
+    let (name, rest) = match item.strip_prefix('`') {
+        Some(r) => r.split_once('`')?,
+        None => item.split_once(char::is_whitespace)?,
+    };
+    let first = name.to_ascii_lowercase();
+    if item.starts_with(|c: char| c != '`')
+        && matches!(first.as_str(), "primary" | "key" | "unique" | "index" | "constraint" | "foreign" | "fulltext" | "check" | "spatial")
+    {
+        return None;
+    }
+    let rest = rest.trim_start().to_ascii_lowercase();
+    let base: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    let args = rest[base.len()..].trim_start().strip_prefix('(').and_then(|a| a.split_once(')')).map_or("", |(a, _)| a.trim());
+    let ty = lua_type(&base, args)?;
+    let nullable = !rest.contains("not null") && !rest.contains("primary key");
+    let ty = if nullable && ty != DocType::Name("any".into()) { DocType::Optional(Box::new(ty)) } else { ty };
+    Some(Column { name: name.to_string(), ty })
+}
+
+/// What the driver gives Lua for a column type: dates as epoch milliseconds,
+/// `TINYINT(1)` / `BIT(1)` as booleans, `DECIMAL` and `JSON` as strings.
+fn lua_type(base: &str, args: &str) -> Option<DocType> {
+    let name = match base {
+        "" => return None,
+        "tinyint" | "bit" if args == "1" => "boolean",
+        "bool" | "boolean" => "boolean",
+        "tinyint" | "smallint" | "mediumint" | "int" | "integer" | "bigint" | "float" | "double" | "real" | "year" => "number",
+        "datetime" | "timestamp" | "date" => "number",
+        "decimal" | "numeric" | "dec" | "fixed" => "string",
+        "char" | "varchar" | "text" | "tinytext" | "mediumtext" | "longtext" | "json" | "enum" | "set" | "uuid" => "string",
+        _ => "any",
+    };
+    Some(DocType::Name(name.into()))
+}
+
+/// The row class of a plain `SELECT` from one table: `SELECT *` or a list of
+/// columns and `expr AS name`; joins, subqueries and unions give none.
+pub(crate) fn select_row(sql: &str) -> Option<String> {
+    let q: String = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = q.to_ascii_lowercase();
+    let rest = lower.strip_prefix("select ")?;
+    if lower.contains(" join ") || lower.contains(" union ") || lower[7..].contains("select ") || rest.starts_with("distinct ") {
+        return None;
+    }
+    let from = rest.find(" from ")?;
+    let list = &q[7..7 + from];
+    let after = &lower[7 + from + " from ".len()..];
+    let table_word = after.split([' ', ';']).next()?;
+    if table_word.contains(',') || table_word.contains('(') {
+        return None;
+    }
+    let table = table_word.rsplit('.').next()?.trim_matches('`');
+    // `FROM users u`: the alias may qualify columns.
+    let alias = after[table_word.len()..].split_whitespace().next().filter(|w| !matches!(*w, "where" | "order" | "limit" | "group" | "having" | "for" | "lock" | "as"));
+    if table.is_empty() || after[table_word.len()..].trim_start().starts_with(',') {
+        return None;
+    }
+    if list.trim() == "*" {
+        return Some(format!("{ROW_CLASS}{table}"));
+    }
+    let mut fields = Vec::new();
+    for item in split_top(list) {
+        let item = item.trim();
+        let low = item.to_ascii_lowercase();
+        let (expr, name) = match low.rfind(" as ") {
+            Some(i) => (&item[..i], item[i + 4..].trim().trim_matches(|c| matches!(c, '`' | '"' | '\''))),
+            None => (item, ""),
+        };
+        let expr = expr.trim();
+        let plain = expr.rsplit('.').next().map(|c| c.trim_matches('`')).filter(|c| {
+            !c.is_empty()
+                && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && expr.split('.').count() <= 2
+                && expr.split('.').nth(1).is_none_or(|_| {
+                    let q = expr.split('.').next().unwrap_or("").trim_matches('`').to_ascii_lowercase();
+                    q == table || alias.is_some_and(|a| a == q)
+                })
+        });
+        match (name, plain) {
+            ("", Some(c)) => fields.push(format!("{c}={c}")),
+            ("", None) => return None,
+            (n, c) if n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') => fields.push(format!("{n}={}", c.unwrap_or(""))),
+            _ => return None,
+        }
+    }
+    Some(format!("{ROW_CLASS}{table}:{}", fields.join(",")))
+}
+
+fn split_top(list: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0i32, 0);
+    for (i, c) in list.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(&list[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&list[start..]);
+    out
+}
+
+/// A row class name: the lower-case table and its fields as (name, column),
+/// `None` for every column of the table.
+pub(crate) fn parse_row_class(name: &str) -> Option<(String, RowFields)> {
+    let rest = name.strip_prefix(ROW_CLASS)?;
+    Some(match rest.split_once(':') {
+        Some((t, fields)) => (
+            t.to_ascii_lowercase(),
+            Some(fields.split(',').filter_map(|f| f.split_once('=')).map(|(n, c)| (n.to_string(), c.to_string())).collect()),
+        ),
+        None => (rest.to_ascii_lowercase(), None),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_table_columns() {
+        let sql = "CREATE TABLE IF NOT EXISTS `users` (\n  `identifier` VARCHAR(60) NOT NULL,\n  `money` DECIMAL(10,2) DEFAULT 0,\n  `admin` TINYINT(1) NOT NULL DEFAULT 0,\n  `level` INT(11) NOT NULL,\n  `last_seen` DATETIME NULL,\n  `skin` LONGTEXT,\n  `note` VARCHAR(10) COMMENT 'a, b',\n  PRIMARY KEY (`identifier`),\n  KEY `idx` (`level`)\n) ENGINE=InnoDB;\ncreate table bans (id int primary key auto_increment, reason text not null);";
+        let t = tables(sql);
+        let view: Vec<(String, Vec<(String, String)>)> =
+            t.iter().map(|(n, cs)| (n.clone(), cs.iter().map(|c| (c.name.clone(), crate::luacats::view(&c.ty))).collect())).collect();
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            view,
+            [
+                (
+                    "users".to_string(),
+                    vec![s("identifier", "string"), s("money", "string?"), s("admin", "boolean"), s("level", "number"), s("last_seen", "number?"), s("skin", "string?"), s("note", "string?")]
+                ),
+                ("bans".to_string(), vec![s("id", "number"), s("reason", "string")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn select_rows() {
+        assert_eq!(select_row("SELECT * FROM users WHERE identifier = ?").as_deref(), Some("sql.row:users"));
+        assert_eq!(select_row("SELECT firstname, `lastname`, u.job AS work, COUNT(*) AS n FROM `users` u WHERE x = ?").as_deref(), Some("sql.row:users:firstname=firstname,lastname=lastname,work=job,n="));
+        assert_eq!(select_row("SELECT a FROM t JOIN u ON t.id = u.id"), None);
+        assert_eq!(select_row("SELECT a FROM t, u"), None);
+        assert_eq!(select_row("SELECT a + 1 FROM t"), None);
+        assert_eq!(select_row("SELECT (SELECT 1 FROM u) AS x FROM t"), None);
+        assert_eq!(parse_row_class("sql.row:Users:a=b,c="), Some(("users".into(), Some(vec![("a".into(), "b".into()), ("c".into(), String::new())]))));
+    }
+}

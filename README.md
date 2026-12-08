@@ -113,6 +113,14 @@ and `RegisterNUICallback('` the page's names complete; inside `data = {` the
 fields its listener reads; hover shows the type and go-to-definition opens the
 listener or the call in the page.
 
+**Database rows.** The tables your `.sql` files create (`CREATE TABLE`) type
+the row `MySQL.single.await('SELECT ...')` gives: `row.` completes the columns
+the query selects (every column for `SELECT *`, the `AS` names too) and hover
+shows each one's Lua type as oxmysql hands it over (`DATETIME` a number of
+milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that
+may be `NULL`). Only a whole literal query from one table counts; a column read
+that the query does not select is not reported.
+
 **Natives.** Hover, completion and signature help for the GTA V and RDR3
 natives with their docs; a client-only native in a server file (or the
 reverse) is an error. The GTA V and CFX natives come from the data

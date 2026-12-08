@@ -320,6 +320,22 @@ impl Workspace {
                 wanted.push((id, rel, Reader::Sql));
             }
         }
+        self.sql_tables.retain(|_, (r, _)| !ids.contains(r));
+        let schemas: Vec<(String, usize, Vec<crate::sql_schema::Table>)> = {
+            use rayon::prelude::*;
+            wanted
+                .par_iter()
+                .filter(|(_, _, r)| *r == Reader::Sql)
+                .filter_map(|(id, rel, _)| {
+                    let path = self.resources[*id].root.join(rel);
+                    let t = crate::sql_schema::tables(&std::fs::read_to_string(&path).ok()?);
+                    (!t.is_empty()).then(|| (key(&path), *id, t))
+                })
+                .collect()
+        };
+        for (k, id, t) in schemas {
+            self.sql_tables.insert(k, (id, t));
+        }
         let read: Vec<ItemFile> = {
             use rayon::prelude::*;
             wanted
@@ -372,6 +388,12 @@ impl Workspace {
         let Some(reader) = self.list_reader(resource, &rel) else { return false };
         let read = text.and_then(|t| read_items(t, &reader));
         let k = key(path);
+        if reader == Reader::Sql {
+            match text.map(crate::sql_schema::tables).filter(|t| !t.is_empty()) {
+                Some(t) => self.sql_tables.insert(k.clone(), (resource, t)),
+                None => self.sql_tables.remove(&k),
+            };
+        }
         let changed = match read.filter(|(items, _)| reader != Reader::Sql || !items.is_empty()) {
             Some((items, computed)) => {
                 let new = ItemFile { resource, rel, reader, items, computed };

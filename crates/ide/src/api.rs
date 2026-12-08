@@ -782,6 +782,13 @@ impl Builder<'_> {
             }
             CALL_EXPR => {
                 let Some(callee) = e.first_child() else { return Ref::Unknown };
+                // A database row (`MySQL.single.await('SELECT ...')`).
+                if callee.kind() == INDEX_EXPR {
+                    let path: String = self.text[callee.text_range()].split_whitespace().collect();
+                    if let Some(c) = crate::plugins::ALL.iter().find_map(|p| p.row_class(&path, e, self.text)) {
+                        return Ref::Doc(crate::luacats::DocType::Name(c));
+                    }
+                }
                 if let Some(event) = self.callback(e, &callee, false).filter(|_| crate::plugin::callback_call(self.text[callee.text_range()].trim()).is_some_and(|c| c.returns)) {
                     return Ref::Callback(event);
                 }

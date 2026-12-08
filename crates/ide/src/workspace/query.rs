@@ -724,7 +724,7 @@ impl<'a> Q<'a> {
     }
 
     fn class_exists(&self, name: &str, res: Option<usize>) -> bool {
-        !self.class_files(name, res).is_empty() || crate::library::classes().contains_key(name)
+        self.row_fields(name, res).is_some() || !self.class_files(name, res).is_empty() || crate::library::classes().contains_key(name)
     }
 
     /// The files that declare a class or bind values to it: the resource's own
@@ -775,9 +775,46 @@ impl<'a> Q<'a> {
         out
     }
 
+    /// The fields of a database row class (`crate::sql_schema::select_row`):
+    /// name, type and the column they come from, typed by the table the
+    /// workspace's `.sql` files create (the resource's own first); `any` for
+    /// a column no file declares. `None`: not a row, or `SELECT *` of a table
+    /// no file creates.
+    fn row_fields(&self, name: &str, res: Option<usize>) -> Option<Vec<(String, DocType, String)>> {
+        let (table, fields) = crate::sql_schema::parse_row_class(name)?;
+        let mut found = self.ws.sql_tables.values().filter_map(|(r, ts)| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (*r, cs))).collect::<Vec<_>>();
+        found.sort_by_key(|(r, _)| Some(*r) != res);
+        let columns = found.first().map(|(_, cs)| *cs);
+        let any = || DocType::Name("any".into());
+        Some(match fields {
+            None => columns?.iter().map(|c| (c.name.clone(), c.ty.clone(), format!("`{table}`.`{}`", c.name))).collect(),
+            Some(fs) => fs
+                .into_iter()
+                .map(|(n, c)| {
+                    let ty = columns.and_then(|cs| cs.iter().find(|x| !c.is_empty() && x.name.eq_ignore_ascii_case(&c))).map_or_else(any, |x| x.ty.clone());
+                    let desc = if c.is_empty() { String::new() } else { format!("`{table}`.`{c}`") };
+                    (n, ty, desc)
+                })
+                .collect(),
+        })
+    }
+
+    /// A database row as the editor shows it: `{ name: string, price: string, ... }`.
+    fn row_view(&self, name: &str, res: Option<usize>) -> Option<String> {
+        let fs = self.row_fields(name, res)?;
+        let mut parts: Vec<String> = fs.iter().take(8).map(|(n, t, _)| format!("{n}: {}", crate::luacats::view(t))).collect();
+        if fs.len() > 8 {
+            parts.push("...".into());
+        }
+        Some(format!("{{ {} }}", parts.join(", ")))
+    }
+
     /// The declared types of a class field, parents included.
     fn class_field_types(&self, name: &str, res: Option<usize>, field: &str, cx: &Cx) -> Vec<(DocType, Cx)> {
         let mut out = Vec::new();
+        if let Some(fs) = self.row_fields(name, res) {
+            return fs.into_iter().filter(|(n, _, _)| n == field).map(|(_, t, _)| (t, cx.clone())).collect();
+        }
         let mut todo = vec![name.to_string()];
         let mut seen = HashSet::new();
         while let Some(c) = todo.pop() {
@@ -826,7 +863,10 @@ impl<'a> Q<'a> {
             }
         };
         if let Ref::Doc(t) = r {
-            push(crate::luacats::view(t));
+            push(match t {
+                DocType::Name(n) => self.row_view(n, cx.res).unwrap_or_else(|| crate::luacats::view(t)),
+                _ => crate::luacats::view(t),
+            });
             return;
         }
         let mut vals = Vec::new();
@@ -835,7 +875,7 @@ impl<'a> Q<'a> {
             match v {
                 Val::Fun(f, _) => push(crate::luacats::view(&DocType::Fun(Box::new((*f).clone())))),
                 Val::Anchor(a) => match (&a.base, a.path.as_slice()) {
-                    (Base::Class { name, .. }, []) => push(name.clone()),
+                    (Base::Class { name, res, .. }, []) => push(self.row_view(name, *res).unwrap_or_else(|| name.clone())),
                     (Base::Class { name, res, .. }, [field]) => {
                         for (t, _) in self.class_field_types(name, *res, field, cx) {
                             push(crate::luacats::view(&t));
@@ -1023,6 +1063,19 @@ impl<'a> Q<'a> {
                     location: Some((cx.file.clone(), d.offset)),
                 }),
             }
+        }
+        // A database row: its columns.
+        if let Base::Class { name, res, .. } = &a.base
+            && a.path.is_empty()
+            && let Some(fs) = self.row_fields(name, *res)
+        {
+            let cx = Cx { file: String::new(), res: *res, side: FileSide::Server };
+            for (n, ty, desc) in fs {
+                if !out.iter().any(|m| m.name == n) {
+                    out.push(Member { name: n, values: vec![(Ref::Doc(ty), cx.clone())], doc: desc, location: None });
+                }
+            }
+            return;
         }
         // A class: its `---@field`s, then its parents'.
         if let Base::Class { name, res, side } = &a.base
@@ -5097,6 +5150,41 @@ local r = s:rep(7)
         assert!(h.contains("(parameter) p: xPlayer"), "{h}");
         let h = hover("esx13/functions.lua", FileSide::Server, "---@param p xPlayer\nlocal function g(p)\n    p.getAcc$ounts()\nend\n");
         assert!(h.contains("function getAccounts(minimal?: boolean):table"), "{h}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn database_rows_from_sql_files() {
+        let root = std::env::temp_dir().join(format!("cfx-sqlrows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
+        write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\n");
+        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\n";
+        write(&root, "db/server.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let server = root.join("db/server.lua");
+        let view = |n: &str| ws.api_members(&server, None, &local(&server, n), &[]).into_iter().map(|i| format!("{} {}", i.name, i.ty.unwrap_or_default())).collect::<Vec<_>>();
+        assert_eq!(view("all"), ["added number", "name string", "price string", "stock number?"]);
+        assert_eq!(view("some"), ["left number?", "n any", "name string"]);
+        assert_eq!(view("other"), ["a any"]);
+        assert!(view("joined").is_empty());
+        let d = ws.api_members(&server, None, &local(&server, "all"), &[]);
+        assert_eq!(d.iter().find(|i| i.name == "price").unwrap().doc, "`shop_items`.`price`");
+        // The editor: `row.` completes the columns; hovers read well.
+        let text = format!("{src}print(all.)
+print(all.price)
+");
+        let p = crate::parse(&text);
+        let n = crate::names(&p, &text);
+        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Server, ws: Some((&ws, &server)) };
+        let o = crate::TextSize::from((text.find("all.)").unwrap() + 4) as u32);
+        let mut labels: Vec<String> = crate::complete(&p, &n, &text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
+        labels.sort();
+        assert_eq!(labels, ["added", "name", "price", "stock"]);
+        let hover = |at: usize| crate::hover(&p, &n, &text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default();
+        assert!(hover(text.find("all.price").unwrap() + 5).contains("(field) price: string"));
+        let h = hover(text.find("local all").unwrap() + 7);
+        assert!(h.contains("local all: { name: string, price: string, stock: number?, added: number }"), "{h}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -319,6 +319,8 @@ pub struct Workspace {
     stream: HashMap<String, Vec<StreamFile>>,
     /// Item lists in JSON and items SQL files insert, by file key.
     item_files: HashMap<String, items::ItemFile>,
+    /// The tables `.sql` files create, by file key: the resource and the tables.
+    sql_tables: HashMap<String, (usize, Vec<crate::sql_schema::Table>)>,
     /// Built on first use; reset when an item list changes.
     item_index: std::sync::OnceLock<Option<std::sync::Arc<items::ItemIndex>>>,
     /// Weapon names of the resources' weapon data files, read on first use;
@@ -818,6 +820,7 @@ impl Workspace {
             return self.update_ts(path);
         }
         let k = key(path);
+        self.sql_tables.remove(&k);
         let list = self.item_files.remove(&k).is_some();
         if list {
             self.item_index = Default::default();
