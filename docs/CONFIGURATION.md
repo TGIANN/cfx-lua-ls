@@ -74,7 +74,10 @@ file (an export included) without `---@return` returning what its own
 `nil`; any other value leaves it unknown). `MySQL.single.await` (oxmysql) gives a
 row or nil, so `need-check-nil` asks for a check before `row.name`; a query
 of aggregates only (`SELECT COUNT(*) FROM t`, no `GROUP BY`) always gives a
-row. A rule's own `diagnostics.severity`,
+row. The list `MySQL.query.await('SELECT ...')` gives may be empty, so
+`rows[1].name` and `local row = rows[1]` before `row.name` ask for a check too,
+unless an earlier condition tests `rows[1]` or the list (`#rows == 0`,
+`next(rows)`, any call given it). A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`

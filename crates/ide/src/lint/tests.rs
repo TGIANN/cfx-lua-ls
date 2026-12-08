@@ -992,6 +992,49 @@ print(d.n)
 }
 
 #[test]
+fn first_row_may_be_nil() {
+    // With `cfx.strict`: a `SELECT` list may be empty, so `rows[1]` may be
+    // nil, unless tested (`if rows[1]`, `#rows`, `next(rows)`, a call given
+    // the list) or the query selects aggregates only.
+    let src = "local rows = MySQL.query.await('SELECT name FROM users WHERE id = ?', { 1 })
+print(rows[1].name)
+local a = MySQL.query.await('SELECT name FROM users', {})
+if a[1] then print(a[1].name) end
+local b = MySQL.query.await('SELECT name FROM users', {})
+if #b == 0 then return end
+print(b[1].name)
+local c = MySQL.query.await('SELECT name FROM users', {})
+if next(c) then print(c[1].name) end
+local d = MySQL.query.await('SELECT COUNT(*) AS n FROM users', {})
+print(d[1].n)
+local e = MySQL.query.await('SELECT name FROM users', {})
+for i = 1, #e do print(e[i].name) end
+local f = MySQL.query.await('SELECT name FROM users', {})
+local first = f[1]
+print(first.name)
+local g = MySQL.query.await('UPDATE users SET a = 1', {})
+print(g.affectedRows)
+local h = MySQL.query.await(q, {})
+print(h[1].name)
+local k = MySQL.query.await('SELECT name FROM users', {})
+if k and #k > 0 then print(k[1].name) end
+local m = MySQL.query.await('SELECT name FROM users', {})
+if not m or #m == 0 then return end
+local top = m[1]
+print(top.name)
+local n = MySQL.Sync.fetchAll('SELECT name FROM users', {})
+print(n[1].name)
+local o = MySQL.query.await('SELECT name FROM users', {})
+if table.empty(o) then return end
+print(o[1].name)
+";
+    assert!(only(&codes(src), "need-check-nil").is_empty());
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]"], "{f:?}");
+}
+
+#[test]
 fn shape_fields_given() {
     // With `cfx.strict` a constructor lacking a required field of a shape
     // (LuaLS: none).

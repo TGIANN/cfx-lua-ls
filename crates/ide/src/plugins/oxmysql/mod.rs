@@ -40,18 +40,40 @@ impl Plugin for Oxmysql {
         if list { crate::sql_schema::rows_class(&row) } else { Some(row) }
     }
 
+    /// `MySQL.query.await('SELECT ...')`: no row matched gives an empty list,
+    /// unless the query selects aggregates only. Not for other statements
+    /// (an `UPDATE` gives `{ affectedRows }`) or a query of no literal.
+    fn rows_may_be_empty(&self, callee: &str, call: &SyntaxNode, text: &str) -> bool {
+        if !matches!(callee, "MySQL.query.await" | "MySQL.Sync.fetchAll") {
+            return false;
+        }
+        let Some((t, part)) = crate::lint::Linter::args(call).first().and_then(lint::query_literal) else { return false };
+        let Some(q) = crate::util::unquote(&text[t.text_range()]) else { return false };
+        q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && !lint::aggregates_only(q, part)
+    }
+
     /// `MySQL.single.await(q)`: a row or nil (no row matched), a row always
-    /// when `q` selects only aggregates (`SELECT COUNT(*) FROM t`).
+    /// when `q` selects only aggregates (`SELECT COUNT(*) FROM t`);
+    /// `MySQL.query.await('SELECT ...')`: a list of rows.
     fn call_returns(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<Vec<crate::luacats::DocType>> {
         use crate::luacats::DocType;
         // The id of the inserted row, the number of rows changed.
         if matches!(callee, "MySQL.insert.await" | "MySQL.Sync.insert" | "MySQL.update.await" | "MySQL.Sync.execute") {
             return Some(vec![DocType::Name("number".into())]);
         }
+        let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
+        // A list of rows, for a literal `SELECT`.
+        if matches!(callee, "MySQL.query.await" | "MySQL.Sync.fetchAll") {
+            let select = crate::lint::Linter::args(call)
+                .first()
+                .and_then(lint::query_literal)
+                .and_then(|(t, _)| crate::util::unquote(&text[t.text_range()]))
+                .is_some_and(|q| q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")));
+            return select.then(|| vec![DocType::Generic("table".into(), vec![DocType::Name("integer".into()), row])]);
+        }
         if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
             return None;
         }
-        let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
         let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, part)| crate::util::unquote(&text[t.text_range()]).map(|q| lint::aggregates_only(q, part))).unwrap_or(false);
         Some(vec![if always { row } else { DocType::Optional(Box::new(row)) }])
     }

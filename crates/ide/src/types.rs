@@ -2652,10 +2652,9 @@ impl<'a> FileTypes<'a> {
         // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` (see `decl_type`).
         let from_index = !declared
             && decl.kind == DeclKind::Local
-            && inf.unchecked_index.get()
-            && (first_value_of(inf, d).is_some_and(|v| inf.map_read(&v))
+            && (first_value_of(inf, d).is_some_and(|v| inf.index_may_miss(&v))
                 || inf.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write).any(|r| {
-                    inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.map_read(&v))
+                    inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.index_may_miss(&v))
                 }));
         if !(declared || from_call || from_index) || !maybe_nil(&inf.decl_type(d)) {
             return false;
@@ -2678,7 +2677,11 @@ impl<'a> FileTypes<'a> {
     /// `if not map[k] then return end`), with no write to it in between.
     pub(crate) fn unchecked_index_use(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
-        if !inf.unchecked_index.get() || e.kind() != INDEX_EXPR || inf.exhausted.get() {
+        if e.kind() != INDEX_EXPR || inf.exhausted.get() {
+            return false;
+        }
+        let rows = inf.rows_index(e);
+        if !rows && !inf.unchecked_index.get() {
             return false;
         }
         let Some(parent) = e.parent() else { return false };
@@ -2688,7 +2691,7 @@ impl<'a> FileTypes<'a> {
         }
         // Not the target of a write (`map[k].x = v` creates nothing, but a
         // missing `map[k]` fails there too: still reported).
-        if !inf.map_read(e) {
+        if !rows && !inf.map_read(e) {
             return false;
         }
         let me: String = inf.text[e.text_range()].split_whitespace().collect();
@@ -4122,9 +4125,7 @@ impl<'a> Infer<'a> {
             }
         }
         // `cfx.noUncheckedIndexedAccess`: `v = map[k]` may be nil.
-        if self.unchecked_index.get()
-            && let Some(v) = values.get(i).filter(|v| self.map_read(v))
-        {
+        if let Some(v) = values.get(i).filter(|v| self.index_may_miss(v)) {
             return Some(union(vec![self.expr_type(v), name("nil")]));
         }
         Some(self.value_at(&values, i))
@@ -4258,7 +4259,7 @@ impl<'a> Infer<'a> {
                 if !values.is_empty() {
                     let t = self.value_at(&values, i);
                     // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` may find no entry.
-                    if self.unchecked_index.get() && values.get(i).is_some_and(|v| self.map_read(v)) && !has_unknown(&t) && !mentions_any(&t) {
+                    if values.get(i).is_some_and(|v| self.index_may_miss(v)) && !has_unknown(&t) && !mentions_any(&t) {
                         return union(vec![t, name("nil")]);
                     }
                     return t;
@@ -4616,6 +4617,50 @@ impl<'a> Infer<'a> {
     /// `map[k]` with a key that is not a literal, on a `table<K, V>`, a
     /// `{ [K]: V }` or a class with `---@field [K] V` (not an array: `t[i]`
     /// in `for i = 1, #t` is set).
+    /// An index that may find nothing: a map read with
+    /// `cfx.noUncheckedIndexedAccess`, a first row with `cfx.strict`.
+    fn index_may_miss(&self, e: &SyntaxNode) -> bool {
+        (self.unchecked_index.get() && self.map_read(e)) || self.rows_index(e)
+    }
+
+    /// `cfx.strict`: `rows[1]` of a local holding a list of rows that may be
+    /// empty (a plugin's, `local rows = MySQL.query.await('SELECT ...')`),
+    /// whose length no earlier condition of the function tests
+    /// (`if #rows == 0 then return end`, `if next(rows) then`, any call
+    /// given the list: `if table.empty(rows) then`).
+    fn rows_index(&self, e: &SyntaxNode) -> bool {
+        if !self.ts_strict.get() || e.kind() != INDEX_EXPR || !e.children_with_tokens().any(|c| c.kind() == L_BRACK) {
+            return false;
+        }
+        let (Some(object), Some(key)) = (e.first_child(), e.children().nth(1)) else { return false };
+        if object.kind() != NAME_EXPR || key.kind() != LITERAL_EXPR || key.first_token().is_none_or(|t| t.kind() != NUMBER) {
+            return false;
+        }
+        let Some(Target::Decl(d)) = object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
+        let Some(callee) = call.first_child().filter(|c| c.kind() == INDEX_EXPR) else { return false };
+        let path: String = self.text[callee.text_range()].split_whitespace().collect();
+        if !crate::plugins::ALL.iter().any(|p| p.rows_may_be_empty(&path, &call, self.text)) {
+            return false;
+        }
+        let me = &self.text[object.text_range()];
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| self.root.clone());
+        let start = home.text_range().start().max(call.text_range().end());
+        let arg_is_me = |n: &SyntaxNode| n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == me);
+        !home.descendants().filter(|n| n.text_range().start() >= start && n.text_range().end() <= e.text_range().start()).any(|n| {
+            let length = n.kind() == UNARY_EXPR && n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == me);
+            let given = n.kind() == CALL_EXPR && arg_is_me(&n);
+            (length || given)
+                && n.ancestors().take_while(|a| a != &home).any(|a| {
+                    let p = a.parent();
+                    let cond = p.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT | REPEAT_STAT) && p.first_child().as_ref() == Some(&a));
+                    let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
+                    let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
+                    cond || joined || assert
+                })
+        })
+    }
+
     fn map_read(&self, e: &SyntaxNode) -> bool {
         if e.kind() != INDEX_EXPR || !e.children_with_tokens().any(|c| c.kind() == L_BRACK) {
             return false;
