@@ -271,6 +271,26 @@ MySQL.query('SELECT * FROM t WHERE id = ' .. id)
 }
 
 #[test]
+fn handle_kind() {
+    let src = "local npc = CreatePed(4, 0, 0.0, 0.0, 0.0, 0.0, true, true)
+local vehicle = GetVehiclePedIsIn(npc, false)
+TaskWanderStandard(vehicle, 10.0, 10)
+TaskWanderStandard(npc, 10.0, 10)
+SetVehicleEngineOn(npc, true, true, false)
+SetVehicleEngineOn(vehicle, true, true, false)
+local e = GetVehiclePedIsIn(npc, false)
+e = PlayerPedId()
+TaskWanderStandard(e, 10.0, 10)
+local function wrap() return 1 end
+local w = wrap()
+TaskWanderStandard(w, 10.0, 10)
+";
+    let ctx = Context { side: FileSide::Client, ..Context::default() };
+    let f = run(src, &ctx);
+    assert_eq!(only(&f, "fivem/handle-kind"), ["vehicle", "npc"], "{f:?}");
+}
+
+#[test]
 fn sql_parameter_count() {
     let f = codes(
         "MySQL.query('SELECT a FROM t WHERE b = ? AND c = ?', { b })

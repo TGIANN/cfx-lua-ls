@@ -124,6 +124,7 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             call(l, n);
             sql_concatenation(l, n);
             sql_parameter_count(l, n);
+            handle_kind(l, n);
         }
         METHOD_CALL_EXPR => {
             sql_concatenation(l, n);
@@ -592,6 +593,67 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
         format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the missing ones are sent as NULL.")
     };
     l.push("fivem/sql-parameter-count", values.text_range(), message);
+}
+
+/// fivem/handle-kind: a local holding what a native gives as one kind of
+/// entity (`local vehicle = GetVehiclePedIsIn(ped, false)`), set once, passed
+/// to a native's parameter named for another kind (`TaskWanderStandard(vehicle,
+/// ...)` takes a `ped`). Natives type every handle as an integer; their names
+/// say the kind.
+fn handle_kind(l: &mut Linter, call: &SyntaxNode) {
+    fn kind(name: &str) -> Option<&'static str> {
+        Some(match name {
+            "PlayerPedId" | "GetPlayerPed" | "CreatePed" | "CreatePedInsideVehicle" | "ClonePed" | "GetPedInVehicleSeat" => "ped",
+            "GetVehiclePedIsIn" | "GetVehiclePedIsUsing" | "GetVehiclePedIsTryingToEnter" | "GetLastDrivenVehicle" | "CreateVehicle" => "vehicle",
+            "CreateObject" | "CreateObjectNoOffset" => "object",
+            _ => return None,
+        })
+    }
+    fn wanted(param: &str) -> Option<&'static str> {
+        Some(match param.to_ascii_lowercase().as_str() {
+            "ped" => "ped",
+            "vehicle" | "veh" => "vehicle",
+            "object" | "obj" => "object",
+            _ => return None,
+        })
+    }
+    let Some(callee) = l.callee(call) else { return };
+    let lib = crate::library::library();
+    let Some(item) = lib.get(&callee).iter().find(|i| i.function && i.origin == crate::library::Origin::Native && (i.game == Game::Any || i.game == l.ctx.game)) else { return };
+    let params = lib.params(item);
+    let Some(root) = call.ancestors().last() else { return };
+    for (i, arg) in Linter::args(call).iter().enumerate() {
+        let Some(want) = params.get(i).and_then(|(n, _)| wanted(n)) else { continue };
+        if arg.kind() != NAME_EXPR {
+            continue;
+        }
+        let Some(t) = arg.first_token() else { continue };
+        let Some(d) = l.names.refs.iter().find(|r| r.range == t.text_range()).and_then(|r| match r.target {
+            Target::Decl(d) => Some(d),
+            _ => None,
+        }) else {
+            continue;
+        };
+        if l.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access != Access::Read) {
+            continue;
+        }
+        let decl = &l.names.decls[d];
+        let Some(stat) = root.covering_element(decl.owner).into_node().filter(|s| s.kind() == LOCAL_STAT) else { continue };
+        let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
+        let Some(at) = names.iter().position(|n| n.text_range().contains_range(decl.range)) else { continue };
+        let Some(value) = values.get(at).filter(|v| v.kind() == CALL_EXPR && names.len() == 1) else { continue };
+        let Some(origin) = l.callee(value) else { continue };
+        let Some(got) = kind(&origin) else { continue };
+        if got != want {
+            let param = &params[i].0;
+            l.push(
+                "fivem/handle-kind",
+                arg.text_range(),
+                format!("`{}` holds a {got} (`{origin}`), but `{callee}` takes a {want} here (`{param}`).", l.src(arg.text_range())),
+            );
+        }
+    }
 }
 
 /// A string literal's contents.
