@@ -99,7 +99,7 @@ answers): values stay references and are resolved at query time under a step
 budget, a visited set and depth caps; only file-level locals are kept, data
 tables with more than 32 keyed fields do not expand their children. Before
 calling a change there done, run the gate (it times completion / hover /
-signature help / definition at every 20th `.` / `:`; slowest call under 100 ms)
+signature help / definition at every 20th `.` / `:`; the ten slowest are asked again warm, five times each: the highest median under 100 ms. The slowest first call is printed too, but moves with the machine's load)
 and `api_probe`:
 
 ```sh

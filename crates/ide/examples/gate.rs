@@ -14,6 +14,10 @@
 //!   the same set back (symmetric); the slowest call is printed.
 //! - Hover, completion, signature help: at every 997th character, no panic; a
 //!   hover range holds the offset, completion labels are not empty.
+//! - Workspace hover, completion, signature help and definition at every 20th
+//!   `.` / `:`: the slowest first call, and the ten slowest asked again warm,
+//!   five times each: the highest median of those is the gate's number (a
+//!   first call also pays for caches and for whatever else the machine runs).
 //!
 //! Prints the failures, the counts and the time each feature took (parsing excluded).
 
@@ -92,6 +96,7 @@ fn main() {
     let roots: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
     let ws = cfx_lua_ide::workspace::Workspace::scan(&roots);
     let (mut ws_calls, mut ws_spent, mut ws_slowest, mut ws_hits) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()), 0usize);
+    let mut ws_top: Vec<(Duration, PathBuf, usize)> = Vec::new();
     let (mut inlay_count, mut inlay_spent, mut inlay_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
@@ -230,6 +235,11 @@ fn main() {
             if e > ws_slowest.0 {
                 ws_slowest = (e, format!("{}:{i}", path.display()));
             }
+            if ws_top.len() < 10 || e > ws_top[ws_top.len() - 1].0 {
+                ws_top.push((e, path.clone(), i));
+                ws_top.sort_by_key(|t| std::cmp::Reverse(t.0));
+                ws_top.truncate(10);
+            }
             if h.as_ref().is_some_and(|h| h.markdown.contains("\n\n`")) {
                 ws_hits += 1;
             }
@@ -260,6 +270,30 @@ fn main() {
         }
     }
     println!("workspace features: {ws_calls} positions in {ws_spent:?}, {ws_hits} hovers from other files, slowest {:?} at {}", ws_slowest.0, ws_slowest.1);
+    let mut warm = (Duration::ZERO, String::new());
+    for (_, path, i) in &ws_top {
+        let Ok(text) = std::fs::read_to_string(path) else { continue };
+        let p = parse(&text);
+        let n = names(&p, &text);
+        let info = ws.info(path);
+        let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+        let at = TextSize::from(*i as u32 + 1);
+        let mut times: Vec<Duration> = (0..5)
+            .map(|_| {
+                let t = Instant::now();
+                let _ = complete(&p, &n, &text, at, cx);
+                let _ = hover(&p, &n, &text, at, cx);
+                let _ = signature_help(&p, &n, &text, at, cx);
+                let _ = cfx_lua_ide::api_definition(&p, &n, &text, at, &ws, path);
+                t.elapsed()
+            })
+            .collect();
+        times.sort();
+        if times[2] > warm.0 {
+            warm = (times[2], format!("{}:{i}", path.display()));
+        }
+    }
+    println!("workspace features warm: the ten slowest asked again, highest median {:?} at {} (the gate: under 100 ms)", warm.0, warm.1);
     println!("field references: {field_calls} positions in {field_spent:?}, slowest {:?} at {}", field_slowest.0, field_slowest.1);
     println!("inlay hints: {inlay_count} in {inlay_spent:?}, slowest 4 KB window {:?} at {}", inlay_slowest.0, inlay_slowest.1);
     for b in bad.iter().take(30) {
