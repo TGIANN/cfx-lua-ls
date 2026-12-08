@@ -4650,25 +4650,23 @@ impl<'a> Infer<'a> {
             if r.start() < start || r.end() > end {
                 continue;
             }
-            let hit = match n.kind() {
-                INDEX_EXPR => self.text[r].split_whitespace().collect::<String>() == me,
+            // A length local's own write is no test of the list.
+            let (hit, write_counts) = match n.kind() {
+                INDEX_EXPR => (self.text[r].split_whitespace().collect::<String>() == me, true),
                 UNARY_EXPR if list && is_len(&n) => {
                     if let Some(d) = self.length_local(&n) {
                         lens.push(d);
                     }
-                    true
+                    (true, true)
                 }
                 NAME_EXPR if list => {
                     let to = n.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target);
-                    if lens.iter().any(|&d| to == Some(Target::Decl(d))) && guarded(&n, false) {
-                        return true;
-                    }
-                    false
+                    (lens.iter().any(|&d| to == Some(Target::Decl(d))), false)
                 }
-                CALL_EXPR if list => n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name),
-                _ => false,
+                CALL_EXPR if list => (n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name), true),
+                _ => (false, true),
             };
-            if hit && guarded(&n, true) {
+            if hit && guarded(&n, write_counts) {
                 return true;
             }
         }
