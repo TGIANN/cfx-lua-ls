@@ -52,7 +52,7 @@ impl Plugin for QbCore {
             "QBCore.Functions.TriggerCallback" => false,
             _ => return None,
         };
-        Some(crate::plugin::CallbackCall { register, prefix: "__qb_cb_", skip: 2, shift: (2, None), returns: false, optional_cb: true })
+        Some(crate::plugin::CallbackCall { register, prefix: "__qb_cb_", skip: 2, shift: (2, None), returns: false, optional_cb: true, result_arg: Some(1) })
     }
 
     fn rules(&self) -> &'static [Rule] {

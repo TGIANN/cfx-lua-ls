@@ -348,6 +348,9 @@ pub(crate) struct CallbackCall {
     /// call then waits and returns the result): skipped only when it is a
     /// function, and nothing is checked when it may be one.
     pub optional_cb: bool,
+    /// The argument of the waiting call that is the result's function
+    /// (`ESX.TriggerServerCallback(name, function(result) ... end)`).
+    pub result_arg: Option<usize>,
 }
 
 /// The callback function a callee is, from the built-in plugins.

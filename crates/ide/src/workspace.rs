@@ -1850,6 +1850,31 @@ Fields.number('z')
     }
 
     #[test]
+    fn callback_result_functions() {
+        let root = std::env::temp_dir().join(format!("cfx-cbresult-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "shop/fxmanifest.lua", "client_script 'c.lua'\nserver_script 's.lua'\n");
+        write(
+            &root,
+            "shop/s.lua",
+            "lib.callback.register('shop:ox', function(source) return { name = 'a' } end)\nESX.RegisterServerCallback('shop:esx', function(source, cb)\n  local data = { plate = 'X' }\n  cb(data)\nend)\nQBCore.Functions.CreateCallback('shop:qb', function(source, cb)\n  cb({ level = 1 })\nend)\n",
+        );
+        let text = "lib.callback('shop:ox', false, function(res) print(res.nmae, res.name) end)\nESX.TriggerServerCallback('shop:esx', function(res) print(res.plaet, res.plate) end)\nQBCore.Functions.TriggerCallback('shop:qb', function(r) print(r.levle, r.level) end)\n";
+        write(&root, "shop/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &root.join("shop/c.lua"), &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| &text[l.range])
+            .collect();
+        let s_api = ws.files.values().find(|f| f.path.ends_with("s.lua")).map(|f| format!("{:?}", f.api.callback_sent)).unwrap_or_default();
+        assert_eq!(found, ["nmae", "plaet", "levle"], "{s_api}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn callback_results_and_arguments() {
         let root = std::env::temp_dir().join(format!("cfx-wscb-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

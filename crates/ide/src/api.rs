@@ -195,6 +195,10 @@ pub struct FileApi {
     /// What each `Trigger*Event` with a literal name sends after the name (and
     /// the target or rate): see [`EventSend`].
     pub event_sends: Vec<EventSend>,
+    /// What the handlers of callbacks give their result's function
+    /// (`cb(result)` in `ESX.RegisterServerCallback(name, function(source, cb))`),
+    /// by the net event the callback travels as.
+    pub callback_sent: Vec<(String, Ref)>,
     /// The first value of each local declared inside a function, by its
     /// declaration (sorted): for the file's own checks only, so not compared
     /// in the equality other files' checks depend on.
@@ -270,6 +274,7 @@ impl FileApi {
             && self.event_handlers == other.event_handlers
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
+            && self.callback_sent == other.callback_sent
             && self.server_bound == other.server_bound
             && self.fired_locally == other.fired_locally
             && self.event_strings == other.event_strings
@@ -422,6 +427,9 @@ const MAX_RECORD_FIELDS: usize = 32;
 const MAX_UP: usize = 64;
 
 struct Builder<'a> {
+    /// The result's function parameter of a callback's handler, by its
+    /// declaration: the net event of the callback.
+    cb_params: HashMap<u32, String>,
     text: &'a str,
     names: &'a Names,
     root: SyntaxNode,
@@ -789,7 +797,10 @@ impl Builder<'_> {
                         return Ref::Doc(crate::luacats::DocType::Name(c));
                     }
                 }
-                if let Some(event) = self.callback(e, &callee, false).filter(|_| crate::plugin::callback_call(self.text[callee.text_range()].trim()).is_some_and(|c| c.returns)) {
+                if let Some(event) = self
+                    .callback(e, &callee, false)
+                    .filter(|_| crate::plugin::callback_call(self.text[callee.text_range()].trim()).is_some_and(|c| c.returns && c.result_arg.is_none()))
+                {
                     return Ref::Callback(event);
                 }
                 if callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range())) {
@@ -1268,6 +1279,15 @@ impl Builder<'_> {
             .unwrap_or_default()
     }
 
+    /// The declaration of parameter `i` of a function expression.
+    fn param_decl(&self, f: &SyntaxNode, i: usize) -> Option<u32> {
+        if f.kind() != FUNCTION_EXPR {
+            return None;
+        }
+        let t = f.children().find(|c| c.kind() == FUNC_BODY)?.children().find(|c| c.kind() == PARAM_LIST)?.children().filter(|p| p.kind() == PARAM).nth(i)?.first_token()?;
+        self.decls.get(&t.text_range().start()).copied()
+    }
+
     fn enclosing_body(n: &SyntaxNode) -> Option<SyntaxNode> {
         let mut up = n.parent();
         for _ in 0..MAX_UP {
@@ -1408,8 +1428,27 @@ impl Builder<'_> {
         if let Some(event) = self.callback(call, &callee, true)
             && let Some(rowan::NodeOrToken::Node(v)) = a.get(1)
         {
+            // A handler handing its result to a function (`cb(result)`).
+            if let Some(c) = crate::plugin::callback_call(callee_text).filter(|c| !c.returns && c.shift.0 > 0)
+                && let Some(d) = self.param_decl(v, c.shift.0 - 1)
+            {
+                self.cb_params.insert(d, event.clone());
+            }
             let r = self.reference(v, 0);
             self.api.event_handlers.push((event, r, false));
+        }
+        // `cb(result)` in such a handler: the callback's result.
+        if callee.kind() == NAME_EXPR
+            && let Some(event) = callee.first_token().and_then(|t| match name_target(self.names, t.text_range()) {
+                Some(Target::Decl(d)) => self.cb_params.get(&(d as u32)).cloned(),
+                _ => None,
+            })
+            && let Some(rowan::NodeOrToken::Node(v)) = a.first()
+        {
+            let r = self.reference(v, 0);
+            if r != Ref::Unknown && ref_depth(&r) <= MAX_DEPTH {
+                self.api.callback_sent.push((event, r));
+            }
         }
         // What a callback's waiting call sends (after the name, the delay or
         // the result's function), as for `Trigger*Event`.
@@ -1435,6 +1474,13 @@ impl Builder<'_> {
                     _ => None,
                 })
                 .collect();
+            // The result's function: its first parameter is the result.
+            if let Some(i) = c.result_arg
+                && let Some(rowan::NodeOrToken::Node(f)) = a.get(i)
+                && let Some(d) = self.param_decl(f, 0)
+            {
+                self.inner.insert(d, Ref::Callback(event.clone()));
+            }
             self.api.event_sends.push(EventSend { name: event, args, spread });
         }
         // A system's event functions (`aiLib.onClientEvent`); a callback
@@ -1584,6 +1630,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         bound: HashMap::new(),
         inner: HashMap::new(),
         callback_names: Vec::new(),
+        cb_params: HashMap::new(),
         api: FileApi::default(),
         funcs: HashMap::new(),
         tables: HashMap::new(),

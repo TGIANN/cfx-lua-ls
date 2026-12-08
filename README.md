@@ -102,7 +102,10 @@ an `async` export's `Promise<T>` reaches Lua as `T`, the value FiveM waits for.
 **Events.** Inside `TriggerServerEvent('` and the other event calls, completion
 offers the workspace's event names, and go-to-definition jumps from a trigger to
 its handlers. A trigger that sends more arguments than its handlers take, or
-fewer than they require, is reported.
+fewer than they require, is reported. A callback's result (`lib.callback.await`,
+and what the result function of `lib.callback`, `ESX.TriggerServerCallback` or
+`QBCore.Functions.TriggerCallback` gets) is what its handlers return or hand to
+`cb`, so a field the server never sends is flagged on the client.
 
 **NUI.** When the resource's `ui_page` is a TypeScript or React project (with
 `fivem-nui-react`'s hooks, the boilerplate's or `fivem-nui-react-lib`'s; more by

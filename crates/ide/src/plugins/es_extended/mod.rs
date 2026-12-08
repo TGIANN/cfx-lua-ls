@@ -41,7 +41,7 @@ impl Plugin for EsExtended {
             "ESX.TriggerServerCallback" => false,
             _ => return None,
         };
-        Some(crate::plugin::CallbackCall { register, prefix: "__esx_cb_", skip: 2, shift: (2, None), returns: false, optional_cb: false })
+        Some(crate::plugin::CallbackCall { register, prefix: "__esx_cb_", skip: 2, shift: (2, None), returns: false, optional_cb: false, result_arg: Some(1) })
     }
 
     fn rules(&self) -> &'static [Rule] {

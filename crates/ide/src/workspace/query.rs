@@ -693,9 +693,12 @@ impl<'a> Q<'a> {
                 continue;
             }
             let Some(fapi) = self.api(file) else { continue };
+            let hcx = Cx { side: other, ..hcx.clone() };
             for (_, handler, _) in fapi.event_handlers.iter().filter(|(n, ..)| n == event) {
-                let hcx = Cx { side: other, ..hcx.clone() };
                 self.resolve(&Ref::Call(Box::new(handler.clone())), &hcx, out);
+            }
+            for (_, sent) in fapi.callback_sent.iter().filter(|(n, _)| n == event) {
+                self.resolve(sent, &hcx, out);
             }
         }
     }
