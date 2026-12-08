@@ -14,7 +14,7 @@ QBCore, Qbox and ESX. Written in Rust.
 - **Light.** Checking 586 files takes about 85 MB where lua-language-server
   takes a gigabyte, and runs about 25 times faster
   ([numbers](https://github.com/TGIANN/cfx-lua-ls#speed-and-memory)).
-- **157 rules.** Every LuaLS diagnostic, plus 94 of its own: code that breaks on
+- **159 rules.** Every LuaLS diagnostic, plus 96 of its own: code that breaks on
   Lua 5.5 (FiveM for GTA V Enhanced), client values passed
   unchecked into money and item calls, values joined into SQL text, unknown
   exports, events fired with the wrong arguments or values, natives on the
@@ -30,7 +30,15 @@ QBCore, Qbox and ESX. Written in Rust.
   (`exports['qb-core']:GetCoreObject()`, `ESX.GetPlayerFromId(src).`) complete
   with their parameters and docs; go-to-definition opens them, from Lua and
   from TypeScript resources alike. Event names complete inside
-  `TriggerServerEvent('` and jump to their handlers.
+  `TriggerServerEvent('` and jump to their handlers; the values and tables
+  sent are checked against what the handlers document, and a callback's
+  result (`lib.callback.await`, `ESX.TriggerServerCallback`) is typed from
+  what its handler returns.
+- **Database rows.** The `CREATE TABLE`s of your `.sql` files type the rows
+  of `MySQL.single.await` and `MySQL.query.await`: `row.` completes the
+  selected columns with the Lua type oxmysql hands over. A query's `?`
+  placeholders are counted against its values, and with `cfx.strict` a row
+  that may be missing asks for a check.
 - **NUI pages.** A TypeScript or React `ui_page` is read: Lua's `SendNUIMessage` actions,
   their data and `RegisterNUICallback` names are checked against it, complete
   from it and jump to it.
@@ -43,8 +51,11 @@ QBCore, Qbox and ESX. Written in Rust.
 - **Types.** LuaCATS annotations across the workspace: hover, inlay hints
   (`Lua.hint.enable`, off by default, on in the screenshots) and type checks,
   classes from other files included. A mistyped type name
-  (`---@param ok booleanab`) gets a "did you mean `boolean`";
-  `"cfx.strict": true` turns on the stricter checks.
+  (`---@param ok booleanab`) gets a "did you mean `boolean`", and a
+  comparison that can never hold (`kind == 'bike'` for `'car'|'boat'`) is
+  flagged. `"cfx.strict": true` turns on the checks TypeScript's `strict`
+  makes, `"cfx.noUncheckedIndexedAccess": true` makes `map[k]` maybe nil.
+  **Generate doc comment** and **Generate class** write the missing docs.
 - **Formatter.** EmmyLuaCodeStyle's style, from `.editorconfig`.
 - **GTA V model and animation names.** In `RequestModel`, `TaskPlayAnim` and
   the other natives that take one, in spawn helpers, model comparisons and
@@ -96,7 +107,8 @@ or both servers run and every problem shows twice.
 | `cfxLuaLs.server.path` | empty | Absolute path to `cfx-lua-ls`, from user settings only (a workspace cannot choose the program that runs). Empty: the binary shipped in the extension, else `cfx-lua-ls` from an absolute `PATH` folder. |
 | `cfxLuaLs.trace.server` | `off` | `messages` / `verbose` log the protocol to the output channel. |
 | `cfx.gameAssets` | `true` | `false` turns off the GTA V model and animation names (completion, hover and the three `unknown-*` rules). Set in `.luarc.json`. |
-| `cfx.strict` | `false` | `true` turns on the checks TypeScript's `strict` stands for: `no-unknown`, `incomplete-signature-doc`, nil checked against declared types, table shapes field by field. Set in `.luarc.json`. |
+| `cfx.strict` | `false` | `true` turns on the checks TypeScript's `strict` stands for: `no-unknown`, `incomplete-signature-doc`, nil checked against declared types, table shapes field by field, oxmysql rows that may be missing. Set in `.luarc.json`. |
+| `cfx.noUncheckedIndexedAccess` | `false` | `true` makes `map[k]` (a key that is not a literal) a value that may be nil, as TypeScript's `noUncheckedIndexedAccess`. Set in `.luarc.json`. |
 | `Lua.runtime.version` | `Lua 5.4` | `Lua 5.5` reads the files as FiveM for GTA V Enhanced: `global` declarations and the other 5.5 syntax are allowed and checked, and code 5.5 cannot compile is an error. |
 | `Lua.*` | | LuaLS's settings: `Lua.diagnostics.*`, `Lua.workspace.library`, `Lua.hint.enable`, ... ([configuration](https://github.com/TGIANN/cfx-lua-ls/blob/main/docs/CONFIGURATION.md)) |
 

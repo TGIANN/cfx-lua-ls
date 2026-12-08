@@ -106,6 +106,10 @@ fewer than they require, is reported. A callback's result (`lib.callback.await`,
 and what the result function of `lib.callback`, `ESX.TriggerServerCallback` or
 `QBCore.Functions.TriggerCallback` gets) is what its handlers return or hand to
 `cb`, so a misspelt field of it (`res.plaet` for `plate`) is flagged on the client.
+A value or table sent to an event is checked against the types its handlers
+document, a field a handler reads that no trigger sends is pointed out, and a
+trigger whose handler is registered only in other letter case
+(`openShop` for `OpenShop`) is caught.
 
 **NUI.** When the resource's `ui_page` is a TypeScript or React project (with
 `fivem-nui-react`'s hooks, the boilerplate's or `fivem-nui-react-lib`'s; more by
@@ -125,7 +129,12 @@ milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that
 may be `NULL`). `MySQL.scalar.await('SELECT price FROM ...')` takes the type of
 its column, and `SELECT COUNT(*)` is a number. Only a whole literal query (quoted or `[[...]]`) from one table counts, and only
 `CREATE TABLE` in a `.sql` file inside a resource (not `ALTER TABLE ... ADD`);
-a column read that the query does not select is not reported.
+a column read that the query does not select is not reported. A literal
+query's `?` placeholders are counted against the values given. With
+`cfx.strict` the row of `MySQL.single.await` and the first row of a
+`MySQL.query.await` list may be nil, so `rows[1].name` asks for a check
+(`if #rows == 0 then return end`) unless the query selects only aggregates
+(`SELECT COUNT(*)` with no `GROUP BY`).
 
 **Natives.** Hover, completion and signature help for the GTA V and RDR3
 natives with their docs; a client-only native in a server file (or the
@@ -151,16 +160,27 @@ one of the file's own; a mistyped type name (`---@param ok booleanab`) gets a
 "did you mean `boolean`", and `int` or `float` the Lua name; a value sent to an
 event whose handlers document their parameters is checked against them.
 `"cfx.strict": true` turns on the stricter checks TypeScript's `strict` stands
-for ([configuration](docs/CONFIGURATION.md#cfxstrict)).
+for ([configuration](docs/CONFIGURATION.md#cfxstrict)): nil checked against
+declared types, table shapes field by field, `pcall`'s second value typed as
+the result or the error until `ok` is tested, a return type inferred for an
+undocumented function of another file. `"cfx.noUncheckedIndexedAccess": true`
+makes `map[k]` a value that may be nil, as in TypeScript. A comparison that
+can never hold (`kind == 'bike'` where `kind` is `'car'|'boat'`,
+`type(x) == 'tabel'`) is flagged. Quick fixes write the missing doc:
+**Generate doc comment** on an undocumented function, typed from the file,
+**Generate class** on a table constructor, and `---@field`, `---@cast` or
+`if not x then return end` for the type findings they answer.
 
-**157 rules.** Every LuaLS diagnostic, plus 94 of its own, reported as you type:
+**159 rules.** Every LuaLS diagnostic, plus 96 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 
 | group | examples |
 |---|---|
 | security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `esx/unchecked-player`, `tgiann/unchecked-player`, `fivem/net-event-same-side` |
-| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/manifest-missing-file` |
+| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/event-argument-field`, `fivem/unknown-event`, `fivem/manifest-missing-file` |
+| NUI | `fivem/nui-message-unhandled`, `fivem/nui-message-type`, `fivem/nui-callback-uncalled`, `fivem/nui-callback-field`, `fivem/nui-callback-reply` |
+| database | `fivem/sql-parameter-count`, `need-check-nil` on oxmysql rows (`cfx.strict`) |
 | natives | `fivem/renamed-native`, `fivem/enhanced-only-native`, `param-type-mismatch` on native arguments |
 | game assets and items | `fivem/unknown-anim-clip`, `fivem/unknown-model`, `fivem/unknown-anim-dict`, `fivem/unknown-weapon`, `fivem/unknown-item`, `fivem/unknown-key-mapping`, `fivem/unknown-radio-station`, `fivem/unknown-zone` |
 | Lua 5.5 (GTA V Enhanced) | `fivem/lua55-global-name`, `fivem/lua55-for-variable`, `fivem/lua55-nil-error` |
@@ -168,6 +188,7 @@ for ([configuration](docs/CONFIGURATION.md#cfxstrict)).
 | translations | `ox/missing-locale`, `esx/missing-locale`, `qb/missing-locale`, `fivem/missing-translation` |
 | ai-lib | `ai/wrong-side`, `ai/cache-ped`, `ai/cache-vehicle`, ... |
 | performance | `perf/concat-in-loop`, `perf/closure-in-loop`, `perf/table-insert-append`, ... |
+| types | `type/no-overlap`, and with `cfx.strict` LuaLS's type checks the way TypeScript's `strict` makes them |
 | frameworks | `qb/core-object-event`, `esx/shared-object-event`, and the frameworks' own `---@deprecated` notes |
 
 The full list, with what each rule flags and where it comes from, is in
