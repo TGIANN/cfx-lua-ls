@@ -2637,6 +2637,8 @@ impl<'a> FileTypes<'a> {
         let used = match parent.kind() {
             INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR if parent.first_child().as_ref() == Some(e) => !safe,
             INDEX_EXPR => parent.parent().is_some_and(|p| p.kind() == VAR_LIST),
+            // `cfx.strict`: an operand nil makes fail (`n + 1`, `'x' .. s`, `n < 3`, `#t`).
+            BINARY_EXPR | UNARY_EXPR => inf.ts_strict.get() && nil_fails_operand(&parent),
             _ => false,
         };
         if !used {
@@ -2680,6 +2682,28 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t)
+    }
+
+    /// `cfx.strict`: a call whose `---@return` (or library signature) may give
+    /// nil, used straight away where nil fails (`find().x`, `f():m()`,
+    /// `tonumber(s) + 1`).
+    pub(crate) fn call_result_nil(&self, e: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        if !matches!(e.kind(), CALL_EXPR | METHOD_CALL_EXPR) || !inf.ts_strict.get() || inf.exhausted.get() {
+            return false;
+        }
+        let Some(parent) = e.parent() else { return false };
+        let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
+        let used = match parent.kind() {
+            INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR if parent.first_child().as_ref() == Some(e) => !safe,
+            BINARY_EXPR | UNARY_EXPR => nil_fails_operand(&parent),
+            _ => false,
+        };
+        if !used || !inf.documented_call(e) {
+            return false;
+        }
+        let t = inf.expr_type(e);
+        !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t) && !members_of(&t).iter().all(|m| is(m, "nil"))
     }
 
     /// `cfx.noUncheckedIndexedAccess`: `map[k].x`, `map[k]:m()`, `map[k]()` on
@@ -2843,6 +2867,66 @@ impl<'a> FileTypes<'a> {
             Some(false) if self.narrowed_by_tests(&value) => Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(at)), op == EQ2, true)),
             _ => None,
         }
+    }
+
+    /// `x == 'a'`, `'a' == x`, `x == 'a' or x == 'b'` (parentheses too): the
+    /// local or parameter tested, never written after its declaration, and the
+    /// literals it is compared with, shown as LuaCATS writes them.
+    pub(crate) fn literal_cases(&self, cond: &SyntaxNode) -> Option<(usize, Vec<String>)> {
+        let inf = &self.inf;
+        match cond.kind() {
+            PAREN_EXPR => self.literal_cases(&cond.first_child()?),
+            BINARY_EXPR if has_op(cond, &[OR_KW]) => {
+                let mut kids = cond.children();
+                let (l, r) = (self.literal_cases(&kids.next()?)?, self.literal_cases(&kids.next()?)?);
+                (l.0 == r.0).then(|| (l.0, l.1.into_iter().chain(r.1).collect()))
+            }
+            BINARY_EXPR if has_op(cond, &[EQ2]) => {
+                let mut kids = cond.children();
+                let (a, b) = (kids.next()?, kids.next()?);
+                let (value, lit) = match (literal_type(&a), literal_type(&b)) {
+                    (None, Some(t)) => (a, t),
+                    (Some(t), None) => (b, t),
+                    _ => return None,
+                };
+                if !self.narrowed_by_tests(&value) {
+                    return None;
+                }
+                let Some(Target::Decl(d)) = value.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return None };
+                Some((d, vec![crate::luacats::view(&lit)]))
+            }
+            _ => None,
+        }
+    }
+
+    /// The members of `d`'s declared type when every one is a literal (or nil,
+    /// or `boolean` as `true` and `false`): the cases an `if` chain may cover.
+    pub(crate) fn literal_members(&self, d: usize) -> Option<Vec<String>> {
+        let inf = &self.inf;
+        let t = self.declared_local(d)?;
+        let mut out = Vec::new();
+        // `k?: 'a'|'b'` is `Optional(Union)`: nil and each member.
+        fn flatten(t: &T, out: &mut Vec<T>) {
+            match t {
+                T::Optional(inner) => {
+                    out.push(name("nil"));
+                    flatten(inner, out);
+                }
+                T::Union(ms) => ms.iter().for_each(|m| flatten(m, out)),
+                m => out.push(m.clone()),
+            }
+        }
+        let mut parts = Vec::new();
+        flatten(&t, &mut parts);
+        for m in inf.open_aliases(parts) {
+            match &m {
+                T::Str(..) | T::Int(_) | T::Bool(_) => out.push(crate::luacats::view(&m)),
+                T::Name(n) if n == "nil" => out.push("nil".to_string()),
+                T::Name(n) if n == "boolean" => out.extend(["true".to_string(), "false".to_string()]),
+                _ => return None,
+            }
+        }
+        (!out.is_empty()).then_some(out)
     }
 
     /// A local or parameter read in the function that declares it, never
@@ -9068,6 +9152,13 @@ fn subst(t: &T, map: &HashMap<String, T>, gens: &[String], top: bool) -> T {
         }
         _ => t.clone(),
     }
+}
+
+/// An operator expression that raises an error on a nil operand: arithmetic,
+/// bitwise, `..`, `<` / `<=` / `>` / `>=`, unary `-` / `~` and `#` (not `==`,
+/// `~=`, `and`, `or`, `not`).
+fn nil_fails_operand(op: &SyntaxNode) -> bool {
+    has_op(op, &[PLUS, MINUS, STAR, SLASH, SLASH2, PERCENT, CARET, AMP, TILDE, PIPE, SHL, SHR, DOT2, LT, LTEQ, GT, GTEQ, HASH])
 }
 
 /// A binary expression whose operator is one of `ops`.

@@ -61,6 +61,7 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         NAME_EXPR if l.types().need_check_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
+        CALL_EXPR | METHOD_CALL_EXPR if l.types().call_result_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
         INDEX_EXPR if l.types().unchecked_index_use(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
         _ => {}
     }

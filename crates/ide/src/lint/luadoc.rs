@@ -197,7 +197,16 @@ fn returns(l: &mut Linter, g: &DocGroup) {
             Some(r) => r.end(),
             None => body.children_with_tokens().find(|e| e.kind() == END_KW).map_or(body.text_range().end(), |e| e.text_range().start()),
         };
-        l.push("missing-return", TextRange::empty(at), "Annotations specify that a return value is required here.");
+        match unhandled_cases(l, &stats) {
+            // `if k == 'car' then return 1 elseif k == 'boat' then return 2 end`
+            // for `k: 'car'|'boat'`: the end cannot be reached.
+            Some(left) if left.is_empty() => {}
+            Some(left) => {
+                let list = left.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
+                l.push("missing-return", TextRange::empty(at), format!("Annotations specify that a return value is required here: {list} reaches the end."));
+            }
+            None => l.push("missing-return", TextRange::empty(at), "Annotations specify that a return value is required here."),
+        }
     }
     for ret in own_returns(&block) {
         let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
@@ -285,6 +294,30 @@ fn own_returns(block: &SyntaxNode) -> Vec<SyntaxNode> {
 /// `return` or `error()` / `os.exit()` in the block (or in a loop or `do`
 /// body inside it, not crossing an `if`), an `if` whose every branch with an
 /// `else` returns, or a loop whose body does, or a `while` on a true literal.
+/// The `if` statements a body ends with, each without `else` and returning
+/// in every branch, all testing one literal-typed local against literals: the
+/// members of its type none of them handles (empty: the end is unreachable).
+fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
+    let mut tested: Option<usize> = None;
+    let mut handled: Vec<String> = Vec::new();
+    for s in stats.iter().rev() {
+        if s.kind() != IF_STAT || s.children().any(|c| c.kind() == ELSE_CLAUSE) {
+            break;
+        }
+        for clause in std::iter::once(s.clone()).chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE)) {
+            let (Some(cond), Some(block)) = (clause.children().find(|c| c.kind() != BLOCK), clause.children().find(|c| c.kind() == BLOCK)) else { return None };
+            let (d, cases) = l.types().literal_cases(&cond)?;
+            if tested.is_some_and(|t| t != d) || !returns_always(&block) {
+                return None;
+            }
+            tested = Some(d);
+            handled.extend(cases);
+        }
+    }
+    let members = l.types().literal_members(tested?)?;
+    Some(members.into_iter().filter(|m| !handled.contains(m)).collect())
+}
+
 fn returns_always(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,

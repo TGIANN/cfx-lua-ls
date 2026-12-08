@@ -1793,3 +1793,77 @@ fn lua55_global_declarations() {
     // `local <const> a, b = 1, 2`: both are constants.
     assert_eq!(only(&codes("local <const> a, b = 1, 2\nprint(a, b)\n"), "naming/const"), ["a", "b"]);
 }
+
+#[test]
+fn strict_nil_operands_and_call_results() {
+    // With `cfx.strict`, a value that may be nil fails as an operand of
+    // arithmetic, `..`, an ordering comparison and `#`, and a call whose
+    // return may be nil fails when its result is used straight away.
+    let src = "local a = tonumber(GetConvar('x', '1'))
+print(a + 1)
+---@type string?
+local s
+print('x' .. s)
+---@type number?
+local c
+if c > 3 then end
+---@type table?
+local t
+print(#t)
+if c == 3 or c ~= 2 then end
+---@return table?
+local function find() end
+print(find().x)
+local b = tonumber('1')
+if b then print(b + 1) end
+print((tonumber('2') or 0) + 1)
+print(tonumber('3') + 1)
+";
+    assert!(only(&codes(src), "need-check-nil").is_empty());
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "need-check-nil"), ["a", "s", "c", "t", "find()", "tonumber('3')"], "{f:?}");
+}
+
+#[test]
+fn missing_return_knows_exhaustive_chains() {
+    // An `if` chain ending the body that tests every literal of the value's
+    // type cannot fall through; one that leaves a member out names it.
+    let src = "---@param k 'car'|'boat'
+---@return number
+local function all(k)
+    if k == 'car' then return 1 elseif k == 'boat' then return 2 end
+end
+---@param k 'car'|'boat'|'bike'
+---@return number
+local function some(k)
+    if k == 'car' or k == 'boat' then return 1 end
+end
+---@param k 'car'|'boat'
+---@return number
+local function split(k)
+    if k == 'car' then return 1 end
+    if k == 'boat' then return 2 end
+end
+---@param k? 'car'|'boat'
+---@return number
+local function optional(k)
+    if k == 'car' then return 1 elseif k == 'boat' then return 2 end
+end
+---@param on boolean
+---@return number
+local function flag(on)
+    if on == true then return 1 elseif on == false then return 0 end
+end
+print(all, some, split, optional, flag)
+";
+    let f = run(src, &Context::default());
+    let msgs: Vec<String> = {
+        let p = parse(src);
+        let n = names(&p, src);
+        lint(&p, src, &n, &Context::default()).into_iter().filter(|d| d.code == "missing-return").map(|d| d.message).collect()
+    };
+    assert_eq!(only(&f, "missing-return").len(), 2, "{f:?}");
+    assert!(msgs.iter().any(|m| m.contains("`'bike'` reaches the end")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("`nil` reaches the end")), "{msgs:?}");
+}
