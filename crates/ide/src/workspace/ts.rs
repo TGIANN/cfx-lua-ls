@@ -340,9 +340,16 @@ pub(super) fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)
     Some((inner.to_string(), s, end))
 }
 
-/// The return type Lua gets (none for `async` or a `Promise`).
+/// The return type Lua gets: FiveM waits for a `Promise<T>` an export
+/// returns (an `async` one too) and hands Lua the `T` (tested on a server,
+/// 2026-12-08: a plain call and one in a thread both get the value).
 fn lua_ret(s: &Signature) -> Option<String> {
-    s.ret.clone().filter(|r| !s.is_async && !r.starts_with("Promise"))
+    let r = s.ret.as_deref()?.trim();
+    match r.strip_prefix("Promise<").and_then(|x| x.strip_suffix('>')) {
+        Some(inner) => Some(inner.trim().to_string()),
+        None if r.starts_with("Promise") => None,
+        None => Some(r.to_string()),
+    }
 }
 
 /// The signature of an export's value: an inline function, or a name the
@@ -405,16 +412,13 @@ pub(super) struct Signature {
     pub params: Vec<(String, Option<String>, bool)>,
     /// The return type written (`): T =>`, `): T {`).
     pub ret: Option<String>,
-    pub is_async: bool,
 }
 
 pub(super) fn fn_signature(text: &str, at: usize) -> Option<Signature> {
     let b = text.as_bytes();
     let mut s = next_char(b, at)?;
-    let mut is_async = false;
     for kw in ["async", "function"] {
         if text[s..].starts_with(kw) && b.get(s + kw.len()).is_some_and(|c| !c.is_ascii_alphanumeric() && *c != b'_') {
-            is_async |= kw == "async";
             s = next_char(b, s + kw.len())?;
         }
     }
@@ -424,7 +428,7 @@ pub(super) fn fn_signature(text: &str, at: usize) -> Option<Signature> {
         let word_len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(rest.len());
         let after = next_char(b, s + word_len)?;
         if b[after] == b'=' && b.get(after + 1) == Some(&b'>') {
-            return Some(Signature { params: vec![(rest[..word_len].to_string(), None, false)], ret: None, is_async });
+            return Some(Signature { params: vec![(rest[..word_len].to_string(), None, false)], ret: None });
         }
         s = after;
     }
@@ -458,7 +462,7 @@ pub(super) fn fn_signature(text: &str, at: usize) -> Option<Signature> {
             .filter(|t| !t.is_empty());
         params.push((if rest { format!("...{name}") } else { name.to_string() }, ty, optional || rest));
     }
-    Some(Signature { params, ret: return_type(text, close + 1), is_async })
+    Some(Signature { params, ret: return_type(text, close + 1) })
 }
 
 /// The return type after a parameter list's `)`: `: T` up to the body (`=>`

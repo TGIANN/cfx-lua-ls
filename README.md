@@ -94,7 +94,8 @@ A resource written in TypeScript is read too: its `exports(...)` and
 and its `onNet` / `emitNet` events join the event index. The parameter and
 return types come along, read with the resource's own `interface` and `type`
 declarations (an interface becomes a table shape, `'a' | 'b'` stays a union),
-so a Lua call sending the wrong value is reported as against a Lua export.
+so a Lua call sending the wrong value is reported as against a Lua export;
+an `async` export's `Promise<T>` reaches Lua as `T`, the value FiveM waits for.
 
 ![Typing lib. lists ox_lib's modules, lib.callback. its functions, and lib.callback.await( shows the parameters and offers the workspace's event names](docs/images/completion.gif)
 

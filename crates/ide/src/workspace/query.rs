@@ -5337,6 +5337,7 @@ exports.core:Named('nope')
                 "param-type-mismatch 'apple' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
                 "param-type-mismatch 'pear' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
                 "param-type-mismatch exports.core:Take(1, { name = 'a', count = 1 }) | Cannot assign `boolean` to parameter `string`.",
+                "param-type-mismatch exports.core:Later(1) | Cannot assign `{ name: string, count: number }` to parameter `string`.",
                 "param-type-mismatch 'nope' | Cannot assign `'nope'` to parameter `'add'|'remove'`.",
                 "param-type-mismatch 'nope' | Cannot assign `'nope'` to parameter `'add'|'remove'`.",
             ],
