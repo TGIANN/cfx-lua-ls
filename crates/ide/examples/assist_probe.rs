@@ -43,6 +43,17 @@ fn main() {
             }
             println!("{name}: {:?} per call", t.elapsed() / 20);
         }
+        // `ASSIST_WS=<folder>`: the NUI name or field there, over that workspace.
+        if let Some(root) = std::env::var_os("ASSIST_WS") {
+            let ws = cfx_lua_ide::workspace::Workspace::scan(&[std::path::PathBuf::from(root)]);
+            let path = std::path::Path::new(file);
+            let found = ws.nui_at(path, &p, &n, &text, at);
+            let t = Instant::now();
+            for _ in 0..20 {
+                drop(ws.nui_at(path, &p, &n, &text, at));
+            }
+            println!("nui_at: {:?} per call, {:?}", t.elapsed() / 20, found.map(|f| (f.target, f.name, f.items.len(), f.sites.len())));
+        }
         return;
     }
     // `ASSIST_DUMP=1`: every position's results, one line each, to compare builds.

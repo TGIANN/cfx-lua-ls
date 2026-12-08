@@ -458,6 +458,10 @@ pub struct NuiPage {
     pub action: String,
     pub data: String,
     pub package: Option<String>,
+    /// Which type argument of the request is the reply (`request<Reply>`).
+    pub reply: Option<u8>,
+    /// Which type argument of the request is the data it sends.
+    pub sent: Option<u8>,
 }
 
 /// `"model"`, `"weapon"`... in `assetCalls` / `assetMethods`.
@@ -719,13 +723,15 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                             action: s("action").unwrap_or_else(|| "action".to_string()),
                             data: s("data").unwrap_or_else(|| "data".to_string()),
                             package: s("package"),
+                            reply: spec.get("replyType").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()),
+                            sent: spec.get("dataType").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()),
                         };
                         if !out.nui_pages.contains(&page) {
                             out.nui_pages.push(page);
                         }
                     }
                 }
-                None => bad("nuiPages: a list of { listen, request, action, data, package }".to_string()),
+                None => bad("nuiPages: a list of { listen, request, action, data, package, replyType, dataType }".to_string()),
             },
             "netArgSinks" => match value.as_array() {
                 Some(list) => out.net_arg_sinks.extend(list.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase)),

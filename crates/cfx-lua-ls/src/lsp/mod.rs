@@ -481,6 +481,15 @@ impl Server<'_> {
                 range: Some(convert::range(&doc.index, f.content, self.encoding)),
             });
         }
+        if let Some(f) = path.as_deref()
+            && let Some(n) = self.ws.nui_at(f, doc.parse.as_ref()?, doc.names()?, &doc.text, offset)
+            && let Some(markdown) = n.hover
+        {
+            return Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: markdown }),
+                range: Some(convert::range(&doc.index, n.range, self.encoding)),
+            });
+        }
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
         // `Lua.hover.expandAlias` (on unless the client turns it off, as in LuaLS).
         let expand_alias = self.client_settings.as_ref().and_then(|s| s.get("hover")).and_then(|h| h.get("expandAlias")).and_then(|v| v.as_bool()).unwrap_or(true);
@@ -501,6 +510,33 @@ impl Server<'_> {
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
         if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset) {
             return Some(self.event_completion(doc, &ev, offset));
+        }
+        // A NUI action or callback name: the page's; a field of the data sent
+        // with an action: the fields its listener reads, before the rest.
+        let nui = path.as_deref().and_then(|f| self.ws.nui_at(f, doc.parse.as_ref()?, doc.names()?, &doc.text, offset)).filter(|n| !n.items.is_empty());
+        let mut nui_fields = Vec::new();
+        if let Some(n) = nui {
+            let range = convert::range(&doc.index, n.range, self.encoding);
+            let field = n.target == cfx_lua_ide::workspace::NuiTarget::Field;
+            let mut items = n.items;
+            items.sort();
+            let items: Vec<lsp_types::CompletionItem> = items
+                .into_iter()
+                .enumerate()
+                .map(|(i, (label, detail))| lsp_types::CompletionItem {
+                    kind: Some(if field { lsp_types::CompletionItemKind::PROPERTY } else { lsp_types::CompletionItemKind::EVENT }),
+                    detail: (!detail.is_empty()).then_some(detail),
+                    filter_text: Some(label.clone()),
+                    sort_text: Some(format!("{i:05}")),
+                    text_edit: Some(lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit { range, new_text: if field { format!("{label} = ") } else { label.clone() } })),
+                    label,
+                    ..Default::default()
+                })
+                .collect();
+            if !field {
+                return Some(lsp_types::CompletionResponse::List(lsp_types::CompletionList { is_incomplete: false, items }));
+            }
+            nui_fields = items;
         }
         if self.game_assets(&p.text_document.uri)
             && let Some(a) = cfx_lua_ide::assets::asset_at(self.ws.plugins(), doc.parse.as_ref()?, &doc.text, offset)
@@ -562,7 +598,17 @@ impl Server<'_> {
                 tags: i.deprecated.then(|| vec![lsp_types::CompletionItemTag::DEPRECATED]),
                 ..Default::default()
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let items = if nui_fields.is_empty() {
+            items
+        } else {
+            let mut all = nui_fields;
+            all.extend(items.into_iter().filter(|i| i.kind != Some(lsp_types::CompletionItemKind::PROPERTY)).map(|mut i| {
+                i.sort_text = Some(format!("~{}", i.sort_text.take().unwrap_or_else(|| i.label.clone())));
+                i
+            }));
+            all
+        };
         Some(lsp_types::CompletionResponse::List(lsp_types::CompletionList { is_incomplete: c.incomplete, items }))
     }
 
@@ -719,8 +765,14 @@ impl Server<'_> {
             }
             return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&pick)));
         }
-        // Defined in another file or resource.
         let path = format::file_path(&p.text_document.uri)?;
+        // A NUI action or callback name: the page's listeners or requests.
+        if let Some(n) = self.ws.nui_at(&path, doc.parse.as_ref()?, names, &doc.text, offset)
+            && !n.sites.is_empty()
+        {
+            return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&n.sites)));
+        }
+        // Defined in another file or resource.
         let (file, at) = cfx_lua_ide::api_definition(doc.parse.as_ref()?, names, &doc.text, offset, &self.ws, &path)?;
         let text = String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned();
         let index = line_index::LineIndex::new(&text);

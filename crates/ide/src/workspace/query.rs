@@ -75,6 +75,32 @@ fn builtin_type(n: &str) -> bool {
     )
 }
 
+/// What a NUI name or field under the cursor is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NuiTarget {
+    /// An action sent to the page.
+    Action,
+    /// A callback the page calls.
+    Callback,
+    /// A field of the data sent with an action.
+    Field,
+}
+
+/// A NUI name or data field under the cursor ([`Workspace::nui_at`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NuiAt {
+    pub target: NuiTarget,
+    /// The name written (for a field: the action it is sent with).
+    pub name: String,
+    /// What a completion replaces: the string's contents, the name typed.
+    pub range: crate::TextRange,
+    /// The names to offer, each with a detail.
+    pub items: Vec<(String, String)>,
+    /// The page's places for the name: its listeners or its requests.
+    pub sites: Vec<(PathBuf, u32)>,
+    pub hover: Option<String>,
+}
+
 /// A field, global or export as the editor shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiItem {
@@ -2929,6 +2955,130 @@ impl Workspace {
         Some((v.text_range(), format!(", but {what} is sent.")))
     }
 
+    /// The NUI name or data field under the cursor, with what the resource's
+    /// page has for it: an action sent (`SendNUIMessage({ action = '|' })`,
+    /// `SendNui('|')`), a callback registered (`RegisterNUICallback('|')`), a
+    /// field of the data sent with an action (`data = { | }`).
+    pub fn nui_at(&self, path: &Path, parse: &crate::Parse, names: &crate::Names, text: &str, offset: crate::TextSize) -> Option<NuiAt> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let root = parse.syntax();
+        let at = root.token_at_offset(offset);
+        let string = [at.clone().left_biased(), at.clone().right_biased()]
+            .into_iter()
+            .flatten()
+            .find(|t| t.kind() == STRING && t.text_range().start() < offset && offset <= t.text_range().end());
+        // A place among a table constructor's entries: after `{` or `,`, or a
+        // name being typed as an entry.
+        let entry = || {
+            let t = at.clone().left_biased()?;
+            match t.parent()? {
+                p if p.kind() == TABLE_EXPR => Some((p, None)),
+                p if t.kind() == NAME && p.kind() == NAME_EXPR => {
+                    let f = p.parent().filter(|f| f.kind() == FIELD_POS)?;
+                    Some((f.parent().filter(|x| x.kind() == TABLE_EXPR)?, Some(t.text_range())))
+                }
+                _ => None,
+            }
+        };
+        let table = if string.is_none() { Some(entry()?) } else { None };
+        let (k, cx) = self.query_cx(path);
+        if cx.side == FileSide::Server {
+            return None;
+        }
+        let index = self.resources[cx.res?].nui.as_ref()?;
+        let page = index.page.as_ref()?;
+        let overlay = std::cell::OnceCell::new();
+        let parts = |call: &cfx_lua_syntax::SyntaxNode| {
+            let overlay = overlay.get_or_init(|| api::file_api_full(parse, text, names));
+            let q = Q::new(self, Some((k.as_str(), overlay)));
+            self.nui_parts(&q, &cx, text, names, page, call)
+        };
+        let call_of = |args: Option<cfx_lua_syntax::SyntaxNode>| args.filter(|a| a.kind() == ARG_LIST)?.parent().filter(|c| c.kind() == CALL_EXPR);
+        let name_of = |n: &cfx_lua_syntax::SyntaxNode| (n.kind() == LITERAL_EXPR).then(|| crate::util::unquote(text[n.text_range()].trim()).map(str::to_string)).flatten();
+        if let Some(tok) = string {
+            let lit = tok.parent().filter(|l| l.kind() == LITERAL_EXPR)?;
+            let quoted = tok.text_range();
+            let s = tok.text();
+            let closed = s.len() >= 2 && s.ends_with(&s[..1]);
+            let content = crate::TextRange::new(quoted.start() + crate::TextSize::from(1), if closed { quoted.end() - crate::TextSize::from(1) } else { quoted.end() });
+            if offset > content.end() {
+                return None;
+            }
+            let written = text[content].to_string();
+            let p = lit.parent()?;
+            if p.kind() == ARG_LIST && p.first_child().as_ref() == Some(&lit) {
+                let call = call_of(Some(p.clone()))?;
+                let callee = call.first_child()?;
+                let global = callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()));
+                if global && matches!(text[callee.text_range()].trim(), "RegisterNUICallback" | "RegisterNuiCallback") {
+                    let items = index.requests.iter().map(|(n, r)| (n.clone(), format!("{} call(s) in the NUI page", r.len()))).collect();
+                    let sites: Vec<(PathBuf, u32)> = index.requests.get(&written).map(|r| r.iter().map(|r| (r.file.clone(), r.offset)).collect()).unwrap_or_default();
+                    let hover = index.requests.get(&written).map(|r| {
+                        let reply = r.iter().filter_map(|r| page.reply.and_then(|i| r.generics.get(usize::from(i)))).next();
+                        let reply = reply.map(|t| format!(", waiting for `{t}`")).unwrap_or_default();
+                        format!("NUI callback: the page calls `{}('{written}')` {} time(s){reply}.", page.request, r.len())
+                    });
+                    return Some(NuiAt { target: NuiTarget::Callback, name: written, range: content, items, sites, hover });
+                }
+            }
+            let call = if p.kind() == FIELD_NAMED { call_of(p.parent().filter(|t| t.kind() == TABLE_EXPR)?.parent())? } else { call_of(Some(p))? };
+            let (action, _) = parts(&call)?;
+            if action.as_ref() != Some(&lit) {
+                return None;
+            }
+            let items = index.handlers.iter().map(|(n, t)| (n.clone(), t.as_ref().map(|(shown, _)| shown.clone()).unwrap_or_default())).collect();
+            let sites = index.handler_sites.get(&written).cloned().unwrap_or_default();
+            let hover = index.handlers.get(&written).map(|t| match t {
+                Some((shown, ty)) => format!("NUI message: the page's `{}<{shown}>('{written}')` reads\n```lua\n{}\n```", page.listen, crate::luacats::view(ty)),
+                None => format!("NUI message: the page's `{}('{written}')` handles it.", page.listen),
+            });
+            return Some(NuiAt { target: NuiTarget::Action, name: written, range: content, items, sites, hover });
+        }
+        let (table, typed) = table?;
+        let p = table.parent()?;
+        let call = if p.kind() == FIELD_NAMED { call_of(p.parent().filter(|t| t.kind() == TABLE_EXPR)?.parent())? } else { call_of(Some(p))? };
+        let (action, data) = parts(&call)?;
+        if data.as_ref() != Some(&table) {
+            return None;
+        }
+        let name = name_of(&action?)?;
+        let Some(Some((_, ty))) = index.handlers.get(&name) else { return None };
+        let ty = match ty {
+            crate::luacats::DocType::Optional(t) => t.as_ref(),
+            t => t,
+        };
+        let crate::luacats::DocType::Table(fields) = ty else { return None };
+        let given: Vec<String> = crate::util::named_fields(&table).into_iter().map(|(k, _)| k).collect();
+        let items = fields
+            .iter()
+            .filter_map(|f| match &f.key {
+                crate::luacats::Key::Name(n) if !given.contains(n) => Some((n.clone(), format!("{}{}", crate::luacats::view(&f.ty), if f.optional { "?" } else { "" }))),
+                _ => None,
+            })
+            .collect();
+        Some(NuiAt { target: NuiTarget::Field, name, range: typed.unwrap_or(crate::TextRange::empty(offset)), items, sites: Vec::new(), hover: None })
+    }
+
+    /// The action and data a call sends the NUI page: `SendNUIMessage({ ... })`
+    /// by the page library's keys, or a function sending its parameters as
+    /// them.
+    fn nui_parts(&self, q: &Q, cx: &Cx, text: &str, names: &crate::Names, page: &crate::plugin::NuiPage, call: &cfx_lua_syntax::SyntaxNode) -> Option<(Option<cfx_lua_syntax::SyntaxNode>, Option<cfx_lua_syntax::SyntaxNode>)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let callee = call.first_child()?;
+        let args = call.children().find(|c| c.kind() == ARG_LIST).filter(|a| a.first_token().is_some_and(|t| t.kind() == L_PAREN))?;
+        let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
+        let global = callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()));
+        if global && text[callee.text_range()].trim() == "SendNUIMessage" {
+            let fields = crate::util::named_fields(values.first()?);
+            let get = |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone());
+            return Some((get(&page.action), get(&page.data)));
+        }
+        values.first().filter(|f| f.kind() == LITERAL_EXPR && text[f.text_range()].trim_start().starts_with(['"', '\'']))?;
+        let sent = self.nui_sender(q, cx, text, names, &callee);
+        let arg = |k: &str| sent.iter().find(|(f, _)| f == k).and_then(|(_, i)| values.get(usize::from(*i)).cloned());
+        Some((arg(&page.action), arg(&page.data)))
+    }
+
     /// The NUI page's side of `SendNUIMessage({ action = 'x', data = v })`, of
     /// a call to a function sending it (`SendNui('x', v)`) and of
     /// `RegisterNUICallback('x', cb)`, by the page library a plugin describes
@@ -2963,10 +3113,10 @@ impl Workspace {
         if global && matches!(callee_text, "RegisterNUICallback" | "RegisterNuiCallback") {
             let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
             let name = crate::util::unquote(text[first.text_range()].trim())?;
-            if !index.calls_known || index.calls.is_empty() || index.calls.contains(name) {
+            if !index.calls_known || index.requests.is_empty() || index.requests.contains_key(name) {
                 return None;
             }
-            let near = near_field(name, &index.calls.iter().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+            let near = near_field(name, &index.requests.keys().cloned().collect::<Vec<_>>()).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
             let request = &page.request;
             return Some(("fivem/nui-callback-uncalled", first.text_range(), format!("The NUI page never calls `{request}('{name}')`: nothing reaches this callback.{near}")));
         }
@@ -3515,6 +3665,20 @@ SendNui('row', { id = 1, tags = {} })
             ],
             "{found:#?}"
         );
+        // The editor's side: a name sent through the function, a field of the
+        // data it sends, and nothing for a string that is no NUI name.
+        let at = |needle: &str, after: usize| crate::TextSize::from((text.find(needle).unwrap() + after) as u32);
+        let name = ws.nui_at(&path, &p, &n, text, at("'opne'", 2)).unwrap();
+        assert_eq!((name.target, name.name.as_str()), (NuiTarget::Action, "opne"));
+        assert!(name.items.iter().any(|(l, d)| l == "open" && d == "OpenData") && name.sites.is_empty() && name.hover.is_none(), "{name:?}");
+        let open = ws.nui_at(&path, &p, &n, text, at("'open', { id = 1 }", 2)).unwrap();
+        assert_eq!(open.sites.len(), 1, "{open:?}");
+        let field = ws.nui_at(&path, &p, &n, text, at("{ id = 1 })", 1)).unwrap();
+        assert_eq!(field.target, NuiTarget::Field);
+        let mut labels: Vec<&str> = field.items.iter().map(|(l, _)| l.as_str()).collect();
+        labels.sort();
+        assert_eq!(labels, ["icon", "label"], "{field:?}");
+        assert!(ws.nui_at(&path, &p, &n, text, at("print('opne')", 8)).is_none());
         // A page source edited: its index is read again.
         let app = root.join("app/web/src/App.tsx");
         write(&root, "app/web/src/App.tsx", "useNuiEvent<OpenData>('open', () => {});\nuseNuiEvent('opne', () => {});\n");

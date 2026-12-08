@@ -16,7 +16,7 @@ mod nui;
 mod ts;
 mod weapons;
 
-pub use query::{ApiItem, Exports, FileRanges, TypeTarget, WsSymbol, WsSymbolKind};
+pub use query::{ApiItem, Exports, FileRanges, NuiAt, NuiTarget, TypeTarget, WsSymbol, WsSymbolKind};
 
 use crate::api::FileApi;
 use crate::library::Game;

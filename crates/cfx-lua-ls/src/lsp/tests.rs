@@ -784,6 +784,59 @@ function Send(action, id) end
 }
 
 #[test]
+fn nui_names_complete_hover_and_go_to_the_page() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-nuinames-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let res = root.join("app");
+    std::fs::create_dir_all(res.join("web/src")).unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "ui_page 'web/build/index.html'\nclient_script 'client.lua'\n").unwrap();
+    std::fs::write(res.join("web/package.json"), "{}").unwrap();
+    let app = "interface OpenData { id: number; label?: string }\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent('close', () => {});\nfetchNui<boolean>('ready');\n";
+    std::fs::write(res.join("web/src/App.tsx"), app).unwrap();
+    let text = "SendNUIMessage({ action = 'op' })\nSendNUIMessage({ action = 'open', data = { id = 1, } })\nRegisterNUICallback('ready', function(_, cb) cb(true) end)\n";
+    std::fs::write(res.join("client.lua"), text).unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let file = to_uri(&res.join("client.lua"));
+    let (mut c, handle) = Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": text } }));
+    let at = |line: u32, character: u32| json!({ "textDocument": { "uri": file }, "position": { "line": line, "character": character } });
+    // The page's actions, the whole string replaced.
+    let list = c.request("textDocument/completion", at(0, 29));
+    let labels: Vec<&str> = list["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["close", "open"], "{list}");
+    let item = &list["items"][1];
+    assert_eq!(item["detail"], "OpenData");
+    assert_eq!(item["textEdit"]["range"]["start"]["character"], 27);
+    assert_eq!(item["textEdit"]["range"]["end"]["character"], 29);
+    // The fields the listener reads that the table does not give yet, first.
+    let list = c.request("textDocument/completion", at(1, 52));
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items[0]["label"], "label", "{list}");
+    assert_eq!(items[0]["detail"], "string?");
+    assert!(!items.iter().any(|i| i["label"] == "id"), "{list}");
+    // Hover and the jump to the listener.
+    let h = c.request("textDocument/hover", at(1, 29));
+    let md = h["contents"]["value"].as_str().unwrap();
+    assert!(md.contains("useNuiEvent<OpenData>('open')") && md.contains("label"), "{md}");
+    let def = c.request("textDocument/definition", at(1, 29));
+    let def = def.as_array().unwrap();
+    assert_eq!(def.len(), 1, "{def:?}");
+    assert!(def[0]["uri"].as_str().unwrap().ends_with("web/src/App.tsx"), "{def:?}");
+    assert_eq!(def[0]["range"]["start"]["line"], 1);
+    // A callback: the page's requests, and the jump to them.
+    let h = c.request("textDocument/hover", at(2, 23));
+    let md = h["contents"]["value"].as_str().unwrap();
+    assert!(md.contains("fetchNui('ready')") && md.contains("`boolean`"), "{md}");
+    let def = c.request("textDocument/definition", at(2, 23));
+    assert_eq!(def.as_array().unwrap()[0]["range"]["start"]["line"], 3, "{def}");
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn nui_page_edit_reaches_the_lua_diagnostics() {
     let root = std::env::temp_dir().join(format!("cfx-lua-ls-nui-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
