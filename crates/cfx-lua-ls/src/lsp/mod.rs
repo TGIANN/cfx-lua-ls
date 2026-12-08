@@ -1186,8 +1186,9 @@ impl Server<'_> {
             }
         }
         // On an undocumented function's header: its doc block, typed from the file.
+        // On the name of an undocumented table constructor: its class.
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
-            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start())
+            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start()).or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
         {
             let edits = fix
                 .edits

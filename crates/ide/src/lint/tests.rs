@@ -904,6 +904,54 @@ f()
 }
 
 #[test]
+fn generate_class_from_a_constructor() {
+    let src = "local shopItem = { name = 'water', price = 10, weight = 0.5, tags = { 'a' }, onBuy = function() end, extra = GetThing() }
+---@class Done
+local done = { a = 1 }
+local mixed = { 1, a = 2 }
+local function f()
+    Settings = { debug = false }
+end
+local a, b = { x = 1 }, {}
+";
+    let p = parse(src);
+    let n = names(&p, src);
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let fix = super::generate_class(&p, &n, src, at("shopItem")).expect("a class for shopItem");
+    assert_eq!(fix.title, "Generate class ShopItem");
+    assert_eq!(fix.edits[0].1, "---@class ShopItem\n---@field name string\n---@field price integer\n---@field weight number\n---@field tags table\n---@field onBuy function\n---@field extra any\n");
+    // Not on the value, a documented table, positional fields, several names.
+    assert!(super::generate_class(&p, &n, src, at("price")).is_none());
+    assert!(super::generate_class(&p, &n, src, at("done =")).is_none());
+    assert!(super::generate_class(&p, &n, src, at("mixed")).is_none());
+    assert!(super::generate_class(&p, &n, src, at("a, b")).is_none());
+    // A global, indented.
+    let fix = super::generate_class(&p, &n, src, at("Settings")).expect("a class for Settings");
+    assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
+}
+
+#[test]
+fn single_row_may_be_nil() {
+    // With `cfx.strict`: `MySQL.single.await` gives nil when no row matched;
+    // a query of aggregates only gives a row always.
+    let src = "local row = MySQL.single.await('SELECT name FROM users WHERE id = ?', { 1 })
+print(row.name)
+local ok = MySQL.single.await('SELECT name FROM users WHERE id = ?', { 1 })
+if ok then print(ok.name) end
+local c = MySQL.single.await('SELECT COUNT(*) AS n, IFNULL(SUM(x), 0) AS s FROM t WHERE a = ?', { 1 })
+print(c.n)
+local g = MySQL.single.await('SELECT COUNT(*) AS n FROM t GROUP BY a', {})
+print(g.n)
+local f = MySQL.single.await(('SELECT COUNT(*) FROM %s'):format('t'))
+print(f.n)
+";
+    assert!(only(&codes(src), "need-check-nil").is_empty());
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "need-check-nil"), ["row", "g"], "{f:?}");
+}
+
+#[test]
 fn shape_fields_given() {
     // With `cfx.strict` a constructor lacking a required field of a shape
     // (LuaLS: none).

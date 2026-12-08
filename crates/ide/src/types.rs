@@ -308,6 +308,31 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
     Some((params, rets))
 }
 
+/// The named fields of the table constructor at `table_start`, each with the
+/// type its value shows for a `---@field` line (`'a'` as `string`), `any`
+/// where it cannot be told or is too long to write.
+pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start: TextSize) -> Option<Vec<(String, String)>> {
+    let root = parse.syntax();
+    let table = root.descendants().find(|n| n.kind() == TABLE_EXPR && n.text_range().start() == table_start)?;
+    let inf = Infer::new(root, names, text);
+    let mut out = Vec::new();
+    for f in table.children() {
+        if f.kind() != FIELD_NAMED {
+            return None;
+        }
+        let name = f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
+        let ty = f.children().last().map(|v| widen_deep(&inf.expr_type(&v))).map_or_else(
+            || "any".to_string(),
+            |t| {
+                let v = crate::luacats::view(&t);
+                if has_unknown(&t) || mentions_any(&t) || v.contains('\n') || v.len() > 60 { "any".to_string() } else { v }
+            },
+        );
+        out.push((name.text().to_string(), ty));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// The type of the name (or `function` keyword) at `offset`, LuaLS style.
 pub fn type_at(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<String> {
     type_at_with(parse, names, text, offset, &TypeSettings::default())
@@ -7413,6 +7438,17 @@ impl<'a> Infer<'a> {
             }
         }
         if let Some(rets) = self.overload_returns(&callee, &args) {
+            return rets;
+        }
+        // `cfx.strict`: a system's function whose code does not say (a plugin's).
+        if self.ts_strict.get()
+            && global
+            && callee.kind() == INDEX_EXPR
+            && let Some(rets) = {
+                let path: String = self.text[callee.text_range()].split_whitespace().collect();
+                crate::plugins::ALL.iter().find_map(|p| p.call_returns(&path, call, self.text))
+            }
+        {
             return rets;
         }
         // `---@class A` / `---@overload fun(): self` on the local `A`, called.

@@ -194,6 +194,13 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// What a call of one of the system's functions returns when its code
+    /// does not say (`cfx.strict` only): the callee's path as written, and
+    /// the call.
+    fn call_returns(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Vec<crate::luacats::DocType>> {
+        None
+    }
+
     /// A call `sql_query` names runs a prepared statement, whose driver
     /// counts every `?` and does not fail on extra values
     /// (`fivem/sql-parameter-count`).

@@ -114,6 +114,41 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
     Some(Fix { title: "Generate doc comment".to_string(), edits: vec![(TextRange::empty(at), block)] })
 }
 
+/// "Generate class" on the name of `local name = { a = 1, ... }` (or a
+/// global set so) with no `---` lines above it: a `---@class Name` (the name
+/// with its first letter in capitals) and a `---@field` for each field, typed
+/// from the values.
+pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+    let root = parse.syntax();
+    let tok = root.token_at_offset(offset).right_biased()?;
+    let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;
+    // One name and one value, the value a constructor; the offset on the name.
+    let (targets, values): (Vec<SyntaxNode>, Vec<SyntaxNode>) = match stat.kind() {
+        LOCAL_STAT => (stat.children().filter(|c| c.kind() == LOCAL_NAME).collect(), stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect()),
+        _ => {
+            let mut lists = stat.children().filter(|c| matches!(c.kind(), VAR_LIST | EXPR_LIST));
+            (lists.next()?.children().collect(), lists.next()?.children().collect())
+        }
+    };
+    let ([target], [table]) = (targets.as_slice(), values.as_slice()) else { return None };
+    if table.kind() != TABLE_EXPR || !(target.kind() == LOCAL_NAME || target.kind() == NAME_EXPR) || !target.text_range().contains_inclusive(offset) {
+        return None;
+    }
+    let leading = stat.children_with_tokens().map_while(|e| e.into_token()).take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
+    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---")) || doc_start(text, stat.text_range().start()) != stat.text_range().start() {
+        return None;
+    }
+    let fields = crate::types::constructor_fields(parse, names, text, table.text_range().start())?;
+    let name = text[target.text_range()].trim().trim_start_matches("local").trim();
+    let mut chars = name.chars();
+    let class: String = chars.next()?.to_uppercase().chain(chars).collect();
+    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+    let (at, indent) = line_start(text, first.text_range().start());
+    let mut block = format!("{indent}---@class {class}\n");
+    block.extend(fields.iter().map(|(f, t)| format!("{indent}---@field {f} {t}\n")));
+    Some(Fix { title: format!("Generate class {class}"), edits: vec![(TextRange::empty(at), block)] })
+}
+
 /// The value a `local` / assignment statement gives the target `t`.
 fn assigned_value(t: &SyntaxNode) -> Option<SyntaxNode> {
     let stat = t.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;

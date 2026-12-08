@@ -24,4 +24,16 @@ impl Plugin for Oxmysql {
     fn sql_prepared(&self, l: &Linter<'_>, call: &SyntaxNode) -> bool {
         lint::prepared(l, call)
     }
+
+    /// `MySQL.single.await(q)`: a row or nil (no row matched), a row always
+    /// when `q` selects only aggregates (`SELECT COUNT(*) FROM t`).
+    fn call_returns(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<Vec<crate::luacats::DocType>> {
+        use crate::luacats::DocType;
+        if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
+            return None;
+        }
+        let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
+        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|t| crate::util::unquote(&text[t.text_range()]).map(lint::aggregates_only)).unwrap_or(false);
+        Some(vec![if always { row } else { DocType::Optional(Box::new(row)) }])
+    }
 }

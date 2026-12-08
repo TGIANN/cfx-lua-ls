@@ -71,7 +71,10 @@ classes only (`if d.show then`, `d.show and d.secs`), and a function of another
 file (an export included) without `---@return` returning what its own
 `return`s give, when each is a literal, a table constructor, a comparison,
 `not`, `..` or `#` and the body ends with one (`return nil` / `return` add
-`nil`; any other value leaves it unknown). A rule's own `diagnostics.severity`,
+`nil`; any other value leaves it unknown). `MySQL.single.await` (oxmysql) gives a
+row or nil, so `need-check-nil` asks for a check before `row.name`; a query
+of aggregates only (`SELECT COUNT(*) FROM t`, no `GROUP BY`) always gives a
+row. A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`

@@ -52,3 +52,54 @@ pub(super) fn prepared(l: &Linter, call: &SyntaxNode) -> bool {
     };
     matches!(name.as_deref(), Some("prepare" | "rawExecute"))
 }
+
+/// The string literal a query is: itself, or the format of
+/// `('...'):format(...)`.
+pub(super) fn query_literal(q: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxToken> {
+    let lit = match q.kind() {
+        LITERAL_EXPR => q.clone(),
+        METHOD_CALL_EXPR if crate::api::method_name(q).is_some_and(|m| m.text() == "format") => {
+            let mut o = q.first_child()?;
+            while o.kind() == PAREN_EXPR {
+                o = o.first_child()?;
+            }
+            o.kind().eq(&LITERAL_EXPR).then_some(o)?
+        }
+        _ => return None,
+    };
+    lit.first_token().filter(|t| t.kind() == STRING)
+}
+
+/// A `SELECT` of aggregates only, without `GROUP BY` (or without `FROM`):
+/// it gives one row even when nothing matches.
+pub(super) fn aggregates_only(sql: &str) -> bool {
+    let q = sql.to_ascii_lowercase();
+    let q = q.trim();
+    let Some(rest) = q.strip_prefix("select") else { return false };
+    if q.contains("group by") || q.contains(" limit 0") {
+        return false;
+    }
+    let list = rest.find(" from ").map_or(rest, |i| &rest[..i]);
+    if !rest.contains(" from ") {
+        return true;
+    }
+    let mut items = Vec::new();
+    let (mut depth, mut start) = (0i32, 0);
+    for (i, c) in list.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                items.push(&list[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&list[start..]);
+    items.iter().all(|item| {
+        let item = item.trim();
+        ["count(", "sum(", "max(", "min(", "avg(", "group_concat("].iter().any(|f| item.starts_with(f))
+            || (["coalesce(", "ifnull("].iter().any(|f| item.starts_with(f)) && ["count(", "sum(", "max(", "min(", "avg("].iter().any(|f| item.contains(f)))
+    })
+}

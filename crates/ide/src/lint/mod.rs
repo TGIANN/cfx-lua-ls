@@ -15,7 +15,7 @@ mod spell;
 mod signature;
 mod style;
 mod suggest;
-pub use suggest::{generate_doc, suggestions};
+pub use suggest::{generate_class, generate_doc, suggestions};
 
 pub use docs::{RULE_DOCS, describe};
 
