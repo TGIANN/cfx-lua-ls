@@ -320,22 +320,6 @@ impl Workspace {
                 wanted.push((id, rel, Reader::Sql));
             }
         }
-        self.sql_tables.retain(|_, (r, _)| !ids.contains(r));
-        let schemas: Vec<(String, usize, Vec<crate::sql_schema::Table>)> = {
-            use rayon::prelude::*;
-            wanted
-                .par_iter()
-                .filter(|(_, _, r)| *r == Reader::Sql)
-                .filter_map(|(id, rel, _)| {
-                    let path = self.resources[*id].root.join(rel);
-                    let t = crate::sql_schema::tables(&std::fs::read_to_string(&path).ok()?);
-                    (!t.is_empty()).then(|| (key(&path), *id, t))
-                })
-                .collect()
-        };
-        for (k, id, t) in schemas {
-            self.sql_tables.insert(k, (id, t));
-        }
         let read: Vec<ItemFile> = {
             use rayon::prelude::*;
             wanted
@@ -352,6 +336,24 @@ impl Workspace {
             self.item_files.insert(key(&path), f);
         }
         self.item_index = Default::default();
+    }
+
+    /// The tables the scanned resources' `.sql` files create.
+    pub(super) fn read_sql_tables(&mut self, ids: &[usize], sql: &[PathBuf]) {
+        self.sql_tables.retain(|_, (r, _)| !ids.contains(r));
+        let read: Vec<(String, usize, Vec<crate::sql_schema::Table>)> = {
+            use rayon::prelude::*;
+            sql.par_iter()
+                .filter_map(|p| {
+                    let (id, _) = self.resource_of(p).filter(|(id, _)| ids.contains(id))?;
+                    let t = crate::sql_schema::tables(&std::fs::read_to_string(p).ok()?);
+                    (!t.is_empty()).then(|| (key(p), id, t))
+                })
+                .collect()
+        };
+        for (k, id, t) in read {
+            self.sql_tables.insert(k, (id, t));
+        }
     }
 
     /// The JSON plugins changed: their lists read again.

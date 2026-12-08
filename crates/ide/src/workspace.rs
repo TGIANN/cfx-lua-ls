@@ -639,6 +639,7 @@ impl Workspace {
             }
         }
         self.read_item_files(&ids, &sql);
+        self.read_sql_tables(&ids, &sql);
     }
 
     /// Reads every resource's `stream/` folder again (the MCP server, which has

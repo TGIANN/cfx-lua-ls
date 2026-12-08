@@ -782,9 +782,10 @@ impl<'a> Q<'a> {
     /// no file creates.
     fn row_fields(&self, name: &str, res: Option<usize>) -> Option<Vec<(String, DocType, String)>> {
         let (table, fields) = crate::sql_schema::parse_row_class(name)?;
-        let mut found = self.ws.sql_tables.values().filter_map(|(r, ts)| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (*r, cs))).collect::<Vec<_>>();
-        found.sort_by_key(|(r, _)| Some(*r) != res);
-        let columns = found.first().map(|(_, cs)| *cs);
+        // The resource's own file first, then by file: the same pick each time.
+        let mut found = self.ws.sql_tables.iter().filter_map(|(k, (r, ts))| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (Some(*r) != res, k, cs))).collect::<Vec<_>>();
+        found.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        let columns = found.first().map(|(_, _, cs)| *cs);
         let any = || DocType::Name("any".into());
         Some(match fields {
             None => columns?.iter().map(|c| (c.name.clone(), c.ty.clone(), format!("`{table}`.`{}`", c.name))).collect(),
@@ -863,10 +864,15 @@ impl<'a> Q<'a> {
             }
         };
         if let Ref::Doc(t) = r {
-            push(match t {
-                DocType::Name(n) => self.row_view(n, cx.res).unwrap_or_else(|| crate::luacats::view(t)),
-                _ => crate::luacats::view(t),
-            });
+            match t {
+                // A database row: its fields, or nothing for a table no file creates.
+                DocType::Name(n) if crate::sql_schema::parse_row_class(n).is_some() => {
+                    if let Some(v) = self.row_view(n, cx.res) {
+                        push(v);
+                    }
+                }
+                _ => push(crate::luacats::view(t)),
+            }
             return;
         }
         let mut vals = Vec::new();
@@ -5159,15 +5165,19 @@ local r = s:rep(7)
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
         write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\n");
-        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\n";
+        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\n";
         write(&root, "db/server.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let server = root.join("db/server.lua");
-        let view = |n: &str| ws.api_members(&server, None, &local(&server, n), &[]).into_iter().map(|i| format!("{} {}", i.name, i.ty.unwrap_or_default())).collect::<Vec<_>>();
+        let view_in = |ws: &Workspace, n: &str| ws.api_members(&server, None, &local(&server, n), &[]).into_iter().map(|i| format!("{} {}", i.name, i.ty.unwrap_or_default())).collect::<Vec<_>>();
+        let view = |n: &str| view_in(&ws, n);
         assert_eq!(view("all"), ["added number", "name string", "price string", "stock number?"]);
         assert_eq!(view("some"), ["left number?", "n any", "name string"]);
         assert_eq!(view("other"), ["a any"]);
         assert!(view("joined").is_empty());
+        assert!(view("nowhere").is_empty());
+        assert!(ws.type_views(&server, None, &local(&server, "nowhere")).is_empty());
+        assert_eq!(ws.type_views(&server, None, &local(&server, "other")), ["{ a: any }"]);
         let d = ws.api_members(&server, None, &local(&server, "all"), &[]);
         assert_eq!(d.iter().find(|i| i.name == "price").unwrap().doc, "`shop_items`.`price`");
         // The editor: `row.` completes the columns; hovers read well.
@@ -5185,6 +5195,10 @@ print(all.price)
         assert!(hover(text.find("all.price").unwrap() + 5).contains("(field) price: string"));
         let h = hover(text.find("local all").unwrap() + 7);
         assert!(h.contains("local all: { name: string, price: string, stock: number?, added: number }"), "{h}");
+        // Item lists read again (a plugin's): the tables stay.
+        let mut ws = ws;
+        ws.reread_user_lists();
+        assert_eq!(view_in(&ws, "all").len(), 4);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

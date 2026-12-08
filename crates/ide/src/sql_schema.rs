@@ -36,7 +36,13 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
             continue;
         }
         let Some(items) = top_level_items(&text[open + 1..]) else { continue };
-        let columns: Vec<Column> = items.iter().filter_map(|it| column(it)).collect();
+        // `PRIMARY KEY (a, b)`: never NULL.
+        let keys: Vec<String> = items
+            .iter()
+            .filter_map(|it| it.trim().to_ascii_lowercase().strip_prefix("primary key").map(str::to_string))
+            .flat_map(|k| k.split([',', '(', ')']).map(|c| c.trim().trim_matches('`').to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>())
+            .collect();
+        let columns: Vec<Column> = items.iter().filter_map(|it| column(it, &keys)).collect();
         if !columns.is_empty() {
             out.push((name.to_string(), columns));
         }
@@ -71,7 +77,7 @@ fn top_level_items(body: &str) -> Option<Vec<&str>> {
 
 /// A column definition (`` `money` DECIMAL(10,2) NOT NULL ``); keys and
 /// constraints give none.
-fn column(item: &str) -> Option<Column> {
+fn column(item: &str, keys: &[String]) -> Option<Column> {
     let item = item.trim();
     let (name, rest) = match item.strip_prefix('`') {
         Some(r) => r.split_once('`')?,
@@ -87,13 +93,14 @@ fn column(item: &str) -> Option<Column> {
     let base: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
     let args = rest[base.len()..].trim_start().strip_prefix('(').and_then(|a| a.split_once(')')).map_or("", |(a, _)| a.trim());
     let ty = lua_type(&base, args)?;
-    let nullable = !rest.contains("not null") && !rest.contains("primary key");
+    let nullable = !rest.contains("not null") && !rest.contains("primary key") && !rest.contains("auto_increment") && !keys.iter().any(|k| k.eq_ignore_ascii_case(name));
     let ty = if nullable && ty != DocType::Name("any".into()) { DocType::Optional(Box::new(ty)) } else { ty };
     Some(Column { name: name.to_string(), ty })
 }
 
 /// What the driver gives Lua for a column type: dates as epoch milliseconds,
-/// `TINYINT(1)` / `BIT(1)` as booleans, `DECIMAL` and `JSON` as strings.
+/// `TINYINT(1)` / `BIT(1)` as booleans, `DECIMAL` as a string. `JSON` is a
+/// string on MariaDB (an alias of `LONGTEXT`) but decoded on MySQL: `any`.
 fn lua_type(base: &str, args: &str) -> Option<DocType> {
     let name = match base {
         "" => return None,
@@ -102,7 +109,7 @@ fn lua_type(base: &str, args: &str) -> Option<DocType> {
         "tinyint" | "smallint" | "mediumint" | "int" | "integer" | "bigint" | "float" | "double" | "real" | "year" => "number",
         "datetime" | "timestamp" | "date" => "number",
         "decimal" | "numeric" | "dec" | "fixed" => "string",
-        "char" | "varchar" | "text" | "tinytext" | "mediumtext" | "longtext" | "json" | "enum" | "set" | "uuid" => "string",
+        "char" | "varchar" | "text" | "tinytext" | "mediumtext" | "longtext" | "enum" | "set" | "uuid" => "string",
         _ => "any",
     };
     Some(DocType::Name(name.into()))
@@ -198,7 +205,7 @@ mod tests {
 
     #[test]
     fn create_table_columns() {
-        let sql = "CREATE TABLE IF NOT EXISTS `users` (\n  `identifier` VARCHAR(60) NOT NULL,\n  `money` DECIMAL(10,2) DEFAULT 0,\n  `admin` TINYINT(1) NOT NULL DEFAULT 0,\n  `level` INT(11) NOT NULL,\n  `last_seen` DATETIME NULL,\n  `skin` LONGTEXT,\n  `note` VARCHAR(10) COMMENT 'a, b',\n  PRIMARY KEY (`identifier`),\n  KEY `idx` (`level`)\n) ENGINE=InnoDB;\ncreate table bans (id int primary key auto_increment, reason text not null);";
+        let sql = "CREATE TABLE IF NOT EXISTS `users` (\n  `identifier` VARCHAR(60) NOT NULL,\n  `money` DECIMAL(10,2) DEFAULT 0,\n  `admin` TINYINT(1) NOT NULL DEFAULT 0,\n  `level` INT(11) NOT NULL,\n  `last_seen` DATETIME NULL,\n  `skin` LONGTEXT,\n  `note` VARCHAR(10) COMMENT 'a, b',\n  `data` JSON,\n  `owner` VARCHAR(60),\n  PRIMARY KEY (`identifier`, `owner`),\n  KEY `idx` (`level`)\n) ENGINE=InnoDB;\ncreate table bans (id int auto_increment, reason text not null, primary key (id));";
         let t = tables(sql);
         let view: Vec<(String, Vec<(String, String)>)> =
             t.iter().map(|(n, cs)| (n.clone(), cs.iter().map(|c| (c.name.clone(), crate::luacats::view(&c.ty))).collect())).collect();
@@ -208,7 +215,7 @@ mod tests {
             [
                 (
                     "users".to_string(),
-                    vec![s("identifier", "string"), s("money", "string?"), s("admin", "boolean"), s("level", "number"), s("last_seen", "number?"), s("skin", "string?"), s("note", "string?")]
+                    vec![s("identifier", "string"), s("money", "string?"), s("admin", "boolean"), s("level", "number"), s("last_seen", "number?"), s("skin", "string?"), s("note", "string?"), s("data", "any"), s("owner", "string")]
                 ),
                 ("bans".to_string(), vec![s("id", "number"), s("reason", "string")]),
             ]

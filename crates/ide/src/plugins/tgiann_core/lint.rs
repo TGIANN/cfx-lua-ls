@@ -1,9 +1,10 @@
 //! tgiann-core / tgiann-lib rules from the file alone. `getPlayer` and
 //! `getPlayerById` hand back the framework's getter (ESX / QBCore / Qbox),
-//! which returns `nil` for a player who is not loaded or has left. tgiann-core
-//! v4's `tgiCore.*` player functions index the player they are given
-//! (`xPlayer.identifier`, checked on 4.115.4); tgiann-lib v5's `tgiLib.*`
-//! return `nil` for a `nil` player.
+//! which returns `nil` for a player who is not loaded or has left (v5's
+//! `tgiLib.getPlayer` gives `nil` when the server id has no character).
+//! tgiann-core v4's `tgiCore.*` player functions index the player they are
+//! given (29 of the 30 of 4.115.4's ESX and QB bridges); tgiann-lib v5's
+//! `tgiLib.*` return `nil` for a `nil` player.
 
 use crate::lint::Linter;
 use cfx_lua_syntax::SyntaxKind::*;

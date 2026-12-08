@@ -118,8 +118,9 @@ the row `MySQL.single.await('SELECT ...')` gives: `row.` completes the columns
 the query selects (every column for `SELECT *`, the `AS` names too) and hover
 shows each one's Lua type as oxmysql hands it over (`DATETIME` a number of
 milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that
-may be `NULL`). Only a whole literal query from one table counts; a column read
-that the query does not select is not reported.
+may be `NULL`). Only a whole literal query from one table counts, and only
+`CREATE TABLE` in a `.sql` file inside a resource (not `ALTER TABLE ... ADD`);
+a column read that the query does not select is not reported.
 
 **Natives.** Hover, completion and signature help for the GTA V and RDR3
 natives with their docs; a client-only native in a server file (or the
