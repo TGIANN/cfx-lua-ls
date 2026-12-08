@@ -60,5 +60,5 @@ impl Plugin for TgiannCore {
 const RULES: &[Rule] = &[Rule {
     code: "tgiann/unchecked-player",
     severity: Some(Severity::Information),
-    doc: "A player from `tgiCore.getPlayer` / `getPlayerById` (or `tgiLib.*`) indexed or given to another `tgiCore.*` function before a nil check: the framework's getter behind them returns `nil` for a player who is not loaded or has left.",
+    doc: "A player from `tgiCore.getPlayer` / `getPlayerById` (or `tgiLib.*`) indexed, or given to another `tgiCore.*` function (tgiann-core v4 indexes it; tgiann-lib v5's `tgiLib.*` return nil instead), before a nil check: the framework's getter behind them returns `nil` for a player who is not loaded or has left.",
 }];

@@ -951,6 +951,8 @@ fn unchecked_framework_players() {
     if r then tgiCore.addMoney(r, 'bank', 1) end
     local s = tgiCore.getPlayer(src)
     print(s)
+    local v = tgiLib.getPlayer(src)
+    print(tgiLib.getCid(v))
 end)
 ";
     let f = codes(src);
