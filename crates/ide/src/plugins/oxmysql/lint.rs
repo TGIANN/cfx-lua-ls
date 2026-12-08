@@ -53,11 +53,16 @@ pub(super) fn prepared(l: &Linter, call: &SyntaxNode) -> bool {
     matches!(name.as_deref(), Some("prepare" | "rawExecute"))
 }
 
-/// The string literal a query is: itself, or the format of
-/// `('...'):format(...)`.
-pub(super) fn query_literal(q: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxToken> {
+/// The string literal a query is: itself, the format of `('...'):format(...)`,
+/// or the start of `'...' .. x` (with `true` for a start only).
+pub(super) fn query_literal(q: &SyntaxNode) -> Option<(cfx_lua_syntax::SyntaxToken, bool)> {
+    let mut part = false;
     let lit = match q.kind() {
         LITERAL_EXPR => q.clone(),
+        BINARY_EXPR if q.children_with_tokens().any(|e| e.as_token().is_some_and(|t| t.text() == "..")) => {
+            part = true;
+            q.first_child().filter(|o| o.kind() == LITERAL_EXPR)?
+        }
         METHOD_CALL_EXPR if crate::api::method_name(q).is_some_and(|m| m.text() == "format") => {
             let mut o = q.first_child()?;
             while o.kind() == PAREN_EXPR {
@@ -67,36 +72,41 @@ pub(super) fn query_literal(q: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxToke
         }
         _ => return None,
     };
-    lit.first_token().filter(|t| t.kind() == STRING)
+    lit.first_token().filter(|t| t.kind() == STRING).map(|t| (t, part))
 }
 
 /// A `SELECT` of aggregates only, without `GROUP BY` (or without `FROM`):
 /// it gives one row even when nothing matches.
-pub(super) fn aggregates_only(sql: &str) -> bool {
-    let q = sql.to_ascii_lowercase();
-    let q = q.trim();
-    let Some(rest) = q.strip_prefix("select") else { return false };
-    if q.contains("group by") || q.contains(" limit 0") {
+/// `part`: `sql` is only the start of the query, so its `FROM` must be there.
+pub(super) fn aggregates_only(sql: &str, part: bool) -> bool {
+    let q: String = sql.to_ascii_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(rest) = q.strip_prefix("select ") else { return false };
+    if q.contains("group by") || q.contains(" having ") || q.contains(" limit 0") {
         return false;
     }
-    let list = rest.find(" from ").map_or(rest, |i| &rest[..i]);
-    if !rest.contains(" from ") {
-        return true;
-    }
+    // The select list: up to the `FROM` outside parentheses (not one of a
+    // subquery); none gives one row.
     let mut items = Vec::new();
-    let (mut depth, mut start) = (0i32, 0);
-    for (i, c) in list.char_indices() {
+    let (mut depth, mut start, mut from) = (0i32, 0, false);
+    for (i, c) in rest.char_indices() {
         match c {
             '(' => depth += 1,
             ')' => depth -= 1,
             ',' if depth == 0 => {
-                items.push(&list[start..i]);
+                items.push(&rest[start..i]);
                 start = i + 1;
+            }
+            ' ' if depth == 0 && rest[i..].starts_with(" from ") => {
+                from = true;
+                items.push(&rest[start..i]);
+                break;
             }
             _ => {}
         }
     }
-    items.push(&list[start..]);
+    if !from {
+        return !part;
+    }
     items.iter().all(|item| {
         let item = item.trim();
         ["count(", "sum(", "max(", "min(", "avg(", "group_concat("].iter().any(|f| item.starts_with(f))

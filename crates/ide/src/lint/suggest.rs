@@ -139,8 +139,8 @@ pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize
         return None;
     }
     let fields = crate::types::constructor_fields(parse, names, text, table.text_range().start())?;
-    let name = text[target.text_range()].trim().trim_start_matches("local").trim();
-    let mut chars = name.chars();
+    let name = target.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
+    let mut chars = name.text().chars();
     let class: String = chars.next()?.to_uppercase().chain(chars).collect();
     let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
     let (at, indent) = line_start(text, first.text_range().start());

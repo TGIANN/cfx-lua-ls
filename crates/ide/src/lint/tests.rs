@@ -913,6 +913,8 @@ local function f()
     Settings = { debug = false }
 end
 local a, b = { x = 1 }, {}
+local locale = { lang = 'en' }
+local cfg <const> = { on = true }
 ";
     let p = parse(src);
     let n = names(&p, src);
@@ -926,6 +928,8 @@ local a, b = { x = 1 }, {}
     assert!(super::generate_class(&p, &n, src, at("mixed")).is_none());
     assert!(super::generate_class(&p, &n, src, at("a, b")).is_none());
     // A global, indented.
+    assert_eq!(super::generate_class(&p, &n, src, at("locale")).expect("locale").title, "Generate class Locale");
+    assert_eq!(super::generate_class(&p, &n, src, at("cfg")).expect("cfg").title, "Generate class Cfg");
     let fix = super::generate_class(&p, &n, src, at("Settings")).expect("a class for Settings");
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
 }
@@ -944,11 +948,21 @@ local g = MySQL.single.await('SELECT COUNT(*) AS n FROM t GROUP BY a', {})
 print(g.n)
 local f = MySQL.single.await(('SELECT COUNT(*) FROM %s'):format('t'))
 print(f.n)
+local h = MySQL.single.await('SELECT COUNT(*) AS n FROM t HAVING n > 1', {})
+print(h.n)
+local e = MySQL.single.await('SELECT EXISTS(SELECT 1 FROM t WHERE a = ?) AS e', { 1 })
+print(e.e)
+local x = MySQL.single.await('SELECT a, (SELECT COUNT(*) FROM u) AS n FROM t', {})
+print(x.a)
+local c = MySQL.single.await('SELECT COUNT(*) AS n FROM t WHERE ' .. col .. ' = ?', { 1 })
+print(c.n)
+local d = MySQL.single.await('SELECT COUNT(*) AS n' .. rest, { 1 })
+print(d.n)
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["row", "g"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["row", "g", "h", "x", "d"], "{f:?}");
 }
 
 #[test]

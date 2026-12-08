@@ -33,7 +33,7 @@ impl Plugin for Oxmysql {
             return None;
         }
         let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
-        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|t| crate::util::unquote(&text[t.text_range()]).map(lint::aggregates_only)).unwrap_or(false);
+        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, part)| crate::util::unquote(&text[t.text_range()]).map(|q| lint::aggregates_only(q, part))).unwrap_or(false);
         Some(vec![if always { row } else { DocType::Optional(Box::new(row)) }])
     }
 }
