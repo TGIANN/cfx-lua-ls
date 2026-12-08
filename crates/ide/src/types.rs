@@ -4519,6 +4519,10 @@ impl<'a> Infer<'a> {
             NAME_EXPR if is_d(cond) => Some(true),
             NAME_EXPR => self.checks(&self.condition_alias(cond, d)?, d),
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.checks(&cond.first_child()?, d).map(|b| !b),
+            // `x?.f` / `x?:m()` true: `x` is set (as `x and x.f`).
+            INDEX_EXPR | METHOD_CALL_EXPR if cond.children_with_tokens().any(|c| c.kind() == QUESTION) => {
+                self.checks(&cond.first_child()?, d).filter(|&b| b)
+            }
             BINARY_EXPR => {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);

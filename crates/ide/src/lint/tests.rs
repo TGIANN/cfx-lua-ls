@@ -881,6 +881,23 @@ f()
 }
 
 #[test]
+fn safe_navigation_checks_its_object() {
+    // `p?.job` true: `p` is set, as with `p and p.job`; false says nothing.
+    let src = "---@class PD
+---@field job { name: string }
+---@return PD?
+local function get() end
+local p = get()
+local a = p?.job and p.job.name
+if p?.job then print(p.job) end
+if not p?.job then print(p.job) end
+print(a)
+";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["p"], "{f:?}");
+}
+
+#[test]
 fn suggestions_for_the_editor_only() {
     let apply = |text: &str, fix: &Fix| {
         let mut out = text.to_string();
