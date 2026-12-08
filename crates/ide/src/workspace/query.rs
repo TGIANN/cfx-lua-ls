@@ -1952,6 +1952,9 @@ impl Workspace {
                     if let Some((code, range, message)) = self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
                         push(code, range, message, None);
                     }
+                    for (code, range, message) in self.nui_callback_lints(&cx, text, names, &n, &event_types, config, path) {
+                        push(code, range, message, None);
+                    }
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
                     let callee_name = &text[callee.text_range()];
                     if matches!(callee_name, "RegisterNetEvent" | "RegisterServerEvent") && cx.side == FileSide::Server {
@@ -3059,6 +3062,121 @@ impl Workspace {
         Some(NuiAt { target: NuiTarget::Field, name, range: typed.unwrap_or(crate::TextRange::empty(offset)), items, sites: Vec::new(), hover: None })
     }
 
+    /// `RegisterNUICallback('x', function(data, cb) ... end)` against the
+    /// page's requests for `x`: a field of `data` no request sends (each sends
+    /// an object literal or names its data type), and `cb(v)` against the reply
+    /// type the requests that use the reply wait for (all the same, written).
+    #[allow(clippy::too_many_arguments)]
+    fn nui_callback_lints<'t>(
+        &self,
+        cx: &Cx,
+        text: &'t str,
+        names: &'t crate::Names,
+        call: &cfx_lua_syntax::SyntaxNode,
+        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        config: &crate::lint::LintConfig,
+        path: &std::path::Path,
+    ) -> Vec<(&'static str, crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let mut out = Vec::new();
+        let Some((index, page, name, func)) = (|| {
+            if cx.side == FileSide::Server || call.kind() != CALL_EXPR {
+                return None;
+            }
+            let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+            if !matches!(text[callee.text_range()].trim(), "RegisterNUICallback" | "RegisterNuiCallback") || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
+                return None;
+            }
+            let index = self.resources[cx.res?].nui.as_ref().filter(|i| i.calls_known)?;
+            let args: Vec<_> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
+            let name = crate::util::unquote(text[args.first().filter(|a| a.kind() == LITERAL_EXPR)?.text_range()].trim())?.to_string();
+            let func = args.get(1).filter(|f| f.kind() == FUNCTION_EXPR)?.clone();
+            Some((index, index.page.as_ref()?, name, func))
+        })() else {
+            return out;
+        };
+        let Some(requests) = index.requests.get(&name) else { return out };
+        let params: Vec<cfx_lua_syntax::SyntaxToken> = func
+            .descendants()
+            .find(|c| c.kind() == PARAM_LIST)
+            .map(|l| l.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect())
+            .unwrap_or_default();
+        let decl_of = |i: usize| {
+            let t = params.get(i)?;
+            names.decls.iter().position(|d| d.range == t.text_range())
+        };
+        // The reads of a parameter, unless the handler assigns it.
+        let reads = |d: usize| -> Option<Vec<crate::TextRange>> {
+            let refs: Vec<&crate::NameRef> = names.refs.iter().filter(|r| r.target == crate::Target::Decl(d)).collect();
+            if refs.iter().any(|r| r.access != crate::Access::Read) {
+                return None;
+            }
+            Some(refs.iter().map(|r| r.range).collect())
+        };
+        let request = &page.request;
+        // The data's fields.
+        let sent: Option<Vec<String>> = requests
+            .iter()
+            .map(|r| match (&r.sent, &r.data) {
+                (Some(crate::luacats::DocType::Table(fields)), _) => {
+                    fields.iter().map(|f| match &f.key { crate::luacats::Key::Name(n) => Some(n.clone()), _ => None }).collect::<Option<Vec<_>>>()
+                }
+                (Some(_), _) => None,
+                (None, super::nui::Payload::Fields(f)) => Some(f.iter().map(|(k, _)| k.clone()).collect()),
+                (None, super::nui::Payload::None) => Some(Vec::new()),
+                (None, super::nui::Payload::Unknown) => None,
+            })
+            .collect::<Option<Vec<Vec<String>>>>()
+            .map(|v| v.concat());
+        if let (Some(mut sent), Some(uses)) = (sent, decl_of(0).and_then(reads)) {
+            let root = func.ancestors().last();
+            let field_of = |r: &crate::TextRange| {
+                let n = root.as_ref()?.covering_element(*r).into_token()?.parent()?.parent().filter(|e| e.kind() == INDEX_EXPR)?;
+                // `data.x` as a value, not `data.x = v`.
+                let key = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
+                let assigned = n.parent().is_some_and(|p| p.kind() == VAR_LIST || (p.kind() == COMPOUND_ASSIGN_STAT && p.first_child().as_ref() == Some(&n)));
+                Some((key, assigned))
+            };
+            let fields: Vec<(cfx_lua_syntax::SyntaxToken, bool)> = uses.iter().filter_map(field_of).collect();
+            sent.extend(fields.iter().filter(|(_, a)| *a).map(|(k, _)| k.text().to_string()));
+            sent.sort();
+            sent.dedup();
+            for (key, _) in fields.iter().filter(|(k, a)| !a && !sent.iter().any(|s| s == k.text())) {
+                let near = near_field(key.text(), &sent).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+                let what = if sent.is_empty() { "no data".to_string() } else { sent.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ") };
+                out.push(("fivem/nui-callback-field", key.text_range(), format!("The NUI page's `{request}('{name}')` sends {what}: no `{}` here.{near}", key.text())));
+            }
+        }
+        // The reply.
+        // The requests that use the reply, each naming its type, all the same.
+        let used: Vec<&super::nui::Request> = requests.iter().filter(|r| r.used).collect();
+        let replies: Vec<(&String, &crate::luacats::DocType)> =
+            used.iter().filter_map(|r| Some((r.generics.get(usize::from(page.reply?))?, r.reply.as_ref()?))).collect();
+        if replies.is_empty() || replies.len() != used.len() || replies.iter().any(|(_, t)| *t != replies[0].1) {
+            return out;
+        }
+        let (shown, want) = replies[0];
+        let Some(uses) = decl_of(1).and_then(reads) else { return out };
+        let root = func.ancestors().last();
+        for r in uses {
+            let Some(cb) = root
+                .as_ref()
+                .and_then(|n| n.covering_element(r).into_token())
+                .and_then(|t| t.parent())
+                .filter(|n| n.kind() == NAME_EXPR)
+                .and_then(|n| n.parent())
+                .filter(|c| c.kind() == CALL_EXPR)
+            else {
+                continue;
+            };
+            let Some(v) = cb.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next()) else { continue };
+            if let Some((range, tail)) = self.sent_against(&v, &[want], &cb, text, names, types, config, path) {
+                out.push(("fivem/nui-callback-reply", range, format!("The NUI page's `{request}<{shown}>('{name}')` waits for `{shown}` here{tail}")));
+            }
+        }
+        out
+    }
+
     /// The action and data a call sends the NUI page: `SendNUIMessage({ ... })`
     /// by the page library's keys, or a function sending its parameters as
     /// them.
@@ -3686,6 +3804,73 @@ SendNui('row', { id = 1, tags = {} })
         assert!(!ws.update_ts(&app));
         let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
         assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_callback_data_and_reply() {
+        let root = std::env::temp_dir().join(format!("cfx-nui-cb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/App.tsx",
+            "import { fetchNui, useNuiEvent } from 'fivem-nui-react';\ninterface Buy { item: string; count: number }\nuseNuiEvent('open', () => {});\nconst ok = await fetchNui<boolean, Buy>('buy', data);\nfetchNui('ready');\nfetchNui<{ ok: boolean }>('sell', { id: 1, amount: 2 }).then((r) => r);\nfetchNui<boolean>('quiet', {});\nfetchNui('move', { a: 1 });\nfetchNui('move', { b: 'x' });\nfetchNui('raw', payload);\nfetchNui('again');\nfetchNui<any>('loose', { k: 1 });\n",
+        );
+        let text = "RegisterNUICallback('buy', function(data, cb)
+    print(data.item, data.cuont)
+    cb('yes')
+end)
+RegisterNUICallback('ready', function(data, cb)
+    print(data.x)
+    cb('ok')
+end)
+RegisterNUICallback('sell', function(data, cb)
+    data.extra = 1
+    print(data.id, data.amount, data.extra)
+    cb({ ok = true })
+    cb({ okk = true })
+end)
+RegisterNUICallback('move', function(data, cb)
+    print(data.a, data.b, data.c)
+end)
+RegisterNUICallback('raw', function(data, cb)
+    print(data.anything)
+end)
+RegisterNUICallback('again', function(data, cb)
+    data = data or {}
+    print(data.zzz)
+end)
+RegisterNUICallback('loose', function(data, cb)
+    print(data.k)
+    cb(5)
+end)
+RegisterNUICallback('quiet', function(_, cb)
+    cb('not read')
+end)
+";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-callback-"))
+            .map(|l| format!("{} {} | {}", l.code, &text[l.range], l.message))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "fivem/nui-callback-field cuont | The NUI page's `fetchNui('buy')` sends `count`, `item`: no `cuont` here. Did you mean `count`?",
+                "fivem/nui-callback-reply 'yes' | The NUI page's `fetchNui<boolean>('buy')` waits for `boolean` here, but a string is sent.",
+                "fivem/nui-callback-field x | The NUI page's `fetchNui('ready')` sends no data: no `x` here.",
+                "fivem/nui-callback-reply { okk = true } | The NUI page's `fetchNui<{ ok: boolean }>('sell')` waits for `{ ok: boolean }` here, but the table lacks `ok`.",
+                "fivem/nui-callback-field c | The NUI page's `fetchNui('move')` sends `a`, `b`: no `c` here.",
+            ],
+            "{found:#?}"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

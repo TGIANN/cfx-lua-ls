@@ -236,6 +236,14 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "The data sent with an NUI action against the TypeScript type its listener reads (`listen<T>('x')`): a table lacking a required field or giving one the type has not, a literal of another kind.",
     ),
     ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never requests."),
+    (
+        "fivem/nui-callback-field",
+        "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that none of the NUI page's requests for `'x'` sends (each sends an object literal or names its data type).",
+    ),
+    (
+        "fivem/nui-callback-reply",
+        "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page's requests for `'x'` wait for (`request<Reply>('x')`, all the same).",
+    ),
     ("fivem/manifest-missing-file", "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource."),
     (
         "fivem/manifest-path-case",

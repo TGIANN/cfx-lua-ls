@@ -44,6 +44,13 @@ pub(crate) struct Request {
     /// The type arguments written (`request<Reply, Data>('x')`), as text.
     pub generics: Vec<String>,
     pub data: Payload,
+    /// The reply and data type arguments read, by the library's positions
+    /// (`None`: not written, or `any` / `unknown` / `void`).
+    pub reply: Option<DocType>,
+    pub sent: Option<DocType>,
+    /// The page uses the reply (`await`, `.then`, assigned, passed, returned),
+    /// not a call standing alone.
+    pub used: bool,
 }
 
 /// What a request sends along with the callback's name.
@@ -128,6 +135,15 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
         }
     }
     out.handlers = types;
+    // The requests' type arguments, read now that every declaration is known.
+    let typed = |r: &Request, at: Option<u8>| {
+        let t = convert(r.generics.get(usize::from(at?))?, &decls, &mut Vec::new());
+        (!matches!(&t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))).then_some(t)
+    };
+    for r in out.requests.values_mut().flatten() {
+        r.reply = typed(r, page.reply);
+        r.sent = typed(r, page.sent);
+    }
     out
 }
 
@@ -240,7 +256,9 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                 if w == request {
                     let generics = generic.as_deref().map(|g| split_top(g).into_iter().map(|t| t.trim().to_string()).collect()).unwrap_or_default();
                     let data = payload(text, after);
-                    out.requests.entry(name).or_default().push(Request { file: file.to_path_buf(), offset: start as u32, generics, data });
+                    let then = matching(b, at, b'(', b')').and_then(|c| next_char(b, c + 1)).is_some_and(|j| b[j] == b'.');
+                    let used = then || matches!(prev_word, "await" | "return" | "yield") || (prev_word.is_empty() && matches!(prev, b'=' | b'(' | b',' | b':' | b'?' | b'[' | b'>' | b'&' | b'|'));
+                    out.requests.entry(name).or_default().push(Request { file: file.to_path_buf(), offset: start as u32, generics, data, reply: None, sent: None, used });
                     return;
                 }
                 out.handler_sites.entry(name.clone()).or_default().push((file.to_path_buf(), start as u32));
