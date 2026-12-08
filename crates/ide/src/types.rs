@@ -4631,11 +4631,7 @@ impl<'a> Infer<'a> {
         // in a comparison (`#rows == 0`, `(#rows) > 0`), guarded from there.
         let guarded = |n: &SyntaxNode, value: bool| {
             let top = if value {
-                let mut v = n.clone();
-                while let Some(p) = v.parent().filter(|p| p.kind() == PAREN_EXPR) {
-                    v = p;
-                }
-                match v.parent().filter(|p| p.kind() == BINARY_EXPR && has_op(p, &[EQ2, NEQ, LT, LTEQ, GT, GTEQ])) {
+                match self.length_value(n).parent().filter(|p| p.kind() == BINARY_EXPR && has_op(p, &[EQ2, NEQ, LT, LTEQ, GT, GTEQ])) {
                     Some(cmp) => cmp,
                     None => return false,
                 }
@@ -4685,7 +4681,12 @@ impl<'a> Infer<'a> {
                     let to = target(&n);
                     let held = lens.iter().any(|&d| {
                         to == Some(Target::Decl(d))
-                            && !self.names.refs.iter().any(|w| w.target == Target::Decl(d) && matches!(w.access, Access::Write | Access::ReadWrite) && w.range.start() < r.start())
+                            && !self.names.refs.iter().any(|w| {
+                                w.target == Target::Decl(d)
+                                    && matches!(w.access, Access::Write | Access::ReadWrite)
+                                    // Before the use, or in a loop around it: the next turn.
+                                    && (w.range.start() < r.start() || n.ancestors().take_while(|a| a != &home).any(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT) && a.text_range().contains_range(w.range)))
+                            })
                     });
                     (held, true)
                 }
@@ -4699,22 +4700,31 @@ impl<'a> Infer<'a> {
         false
     }
 
+    /// The outermost expression whose value is still the length `len` (or 0 /
+    /// nil when the list is missing): through `(...)`, `x and #rows`,
+    /// `#rows or e` (a number is never false) and `(x and #rows) or 0`.
+    fn length_value(&self, len: &SyntaxNode) -> SyntaxNode {
+        let zero = |e: Option<SyntaxNode>| e.is_some_and(|e| e.kind() == LITERAL_EXPR && self.text[e.text_range()].trim() == "0");
+        let (mut v, mut pure) = (len.clone(), true);
+        while let Some(p) = v.parent() {
+            let first = p.first_child().as_ref() == Some(&v);
+            if p.kind() == PAREN_EXPR {
+            } else if p.kind() == BINARY_EXPR && has_op(&p, &[AND_KW]) && !first {
+                pure = false;
+            } else if p.kind() == BINARY_EXPR && has_op(&p, &[OR_KW]) && first && (pure || zero(p.last_child())) {
+                pure = true;
+            } else {
+                break;
+            }
+            v = p;
+        }
+        v
+    }
+
     /// The local `#rows` is the value of (`local a, n = x, #rows`: `n`; also
     /// `(#rows)` and `rows and #rows or 0`).
     fn length_local(&self, len: &SyntaxNode) -> Option<usize> {
-        let mut value = len.clone();
-        while let Some(p) = value.parent().filter(|p| p.kind() == PAREN_EXPR) {
-            value = p;
-        }
-        // `x and #rows or 0`: the length, or 0.
-        let zero = |e: Option<SyntaxNode>| e.is_some_and(|e| e.kind() == LITERAL_EXPR && self.text[e.text_range()].trim() == "0");
-        if let Some(or) = value
-            .parent()
-            .filter(|and| and.kind() == BINARY_EXPR && has_op(and, &[AND_KW]) && and.last_child().as_ref() == Some(&value))
-            .and_then(|and| and.parent().filter(|or| or.kind() == BINARY_EXPR && has_op(or, &[OR_KW]) && or.first_child().as_ref() == Some(&and) && zero(or.last_child())))
-        {
-            value = or;
-        }
+        let value = self.length_value(len);
         let list = value.parent().filter(|l| l.kind() == EXPR_LIST)?;
         let stat = list.parent().filter(|l| l.kind() == LOCAL_STAT)?;
         let i = list.children().position(|c| c == value)?;

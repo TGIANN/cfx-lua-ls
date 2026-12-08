@@ -99,7 +99,7 @@ pub(crate) fn lua_string(lit: &str) -> String {
                 bytes.push(u8::from_str_radix(&h, 16).unwrap_or(0));
             }
             // `\z` skips the white space after it, line breaks too.
-            b'z' => while it.next_if(u8::is_ascii_whitespace).is_some() {},
+            b'z' => while it.next_if(|b| b.is_ascii_whitespace() || *b == 0x0B).is_some() {},
             b'u' if it.next_if_eq(&b'{').is_some() => {
                 let h: String = std::iter::from_fn(|| it.next_if(u8::is_ascii_hexdigit)).map(char::from).collect();
                 it.next_if_eq(&b'}');
