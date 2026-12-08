@@ -3777,6 +3777,8 @@ TriggerServerEvent('app:buy', { [k] = 1 })
             "app/web/src/App.tsx",
             "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent<Mode>('mode', () => {});\nuseNuiEvent('close', () => {});\nuseNuiEvent<Record<string, number>>('rec', () => {});\nuseNuiEvent<Counts>('counts', () => {});\nuseNuiEvent<Row[]>('rows', () => {});\nuseNuiEvent<Row>('row', () => {});\nfetchNui('uiLoaded');\n",
         );
+        // A type imported under another name reads as the declared one.
+        write(&root, "app/web/src/Alias.tsx", "import {\n  type Mode as M,\n  OpenData as Data,\n} from './types';\nuseNuiEvent<M>('mode2', () => {});\nuseNuiEvent('data2', (d: Data) => {});\n");
         write(&root, "app/client/nui.lua", "function SendNui(method, data)\n    SendNUIMessage({ action = method, data = data })\nend\n");
         let text = "SendNui('open', { id = 1, label = 'x' })
 SendNui('opne', { id = 1, label = 'x' })
@@ -3794,6 +3796,8 @@ SendNui('rec', { a = 1, b = 2 })
 SendNui('counts', { a = 1 })
 SendNui('rows', { { id = 1, tags = { 'x' } } })
 SendNui('row', { id = 1, tags = {} })
+SendNui('mode2', 7)
+SendNui('data2', { id = 1 })
 ";
         write(&root, "app/client/main.lua", text);
         let mut ws = Workspace::scan(std::slice::from_ref(&root));
@@ -3814,6 +3818,8 @@ SendNui('row', { id = 1, tags = {} })
                 "fivem/nui-message-type 5 | The NUI page's `useNuiEvent('mode')` reads `Mode` here, but a number is sent.",
                 "fivem/nui-callback-uncalled 'uiLoadd' | The NUI page never calls `fetchNui('uiLoadd')`: nothing reaches this callback. Did you mean `uiLoaded`?",
                 "fivem/nui-message-unhandled 'nope' | The NUI page has no `useNuiEvent('nope')`: nothing handles this message.",
+                "fivem/nui-message-type 7 | The NUI page's `useNuiEvent('mode2')` reads `Mode` here, but a number is sent.",
+                "fivem/nui-message-type { id = 1 } | The NUI page's `useNuiEvent('data2')` reads `OpenData` here, but the table lacks `label`.",
             ],
             "{found:#?}"
         );
@@ -5099,6 +5105,8 @@ OldThing()
             "core/src/server/other.ts",
             "import { Opts } from '@lib/shared';\nimport type { Mode } from './types';\nexports('Configure', (o: Opts, m: Mode) => {});\nfunction inner(a: number) {}\nconst wrapped = wrap(inner);\nexports('Wrapped', wrapped);\n",
         );
+        write(&root, "core/src/server/alias.ts", "import { type Mode as M } from './types';\nexports('Named', (m: M) => {});\n",
+        );
         write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
         let text = "exports.core:Give(1, { name = 'a', count = 1 }, 'add')
 exports.core:Give(1, { name = 'a' }, 'add')
@@ -5115,6 +5123,7 @@ needs(exports.core:Take(1, { name = 'a', count = 1 }))
 needs(exports.core:Later(1))
 exports.core:Configure('loose', 'nope')
 exports.core:Wrapped('x')
+exports.core:Named('nope')
 ";
         write(&root, "app/s.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5133,6 +5142,7 @@ exports.core:Wrapped('x')
                 "param-type-mismatch 'apple' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
                 "param-type-mismatch 'pear' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
                 "param-type-mismatch exports.core:Take(1, { name = 'a', count = 1 }) | Cannot assign `boolean` to parameter `string`.",
+                "param-type-mismatch 'nope' | Cannot assign `'nope'` to parameter `'add'|'remove'`.",
                 "param-type-mismatch 'nope' | Cannot assign `'nope'` to parameter `'add'|'remove'`.",
             ],
             "{found:#?}"

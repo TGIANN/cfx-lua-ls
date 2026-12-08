@@ -150,8 +150,11 @@ pub(crate) fn index(root: &Path) -> TsIndex {
                 Some(names) => own.entry(e.file.clone()).or_insert_with(|| decls.iter().filter(|(k, _)| !names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()),
                 None => &decls,
             };
-            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(|t| super::nui::lua_type(t, decls))).collect();
-            e.ret = e.ret_text.as_deref().and_then(|t| super::nui::lua_type(t, decls));
+            // `import { Mode as M } from './types'`: the file's `M` is `Mode`.
+            let renames = texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| super::nui::local_aliases(t)).unwrap_or_default();
+            let ty = |t: &str| super::nui::lua_type(&super::nui::unalias(t, &renames), decls);
+            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(ty)).collect();
+            e.ret = e.ret_text.as_deref().and_then(ty);
         }
     }
     out

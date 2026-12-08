@@ -214,6 +214,7 @@ fn imported_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 /// twice is `None`).
 fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>>, written: &mut Vec<(String, Option<String>)>) {
     let b = text.as_bytes();
+    let renames = local_aliases(text);
     let (listen, request) = (page.listen.as_str(), page.request.as_str());
     // The file defines the listener or the request itself (the boilerplate's
     // own hook): its own `message` listener and `fetch` are the hook's.
@@ -278,7 +279,7 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     return;
                 };
                 if w != listen {
-                    let generics = generic.as_deref().map(|g| split_top(g).into_iter().map(|t| t.trim().to_string()).collect()).unwrap_or_default();
+                    let generics = generic.as_deref().map(|g| split_top(g).into_iter().map(|t| unalias(t.trim(), &renames)).collect()).unwrap_or_default();
                     let data = if other.is_some() { Payload::Unknown } else { payload(text, after) };
                     let then = matching(b, at, b'(', b')').and_then(|c| next_char(b, c + 1)).is_some_and(|j| b[j] == b'.');
                     let used = other.is_none()
@@ -292,7 +293,7 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     let comma = next_char(b, after).filter(|&j| b[j] == b',')?;
                     fn_params(text, comma + 1)?.into_iter().next()?.1
                 });
-                written.push((name, ty));
+                written.push((name, ty.map(|t| unalias(&t, &renames))));
             }
             "addEventListener" => {
                 let message = next_char(b, end).filter(|&j| b[j] == b'(').and_then(|j| string_arg(text, j + 1)).is_some_and(|(n, ..)| n == "message");
@@ -309,6 +310,54 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
 
 /// What a request sends after the name whose string ends at `after`: nothing
 /// (`)`), an object literal with plain keys, or a value this does not read.
+/// `import { Mode as M } from './types'` (a file of the page, not a
+/// package): `(M, Mode)`, so the file's `M` reads as the declared `Mode`.
+pub(super) fn local_aliases(text: &str) -> Vec<(String, String)> {
+    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$');
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("import ") {
+        let at_start = i == 0 || rest.as_bytes()[i - 1] == b'\n';
+        rest = &rest[i + 7..];
+        let Some(from) = rest.find(" from ") else { break };
+        let (head, spec) = (&rest[..from], rest[from + 6..].trim_start());
+        let local = spec.get(1..).is_some_and(|s| s.starts_with(['.', '/']) || s.starts_with("@/") || s.starts_with("~/"));
+        if !at_start || head.contains(';') || !local {
+            continue;
+        }
+        let Some(open) = head.find('{') else { continue };
+        for part in head[open + 1..].split('}').next().unwrap_or("").split(',') {
+            if let Some((name, alias)) = part.trim().trim_start_matches("type ").split_once(" as ")
+                && ident(name.trim())
+                && ident(alias.trim())
+            {
+                out.push((alias.trim().to_string(), name.trim().to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// A type text of the file with its import aliases (see [`local_aliases`])
+/// written as the names they stand for.
+pub(super) fn unalias(ty: &str, renames: &[(String, String)]) -> String {
+    if renames.is_empty() {
+        return ty.to_string();
+    }
+    let mut out = String::with_capacity(ty.len());
+    let mut word = String::new();
+    for c in ty.chars().map(Some).chain([None]) {
+        if let Some(c) = c.filter(|c| c.is_alphanumeric() || matches!(c, '_' | '$')) {
+            word.push(c);
+            continue;
+        }
+        out.push_str(renames.iter().find(|(alias, _)| *alias == word).map_or(word.as_str(), |(_, name)| name.as_str()));
+        word.clear();
+        out.extend(c);
+    }
+    out
+}
+
 fn payload(text: &str, after: usize) -> Payload {
     let b = text.as_bytes();
     let Some(j) = next_char(b, after) else { return Payload::Unknown };
