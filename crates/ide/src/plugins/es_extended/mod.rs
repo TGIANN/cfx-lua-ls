@@ -9,6 +9,7 @@ use std::any::Any;
 use std::collections::HashSet;
 use crate::workspace::locale::{LangKeys, lacking_message};
 
+mod lint;
 mod locale;
 
 pub(crate) struct EsExtended;
@@ -47,6 +48,10 @@ impl Plugin for EsExtended {
         RULES
     }
 
+    fn lint_node(&self, l: &mut crate::lint::Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
+        lint::node(l, n);
+    }
+
     /// `_U('key')`, `_('key')`, `Translate('key')`, `TranslateCap('key')`.
     fn translation(&self, ws: &Workspace, call: &TranslationCall<'_>, state: &mut Option<Box<dyn Any>>) -> Option<Option<(&'static str, String)>> {
         if call.method_call || !matches!(call.name, "_U" | "_" | "Translate" | "TranslateCap") {
@@ -83,5 +88,6 @@ impl Plugin for EsExtended {
 const RULES: &[Rule] = &[
     Rule { code: "esx/missing-locale", severity: Some(Severity::Warning), doc: "`_U('key')` / `TranslateCap('key')` with a key none of the resource's ESX locale tables has: ESX shows `Translation [<lang>][key] does not exist`." },
     Rule { code: "esx/incomplete-locale", severity: Some(Severity::Hint), doc: "`_U('key')` with a key one ESX locale of the resource has and another lacks: with that language ESX shows `Translation [<lang>][key] does not exist`. Only keys the code asks for count." },
+    Rule { code: "esx/unchecked-player", severity: Some(Severity::Information), doc: "An ESX player from `ESX.GetPlayerFromId` / `GetPlayerFromIdentifier` used before a nil check: both return `nil` for a player who is not loaded or has left." },
     Rule { code: "esx/shared-object-event", severity: Some(Severity::Information), doc: "`TriggerEvent('esx:getSharedObject', cb)` where the workspace's `es_extended` exports `getSharedObject`: ESX Legacy imports ESX with the export or `@es_extended/imports.lua`; the event is kept for old scripts and 1.12 prints a warning on every use." },
 ];

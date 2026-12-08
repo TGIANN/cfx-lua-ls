@@ -2,7 +2,6 @@
 //! and qbx_core copies in the test servers (player getters).
 
 use crate::lint::Linter;
-use crate::names::Target;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
 
@@ -35,34 +34,10 @@ fn is_player_getter(l: &Linter, e: &SyntaxNode) -> bool {
 
 /// `local Player = QBCore.Functions.GetPlayer(src)` whose first use indexes it.
 fn unchecked_player(l: &mut Linter, stat: &SyntaxNode) {
-    let mut locals = stat.children().filter(|c| c.kind() == LOCAL_NAME);
-    let (Some(local), None) = (locals.next(), locals.next()) else { return };
-    let Some(values) = stat.children().find(|c| c.kind() == EXPR_LIST) else { return };
-    let mut vals = values.children();
-    let (Some(value), None) = (vals.next(), vals.next()) else { return };
-    if !is_player_getter(l, &value) {
-        return;
-    }
-    let Some(tok) = local.first_token() else { return };
-    let Some(d) = l.names.decls.iter().position(|d| d.range == tok.text_range()) else { return };
-    let Some(first) = l.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.range.start() > stat.text_range().start()) else {
-        return;
-    };
-    let range = first.range;
-    let root = l.root.clone();
-    let Some(name_expr) = crate::selection::token_at(&root, range.start()).right_biased().and_then(|t| t.parent()) else { return };
-    let indexed = name_expr.parent().is_some_and(|p| {
-        matches!(p.kind(), INDEX_EXPR | METHOD_CALL_EXPR) && p.first_child().is_some_and(|c| c == name_expr)
-    });
-    if indexed {
-        l.push(
-            "qb/unchecked-player",
-            range,
-            format!(
-                "`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).",
-                tok.text(),
-                tok.text()
-            ),
-        );
-    }
+    let Some((tok, range)) = crate::lint::getter_local_used(l, stat, |v| is_player_getter(l, v), |_| false) else { return };
+    l.push(
+        "qb/unchecked-player",
+        range,
+        format!("`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).", tok.text(), tok.text()),
+    );
 }

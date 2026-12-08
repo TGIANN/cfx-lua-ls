@@ -1,11 +1,13 @@
 //! The `tgiann-core` plugin: tgiann-core item calls.
 
-use crate::plugin::{Plugin, TranslationCall};
+use crate::lint::Severity;
+use crate::plugin::{Plugin, Rule, TranslationCall};
 use crate::workspace::Workspace;
 use crate::workspace::locale::lacking_message;
 use locale::OwnLang;
 use std::any::Any;
 
+mod lint;
 mod locale;
 
 pub(crate) struct TgiannCore;
@@ -30,6 +32,14 @@ impl Plugin for TgiannCore {
         }
     }
 
+    fn rules(&self) -> &'static [Rule] {
+        RULES
+    }
+
+    fn lint_node(&self, l: &mut crate::lint::Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
+        lint::node(l, n);
+    }
+
     /// The resource's own `t('key')` (or a wrapper of it) over its
     /// `<config>.langs.<lang>` tables.
     fn translation(&self, ws: &Workspace, call: &TranslationCall<'_>, state: &mut Option<Box<dyn Any>>) -> Option<Option<(&'static str, String)>> {
@@ -46,3 +56,9 @@ impl Plugin for TgiannCore {
         })
     }
 }
+
+const RULES: &[Rule] = &[Rule {
+    code: "tgiann/unchecked-player",
+    severity: Some(Severity::Information),
+    doc: "A player from `tgiCore.getPlayer` / `getPlayerById` (or `tgiLib.*`) indexed or given to another `tgiCore.*` function before a nil check: the framework's getter behind them returns `nil` for a player who is not loaded or has left.",
+}];

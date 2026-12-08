@@ -935,6 +935,30 @@ local cfg <const> = { on = true }
 }
 
 #[test]
+fn unchecked_framework_players() {
+    let src = "RegisterNetEvent('a', function()
+    local src = source
+    local xPlayer = ESX.GetPlayerFromId(src)
+    xPlayer.addMoney(1)
+    local ok = ESX.GetPlayerFromId(src)
+    if not ok then return end
+    ok.addMoney(1)
+    local p = tgiCore.getPlayer(src)
+    print(tgiCore.getCid(p))
+    local q = tgiLib.getPlayerById('x')
+    q.save()
+    local r = tgiCore.getPlayer(src)
+    if r then tgiCore.addMoney(r, 'bank', 1) end
+    local s = tgiCore.getPlayer(src)
+    print(s)
+end)
+";
+    let f = codes(src);
+    assert_eq!(only(&f, "esx/unchecked-player"), ["xPlayer"]);
+    assert_eq!(only(&f, "tgiann/unchecked-player"), ["p", "q"]);
+}
+
+#[test]
 fn single_row_may_be_nil() {
     // With `cfx.strict`: `MySQL.single.await` gives nil when no row matched;
     // a query of aggregates only gives a row always.

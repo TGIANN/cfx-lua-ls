@@ -139,13 +139,13 @@ event whose handlers document their parameters is checked against them.
 `"cfx.strict": true` turns on the stricter checks TypeScript's `strict` stands
 for ([configuration](docs/CONFIGURATION.md#cfxstrict)).
 
-**154 rules.** Every LuaLS diagnostic, plus 91 of its own, reported as you type:
+**156 rules.** Every LuaLS diagnostic, plus 93 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 
 | group | examples |
 |---|---|
-| security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `fivem/net-event-same-side` |
+| security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `esx/unchecked-player`, `tgiann/unchecked-player`, `fivem/net-event-same-side` |
 | FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/manifest-missing-file` |
 | natives | `fivem/renamed-native`, `fivem/enhanced-only-native`, `param-type-mismatch` on native arguments |
 | game assets and items | `fivem/unknown-anim-clip`, `fivem/unknown-model`, `fivem/unknown-anim-dict`, `fivem/unknown-weapon`, `fivem/unknown-item`, `fivem/unknown-key-mapping`, `fivem/unknown-radio-station`, `fivem/unknown-zone` |

@@ -562,6 +562,29 @@ pub(crate) fn code_doc_groups(root: &SyntaxNode, text: &str) -> Vec<crate::luaca
     groups
 }
 
+/// `local x = v` with one name and one value that `getter` accepts: the
+/// name, and the first read of `x` after the statement when it uses the value
+/// (`x.f`, `x:m()`, `x[k]`, or `x` given to a call `passed` accepts) before
+/// anything tests it.
+pub(crate) fn getter_local_used(l: &Linter, stat: &SyntaxNode, getter: impl Fn(&SyntaxNode) -> bool, passed: impl Fn(&SyntaxNode) -> bool) -> Option<(SyntaxToken, TextRange)> {
+    let mut locals = stat.children().filter(|c| c.kind() == LOCAL_NAME);
+    let (Some(local), None) = (locals.next(), locals.next()) else { return None };
+    let values = stat.children().find(|c| c.kind() == EXPR_LIST)?;
+    let mut vals = values.children();
+    let (Some(value), None) = (vals.next(), vals.next()) else { return None };
+    if !getter(&value) {
+        return None;
+    }
+    let tok = local.first_token()?;
+    let d = l.names.decls.iter().position(|d| d.range == tok.text_range())?;
+    let first = l.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.range.start() > stat.text_range().start())?;
+    let name_expr = crate::selection::token_at(&l.root, first.range.start()).right_biased().and_then(|t| t.parent())?;
+    let parent = name_expr.parent()?;
+    let used = (matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR) && parent.first_child().as_ref() == Some(&name_expr))
+        || (parent.kind() == ARG_LIST && parent.parent().is_some_and(|c| passed(&c)));
+    used.then_some((tok, first.range))
+}
+
 pub(crate) fn field_name(expr: &SyntaxNode) -> Option<SyntaxToken> {
     let mut tokens = expr.children_with_tokens().filter_map(|e| e.into_token());
     tokens.find(|t| t.kind() == DOT)?;
