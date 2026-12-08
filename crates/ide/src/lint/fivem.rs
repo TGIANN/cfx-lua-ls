@@ -123,8 +123,12 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         CALL_EXPR => {
             call(l, n);
             sql_concatenation(l, n);
+            sql_parameter_count(l, n);
         }
-        METHOD_CALL_EXPR => sql_concatenation(l, n),
+        METHOD_CALL_EXPR => {
+            sql_concatenation(l, n);
+            sql_parameter_count(l, n);
+        }
         NAME_EXPR => {
             if l.src(n.text_range()) == "source"
                 && l.is_global_name(n)
@@ -552,6 +556,42 @@ fn sql_concatenation(l: &mut Linter, call: &SyntaxNode) {
         }
         sql.push_str(" x ");
     }
+}
+
+/// fivem/sql-parameter-count: a literal query whose `?` placeholders do not
+/// match a list of values given as a table constructor (`'... a = ? AND b =
+/// ?', { a }`). The driver fills the missing ones with NULL, and fails on
+/// more values than placeholders (not when the query has none). Not with
+/// named values (`{ id = 1 }`), a list of lists (a batch) or a call or `...`
+/// last in the list.
+fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
+    let Some(query) = crate::plugins::ALL.iter().find_map(|p| p.sql_query(l, call)) else { return };
+    let Some(sql) = literal_str(l, &query) else { return };
+    let args = Linter::args(call);
+    let Some(values) = args.iter().position(|a| *a == query).and_then(|i| args.get(i + 1)).filter(|t| t.kind() == TABLE_EXPR) else { return };
+    let items: Vec<SyntaxNode> = values.children().collect();
+    if items.iter().any(|f| f.kind() != FIELD_POS) {
+        return;
+    }
+    let first = |f: &SyntaxNode| f.first_child().map(|v| v.kind());
+    if items.first().is_some_and(|f| first(f) == Some(TABLE_EXPR)) || items.last().is_some_and(|f| matches!(first(f), Some(CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR))) {
+        return;
+    }
+    // A prepared statement counts every `?`; the others a `?` not before
+    // another (`??` names a column).
+    let prepared = l.src(call.first_child().map_or(call.text_range(), |c| c.text_range())).contains("prepare");
+    let b = sql.as_bytes();
+    let wanted = (0..b.len()).filter(|&i| b[i] == b'?' && (prepared || b.get(i + 1) != Some(&b'?'))).count();
+    let given = items.len();
+    if wanted == given || (wanted == 0 && !prepared) || (given > wanted && prepared) {
+        return;
+    }
+    let message = if given > wanted {
+        format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the call fails at run time.")
+    } else {
+        format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the missing ones are sent as NULL.")
+    };
+    l.push("fivem/sql-parameter-count", values.text_range(), message);
 }
 
 /// A string literal's contents.

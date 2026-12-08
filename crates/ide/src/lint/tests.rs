@@ -271,6 +271,24 @@ MySQL.query('SELECT * FROM t WHERE id = ' .. id)
 }
 
 #[test]
+fn sql_parameter_count() {
+    let f = codes(
+        "MySQL.query('SELECT a FROM t WHERE b = ? AND c = ?', { b })
+MySQL.update.await('UPDATE t SET a = ? WHERE id = ?', { a, id, extra })
+MySQL.query('UPDATE t SET ?? = ? WHERE id = ?', { col, v, id })
+MySQL.query('SELECT * FROM t', { 1 })
+MySQL.query('SELECT a FROM t WHERE b = ? AND c = ?', { b, c })
+MySQL.query('SELECT a FROM t WHERE b = :b', { b = 1 })
+MySQL.query('SELECT a FROM t WHERE b = ? AND c = ?', { table.unpack(v) })
+MySQL.prepare('INSERT INTO t (a) VALUES (?)', { { 1 }, { 2 } })
+MySQL.prepare.await('SELECT a FROM t WHERE b = ? AND c = ?', { b })
+exports.oxmysql:execute('SELECT a FROM t WHERE b = ? AND c = ?', { b })
+",
+    );
+    assert_eq!(only(&f, "fivem/sql-parameter-count"), ["{ b }", "{ a, id, extra }", "{ b }", "{ b }"], "{f:?}");
+}
+
+#[test]
 fn sandbox() {
     let ctx = Context { resource: Some("myres"), ..Context::default() };
     let f = run(
