@@ -1859,7 +1859,7 @@ Fields.number('z')
             "lib.callback.register('shop:data', function(source, id)\n  return { price = 10, stock = 2 }\nend)\nlib.callback.register('shop:mixed', function(source)\n  if source then return GetOther() end\n  return { amount = 1 }\nend)\n---@param source number\n---@param amount integer\nlib.callback.register('shop:buy', function(source, amount) return true end)\nlocal ESX = exports.es_extended:getSharedObject()\n---@param source number\n---@param cb function\n---@param amount integer\nESX.RegisterServerCallback('shop:sell', function(source, cb, amount) cb(true) end)\n---@class ShopItem\n---@field price integer\n---@param source number\n---@return ShopItem\nlib.callback.register('shop:item', function(source) return { price = 1 } end)\n---@param source number\n---@param cb function\n---@param amount integer\nQBCore.Functions.CreateCallback('shop:qb', function(source, cb, amount) cb(true) end)\n",
         );
         // A documented handler: its `---@return` reaches the type inference.
-        let text = "local d = lib.callback.await('shop:data', false, 1)\nprint(d.prce, d.stock)\nlocal m = lib.callback.await('shop:mixed', false)\nprint(m.amont)\nlib.callback.await('shop:buy', false, 1, 2)\nlib.callback.await('shop:buy', false, 'x')\nlocal ESX = exports.es_extended:getSharedObject()\nESX.TriggerServerCallback('shop:sell', function() end, 1, 2)\nESX.TriggerServerCallback('shop:sell', function() end, 1)\n---@param x string\nlocal function g(x) end\nlocal it = lib.callback.await('shop:item', false)\ng(it.price)\nQBCore.Functions.TriggerCallback('shop:qb', function() end, 1)\nQBCore.Functions.TriggerCallback('shop:qb', 1)\nQBCore.Functions.TriggerCallback('shop:qb', 'x')\nQBCore.Functions.TriggerCallback('shop:qb', g, 'y')\n";
+        let text = "local d = lib.callback.await('shop:data', false, 1)\nprint(d.prce, d.stock)\nlocal m = lib.callback.await('shop:mixed', false)\nprint(m.amont)\nlib.callback.await('shop:buy', false, 1, 2)\nlib.callback.await('shop:buy', false, 'x')\nlocal ESX = exports.es_extended:getSharedObject()\nESX.TriggerServerCallback('shop:sell', function() end, 1, 2)\nESX.TriggerServerCallback('shop:sell', function() end, 1)\n---@param x string\nlocal function g(x) end\nlocal it = lib.callback.await('shop:item', false)\ng(it.price)\nQBCore.Functions.TriggerCallback('shop:qb', function() end, 1)\nQBCore.Functions.TriggerCallback('shop:qb', 1)\nQBCore.Functions.TriggerCallback('shop:qb', 'x')\nQBCore.Functions.TriggerCallback('shop:qb', g, 'y')\nCreateThread(function()\n  local d2 = lib.callback.await('shop:data', false, 1)\n  print(d2.prce)\n  local d3 = lib.callback.await('shop:data', false, 1)\n  d3 = {}\n  print(d3.prce)\nend)\n";
         write(&root, "shop/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
@@ -1878,6 +1878,8 @@ Fields.number('z')
             // QBCore without the result function: what follows the name is sent;
             // a name there may be the function (not checked).
             ("fivem/event-argument-type", "'x'"),
+            // Inside a function too, unless the local is written again.
+            ("undefined-field", "prce"),
         ];
         assert_eq!(found, want);
         // Completion on what is waited for.

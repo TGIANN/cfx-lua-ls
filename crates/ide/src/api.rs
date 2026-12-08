@@ -195,6 +195,10 @@ pub struct FileApi {
     /// What each `Trigger*Event` with a literal name sends after the name (and
     /// the target or rate): see [`EventSend`].
     pub event_sends: Vec<EventSend>,
+    /// The first value of each local declared inside a function, by its
+    /// declaration (sorted): for the file's own checks only, so not compared
+    /// in the equality other files' checks depend on.
+    pub inner: Vec<(u32, Ref)>,
     /// Of those, the ones sent to the server (`TriggerServerEvent`,
     /// `TriggerLatentServerEvent`) and the ones fired in the same state
     /// (`TriggerEvent`), each name once.
@@ -1607,6 +1611,9 @@ fn finish(mut b: Builder) -> FileApi {
     b.api.doc_names = doc_type_names(b.text);
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
     b.api.funcs.shrink_to_fit();
+    let mut inner: Vec<(u32, Ref)> = b.inner.drain().collect();
+    inner.sort_unstable_by_key(|(d, _)| *d);
+    b.api.inner = inner;
     b.api
 }
 

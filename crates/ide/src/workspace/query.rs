@@ -2318,12 +2318,23 @@ impl Workspace {
             if n.parent().is_some_and(|p| matches!(p.kind(), VAR_LIST | COMPOUND_ASSIGN_STAT)) {
                 continue;
             }
-            let Some((root, fields)) = crate::assist::chain(text, names, &n) else { continue };
+            let Some((mut root, fields)) = crate::assist::chain(text, names, &n) else { continue };
             let Some((last, parent)) = fields.split_last() else { continue };
             match &root {
                 // A library table (`string.x`): the workspace adds to it, it does not make it.
                 Ref::Global(g) if g == "exports" || g == "_G" || lib.get(g).iter().next().is_some() => continue,
-                Ref::Global(_) | Ref::Local(_) => {}
+                Ref::Global(_) => {}
+                // A local inside a function: its first value (`local r =
+                // exports.x:get()` in a thread), when nothing writes it again.
+                Ref::Local(d) => {
+                    if let Some(first) = q.api(k).and_then(|a| a.inner.binary_search_by_key(d, |(x, _)| *x).ok().map(|i| a.inner[i].1.clone())) {
+                        let d = *d as usize;
+                        if names.refs.iter().any(|r| r.target == crate::names::Target::Decl(d) && r.access != crate::names::Access::Read) {
+                            continue;
+                        }
+                        root = first;
+                    }
+                }
                 _ => continue,
             }
             let members = tables.entry(format!("{root:?}{parent:?}")).or_insert_with(|| {
