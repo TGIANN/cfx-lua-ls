@@ -730,7 +730,7 @@ impl<'a> FileTypes<'a> {
         self
     }
 
-    /// The column types of the workspace's `.sql` files (`MySQL.scalar.await`).
+    /// The column types of the workspace's `.sql` files (a plugin's query call).
     pub(crate) fn with_sql(mut self, column: &'a SqlColumn<'a>) -> FileTypes<'a> {
         self.inf.sql_column = Some(column);
         self
@@ -2691,38 +2691,14 @@ impl<'a> FileTypes<'a> {
         if e.kind() != INDEX_EXPR || inf.exhausted.get() {
             return false;
         }
-        let rows = inf.rows_index(e);
-        if !rows && !inf.unchecked_index.get() {
-            return false;
-        }
         let Some(parent) = e.parent() else { return false };
         let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
         if safe || !matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR) || parent.first_child().as_ref() != Some(e) {
             return false;
         }
-        // Not the target of a write (`map[k].x = v` creates nothing, but a
-        // missing `map[k]` fails there too: still reported).
-        if !rows && !inf.map_read(e) {
-            return false;
-        }
-        let me: String = inf.text[e.text_range()].split_whitespace().collect();
-        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| inf.root.clone());
-        let start = home.text_range().start();
-        // The same text before it in the function: in a condition or an
-        // `and` / `or` / `assert` / `not`, or written (`map[k] = map[k] or {}`).
-        !home.descendants().filter(|n| n.kind() == INDEX_EXPR && n.text_range().end() <= e.text_range().start() && n.text_range().start() >= start).any(|n| {
-            let t: String = inf.text[n.text_range()].split_whitespace().collect();
-            t == me
-                && n.ancestors().take_while(|a| a != &home).any(|a| {
-                    let p = a.parent();
-                    let cond = p.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT | REPEAT_STAT) && p.first_child().as_ref() == Some(&a));
-                    let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
-                    let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
-                    let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
-                    let written = a.kind() == VAR_LIST;
-                    cond || joined || not || assert || written
-                })
-        })
+        // Also as the target of a write (`map[k].x = v` creates nothing, but
+        // a missing `map[k]` fails there too).
+        inf.index_may_miss(e)
     }
 
     /// Whether another name of `d`'s `local a, b = ...` is read in a condition
@@ -4625,20 +4601,68 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// `map[k]` with a key that is not a literal, on a `table<K, V>`, a
-    /// `{ [K]: V }` or a class with `---@field [K] V` (not an array: `t[i]`
-    /// in `for i = 1, #t` is set).
-    /// An index that may find nothing: a map read with
+    /// An index that may find nothing and no earlier condition of the
+    /// function rules out (see `index_tested`): a map read with
     /// `cfx.noUncheckedIndexedAccess`, a first row with `cfx.strict`.
     fn index_may_miss(&self, e: &SyntaxNode) -> bool {
-        (self.unchecked_index.get() && self.map_read(e)) || self.rows_index(e)
+        (self.unchecked_index.get() && self.map_read(e) && !self.index_tested(e, TextSize::from(0), false)) || self.rows_index(e)
+    }
+
+    /// Whether code of `e`'s function between `from` and `e` tests the index
+    /// `e`: its same text in a condition or an `and` / `or` / `assert` /
+    /// `not`, or written (`map[k] = map[k] or {}`); with `list`, also the
+    /// length of the indexed name or a call given it (`#rows == 0`,
+    /// `next(rows)`, `table.empty(rows)`). Code outside the range is skipped.
+    fn index_tested(&self, e: &SyntaxNode, from: TextSize, list: bool) -> bool {
+        let Some(object) = e.first_child() else { return false };
+        let me: String = self.text[e.text_range()].split_whitespace().collect();
+        let name = self.text[object.text_range()].trim();
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| self.root.clone());
+        let (start, end) = (home.text_range().start().max(from), e.text_range().start());
+        let guarded = |n: &SyntaxNode| {
+            n.ancestors().take_while(|a| a != &home).any(|a| {
+                let p = a.parent();
+                let cond = p.as_ref().is_some_and(|p| match p.kind() {
+                    IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => p.first_child().as_ref() == Some(&a),
+                    // `repeat ... until cond`: the condition comes last.
+                    REPEAT_STAT => p.last_child().as_ref() == Some(&a),
+                    _ => false,
+                });
+                let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
+                let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
+                let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
+                let written = a.kind() == VAR_LIST;
+                cond || joined || not || assert || written
+            })
+        };
+        let mut walk = home.preorder();
+        while let Some(event) = walk.next() {
+            let rowan::WalkEvent::Enter(n) = event else { continue };
+            let r = n.text_range();
+            if r.end() <= start || r.start() >= end {
+                walk.skip_subtree();
+                continue;
+            }
+            if r.start() < start || r.end() > end {
+                continue;
+            }
+            let hit = match n.kind() {
+                INDEX_EXPR => self.text[r].split_whitespace().collect::<String>() == me,
+                UNARY_EXPR if list => n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == name),
+                CALL_EXPR if list => n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name),
+                _ => false,
+            };
+            if hit && guarded(&n) {
+                return true;
+            }
+        }
+        false
     }
 
     /// `cfx.strict`: `rows[1]` of a local holding a list of rows that may be
-    /// empty (a plugin's, `local rows = MySQL.query.await('SELECT ...')`),
-    /// whose length no earlier condition of the function tests
-    /// (`if #rows == 0 then return end`, `if next(rows) then`, any call
-    /// given the list: `if table.empty(rows) then`).
+    /// empty (a plugin's `SELECT` call), never written again and read in the
+    /// function that declares it, which no earlier condition tests after the
+    /// call (see `index_tested`).
     fn rows_index(&self, e: &SyntaxNode) -> bool {
         if !self.ts_strict.get() || e.kind() != INDEX_EXPR || !e.children_with_tokens().any(|c| c.kind() == L_BRACK) {
             return false;
@@ -4648,30 +4672,31 @@ impl<'a> Infer<'a> {
             return false;
         }
         let Some(Target::Decl(d)) = object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        // An upvalue: the code between the call and this function's calls is
+        // not followed (as `need-check-nil`). Written again: another value.
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+        if home.is_some_and(|b| !b.contains_range(self.names.decls[d].range))
+            || self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
+        {
+            return false;
+        }
         let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
         let Some(callee) = call.first_child().filter(|c| c.kind() == INDEX_EXPR) else { return false };
+        // The system's own table, not a local of the same name.
+        let root = callee.first_token().and_then(|t| self.ref_at(t.text_range()));
+        if root.is_some_and(|r| r.target != Target::Global) {
+            return false;
+        }
         let path: String = self.text[callee.text_range()].split_whitespace().collect();
         if !crate::plugins::ALL.iter().any(|p| p.rows_may_be_empty(&path, &call, self.text)) {
             return false;
         }
-        let me = &self.text[object.text_range()];
-        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| self.root.clone());
-        let start = home.text_range().start().max(call.text_range().end());
-        let arg_is_me = |n: &SyntaxNode| n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == me);
-        !home.descendants().filter(|n| n.text_range().start() >= start && n.text_range().end() <= e.text_range().start()).any(|n| {
-            let length = n.kind() == UNARY_EXPR && n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == me);
-            let given = n.kind() == CALL_EXPR && arg_is_me(&n);
-            (length || given)
-                && n.ancestors().take_while(|a| a != &home).any(|a| {
-                    let p = a.parent();
-                    let cond = p.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT | REPEAT_STAT) && p.first_child().as_ref() == Some(&a));
-                    let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
-                    let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
-                    cond || joined || assert
-                })
-        })
+        !self.index_tested(e, call.text_range().end(), true)
     }
 
+    /// `map[k]` with a key that is not a literal, on a `table<K, V>`, a
+    /// `{ [K]: V }` or a class with `---@field [K] V` (not an array: `t[i]`
+    /// in `for i = 1, #t` is set).
     fn map_read(&self, e: &SyntaxNode) -> bool {
         if e.kind() != INDEX_EXPR || !e.children_with_tokens().any(|c| c.kind() == L_BRACK) {
             return false;

@@ -211,7 +211,7 @@ pub(crate) trait Plugin: Send + Sync {
     }
 
     /// What a call gives from the first column of its query's first row
-    /// (`MySQL.scalar.await`): the callee's path as written, and the call.
+    /// (a database driver's): the callee's path as written, and the call.
     fn scalar(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Scalar> {
         None
     }

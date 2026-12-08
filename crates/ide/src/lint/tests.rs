@@ -1027,11 +1027,36 @@ print(n[1].name)
 local o = MySQL.query.await('SELECT name FROM users', {})
 if table.empty(o) then return end
 print(o[1].name)
+local p = MySQL.query.await('SELECT name FROM users', {})
+if p[1] then
+    local r = p[1]
+    print(r.name)
+end
+local q2 = MySQL.query.await('SELECT name FROM users', {})
+if not q2 or not q2[1] then return end
+local d2 = q2[1]
+print(d2.name)
+local s = MySQL.query.await('SELECT name FROM users', {})
+assert(s[1])
+local d3 = s[1]
+print(d3.name)
+local t = MySQL.query.await('SELECT name FROM users', {})
+if #t == 0 then return end
+CreateThread(function() print(t[1].name) end)
+local u = MySQL.query.await('SELECT name FROM users', {})
+u = { { name = 'x' } }
+print(u[1].name)
+local w = MySQL.query.await('SELECT name FROM users', {})
+repeat print(#w) until true
+print(w[1].name)
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]"], "{f:?}");
+    // A local table of the same name is not the system's.
+    let src = "local MySQL = { query = {} }\nlocal rows = MySQL.query.await('SELECT name FROM users', {})\nprint(rows[1].name)\n";
+    assert!(only(&run(src, &Context { config: &config, ..Context::default() }), "need-check-nil").is_empty());
 }
 
 #[test]
@@ -1473,7 +1498,9 @@ f('x')
     assert_eq!(only(&codes(src), "need-check-nil"), Vec::<&str>::new());
     let config = crate::lint::LintConfig { unchecked_index: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["a", "byName[k]", "g"], "{f:?}");
+    // `g = byName[k]` follows a test of the same text (`if byName[k] then`):
+    // a local copy counts it as a direct use does.
+    assert_eq!(only(&f, "need-check-nil"), ["a", "byName[k]"], "{f:?}");
 }
 
 #[test]

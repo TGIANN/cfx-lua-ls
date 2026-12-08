@@ -376,7 +376,7 @@ pub struct Context<'a> {
     /// script list loads define it (`defined_elsewhere` counts them).
     pub unloaded_definer: &'a dyn Fn(&str) -> Option<String>,
     /// The type the database driver gives a column of a table (lower case)
-    /// the workspace's `.sql` files create (`MySQL.scalar.await`).
+    /// the workspace's `.sql` files create (a plugin's query call).
     pub sql_column: &'a dyn Fn(&str, &str) -> Option<crate::luacats::DocType>,
     /// `undefined-global` stays silent: the resource has escrow files or imports a
     /// file that is not in the workspace (they may define any global).

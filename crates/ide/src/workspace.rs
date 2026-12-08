@@ -1382,9 +1382,6 @@ impl Workspace {
         escrow || self.in_other_files(path, |e| e.uses.contains(name)).unwrap_or(false)
     }
 
-    /// The file defining a global, relative to the resource, when only files no
-    /// script list loads define it for a file the manifest does load (a dynamic
-    /// manifest or an import that defines it gives `None`).
     /// The columns the workspace's `.sql` files give a table: the resource's
     /// own file first, then by file, the same pick each time.
     pub(crate) fn sql_columns(&self, table: &str, res: Option<usize>) -> Option<&[crate::sql_schema::Column]> {
@@ -1400,6 +1397,9 @@ impl Workspace {
         self.sql_columns(table, res)?.iter().find(|c| c.name.eq_ignore_ascii_case(column)).map(|c| c.ty.clone())
     }
 
+    /// The file defining a global, relative to the resource, when only files no
+    /// script list loads define it for a file the manifest does load (a dynamic
+    /// manifest or an import that defines it gives `None`).
     pub fn unloaded_definer(&self, path: &Path, name: &str) -> Option<String> {
         let k = key(path);
         let entry = self.files.get(&k)?;

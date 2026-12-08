@@ -2261,7 +2261,8 @@ impl Workspace {
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
             let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls) };
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls);
+            let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
+            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_sql(&sql_column);
             let found = types.undefined_fields(&parse.syntax());
             let injected = types.inject_fields();
             // Field names other files of the resource, or of the resources it
@@ -3110,7 +3111,8 @@ impl Workspace {
             let root = call.ancestors().last()?;
             let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
             let ext = self.visible_classes(path, text, &named, &[]);
-            let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+            let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
+            let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
             let found: Vec<_> = wants.iter().map(|w| types.table_against(v, w)).collect::<Option<_>>()?;
             // Missing in every one, or extra in every one.
             if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
@@ -5294,6 +5296,8 @@ print(n + 1)
 print(other:upper())
 local by = MySQL.scalar.await('SELECT COUNT(*) FROM shop_items GROUP BY stock', {})
 print(by + 1)
+---@class Dummy
+if stock then print(stock:upper()) end
 ";
         write(&root, "db/server.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5314,7 +5318,11 @@ print(by + 1)
                 .collect()
         };
         assert!(nil_lines(&crate::lint::LintConfig::default()).is_empty());
-        assert_eq!(nil_lines(&crate::lint::LintConfig { strict: true, ..Default::default() }), [6]);
+        let strict = crate::lint::LintConfig { strict: true, ..Default::default() };
+        assert_eq!(nil_lines(&strict), [6]);
+        // The other rules see the column's type too.
+        let fields: Vec<&str> = crate::workspace::lint_file(&ws, &server, &p, src, &names, &strict).into_iter().filter(|l| l.code == "undefined-field").map(|l| &src[l.range]).collect();
+        assert_eq!(fields, ["upper"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

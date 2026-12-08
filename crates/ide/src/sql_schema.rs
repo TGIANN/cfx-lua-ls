@@ -190,7 +190,7 @@ fn split_top(list: &str) -> Vec<&str> {
 }
 
 /// The table and column a plain `SELECT col FROM t` gives first (what
-/// `MySQL.scalar` returns); none for `SELECT *` or an expression.
+/// a driver's scalar call returns); none for `SELECT *` or an expression.
 pub(crate) fn select_column(sql: &str) -> Option<(String, String)> {
     let (table, fields) = parse_row_class(&select_row(sql)?)?;
     let (_, column) = fields?.into_iter().next()?;
