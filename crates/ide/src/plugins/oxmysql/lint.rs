@@ -72,7 +72,13 @@ pub(super) fn query_literal(q: &SyntaxNode) -> Option<(cfx_lua_syntax::SyntaxTok
         }
         _ => return None,
     };
-    lit.first_token().filter(|t| t.kind() == STRING).map(|t| (t, part))
+    lit.first_token().filter(|t| matches!(t.kind(), STRING | LONG_STRING)).map(|t| (t, part))
+}
+
+/// The query a literal of `query_literal` holds.
+pub(super) fn literal_text<'a>(t: &cfx_lua_syntax::SyntaxToken, text: &'a str) -> Option<&'a str> {
+    let s = &text[t.text_range()];
+    if t.kind() == LONG_STRING { crate::util::long_body(s) } else { crate::util::unquote(s) }
 }
 
 /// A `SELECT` of aggregates only, without `GROUP BY` (or without `FROM`):

@@ -36,7 +36,7 @@ impl Plugin for Oxmysql {
         if part {
             return None;
         }
-        let row = crate::sql_schema::select_row(crate::util::unquote(&text[t.text_range()])?)?;
+        let row = crate::sql_schema::select_row(lint::literal_text(&t, text)?)?;
         if list { crate::sql_schema::rows_class(&row) } else { Some(row) }
     }
 
@@ -48,7 +48,7 @@ impl Plugin for Oxmysql {
             return None;
         }
         let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
-        let q = crate::util::unquote(&text[t.text_range()])?;
+        let q = lint::literal_text(&t, text)?;
         if lint::aggregates_only(q, part) {
             let first = q.split_whitespace().nth(1)?.to_ascii_lowercase();
             return first.starts_with("count(").then(|| Scalar::Type(crate::luacats::DocType::Name("number".into())));
@@ -67,7 +67,7 @@ impl Plugin for Oxmysql {
             return false;
         }
         let Some((t, part)) = crate::lint::Linter::args(call).first().and_then(lint::query_literal) else { return false };
-        let Some(q) = crate::util::unquote(&text[t.text_range()]) else { return false };
+        let Some(q) = lint::literal_text(&t, text) else { return false };
         q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && !lint::aggregates_only(q, part)
     }
 
@@ -86,14 +86,14 @@ impl Plugin for Oxmysql {
             let select = crate::lint::Linter::args(call)
                 .first()
                 .and_then(lint::query_literal)
-                .and_then(|(t, _)| crate::util::unquote(&text[t.text_range()]))
+                .and_then(|(t, _)| lint::literal_text(&t, text))
                 .is_some_and(|q| q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")));
             return select.then(|| vec![DocType::Generic("table".into(), vec![DocType::Name("integer".into()), row])]);
         }
         if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
             return None;
         }
-        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, part)| crate::util::unquote(&text[t.text_range()]).map(|q| lint::aggregates_only(q, part))).unwrap_or(false);
+        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, part)| lint::literal_text(&t, text).map(|q| lint::aggregates_only(q, part))).unwrap_or(false);
         Some(vec![if always { row } else { DocType::Optional(Box::new(row)) }])
     }
 }

@@ -1049,11 +1049,23 @@ print(u[1].name)
 local w = MySQL.query.await('SELECT name FROM users', {})
 repeat print(#w) until true
 print(w[1].name)
+print(MySQL.query.await('SELECT name FROM users', {})[1].name)
+local x = MySQL.query.await([[
+    SELECT name FROM users
+]], {})
+print(x[1].name)
+local y = MySQL.query.await('SELECT name FROM users', {})
+local count = #y
+if count == 0 then return end
+print(y[1].name)
+local z = MySQL.query.await('SELECT name FROM users', {})
+local cz = #z
+print(cz, z[1].name)
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]", "MySQL.query.await('SELECT name FROM users', {})[1]", "x[1]", "z[1]"], "{f:?}");
     // A local table of the same name is not the system's.
     let src = "local MySQL = { query = {} }\nlocal rows = MySQL.query.await('SELECT name FROM users', {})\nprint(rows[1].name)\n";
     assert!(only(&run(src, &Context { config: &config, ..Context::default() }), "need-check-nil").is_empty());

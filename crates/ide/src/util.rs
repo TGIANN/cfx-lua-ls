@@ -66,6 +66,14 @@ pub(crate) fn unquote(s: &str) -> Option<&str> {
     s[1..].strip_suffix(q).filter(|_| s.len() >= 2)
 }
 
+/// A long bracket string's contents (`[==[ ... ]==]`) without the line break
+/// right after the opening, `None` when it is not closed.
+pub(crate) fn long_body(s: &str) -> Option<&str> {
+    let level = s.strip_prefix('[')?.bytes().take_while(|&b| b == b'=').count();
+    let body = s.get(level + 1..)?.strip_prefix('[')?.strip_suffix(format!("]{}]", "=".repeat(level)).as_str())?;
+    Some(["\r\n", "\n\r", "\n", "\r"].iter().find_map(|nl| body.strip_prefix(nl)).unwrap_or(body))
+}
+
 /// The value of a quoted Lua string literal, escapes decoded; bytes that are
 /// not UTF-8 are kept as `\ddd`.
 pub(crate) fn lua_string(lit: &str) -> String {

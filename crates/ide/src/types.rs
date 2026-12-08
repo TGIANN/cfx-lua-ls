@@ -4612,7 +4612,8 @@ impl<'a> Infer<'a> {
     /// `e`: its same text in a condition or an `and` / `or` / `assert` /
     /// `not`, or written (`map[k] = map[k] or {}`); with `list`, also the
     /// length of the indexed name or a call given it (`#rows == 0`,
-    /// `next(rows)`, `table.empty(rows)`). Code outside the range is skipped.
+    /// `next(rows)`, `table.empty(rows)`), or a local holding that length
+    /// (`local n = #rows` ... `if n == 0`). Code outside the range is skipped.
     fn index_tested(&self, e: &SyntaxNode, from: TextSize, list: bool) -> bool {
         let Some(object) = e.first_child() else { return false };
         let me: String = self.text[e.text_range()].split_whitespace().collect();
@@ -4635,6 +4636,9 @@ impl<'a> Infer<'a> {
                 cond || joined || not || assert || written
             })
         };
+        let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == name);
+        // Names of locals set to the length (`local n = #rows`).
+        let mut lens: Vec<String> = Vec::new();
         let mut walk = home.preorder();
         while let Some(event) = walk.next() {
             let rowan::WalkEvent::Enter(n) = event else { continue };
@@ -4648,7 +4652,14 @@ impl<'a> Infer<'a> {
             }
             let hit = match n.kind() {
                 INDEX_EXPR => self.text[r].split_whitespace().collect::<String>() == me,
-                UNARY_EXPR if list => n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == name),
+                UNARY_EXPR if list && is_len(&n) => {
+                    let local = n.parent().filter(|l| l.kind() == EXPR_LIST && l.children().count() == 1).and_then(|l| l.parent()).filter(|l| l.kind() == LOCAL_STAT);
+                    if let Some(first) = local.and_then(|l| l.descendants_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)) {
+                        lens.push(first.text().to_string());
+                    }
+                    true
+                }
+                NAME_EXPR if list => lens.iter().any(|l| self.text[r].trim() == l),
                 CALL_EXPR if list => n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name),
                 _ => false,
             };
@@ -4668,19 +4679,27 @@ impl<'a> Infer<'a> {
             return false;
         }
         let (Some(object), Some(key)) = (e.first_child(), e.children().nth(1)) else { return false };
-        if object.kind() != NAME_EXPR || key.kind() != LITERAL_EXPR || key.first_token().is_none_or(|t| t.kind() != NUMBER) {
+        if key.kind() != LITERAL_EXPR || key.first_token().is_none_or(|t| t.kind() != NUMBER) {
             return false;
         }
-        let Some(Target::Decl(d)) = object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
-        // An upvalue: the code between the call and this function's calls is
-        // not followed (as `need-check-nil`). Written again: another value.
-        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-        if home.is_some_and(|b| !b.contains_range(self.names.decls[d].range))
-            || self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
-        {
-            return false;
-        }
-        let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
+        let call = match object.kind() {
+            // `MySQL.query.await(q)[1]`: straight from the call.
+            CALL_EXPR => object,
+            NAME_EXPR => {
+                let Some(Target::Decl(d)) = object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                // An upvalue: the code between the call and this function's calls is
+                // not followed (as `need-check-nil`). Written again: another value.
+                let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                if home.is_some_and(|b| !b.contains_range(self.names.decls[d].range))
+                    || self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
+                {
+                    return false;
+                }
+                let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
+                call
+            }
+            _ => return false,
+        };
         let Some(callee) = call.first_child().filter(|c| c.kind() == INDEX_EXPR) else { return false };
         // The system's own table, not a local of the same name.
         let root = callee.first_token().and_then(|t| self.ref_at(t.text_range()));
