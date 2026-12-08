@@ -78,8 +78,15 @@ pub(super) fn query_literal(q: &SyntaxNode) -> Option<(cfx_lua_syntax::SyntaxTok
 /// The query a literal of `query_literal` holds, its comments blanked.
 pub(super) fn literal_text<'a>(t: &cfx_lua_syntax::SyntaxToken, text: &'a str) -> Option<std::borrow::Cow<'a, str>> {
     let s = &text[t.text_range()];
-    let q = if t.kind() == LONG_STRING { crate::util::long_body(s) } else { crate::util::unquote(s) }?;
-    Some(without_comments(q))
+    if t.kind() == LONG_STRING {
+        return Some(without_comments(crate::util::long_body(s)?));
+    }
+    // The string's value (`\n`, `\'` decoded): the SQL the server gets.
+    let body = crate::util::unquote(s)?;
+    if !body.contains('\\') {
+        return Some(without_comments(body));
+    }
+    Some(std::borrow::Cow::Owned(without_comments(&crate::util::lua_string(s)).into_owned()))
 }
 
 /// `sql` with each comment (`-- `, `#`, `/* */`) turned into a space; quoted

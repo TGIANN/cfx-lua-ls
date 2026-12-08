@@ -4620,8 +4620,19 @@ impl<'a> Infer<'a> {
         let name = self.text[object.text_range()].trim();
         let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| self.root.clone());
         let (start, end) = (home.text_range().start().max(from), e.text_range().start());
-        let guarded = |n: &SyntaxNode, write_counts: bool| {
-            n.ancestors().take_while(|a| a != &home).any(|a| {
+        // The list's own local (`rows`), not another of the same name.
+        let target = |c: &SyntaxNode| c.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target);
+        let list_target = (object.kind() == NAME_EXPR).then(|| target(&object)).flatten();
+        let same = |c: &SyntaxNode| match list_target {
+            Some(t) => c.kind() == NAME_EXPR && target(c) == Some(t),
+            None => self.text[c.text_range()].trim() == name,
+        };
+        // `value`: a length (`#rows`, `n` of `local n = #rows`), a test only
+        // when compared, not as a bare `and` / `or` operand (`rows and #rows or 0`).
+        let guarded = |n: &SyntaxNode, value: bool| {
+            // A value passes through `(...)` and `and` / `or` untested.
+            let top = if value { flow_top(n) } else { n.clone() };
+            top.ancestors().take_while(|a| a != &home).any(|a| {
                 let p = a.parent();
                 let cond = p.as_ref().is_some_and(|p| match p.kind() {
                     IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => p.first_child().as_ref() == Some(&a),
@@ -4629,14 +4640,17 @@ impl<'a> Infer<'a> {
                     REPEAT_STAT => p.last_child().as_ref() == Some(&a),
                     _ => false,
                 });
-                let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
+                let joined = a.kind() == BINARY_EXPR
+                    && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                    && a != top;
                 let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
                 let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
-                let written = write_counts && a.kind() == VAR_LIST;
+                // The index itself written (`map[k] = map[k] or {}`).
+                let written = &a == n && p.is_some_and(|p| p.kind() == VAR_LIST);
                 cond || joined || not || assert || written
             })
         };
-        let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == name);
+        let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| same(&c));
         // Locals set to the length (`local n = #rows`) and never written again.
         let mut lens: Vec<usize> = Vec::new();
         let mut walk = home.preorder();
@@ -4650,35 +4664,32 @@ impl<'a> Infer<'a> {
             if r.start() < start || r.end() > end {
                 continue;
             }
-            // A length local's own write is no test of the list.
-            let (hit, write_counts) = match n.kind() {
-                INDEX_EXPR => (self.text[r].split_whitespace().collect::<String>() == me, true),
+            let (hit, value) = match n.kind() {
+                INDEX_EXPR => (self.text[r].split_whitespace().collect::<String>() == me && n.first_child().is_some_and(|c| same(&c)), false),
                 UNARY_EXPR if list && is_len(&n) => {
                     if let Some(d) = self.length_local(&n) {
                         lens.push(d);
                     }
                     (true, true)
                 }
-                NAME_EXPR if list => {
-                    let to = n.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target);
-                    (lens.iter().any(|&d| to == Some(Target::Decl(d))), false)
-                }
-                CALL_EXPR if list => (n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name), true),
-                _ => (false, true),
+                NAME_EXPR if list => (lens.iter().any(|&d| target(&n) == Some(Target::Decl(d))), true),
+                CALL_EXPR if list => (n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| same(&a)), false),
+                _ => (false, false),
             };
-            if hit && guarded(&n, write_counts) {
+            if hit && guarded(&n, value) {
                 return true;
             }
         }
         false
     }
 
-    /// The local `#rows` is the value of (`local a, n = x, #rows`: `n`), when
-    /// it is never written again.
+    /// The local `#rows` is the value of (`local a, n = x, #rows`: `n`; also
+    /// `(#rows)` and `rows and #rows or 0`), when it is never written again.
     fn length_local(&self, len: &SyntaxNode) -> Option<usize> {
-        let list = len.parent().filter(|l| l.kind() == EXPR_LIST)?;
+        let value = flow_top(len);
+        let list = value.parent().filter(|l| l.kind() == EXPR_LIST)?;
         let stat = list.parent().filter(|l| l.kind() == LOCAL_STAT)?;
-        let i = list.children().position(|c| &c == len)?;
+        let i = list.children().position(|c| c == value)?;
         let local = stat.children().filter(|c| c.kind() == LOCAL_NAME).nth(i)?;
         // The name, not one of its attribute (`local <const> n`).
         let name = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?;
@@ -9021,6 +9032,18 @@ fn subst(t: &T, map: &HashMap<String, T>, gens: &[String], top: bool) -> T {
         }
         _ => t.clone(),
     }
+}
+
+/// The outermost expression `e`'s value reaches through `(...)` and `and` /
+/// `or` (`rows and #rows or 0` for `#rows`).
+fn flow_top(e: &SyntaxNode) -> SyntaxNode {
+    let mut top = e.clone();
+    while let Some(p) = top.parent().filter(|p| {
+        p.kind() == PAREN_EXPR || (p.kind() == BINARY_EXPR && p.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW)))
+    }) {
+        top = p;
+    }
+    top
 }
 
 #[cfg(test)]
