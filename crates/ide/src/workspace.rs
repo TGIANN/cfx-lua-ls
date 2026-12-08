@@ -1605,7 +1605,7 @@ pub fn lint_file(
     let aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
-    let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, &overlay, text, names, parse) };
+    let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, &overlay, text, names, parse, config.strict) };
     let classes = ws.visible_classes(path, text, &aliases, &calls);
     let ctx = Context {
         side: info.side,

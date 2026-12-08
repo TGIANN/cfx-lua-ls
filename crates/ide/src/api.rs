@@ -89,6 +89,9 @@ pub struct FuncDef {
     pub param_types: Vec<Option<DocType>>,
     /// `---@return` types.
     pub returns: Vec<DocType>,
+    /// Without `---@return`: what the function's own `return`s give, read
+    /// from their values (see [`inferred_return`]); `cfx.strict` uses it.
+    pub inferred_ret: Option<DocType>,
     /// By parameter (with `param_types`): the body tests it for nil (`if not
     /// x`, `x or d`, `x == nil`, `type(x)`), so a caller may leave it out
     /// whatever its doc type says.
@@ -242,6 +245,7 @@ impl FileApi {
                 && a.wrapper == b.wrapper
                 && a.param_types == b.param_types
                 && a.returns == b.returns
+                && a.inferred_ret == b.inferred_ret
                 && a.nil_ok == b.nil_ok
                 && a.overloads == b.overloads
         }) && all(&self.classes, &other.classes, |a, b| {
@@ -467,6 +471,63 @@ fn literal_string(text: &str, e: &cfx_lua_syntax::SyntaxElement) -> Option<Strin
 }
 
 /// The arguments of a call: expressions, and a bare string or table argument.
+/// What a function returns, read from its own `return`s as TypeScript infers
+/// a return type: each gives one value whose kind is plain (`nil`, a literal,
+/// a table constructor, a comparison, `not`, `..`, `#`) and the body ends
+/// with a `return`. None otherwise, and for a function returning only `nil`.
+fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
+    fn kind(v: &SyntaxNode) -> Option<&'static str> {
+        let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
+        Some(match v.kind() {
+            PAREN_EXPR => kind(&v.first_child()?)?,
+            TABLE_EXPR => "table",
+            LITERAL_EXPR => match v.first_token()?.kind() {
+                NIL_KW => "nil",
+                TRUE_KW | FALSE_KW => "boolean",
+                NUMBER if v.first_token()?.text().chars().all(|c| c.is_ascii_digit()) => "integer",
+                NUMBER => "number",
+                STRING | LONG_STRING => "string",
+                _ => return None,
+            },
+            UNARY_EXPR => match op()? {
+                NOT_KW => "boolean",
+                HASH => "integer",
+                _ => return None,
+            },
+            BINARY_EXPR => match op()? {
+                EQ2 | NEQ | LT | LTEQ | GT | GTEQ => "boolean",
+                DOT2 => "string",
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+    let block = body.children().find(|c| c.kind() == BLOCK)?;
+    if block.children().last().is_none_or(|l| l.kind() != RETURN_STAT) {
+        return None;
+    }
+    let mut kinds: Vec<&str> = Vec::new();
+    for r in block.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)) {
+        let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let k = match values.as_slice() {
+            [] => "nil",
+            [v] => kind(v)?,
+            _ => return None,
+        };
+        if !kinds.contains(&k) {
+            kinds.push(k);
+        }
+    }
+    if kinds.contains(&"integer") && kinds.contains(&"number") {
+        kinds.retain(|k| *k != "integer");
+    }
+    match kinds.as_slice() {
+        [] | ["nil"] => None,
+        [one] => Some(DocType::Name(one.to_string())),
+        _ => Some(DocType::Union(kinds.iter().map(|k| DocType::Name(k.to_string())).collect())),
+    }
+}
+
 /// A table constructor's named keys (`{ a = 1, ['b'] = 2 }`); None with a
 /// computed key.
 fn table_keys(t: &SyntaxNode) -> Option<Vec<String>> {
@@ -628,6 +689,7 @@ impl Builder<'_> {
             offset: u32::from(offset),
             param_types: Vec::new(),
             returns: Vec::new(),
+            inferred_ret: inferred_return(body),
             nil_ok: Vec::new(),
             overloads: Vec::new(),
             nui: Vec::new(),

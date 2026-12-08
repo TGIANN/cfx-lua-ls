@@ -1674,7 +1674,9 @@ impl Workspace {
     /// `UiUtility.sendNui = NuiSend`, `Obj:m(...)`), by the callee as written:
     /// the `---@overload`s, then the function itself, shaped for that call. A
     /// callee with more than one definition, or one in the file, is left out.
-    pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse) -> Vec<(String, Vec<FunType>)> {
+    /// `strict` (`cfx.strict`): a function without `---@return` returns what
+    /// its own `return`s give (`FuncDef::inferred_ret`).
+    pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();
         let mut tried: HashSet<String> = HashSet::new();
@@ -1781,7 +1783,8 @@ impl Workspace {
                 continue;
             }
             let Some(&&(f, ref fcx)) = defs.first() else { continue };
-            if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty()) {
+            let inferred = |f: &FuncDef| if strict && f.returns.is_empty() { f.inferred_ret.clone() } else { None };
+            if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none()) {
                 continue;
             }
             let signature = |f: &FuncDef| -> Vec<FunType> {
@@ -1796,7 +1799,7 @@ impl Workspace {
                             crate::luacats::FunParam { name: n.clone(), ty, optional }
                         })
                         .collect(),
-                    rets: f.returns.iter().map(|t| crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }).collect(),
+                    rets: f.returns.iter().cloned().chain(inferred(f)).map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect(),
                     is_async: false,
                 };
                 f.overloads.iter().cloned().chain(std::iter::once(own)).collect()
@@ -3799,6 +3802,56 @@ mod tests {
             .collect();
         // Left alone: `...` forwarded, a `...` export, an escrow resource.
         assert_eq!(got, [("missing-parameter", "exports.lib:give()"), ("redundant-parameter", "3"), ("redundant-parameter", "1")], "{got:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `cfx.strict`: an export without `---@return` returns what its own
+    /// `return`s give; not without the switch, not when a value is unknown.
+    #[test]
+    fn strict_infers_the_returns_of_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-inferret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 's.lua'\n");
+        write(
+            &root,
+            "lib/s.lua",
+            "local players = {}
+exports('getPlayer', function(id)
+    if not players[id] then return nil end
+    return { id = id }
+end)
+exports('isAdmin', function(id) return id == 1 end)
+exports('count', function() return #players end)
+exports('same', function(x) return x end)
+exports('noReturn', function() print(1) end)
+",
+        );
+        write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
+        let text = "local p = exports.lib:getPlayer(1)
+print(p.id)
+---@param s string
+local function needs(s) print(s) end
+needs(exports.lib:isAdmin(2))
+needs(exports.lib:count())
+needs(exports.lib:same(1))
+";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/s.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found = |config: &crate::lint::LintConfig| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &path, &p, text, &n, config)
+                .into_iter()
+                .filter(|l| matches!(l.code, "need-check-nil" | "param-type-mismatch"))
+                .map(|l| format!("{} {}", l.code, &text[l.range]))
+                .collect()
+        };
+        assert!(found(&crate::lint::LintConfig::default()).is_empty());
+        assert_eq!(
+            found(&crate::lint::LintConfig { strict: true, ..Default::default() }),
+            ["need-check-nil p", "param-type-mismatch exports.lib:isAdmin(2)", "param-type-mismatch exports.lib:count()"]
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

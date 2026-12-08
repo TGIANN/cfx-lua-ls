@@ -64,7 +64,14 @@ excess property check, `inject-field`), a field only some members of a union
 have (classes, or a class with a number, boolean or string: `Box|string`) and
 a field of a number, boolean or string on any value (`undefined-field`), and
 the second value of `pcall(f)` typed as what `f` returns or the error
-(`Box|string`) until `ok` is tested. A rule's own `diagnostics.severity`,
+(`Box|string`) until `ok` is tested. Also as TypeScript does: a constructor
+given for a `{ a: T }` shape that leaves out a required field
+(`missing-fields`), a union narrowed by a field that is truthy in some of its
+classes only (`if d.show then`, `d.show and d.secs`), and a function of another
+file (an export included) without `---@return` returning what its own
+`return`s give, when each is a literal, a table constructor, a comparison,
+`not`, `..` or `#` and the body ends with one (`return nil` / `return` add
+`nil`; any other value leaves it unknown). A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`
