@@ -1501,7 +1501,7 @@ impl<'a> Q<'a> {
                 continue;
             }
             let cx = Cx { file: String::new(), res: Some(id), side: e.side };
-            let values = e.params.as_ref().map(|ps| vec![(Ref::Doc(ts_fun(ps)), cx)]).unwrap_or_default();
+            let values = e.params.as_ref().map(|ps| vec![(Ref::Doc(ts_fun(ps, &e.param_types, e.ret.as_ref())), cx)]).unwrap_or_default();
             let mut doc = String::new();
             if let Some(ps) = &e.params {
                 let list: Vec<String> = ps.iter().map(|(n, t, o)| format!("{n}{}{}", if *o && !n.starts_with("...") { "?" } else { "" }, t.as_ref().map(|t| format!(": {t}")).unwrap_or_default())).collect();
@@ -1546,18 +1546,21 @@ impl<'a> Q<'a> {
     }
 }
 
-/// A TypeScript function's parameters as a doc function type: the types Lua
-/// shares (`number`, `string`, `boolean`) kept, the others left untyped.
-fn ts_fun(params: &[(String, Option<String>, bool)]) -> DocType {
+/// A TypeScript function's signature as a doc function type: the types read
+/// with the resource's declarations (`types`, by parameter; objects become
+/// table shapes), the others left untyped.
+fn ts_fun(params: &[(String, Option<String>, bool)], types: &[Option<DocType>], ret: Option<&DocType>) -> DocType {
     let params = params
         .iter()
-        .map(|(n, t, optional)| {
+        .enumerate()
+        .map(|(i, (n, _, optional))| {
             let rest = n.starts_with("...");
-            let ty = t.as_deref().filter(|_| !rest).and_then(|t| matches!(t, "number" | "string" | "boolean").then(|| DocType::Name(t.to_string())));
+            let ty = types.get(i).cloned().flatten().filter(|_| !rest);
             crate::luacats::FunParam { name: if rest { "...".into() } else { n.clone() }, ty, optional: *optional }
         })
         .collect();
-    DocType::Fun(Box::new(FunType { params, rets: Vec::new(), is_async: false }))
+    let rets = ret.map(|t| vec![crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }]).unwrap_or_default();
+    DocType::Fun(Box::new(FunType { params, rets, is_async: false }))
 }
 
 /// The type a doc name is a typo of (`booleanab`, `strng`, `Playre`, `String`):
@@ -1745,6 +1748,37 @@ impl Workspace {
                 if !defs.iter().any(|e| e.1.file == d.1.file && e.0.offset == d.0.offset) {
                     defs.push(d);
                 }
+            }
+            // An export known only by its doc type (a TypeScript export's
+            // signature): every value the callee may hold is that one type.
+            if defs.is_empty() && export_call {
+                let mut found = Vec::new();
+                q.resolve(&r, &cx, &mut found);
+                // `exports.res:f`: the values the export holds.
+                let mut vals = Vec::new();
+                for v in found {
+                    match v {
+                        Val::Anchor(Anchor { base: Base::Global { name, side, .. }, path }) if name == "exports" && path.len() == 2 => {
+                            for (value, vcx) in q.export_values(&path[0], &path[1], side) {
+                                q.resolve(&value, &vcx, &mut vals);
+                            }
+                        }
+                        v => vals.push(v),
+                    }
+                }
+                let funs: Vec<&FunType> = vals.iter().filter_map(|v| if let Val::Fun(f, _) = v { Some(f.as_ref()) } else { None }).collect();
+                if let Some(&g) = funs.first()
+                    && funs.len() == vals.len()
+                    && funs.iter().all(|h| *h == g)
+                    && (g.params.iter().any(|p| p.ty.is_some()) || !g.rets.is_empty())
+                {
+                    if no_args && g.rets.is_empty() {
+                        tried.remove(&key);
+                        continue;
+                    }
+                    out.push((key, vec![g.clone()]));
+                }
+                continue;
             }
             let Some(&&(f, ref fcx)) = defs.first() else { continue };
             if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty()) {
@@ -4996,6 +5030,54 @@ OldThing()
     /// A TypeScript resource's exports (`registerExport` with its twin, the
     /// parameters as written) reach Lua callers, and its events count as
     /// handled: no argument-count finding against a Lua handler.
+    /// A TypeScript export's types reach Lua: an interface parameter as a
+    /// table shape, a written return type, a function given by name; an
+    /// `async` function's return is not followed.
+    #[test]
+    fn typescript_export_types() {
+        let root = std::env::temp_dir().join(format!("cfx-ts-types-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "core/fxmanifest.lua", "server_script 'dist/server.js'\n");
+        write(&root, "core/tsconfig.json", "{}");
+        write(&root, "core/src/server/types.ts", "export interface Item { name: string; count: number }\nexport type Mode = 'add' | 'remove';\n");
+        write(
+            &root,
+            "core/src/server/main.ts",
+            "exports('Give', (src: number, item: Item, mode?: Mode) => true);\nexports('GetItem', (name: string): Item => ({ name, count: 1 }));\nexports('Later', async (n: number): Promise<Item> => ({ name: '', count: n }));\nfunction take(src: number, item: Item): boolean { return true }\nexports('Take', take);\n",
+        );
+        write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
+        let text = "exports.core:Give(1, { name = 'a', count = 1 }, 'add')
+exports.core:Give(1, { name = 'a' }, 'add')
+exports.core:Give(1, { name = 'a', count = 1 }, 'ad')
+exports.core:Take(1, 'apple')
+exports['core']:Take(2, 'pear')
+local item = exports.core:GetItem('a')
+print(item.nmae)
+local later = exports.core:Later(1)
+print(later.whatever)
+";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/s.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| !matches!(l.code, "unused-local" | "fivem/unknown-export"))
+            .map(|l| format!("{} {} | {}", l.code, &text[l.range], l.message))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "param-type-mismatch 'ad' | Cannot assign `'ad'` to parameter `('add'|'remove')?`.",
+                "param-type-mismatch 'apple' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
+                "param-type-mismatch 'pear' | Cannot assign `string` to parameter `{ name: string, count: number }`.",
+            ],
+            "{found:#?}"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn typescript_exports_and_events() {
         let root = std::env::temp_dir().join(format!("cfx-ts-{}", std::process::id()));

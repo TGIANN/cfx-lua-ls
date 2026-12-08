@@ -8596,7 +8596,8 @@ pub(crate) fn lone_local(names: &Names, d: usize) -> bool {
 pub(crate) fn ext_call_key(text: &str, call: &SyntaxNode) -> Option<String> {
     let callee = call.first_child()?;
     let mut key: String = text[callee.text_range()].split_whitespace().collect();
-    if !key.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') || key.is_empty() {
+    // Names, fields and string keys (`exports['my-res']`).
+    if !key.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-')) || key.is_empty() {
         return None;
     }
     if call.kind() == METHOD_CALL_EXPR {

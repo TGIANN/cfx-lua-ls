@@ -91,7 +91,10 @@ completes its fields (`QBCore.Functions.`) with the parameters, doc comments and
 `---@deprecated` advice of their definitions, and go-to-definition opens them.
 A resource written in TypeScript is read too: its `exports(...)` and
 `registerExport(...)` calls give Lua callers the names, parameters and JSDoc,
-and its `onNet` / `emitNet` events join the event index.
+and its `onNet` / `emitNet` events join the event index. The parameter and
+return types come along, read with the resource's own `interface` and `type`
+declarations (an interface becomes a table shape, `'a' | 'b'` stays a union),
+so a Lua call sending the wrong value is reported as against a Lua export.
 
 ![Typing lib. lists ox_lib's modules, lib.callback. its functions, and lib.callback.await( shows the parameters and offers the workspace's event names](docs/images/completion.gif)
 

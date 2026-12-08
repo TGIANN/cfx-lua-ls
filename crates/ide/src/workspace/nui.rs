@@ -171,7 +171,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_
 /// A type declaration: `interface` (its members and the types it extends) or
 /// `type` (its type).
 #[derive(Debug, Clone, PartialEq)]
-enum Decl {
+pub(super) enum Decl {
     Interface(String, Vec<String>),
     Alias(String),
 }
@@ -348,6 +348,31 @@ fn strip_comments(s: &str) -> String {
     }
     out.push_str(&s[kept.min(b.len())..]);
     out
+}
+
+/// The type declarations of a set of TypeScript sources (a name declared
+/// twice is left out).
+pub(super) fn declarations<'a>(texts: impl IntoIterator<Item = &'a str>) -> HashMap<String, Decl> {
+    let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
+    for text in texts {
+        tokens(text, |t| {
+            let Tok::Word { word, end, prev_word, .. } = t else { return };
+            if matches!(word, "interface" | "type")
+                && (prev_word.is_empty() || prev_word == "export" || prev_word == "declare")
+                && let Some((name, decl)) = declaration(text, end, word == "interface")
+            {
+                decls.entry(name).and_modify(|d| *d = None).or_insert(Some(decl));
+            }
+        });
+    }
+    decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
+}
+
+/// A TypeScript type as a LuaCATS type (`None`: one this does not follow, or
+/// `any` / `unknown` / `void`).
+pub(super) fn lua_type(ts: &str, decls: &HashMap<String, Decl>) -> Option<DocType> {
+    let t = convert(ts, decls, &mut Vec::new());
+    (!matches!(&t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))).then_some(t)
 }
 
 /// `interface Name extends A, B { ... }` / `type Name = ...` after the

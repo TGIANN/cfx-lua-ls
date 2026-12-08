@@ -21,6 +21,13 @@ pub(crate) struct TsExport {
     pub params: Option<Vec<(String, Option<String>, bool)>>,
     /// The JSDoc comment above the call, without its `*`s.
     pub doc: String,
+    /// The return type written (`None` for an `async` function: Lua gets no
+    /// value it can wait on in a way this follows).
+    pub ret_text: Option<String>,
+    /// The parameters' and the return's types as LuaCATS types, read with the
+    /// resource's type declarations (`None`: not written or not followed).
+    pub param_types: Vec<Option<crate::luacats::DocType>>,
+    pub ret: Option<crate::luacats::DocType>,
 }
 
 /// One event a TypeScript file handles or sends (the net event it travels as:
@@ -91,9 +98,20 @@ fn sources(root: &Path) -> Vec<(PathBuf, FileSide)> {
 /// The exports and events of a resource's TypeScript sources.
 pub(crate) fn index(root: &Path) -> TsIndex {
     let mut out = TsIndex::default();
+    let mut texts = Vec::new();
     for (file, side) in sources(root) {
         let Some(bytes) = super::read_capped(&file, 4 << 20) else { continue };
-        scan(&String::from_utf8_lossy(&bytes), &file, side, &mut out);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        scan(&text, &file, side, &mut out);
+        texts.push(text);
+    }
+    // The exports' types, read with every declaration of the resource.
+    if out.exports.iter().any(|e| e.ret_text.is_some() || e.params.iter().flatten().any(|(_, t, _)| t.is_some())) {
+        let decls = super::nui::declarations(texts.iter().map(String::as_str));
+        for e in &mut out.exports {
+            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(|t| super::nui::lua_type(t, &decls))).collect();
+            e.ret = e.ret_text.as_deref().and_then(|t| super::nui::lua_type(t, &decls));
+        }
     }
     out
 }
@@ -226,7 +244,8 @@ fn call(text: &str, open: usize, k: Kind, doc: String, file: &Path, side: FileSi
         Kind::CallbackHandler => event(format!("{}{first}", crate::plugin::callback_prefix()), true, out),
         Kind::CallbackTrigger => event(format!("{}{first}", crate::plugin::callback_prefix()), false, out),
         Kind::Export { twin } => {
-            let params = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| fn_params(text, j + 1));
+            let sig = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| value_signature(text, j + 1));
+            let (params, ret_text) = (sig.as_ref().map(|s| s.params.clone()), sig.as_ref().and_then(lua_ret));
             let mut names = vec![first.clone()];
             if twin && let Some(c) = first.chars().next() {
                 let other: String = if c.is_uppercase() { c.to_lowercase().collect() } else { c.to_uppercase().collect() };
@@ -236,13 +255,25 @@ fn call(text: &str, open: usize, k: Kind, doc: String, file: &Path, side: FileSi
                 }
             }
             for name in names {
-                out.exports.push(TsExport { name, provided: None, side, file: file.to_path_buf(), offset: first_at as u32, params: params.clone(), doc: doc.clone() });
+                out.exports.push(TsExport {
+                    name,
+                    provided: None,
+                    side,
+                    file: file.to_path_buf(),
+                    offset: first_at as u32,
+                    params: params.clone(),
+                    doc: doc.clone(),
+                    ret_text: ret_text.clone(),
+                    param_types: Vec::new(),
+                    ret: None,
+                });
             }
         }
         Kind::Provide => {
             let Some((name, name_at, after)) = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| string_arg(text, j + 1)) else { return };
-            let params = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| fn_params(text, j + 1));
-            out.exports.push(TsExport { name, provided: Some(first), side, file: file.to_path_buf(), offset: name_at as u32, params, doc });
+            let sig = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| value_signature(text, j + 1));
+            let (params, ret_text) = (sig.as_ref().map(|s| s.params.clone()), sig.as_ref().and_then(lua_ret));
+            out.exports.push(TsExport { name, provided: Some(first), side, file: file.to_path_buf(), offset: name_at as u32, params, doc, ret_text, param_types: Vec::new(), ret: None });
         }
     }
 }
@@ -265,13 +296,73 @@ pub(super) fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)
     Some((inner.to_string(), s, end))
 }
 
+/// The return type Lua gets (none for `async` or a `Promise`).
+fn lua_ret(s: &Signature) -> Option<String> {
+    s.ret.clone().filter(|r| !s.is_async && !r.starts_with("Promise"))
+}
+
+/// The signature of an export's value: an inline function, or a name the
+/// file defines as one (`function name(`, `const name = (` / `function`).
+fn value_signature(text: &str, at: usize) -> Option<Signature> {
+    if let Some(s) = fn_signature(text, at) {
+        return Some(s);
+    }
+    let b = text.as_bytes();
+    let s = next_char(b, at)?;
+    let len = text[s..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(text.len() - s);
+    if len == 0 || next_char(b, s + len).is_none_or(|j| b[j] != b')') {
+        return None;
+    }
+    let name = &text[s..s + len];
+    // The one definition of the name in the file.
+    let mut found = None;
+    let mut count = 0;
+    tokens(text, |t| {
+        let Tok::Word { word, end, prev_word, .. } = t else { return };
+        if word != name {
+            return;
+        }
+        let at = if prev_word == "function" {
+            Some(end)
+        } else if matches!(prev_word, "const" | "let" | "var") {
+            next_char(b, end).filter(|&j| b[j] == b'=' && b.get(j + 1) != Some(&b'=')).map(|j| j + 1)
+        } else {
+            None
+        };
+        if let Some(at) = at {
+            count += 1;
+            found = Some(at);
+        }
+    });
+    if count != 1 {
+        return None;
+    }
+    // After `function name` or `name =`: the parameters, or the value.
+    fn_signature(text, found?)
+}
+
 /// The parameters of an inline function value (`(a: number, b?) => ...`,
 /// `async (a) =>`, `function (a) {`, `a => ...`).
 pub(super) fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<String>, bool)>> {
+    fn_signature(text, at).map(|s| s.params)
+}
+
+/// An inline function value's signature.
+pub(super) struct Signature {
+    /// (name, TypeScript type, optional).
+    pub params: Vec<(String, Option<String>, bool)>,
+    /// The return type written (`): T =>`, `): T {`).
+    pub ret: Option<String>,
+    pub is_async: bool,
+}
+
+pub(super) fn fn_signature(text: &str, at: usize) -> Option<Signature> {
     let b = text.as_bytes();
     let mut s = next_char(b, at)?;
+    let mut is_async = false;
     for kw in ["async", "function"] {
         if text[s..].starts_with(kw) && b.get(s + kw.len()).is_some_and(|c| !c.is_ascii_alphanumeric() && *c != b'_') {
+            is_async |= kw == "async";
             s = next_char(b, s + kw.len())?;
         }
     }
@@ -281,7 +372,7 @@ pub(super) fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<Str
         let word_len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(rest.len());
         let after = next_char(b, s + word_len)?;
         if b[after] == b'=' && b.get(after + 1) == Some(&b'>') {
-            return Some(vec![(rest[..word_len].to_string(), None, false)]);
+            return Some(Signature { params: vec![(rest[..word_len].to_string(), None, false)], ret: None, is_async });
         }
         s = after;
     }
@@ -315,7 +406,38 @@ pub(super) fn fn_params(text: &str, at: usize) -> Option<Vec<(String, Option<Str
             .filter(|t| !t.is_empty());
         params.push((if rest { format!("...{name}") } else { name.to_string() }, ty, optional || rest));
     }
-    Some(params)
+    Some(Signature { params, ret: return_type(text, close + 1), is_async })
+}
+
+/// The return type after a parameter list's `)`: `: T` up to the body (`=>`
+/// or `{`; an object type `{ ... }` is the type itself).
+fn return_type(text: &str, at: usize) -> Option<String> {
+    let b = text.as_bytes();
+    let colon = next_char(b, at).filter(|&j| b[j] == b':')?;
+    let start = next_char(b, colon + 1)?;
+    if b[start] == b'{' {
+        let close = matching(b, start, b'{', b'}')?;
+        return Some(text[start..=close].to_string());
+    }
+    let mut depth = 0i32;
+    let mut i = start;
+    while i < b.len() {
+        match b[i] {
+            b'\'' | b'"' | b'`' => {
+                i = skip_string(b, i);
+                continue;
+            }
+            b'(' | b'[' | b'<' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'>' if b[i - 1] != b'=' => depth -= 1,
+            b'=' if depth == 0 && b.get(i + 1) == Some(&b'>') => break,
+            b'{' | b';' | b',' | b'\n' if depth == 0 => break,
+            _ => {}
+        }
+        i += 1;
+    }
+    let t = text[start..i].trim();
+    (!t.is_empty()).then(|| t.to_string())
 }
 
 /// Splits on commas outside brackets, braces, parentheses and generics.
