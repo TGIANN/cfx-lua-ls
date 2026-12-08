@@ -4620,7 +4620,7 @@ impl<'a> Infer<'a> {
         let name = self.text[object.text_range()].trim();
         let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| self.root.clone());
         let (start, end) = (home.text_range().start().max(from), e.text_range().start());
-        let guarded = |n: &SyntaxNode| {
+        let guarded = |n: &SyntaxNode, write_counts: bool| {
             n.ancestors().take_while(|a| a != &home).any(|a| {
                 let p = a.parent();
                 let cond = p.as_ref().is_some_and(|p| match p.kind() {
@@ -4632,13 +4632,13 @@ impl<'a> Infer<'a> {
                 let joined = a.kind() == BINARY_EXPR && a.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW));
                 let not = a.kind() == UNARY_EXPR && a.first_token().is_some_and(|t| t.kind() == NOT_KW);
                 let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| self.builtin(&c) == "assert");
-                let written = a.kind() == VAR_LIST;
+                let written = write_counts && a.kind() == VAR_LIST;
                 cond || joined || not || assert || written
             })
         };
         let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| self.text[c.text_range()].trim() == name);
-        // Names of locals set to the length (`local n = #rows`).
-        let mut lens: Vec<String> = Vec::new();
+        // Locals set to the length (`local n = #rows`) and never written again.
+        let mut lens: Vec<usize> = Vec::new();
         let mut walk = home.preorder();
         while let Some(event) = walk.next() {
             let rowan::WalkEvent::Enter(n) = event else { continue };
@@ -4653,21 +4653,40 @@ impl<'a> Infer<'a> {
             let hit = match n.kind() {
                 INDEX_EXPR => self.text[r].split_whitespace().collect::<String>() == me,
                 UNARY_EXPR if list && is_len(&n) => {
-                    let local = n.parent().filter(|l| l.kind() == EXPR_LIST && l.children().count() == 1).and_then(|l| l.parent()).filter(|l| l.kind() == LOCAL_STAT);
-                    if let Some(first) = local.and_then(|l| l.descendants_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)) {
-                        lens.push(first.text().to_string());
+                    if let Some(d) = self.length_local(&n) {
+                        lens.push(d);
                     }
                     true
                 }
-                NAME_EXPR if list => lens.iter().any(|l| self.text[r].trim() == l),
+                NAME_EXPR if list => {
+                    let to = n.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target);
+                    if lens.iter().any(|&d| to == Some(Target::Decl(d))) && guarded(&n, false) {
+                        return true;
+                    }
+                    false
+                }
                 CALL_EXPR if list => n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| self.text[a.text_range()].trim() == name),
                 _ => false,
             };
-            if hit && guarded(&n) {
+            if hit && guarded(&n, true) {
                 return true;
             }
         }
         false
+    }
+
+    /// The local `#rows` is the value of (`local a, n = x, #rows`: `n`), when
+    /// it is never written again.
+    fn length_local(&self, len: &SyntaxNode) -> Option<usize> {
+        let list = len.parent().filter(|l| l.kind() == EXPR_LIST)?;
+        let stat = list.parent().filter(|l| l.kind() == LOCAL_STAT)?;
+        let i = list.children().position(|c| &c == len)?;
+        let local = stat.children().filter(|c| c.kind() == LOCAL_NAME).nth(i)?;
+        // The name, not one of its attribute (`local <const> n`).
+        let name = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?;
+        let d = self.decl_at(name.text_range())?;
+        let written = self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
+        (!written).then_some(d)
     }
 
     /// `cfx.strict`: `rows[1]` of a local holding a list of rows that may be

@@ -75,10 +75,48 @@ pub(super) fn query_literal(q: &SyntaxNode) -> Option<(cfx_lua_syntax::SyntaxTok
     lit.first_token().filter(|t| matches!(t.kind(), STRING | LONG_STRING)).map(|t| (t, part))
 }
 
-/// The query a literal of `query_literal` holds.
-pub(super) fn literal_text<'a>(t: &cfx_lua_syntax::SyntaxToken, text: &'a str) -> Option<&'a str> {
+/// The query a literal of `query_literal` holds, its comments blanked.
+pub(super) fn literal_text<'a>(t: &cfx_lua_syntax::SyntaxToken, text: &'a str) -> Option<std::borrow::Cow<'a, str>> {
     let s = &text[t.text_range()];
-    if t.kind() == LONG_STRING { crate::util::long_body(s) } else { crate::util::unquote(s) }
+    let q = if t.kind() == LONG_STRING { crate::util::long_body(s) } else { crate::util::unquote(s) }?;
+    Some(without_comments(q))
+}
+
+/// `sql` with each comment (`-- `, `#`, `/* */`) turned into a space; quoted
+/// text is kept.
+fn without_comments(sql: &str) -> std::borrow::Cow<'_, str> {
+    if !sql.contains("--") && !sql.contains('#') && !sql.contains("/*") {
+        return std::borrow::Cow::Borrowed(sql);
+    }
+    let b = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len());
+    let (mut i, mut from) = (0, 0);
+    while i < b.len() {
+        match b[i] {
+            q @ (b'\'' | b'"' | b'`') => {
+                i += 1;
+                while i < b.len() && b[i] != q {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'#' | b'-' if b[i] == b'#' || (b.get(i + 1) == Some(&b'-') && b.get(i + 2).is_none_or(|c| c.is_ascii_whitespace())) => {
+                out.push_str(&sql[from..i]);
+                i = sql[i..].find('\n').map_or(b.len(), |n| i + n);
+                out.push(' ');
+                from = i;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                out.push_str(&sql[from..i]);
+                i = sql[i + 2..].find("*/").map_or(b.len(), |n| i + 2 + n + 2);
+                out.push(' ');
+                from = i;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&sql[from.min(sql.len())..]);
+    std::borrow::Cow::Owned(out)
 }
 
 /// A `SELECT` of aggregates only, without `GROUP BY` (or without `FROM`):
