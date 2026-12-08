@@ -1857,9 +1857,9 @@ Fields.number('z')
         write(
             &root,
             "shop/s.lua",
-            "lib.callback.register('shop:ox', function(source) return { name = 'a' } end)\nESX.RegisterServerCallback('shop:esx', function(source, cb)\n  local data = { plate = 'X' }\n  cb(data)\nend)\nQBCore.Functions.CreateCallback('shop:qb', function(source, cb)\n  cb({ level = 1 })\nend)\n",
+            "lib.callback.register('shop:ox', function(source) return { name = 'a' } end)\nESX.RegisterServerCallback('shop:esx', function(source, cb)\n  local data = { plate = 'X' }\n  cb(data)\nend)\nQBCore.Functions.CreateCallback('shop:qb', function(source, cb)\n  cb({ level = 1 })\nend)\nESX.RegisterServerCallback('shop:mix', function(source, cb, x)\n  if x then cb({ amount = 1 }) else cb(GetOther()) end\nend)\nESX.RegisterServerCallback('shop:nil', function(source, cb, x)\n  if x then cb(false) end\n  cb({ total = 1 })\nend)\n",
         );
-        let text = "lib.callback('shop:ox', false, function(res) print(res.nmae, res.name) end)\nESX.TriggerServerCallback('shop:esx', function(res) print(res.plaet, res.plate) end)\nQBCore.Functions.TriggerCallback('shop:qb', function(r) print(r.levle, r.level) end)\n";
+        let text = "lib.callback('shop:ox', false, function(res) print(res.nmae, res.name) end)\nESX.TriggerServerCallback('shop:esx', function(res) print(res.plaet, res.plate) end)\nQBCore.Functions.TriggerCallback('shop:qb', function(r) print(r.levle, r.level) end)\nESX.TriggerServerCallback('shop:mix', function(m) print(m.amont) end, 1)\nESX.TriggerServerCallback('shop:nil', function(m) print(m.totl) end, 1)\n";
         write(&root, "shop/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
@@ -1870,7 +1870,7 @@ Fields.number('z')
             .map(|l| &text[l.range])
             .collect();
         let s_api = ws.files.values().find(|f| f.path.ends_with("s.lua")).map(|f| format!("{:?}", f.api.callback_sent)).unwrap_or_default();
-        assert_eq!(found, ["nmae", "plaet", "levle"], "{s_api}");
+        assert_eq!(found, ["nmae", "plaet", "levle", "totl"], "{s_api}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

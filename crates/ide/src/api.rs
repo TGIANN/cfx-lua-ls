@@ -197,7 +197,8 @@ pub struct FileApi {
     pub event_sends: Vec<EventSend>,
     /// What the handlers of callbacks give their result's function
     /// (`cb(result)` in `ESX.RegisterServerCallback(name, function(source, cb))`),
-    /// by the net event the callback travels as.
+    /// by the net event the callback travels as: a table, or `Unknown` for
+    /// anything else but a literal.
     pub callback_sent: Vec<(String, Ref)>,
     /// The first value of each local declared inside a function, by its
     /// declaration (sorted): for the file's own checks only, so not compared
@@ -1444,11 +1445,12 @@ impl Builder<'_> {
                 _ => None,
             })
             && let Some(rowan::NodeOrToken::Node(v)) = a.first()
+            && v.kind() != LITERAL_EXPR
         {
+            // A table, else `Unknown`: the result is not known.
             let r = self.reference(v, 0);
-            if r != Ref::Unknown && ref_depth(&r) <= MAX_DEPTH {
-                self.api.callback_sent.push((event, r));
-            }
+            let r = if matches!(r, Ref::Table(_)) { r } else { Ref::Unknown };
+            self.api.callback_sent.push((event, r));
         }
         // What a callback's waiting call sends (after the name, the delay or
         // the result's function), as for `Trigger*Event`.

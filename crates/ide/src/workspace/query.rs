@@ -687,7 +687,12 @@ impl<'a> Q<'a> {
         if ws.resources.iter().enumerate().any(|(id, r)| unread(id) && r.name.eq_ignore_ascii_case(owner)) {
             return;
         }
-        for file in ws.event_handler_files.get(event).into_iter().flatten() {
+        let files = ws.event_handler_files.get(event).into_iter().flatten();
+        // A handler handing on something other than a table: not known.
+        if files.clone().filter_map(|f| self.api(f)).any(|a| a.callback_sent.iter().any(|(n, r)| n == event && *r == Ref::Unknown)) {
+            return;
+        }
+        for file in files {
             let hcx = self.cx_of(file, FileSide::Unknown);
             if !matches!(hcx.side, FileSide::Shared) && hcx.side != other {
                 continue;

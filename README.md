@@ -105,7 +105,7 @@ its handlers. A trigger that sends more arguments than its handlers take, or
 fewer than they require, is reported. A callback's result (`lib.callback.await`,
 and what the result function of `lib.callback`, `ESX.TriggerServerCallback` or
 `QBCore.Functions.TriggerCallback` gets) is what its handlers return or hand to
-`cb`, so a field the server never sends is flagged on the client.
+`cb`, so a misspelt field of it (`res.plaet` for `plate`) is flagged on the client.
 
 **NUI.** When the resource's `ui_page` is a TypeScript or React project (with
 `fivem-nui-react`'s hooks, the boilerplate's or `fivem-nui-react-lib`'s; more by
