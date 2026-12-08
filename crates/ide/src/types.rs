@@ -4336,6 +4336,9 @@ impl<'a> Infer<'a> {
                         && let Some(l) = left
                     {
                         match (op, self.checks(&l, d)) {
+                            // `sh.kind == 'circle' and sh.radius`, `d.show and d.seconds`.
+                            (Some(AND_KW), _) if let Some(f) = self.field_effect(&l, d, true) => effects.push(f),
+                            (Some(OR_KW), _) if let Some(f) = self.field_effect(&l, d, false) => effects.push(f),
                             // `type(x) == 'string' and x`.
                             (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => effects.push(Effect::Narrow(t)),
                             (Some(AND_KW), Some(true)) | (Some(OR_KW), Some(false)) => effects.push(self.guard(&l, d)),
@@ -4738,6 +4741,8 @@ impl<'a> Infer<'a> {
     fn field_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
         match cond.kind() {
             PAREN_EXPR => return self.field_effect(&cond.first_child()?, d, truth),
+            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => return self.field_effect(&cond.first_child()?, d, !truth),
+            INDEX_EXPR if self.ts_strict.get() => return self.field_truth_effect(cond, d, truth),
             BINARY_EXPR => {}
             _ => return None,
         }
@@ -4774,6 +4779,37 @@ impl<'a> Infer<'a> {
             Some(Effect::Narrow(class.clone()))
         } else {
             (!in_union).then(|| Effect::Drop(class.clone()))
+        }
+    }
+
+    /// `if obj.show then` (`cfx.strict`, as TypeScript narrows on a truthy
+    /// discriminant): the classes of `obj`'s type whose `show` can be truthy
+    /// (`truth`) or falsy; the one class left, or the one class ruled out.
+    /// Every class must declare the field.
+    fn field_truth_effect(&self, field: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
+        let object = field.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        if object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) != Some(Target::Decl(d)) {
+            return None;
+        }
+        let key = crate::lint::field_name(field)?;
+        let mut kept = Vec::new();
+        let mut dropped = Vec::new();
+        let members: Vec<T> = members_of(&self.decl_type(d)).iter().flat_map(|m| members_of(&self.expand(m))).filter(|m| !is(m, "nil")).collect();
+        if members.len() < 2 {
+            return None;
+        }
+        for m in members {
+            let T::Name(c) = &m else { return None };
+            let f = self.class_def(c)?.fields.iter().find(|f| f.name == key.text()).cloned()?;
+            let vals = members_of(&self.expand(&f.ty));
+            let falsy = |v: &T| matches!(v, T::Bool(false)) || is(v, "nil") || is(v, "boolean") || is(v, "any") || is(v, "unknown");
+            let fits = if truth { vals.iter().any(|v| !matches!(v, T::Bool(false)) && !is(v, "nil")) } else { vals.iter().any(falsy) };
+            if fits { kept.push(m) } else { dropped.push(m) }
+        }
+        match (kept.as_slice(), dropped.as_slice()) {
+            ([one], [_, ..]) => Some(Effect::Narrow(one.clone())),
+            ([_, _, ..], [one]) => Some(Effect::Drop(one.clone())),
+            _ => None,
         }
     }
 

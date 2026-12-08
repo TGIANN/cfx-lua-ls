@@ -5470,12 +5470,33 @@ local function area(sh)
     return sh.side
 end
 
+---@class Shown
+---@field show true
+---@field secs number
+
+---@class Hidden
+---@field show false
+
+---@param d Shown|Hidden
+local function warn(d)
+    if d.show then print(d.secs) end
+    print(d.show and d.secs, d.show == true and d.secs)
+    if not d.show then return end
+    return d.secs
+end
+
+---@param d Shown|Hidden
+local function late(d)
+    if d.show then print(1) end
+    return d.secs
+end
+
 ---@param n number
 ---@param s string
 local function f(n, s)
     return n:upper(), s:upper(), s:nope(), ('x'):len()
 end
-print(area, f)
+print(area, f, warn, late)
 ";
         write(&root, "app/a.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5488,7 +5509,7 @@ print(area, f)
         assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope"]);
         // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
         assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope"]);
-        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "upper", "nope"]);
+        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope"]);
         // The union's classes declared in another file of the resource.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'u.lua' }
 ");
