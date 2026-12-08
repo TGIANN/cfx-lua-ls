@@ -1996,6 +1996,7 @@ impl Workspace {
                 crate::names::Target::Global => None,
             })
             .collect();
+        let mut handled_events: Option<HashMap<String, Vec<String>>> = None;
         for n in parse.syntax().descendants() {
             if n.kind() == CALL_STAT
                 && let Some(call) = n.first_child()
@@ -2054,6 +2055,9 @@ impl Workspace {
             }
             match n.kind() {
                 CALL_EXPR => {
+                    if let Some((range, message)) = self.unknown_event_lint(text, names, &n, overlay, &mut handled_events) {
+                        push("fivem/unknown-event", range, message, None);
+                    }
                     if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config, path) {
                         push(code, range, message, None);
                     }
@@ -2830,6 +2834,54 @@ impl Workspace {
             }
         }
         out
+    }
+
+    /// fivem/unknown-event: a trigger of a literal name no handler of the
+    /// workspace registers, while one registers it in other letter case or
+    /// without the quotes or spaces around it (`'"res:open'`). Event names
+    /// match exactly: the event reaches no one. Names only near another
+    /// (`chat:addSuggestion`, `res:onReady`) are not reported: most are
+    /// events for resources outside the workspace to listen to.
+    /// `handled`: the handled names by their folded form, built once a file.
+    fn unknown_event_lint(
+        &self,
+        text: &str,
+        names: &crate::Names,
+        call: &cfx_lua_syntax::SyntaxNode,
+        overlay: &api::FileApi,
+        handled: &mut Option<HashMap<String, Vec<String>>>,
+    ) -> Option<(crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+        if !matches!(&text[callee.text_range()], "TriggerEvent" | "TriggerServerEvent" | "TriggerClientEvent" | "TriggerLatentServerEvent" | "TriggerLatentClientEvent")
+            || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
+        {
+            return None;
+        }
+        let first = call.children().find(|c| c.kind() == ARG_LIST)?.children().next().filter(|a| a.kind() == LITERAL_EXPR)?;
+        let name = crate::util::unquote(text[first.text_range()].trim()).filter(|n| !n.contains('\\') && !n.is_empty())?;
+        let ts_handlers = || self.resources.iter().flat_map(|r| &r.ts.events).filter(|e| e.handler).map(|e| e.name.as_str());
+        let own = || overlay.event_handlers.iter().map(|(e, ..)| e.as_str());
+        if self.event_handler_files.contains_key(name) || own().any(|e| e == name) || ts_handlers().any(|e| e == name) {
+            return None;
+        }
+        let fold = |n: &str| n.trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`')).to_lowercase();
+        let map = handled.get_or_insert_with(|| {
+            let mut m: HashMap<String, Vec<String>> = HashMap::new();
+            for n in self.event_handler_files.keys().map(String::as_str).chain(own()).chain(ts_handlers()) {
+                let v = m.entry(fold(n)).or_default();
+                if !v.iter().any(|x| x == n) {
+                    v.push(n.to_string());
+                }
+            }
+            for v in m.values_mut() {
+                v.sort();
+            }
+            m
+        });
+        let found = map.get(&fold(name))?.iter().find(|n| *n != name)?;
+        let why = if found.eq_ignore_ascii_case(name) { "event names are case-sensitive" } else { "without the quotes or spaces" };
+        Some((first.text_range(), format!("No handler is registered for `{name}`, but `{found}` has one ({why}): this event reaches no one.")))
     }
 
     /// `RegisterNetEvent('x', ...)` on the server for an event that only server
@@ -5211,6 +5263,29 @@ print(all.price)
         let mut ws = ws;
         ws.reread_user_lists();
         assert_eq!(view_in(&ws, "all").len(), 4);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn unknown_events() {
+        let root = std::env::temp_dir().join(format!("cfx-unknownev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\nserver_script 's.lua'\n");
+        write(&root, "app/c.lua", "RegisterNetEvent('app:openShop', function() end)\nRegisterNetEvent('app:Ready')\nAddEventHandler('app:Ready', function() end)\n");
+        let text = "TriggerClientEvent('app:OpenShop', -1)\nTriggerClientEvent('\"app:openShop', -1)\nTriggerClientEvent('app:openShop', -1)\nTriggerEvent('app:onReady')\nTriggerEvent('app:READY')\nTriggerEvent('app:nothing')\nlocal TriggerEvent = print\nTriggerEvent('app:ready')\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/s.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<(usize, String)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "fivem/unknown-event")
+            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.message))
+            .collect();
+        assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [1, 2, 5], "{found:?}");
+        assert!(found[0].1.contains("`app:openShop` has one (event names are case-sensitive)"), "{}", found[0].1);
+        assert!(found[1].1.contains("without the quotes"), "{}", found[1].1);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

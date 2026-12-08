@@ -191,6 +191,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/export-dot-call", Some(Severity::Warning)),
     ("fivem/nui-message-encoded", Some(Severity::Information)),
     ("fivem/net-event-same-side", Some(Severity::Information)),
+    ("fivem/unknown-event", Some(Severity::Warning)),
     ("fivem/event-argument-count", Some(Severity::Warning)),
     ("fivem/event-missing-arguments", Some(Severity::Warning)),
     // fxmanifest.lua against the disk

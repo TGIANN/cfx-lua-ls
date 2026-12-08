@@ -184,6 +184,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "`exports.res:Name()` where `res` is in the workspace, all its exports are known, and none is called `Name`: the call fails with \"No such export\".",
     ),
     (
+        "fivem/unknown-event",
+        "`TriggerEvent`, `TriggerServerEvent`, `TriggerClientEvent` or a latent form with a literal name no handler of the workspace registers, while a handler is registered for the same name in other letter case (`res:OpenShop` against `res:openShop`) or without quotes or spaces around it (`'\"res:open'`): event names match exactly, so the event reaches no one. A name only near another one is not reported, since most such events are for resources outside the workspace to listen to.",
+    ),
+    (
         "fivem/unknown-anim-clip",
         "A literal clip name passed with a literal dict (`TaskPlayAnim(ped, 'dict', 'clip')`, `PlayEntityAnim`, `GetAnimDuration`, ...) that the dict does not have. The dict's clips come from the workspace's stream `.ycd` files of that name (they replace the game's), else from GTA V's list; nothing is reported when a file cannot be read (escrow) or keeps a clip by hash only. Off with `\"cfx.gameAssets\": false`.",
     ),
