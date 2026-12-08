@@ -876,6 +876,24 @@ impl Builder<'_> {
                     }
                 }
             }
+            // `for _, v in ipairs(t)` / `pairs(t)`: `v` is an element of `t`.
+            GENERIC_FOR_STAT => {
+                let vars: Vec<SyntaxToken> =
+                    n.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
+                let Some(&d) = vars.get(1).and_then(|t| self.decls.get(&t.text_range().start())) else { return };
+                let Some(iter) = n.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|c| c.kind() == CALL_EXPR) else { return };
+                let Some(callee) = iter.first_child().filter(|c| matches!(&self.text[c.text_range()], "ipairs" | "pairs")) else { return };
+                if !callee.first_token().is_some_and(|t| is_global(self.names, t.text_range())) {
+                    return;
+                }
+                let Some(table) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return };
+                let value = Ref::Field(Box::new(self.reference(&table, 0)), "[]".into());
+                if matches!(value, Ref::Field(ref o, _) if **o == Ref::Unknown) || ref_depth(&value) > MAX_DEPTH {
+                    return;
+                }
+                self.inner.entry(d).or_insert_with(|| value.clone());
+                self.def(Owner::Local(d), Vec::new(), value, u32::from(vars[1].text_range().start()), n);
+            }
             LOCAL_FUNCTION_STAT => {
                 let Some(t) = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME) else { return };
                 let (Some(&d), Some(body)) = (self.decls.get(&t.text_range().start()), n.children().find(|c| c.kind() == FUNC_BODY))

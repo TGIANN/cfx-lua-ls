@@ -114,7 +114,8 @@ fields its listener reads; hover shows the type and go-to-definition opens the
 listener or the call in the page.
 
 **Database rows.** The tables your `.sql` files create (`CREATE TABLE`) type
-the row `MySQL.single.await('SELECT ...')` gives: `row.` completes the columns
+the row `MySQL.single.await('SELECT ...')` gives, and each row of
+`MySQL.query.await` (`rows[1].`, `for _, row in ipairs(rows)`): `row.` completes the columns
 the query selects (every column for `SELECT *`, the `AS` names too) and hover
 shows each one's Lua type as oxmysql hands it over (`DATETIME` a number of
 milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that

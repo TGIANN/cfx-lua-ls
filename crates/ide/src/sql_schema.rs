@@ -7,6 +7,9 @@ use crate::luacats::DocType;
 /// The class name a row of a query is known by: the table and, for a list of
 /// columns, each field as `name=column` (`column` empty for an expression).
 const ROW_CLASS: &str = "sql.row:";
+/// The class name of the list of rows a query gives: its elements (`[]`)
+/// are the row class of the same name.
+const ROWS_CLASS: &str = "sql.rows:";
 
 /// A table: its lower-case name and columns.
 pub(crate) type Table = (String, Vec<Column>);
@@ -186,6 +189,16 @@ fn split_top(list: &str) -> Vec<&str> {
     out
 }
 
+/// The list class of a row class.
+pub(crate) fn rows_class(row: &str) -> Option<String> {
+    row.strip_prefix(ROW_CLASS).map(|r| format!("{ROWS_CLASS}{r}"))
+}
+
+/// The row class of a list class.
+pub(crate) fn rows_element(name: &str) -> Option<String> {
+    name.strip_prefix(ROWS_CLASS).map(|r| format!("{ROW_CLASS}{r}"))
+}
+
 /// A row class name: the lower-case table and its fields as (name, column),
 /// `None` for every column of the table.
 pub(crate) fn parse_row_class(name: &str) -> Option<(String, RowFields)> {
@@ -230,6 +243,7 @@ mod tests {
         assert_eq!(select_row("SELECT a FROM t, u"), None);
         assert_eq!(select_row("SELECT a + 1 FROM t"), None);
         assert_eq!(select_row("SELECT (SELECT 1 FROM u) AS x FROM t"), None);
+        assert_eq!(rows_element(&rows_class("sql.row:t:a=a").unwrap()).as_deref(), Some("sql.row:t:a=a"));
         assert_eq!(parse_row_class("sql.row:Users:a=b,c="), Some(("users".into(), Some(vec![("a".into(), "b".into()), ("c".into(), String::new())]))));
     }
 }

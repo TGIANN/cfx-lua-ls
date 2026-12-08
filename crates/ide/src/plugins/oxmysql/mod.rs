@@ -27,20 +27,27 @@ impl Plugin for Oxmysql {
 
     /// `MySQL.single.await('SELECT ...')`: the row of a whole literal query.
     fn row_class(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<String> {
-        if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
-            return None;
-        }
+        let list = match callee {
+            "MySQL.single.await" | "MySQL.Sync.fetchSingle" => false,
+            "MySQL.query.await" | "MySQL.Sync.fetchAll" => true,
+            _ => return None,
+        };
         let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
         if part {
             return None;
         }
-        crate::sql_schema::select_row(crate::util::unquote(&text[t.text_range()])?)
+        let row = crate::sql_schema::select_row(crate::util::unquote(&text[t.text_range()])?)?;
+        if list { crate::sql_schema::rows_class(&row) } else { Some(row) }
     }
 
     /// `MySQL.single.await(q)`: a row or nil (no row matched), a row always
     /// when `q` selects only aggregates (`SELECT COUNT(*) FROM t`).
     fn call_returns(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<Vec<crate::luacats::DocType>> {
         use crate::luacats::DocType;
+        // The id of the inserted row, the number of rows changed.
+        if matches!(callee, "MySQL.insert.await" | "MySQL.Sync.insert" | "MySQL.update.await" | "MySQL.Sync.execute") {
+            return Some(vec![DocType::Name("number".into())]);
+        }
         if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
             return None;
         }

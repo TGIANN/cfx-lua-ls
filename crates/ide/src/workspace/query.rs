@@ -724,7 +724,9 @@ impl<'a> Q<'a> {
     }
 
     fn class_exists(&self, name: &str, res: Option<usize>) -> bool {
-        self.row_fields(name, res).is_some() || !self.class_files(name, res).is_empty() || crate::library::classes().contains_key(name)
+        self.row_fields(name, res).is_some()
+            || crate::sql_schema::rows_element(name).is_some_and(|e| self.row_fields(&e, res).is_some())
+            || !self.class_files(name, res).is_empty() || crate::library::classes().contains_key(name)
     }
 
     /// The files that declare a class or bind values to it: the resource's own
@@ -802,6 +804,9 @@ impl<'a> Q<'a> {
 
     /// A database row as the editor shows it: `{ name: string, price: string, ... }`.
     fn row_view(&self, name: &str, res: Option<usize>) -> Option<String> {
+        if let Some(e) = crate::sql_schema::rows_element(name) {
+            return self.row_view(&e, res).map(|v| format!("{v}[]"));
+        }
         let fs = self.row_fields(name, res)?;
         let mut parts: Vec<String> = fs.iter().take(8).map(|(n, t, _)| format!("{n}: {}", crate::luacats::view(t))).collect();
         if fs.len() > 8 {
@@ -813,6 +818,13 @@ impl<'a> Q<'a> {
     /// The declared types of a class field, parents included.
     fn class_field_types(&self, name: &str, res: Option<usize>, field: &str, cx: &Cx) -> Vec<(DocType, Cx)> {
         let mut out = Vec::new();
+        // A list of rows: its elements.
+        if let Some(e) = crate::sql_schema::rows_element(name) {
+            if field == "[]" && self.row_fields(&e, res).is_some() {
+                out.push((DocType::Name(e), cx.clone()));
+            }
+            return out;
+        }
         if let Some(fs) = self.row_fields(name, res) {
             return fs.into_iter().filter(|(n, _, _)| n == field).map(|(_, t, _)| (t, cx.clone())).collect();
         }
@@ -866,7 +878,7 @@ impl<'a> Q<'a> {
         if let Ref::Doc(t) = r {
             match t {
                 // A database row: its fields, or nothing for a table no file creates.
-                DocType::Name(n) if crate::sql_schema::parse_row_class(n).is_some() => {
+                DocType::Name(n) if crate::sql_schema::parse_row_class(n).is_some() || crate::sql_schema::rows_element(n).is_some() => {
                     if let Some(v) = self.row_view(n, cx.res) {
                         push(v);
                     }
@@ -5199,6 +5211,35 @@ print(all.price)
         let mut ws = ws;
         ws.reread_user_lists();
         assert_eq!(view_in(&ws, "all").len(), 4);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn database_row_lists() {
+        let root = std::env::temp_dir().join(format!("cfx-sqllists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
+        write(&root, "db/install.sql", "CREATE TABLE `shop_items` (`name` VARCHAR(50) NOT NULL, `price` DECIMAL(10,2) NOT NULL, PRIMARY KEY (`name`));\n");
+        let text = "RegisterNetEvent('x', function()\n    local rows = MySQL.query.await('SELECT name, price FROM shop_items', {})\n    for _, row in ipairs(rows) do\n        print(row.A)\n    end\n    print(rows[1].B)\n    local first = rows[1]\n    print(first.C)\n    print(rows.D)\n    for k, v in pairs(rows) do print(v.E, k) end\nend)\n";
+        write(&root, "db/server.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let server = root.join("db/server.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Server, ws: Some((&ws, &server)) };
+        let labels = |mark: &str| {
+            let o = crate::TextSize::from(text.find(mark).unwrap() as u32);
+            let mut l: Vec<String> = crate::complete(&p, &n, text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
+            l.sort();
+            l
+        };
+        for mark in ["A)", "B)", "C)", "E,"] {
+            assert_eq!(labels(mark), ["name", "price"], "{mark}");
+        }
+        assert!(!labels("D)").iter().any(|l| l == "[]"));
+        let hover = |at: usize| crate::hover(&p, &n, text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default();
+        let h = hover(text.find("local rows").unwrap() + 7);
+        assert!(h.contains("local rows: { name: string, price: string }[]"), "{h}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
