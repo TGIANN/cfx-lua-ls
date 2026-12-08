@@ -151,6 +151,16 @@ pub struct ExportCall {
     pub doc: String,
 }
 
+/// One `TriggerServerEvent('e', ...)`: per value sent, the named fields of a
+/// table constructor (None: another value, or a computed key); `spread` when
+/// the last value is a call or `...` (any number of values).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventSend {
+    pub name: String,
+    pub args: Vec<Option<Vec<String>>>,
+    pub spread: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileApi {
     /// Sorted by owner (stable): a query finds an owner's defs by binary search.
@@ -179,6 +189,9 @@ pub struct FileApi {
     pub event_handlers: Vec<(String, Ref, bool)>,
     /// Event names the file triggers.
     pub events_triggered: Vec<(String, u32)>,
+    /// What each `Trigger*Event` with a literal name sends after the name (and
+    /// the target or rate): see [`EventSend`].
+    pub event_sends: Vec<EventSend>,
     /// Of those, the ones sent to the server (`TriggerServerEvent`,
     /// `TriggerLatentServerEvent`) and the ones fired in the same state
     /// (`TriggerEvent`), each name once.
@@ -248,6 +261,7 @@ impl FileApi {
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
             && self.event_handlers == other.event_handlers
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
+            && self.event_sends == other.event_sends
             && self.server_bound == other.server_bound
             && self.fired_locally == other.fired_locally
             && self.event_strings == other.event_strings
@@ -453,6 +467,23 @@ fn literal_string(text: &str, e: &cfx_lua_syntax::SyntaxElement) -> Option<Strin
 }
 
 /// The arguments of a call: expressions, and a bare string or table argument.
+/// A table constructor's named keys (`{ a = 1, ['b'] = 2 }`); None with a
+/// computed key.
+fn table_keys(t: &SyntaxNode) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for f in t.children() {
+        match f.kind() {
+            FIELD_NAMED => out.extend(f.children_with_tokens().filter_map(|x| x.into_token()).find(|x| x.kind() == NAME).map(|x| x.text().to_string())),
+            FIELD_INDEXED => {
+                let key = f.children().next().filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token())?;
+                out.push(crate::util::unquote(key.text())?.to_string());
+            }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
 fn args(call: &SyntaxNode) -> Vec<cfx_lua_syntax::SyntaxElement> {
     let Some(list) = call.children().find(|c| c.kind() == ARG_LIST) else { return Vec::new() };
     list.children_with_tokens()
@@ -1254,6 +1285,21 @@ impl Builder<'_> {
                         {
                             list.push(name.clone());
                         }
+                        let skip = match callee_text {
+                            "TriggerEvent" | "TriggerServerEvent" => 1,
+                            "TriggerClientEvent" | "TriggerLatentServerEvent" => 2,
+                            _ => 3,
+                        };
+                        let sent = a.get(skip..).unwrap_or_default();
+                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+                        let args = sent
+                            .iter()
+                            .map(|v| match v {
+                                rowan::NodeOrToken::Node(t) if t.kind() == TABLE_EXPR => table_keys(t),
+                                _ => None,
+                            })
+                            .collect();
+                        self.api.event_sends.push(EventSend { name: name.clone(), args, spread });
                         self.api.events_triggered.push((name, first_offset));
                     }
                 }

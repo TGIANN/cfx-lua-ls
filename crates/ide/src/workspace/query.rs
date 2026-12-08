@@ -1989,6 +1989,9 @@ impl Workspace {
                     for (code, range, message) in self.nui_callback_lints(&cx, text, names, &n, &event_types, config, path) {
                         push(code, range, message, None);
                     }
+                    for (code, range, message) in self.event_field_lints(&cx, &k, text, names, &n, overlay) {
+                        push(code, range, message, None);
+                    }
                     let Some(callee) = n.first_child().filter(|c| c.kind() == NAME_EXPR) else { continue };
                     let callee_name = &text[callee.text_range()];
                     if matches!(callee_name, "RegisterNetEvent" | "RegisterServerEvent") && cx.side == FileSide::Server {
@@ -3096,6 +3099,93 @@ impl Workspace {
         Some(NuiAt { target: NuiTarget::Field, name, range: typed.unwrap_or(crate::TextRange::empty(offset)), items, sites: Vec::new(), hover: None })
     }
 
+    /// fivem/event-argument-field: a handler (`RegisterNetEvent('e',
+    /// function(data) ... data.x ... end)`) reading a field of a parameter that
+    /// no trigger of the event sends. Only when the name is a literal no other
+    /// string repeats and no TypeScript source names, it starts with the
+    /// handler's resource name (`res:...`; another resource's escrow files
+    /// cannot be read), that resource is readable, and every trigger of the
+    /// event is a `Trigger*Event` sending a table constructor there.
+    fn event_field_lints(&self, cx: &Cx, k: &str, text: &str, names: &crate::Names, call: &cfx_lua_syntax::SyntaxNode, overlay: &api::FileApi) -> Vec<(&'static str, crate::TextRange, String)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let mut out = Vec::new();
+        let Some((name, func)) = (|| {
+            let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+            if !matches!(text[callee.text_range()].trim(), "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent") || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
+                return None;
+            }
+            let args: Vec<_> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
+            let name = crate::util::unquote(text[args.first().filter(|a| a.kind() == LITERAL_EXPR)?.text_range()].trim())?.to_string();
+            Some((name, args.get(1).filter(|f| f.kind() == FUNCTION_EXPR)?.clone()))
+        })() else {
+            return out;
+        };
+        let res = match cx.res {
+            Some(r) if !self.resources[r].escrow && !self.resources[r].manifest.dynamic && !self.duplicate_names.contains(&self.resources[r].name.to_lowercase()) => &self.resources[r],
+            _ => return out,
+        };
+        let own = name.split_once(':').is_some_and(|(prefix, _)| prefix.eq_ignore_ascii_case(&res.name));
+        if !own || self.event_strings.contains_key(&name) || overlay.event_strings.contains(&name) || self.ts_events.contains(&name) {
+            return out;
+        }
+        // Every trigger, this file's as it is now.
+        let mut sends: Vec<&api::EventSend> = Vec::new();
+        for (path, e) in &self.files {
+            let api = if path.as_str() == k { overlay } else { &e.api };
+            let triggers = api.events_triggered.iter().filter(|(n, _)| *n == name).count();
+            let before = sends.len();
+            sends.extend(api.event_sends.iter().filter(|s| s.name == name));
+            if sends.len() - before != triggers {
+                return out;
+            }
+        }
+        if sends.is_empty() {
+            return out;
+        }
+        let params: Vec<cfx_lua_syntax::SyntaxToken> = func
+            .descendants()
+            .find(|c| c.kind() == PARAM_LIST)
+            .map(|l| l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).filter(|t| t.kind() == NAME).collect())
+            .unwrap_or_default();
+        let root = func.ancestors().last();
+        for (i, param) in params.iter().enumerate() {
+            // The fields sent here: every trigger sends a table constructor.
+            let Some(mut sent) = sends
+                .iter()
+                .map(|s| match s.args.get(i) {
+                    Some(fields) => fields.clone(),
+                    None => None,
+                })
+                .collect::<Option<Vec<Vec<String>>>>()
+                .map(|v| v.concat())
+            else {
+                continue;
+            };
+            let Some(d) = names.decls.iter().position(|d| d.range == param.text_range()) else { continue };
+            let refs: Vec<&crate::NameRef> = names.refs.iter().filter(|r| r.target == crate::Target::Decl(d)).collect();
+            if refs.iter().any(|r| r.access != crate::Access::Read) {
+                continue;
+            }
+            let field_of = |r: &crate::TextRange| {
+                let n = root.as_ref()?.covering_element(*r).into_token()?.parent()?.parent().filter(|e| e.kind() == INDEX_EXPR)?;
+                let key = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
+                let assigned = n.parent().is_some_and(|p| p.kind() == VAR_LIST || (p.kind() == COMPOUND_ASSIGN_STAT && p.first_child().as_ref() == Some(&n)));
+                Some((key, assigned))
+            };
+            let fields: Vec<(cfx_lua_syntax::SyntaxToken, bool)> = refs.iter().filter_map(|r| field_of(&r.range)).collect();
+            sent.extend(fields.iter().filter(|(_, a)| *a).map(|(k, _)| k.text().to_string()));
+            sent.sort();
+            sent.dedup();
+            for (key, _) in fields.iter().filter(|(k, a)| !a && !sent.iter().any(|s| s == k.text())) {
+                let near = near_field(key.text(), &sent).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
+                let what = sent.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ");
+                let what = if what.is_empty() { "an empty table".to_string() } else { what };
+                out.push(("fivem/event-argument-field", key.text_range(), format!("The triggers of `{name}` send {what} here: no `{}`.{near}", key.text())));
+            }
+        }
+        out
+    }
+
     /// `RegisterNUICallback('x', function(data, cb) ... end)` against the
     /// page's requests for `x`: a field of `data` no request sends (each sends
     /// an object literal or names its data type), and `cb(v)` against the reply
@@ -3709,6 +3799,58 @@ mod tests {
             .collect();
         // Left alone: `...` forwarded, a `...` export, an escrow resource.
         assert_eq!(got, [("missing-parameter", "exports.lib:give()"), ("redundant-parameter", "3"), ("redundant-parameter", "1")], "{got:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// fivem/event-argument-field: a handler reading a field no trigger sends.
+    #[test]
+    fn event_handler_fields_against_the_triggers() {
+        let root = std::env::temp_dir().join(format!("cfx-evfield-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "myres/fxmanifest.lua", "client_script 'c.lua'\nserver_script 's.lua'\n");
+        write(
+            &root,
+            "myres/c.lua",
+            "TriggerServerEvent('myres:buy', { item = 'bread', count = 2 })
+TriggerServerEvent('myres:buy', { item = 'water', count = 1, ['note'] = 'x' })
+TriggerServerEvent('myres:sell', { item = 'bread' }, 5)
+local d = { a = 1 }
+TriggerServerEvent('myres:other', d)
+TriggerServerEvent('free:buy', { item = 'x' })
+TriggerServerEvent('myres:spread', { a = 1 }, table.unpack({}))
+",
+        );
+        let text = "RegisterNetEvent('myres:buy', function(data)
+    print(data.item, data.count, data.note, data.itme)
+end)
+RegisterNetEvent('myres:sell', function(data, n)
+    data.extra = 1
+    print(data.item, data.amount, n)
+end)
+RegisterNetEvent('myres:other', function(data) print(data.b) end)
+RegisterNetEvent('free:buy', function(data) print(data.zzz) end)
+RegisterNetEvent('myres:spread', function(a, b) print(a.b, b.c) end)
+";
+        write(&root, "myres/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("myres/s.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let got: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "fivem/event-argument-field")
+            .map(|l| format!("{} | {}", &text[l.range], l.message))
+            .collect();
+        // Silent: a table sent by name, another resource's prefix, a parameter
+        // the handler writes, values after a call that spreads.
+        assert_eq!(
+            got,
+            [
+                "itme | The triggers of `myres:buy` send `count`, `item`, `note` here: no `itme`. Did you mean `item`?",
+                "b | The triggers of `myres:spread` send `a` here: no `b`.",
+            ],
+            "{got:#?}"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

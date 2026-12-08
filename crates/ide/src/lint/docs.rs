@@ -241,6 +241,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that none of the NUI page's requests for `'x'` sends (each sends an object literal or names its data type).",
     ),
     (
+        "fivem/event-argument-field",
+        "A field an event handler reads on a parameter (`RegisterNetEvent('res:x', function(data) ... data.y ...)`) that no trigger of the event sends (every trigger sends a table constructor there).",
+    ),
+    (
         "fivem/nui-callback-reply",
         "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page's requests for `'x'` wait for (`request<Reply>('x')`, all the same).",
     ),
