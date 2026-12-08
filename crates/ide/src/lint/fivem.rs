@@ -580,7 +580,7 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
     }
     // A prepared statement counts every `?`; the others a `?` not before
     // another (`??` names a column).
-    let prepared = l.src(call.first_child().map_or(call.text_range(), |c| c.text_range())).contains("prepare");
+    let prepared = crate::plugins::ALL.iter().any(|p| p.sql_prepared(l, call));
     let b = sql.as_bytes();
     let wanted = (0..b.len()).filter(|&i| b[i] == b'?' && (prepared || b.get(i + 1) != Some(&b'?'))).count();
     let given = items.len();
@@ -628,15 +628,7 @@ fn handle_kind(l: &mut Linter, call: &SyntaxNode) {
             continue;
         }
         let Some(t) = arg.first_token() else { continue };
-        let Some(d) = l.names.refs.iter().find(|r| r.range == t.text_range()).and_then(|r| match r.target {
-            Target::Decl(d) => Some(d),
-            _ => None,
-        }) else {
-            continue;
-        };
-        if l.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access != Access::Read) {
-            continue;
-        }
+        let Some(&(Target::Decl(d), _)) = l.refs.get(&t.text_range().start()) else { continue };
         let decl = &l.names.decls[d];
         let Some(stat) = root.covering_element(decl.owner).into_node().filter(|s| s.kind() == LOCAL_STAT) else { continue };
         let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
@@ -645,7 +637,8 @@ fn handle_kind(l: &mut Linter, call: &SyntaxNode) {
         let Some(value) = values.get(at).filter(|v| v.kind() == CALL_EXPR && names.len() == 1) else { continue };
         let Some(origin) = l.callee(value) else { continue };
         let Some(got) = kind(&origin) else { continue };
-        if got != want {
+        // Set once: no write after the declaration.
+        if got != want && !l.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access != Access::Read) {
             let param = &params[i].0;
             l.push(
                 "fivem/handle-kind",

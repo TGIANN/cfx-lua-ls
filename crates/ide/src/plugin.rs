@@ -194,6 +194,13 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// A call `sql_query` names runs a prepared statement, whose driver
+    /// counts every `?` and does not fail on extra values
+    /// (`fivem/sql-parameter-count`).
+    fn sql_prepared(&self, _l: &crate::lint::Linter<'_>, _call: &cfx_lua_syntax::SyntaxNode) -> bool {
+        false
+    }
+
     /// Added to `undefined-global` for one of the system's globals in a file it
     /// is not loaded for (say how to load it).
     fn missing_global_hint(&self, _name: &str) -> Option<&'static str> {

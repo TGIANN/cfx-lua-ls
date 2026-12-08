@@ -43,3 +43,12 @@ pub(super) fn sql_query_arg(l: &Linter, call: &SyntaxNode) -> Option<SyntaxNode>
     Linter::args(call).into_iter().next()
 }
 
+/// `MySQL.prepare` and `MySQL.rawExecute` (and the export methods of the same
+/// names) run a prepared statement.
+pub(super) fn prepared(l: &Linter, call: &SyntaxNode) -> bool {
+    let name = match call.kind() {
+        CALL_EXPR => l.callee(call).and_then(|p| p.split('.').nth(1).map(str::to_string)),
+        _ => crate::api::method_name(call).map(|m| m.text().to_string()),
+    };
+    matches!(name.as_deref(), Some("prepare" | "rawExecute"))
+}

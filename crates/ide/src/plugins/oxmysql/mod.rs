@@ -20,4 +20,8 @@ impl Plugin for Oxmysql {
     fn sql_query(&self, l: &Linter<'_>, call: &SyntaxNode) -> Option<SyntaxNode> {
         lint::sql_query_arg(l, call)
     }
+
+    fn sql_prepared(&self, l: &Linter<'_>, call: &SyntaxNode) -> bool {
+        lint::prepared(l, call)
+    }
 }

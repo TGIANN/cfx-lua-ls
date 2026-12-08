@@ -302,6 +302,8 @@ MySQL.query('SELECT a FROM t WHERE b = :b', { b = 1 })
 MySQL.query('SELECT a FROM t WHERE b = ? AND c = ?', { table.unpack(v) })
 MySQL.prepare('INSERT INTO t (a) VALUES (?)', { { 1 }, { 2 } })
 MySQL.prepare.await('SELECT a FROM t WHERE b = ? AND c = ?', { b })
+MySQL.rawExecute.await('SELECT a FROM t WHERE b = ?', { b, c })
+exports.oxmysql:prepare('SELECT a FROM t WHERE b = ?', { b, c })
 exports.oxmysql:execute('SELECT a FROM t WHERE b = ? AND c = ?', { b })
 ",
     );

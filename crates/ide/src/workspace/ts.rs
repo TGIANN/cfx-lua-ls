@@ -342,11 +342,23 @@ pub(super) fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)
 
 /// The return type Lua gets: FiveM waits for a `Promise<T>` an export
 /// returns (an `async` one too) and hands Lua the `T` (tested on a server,
-/// 2026-12-08: a plain call and one in a thread both get the value).
+/// 2026-12-08: a call in a thread got the value of one that waits).
 fn lua_ret(s: &Signature) -> Option<String> {
     let r = s.ret.as_deref()?.trim();
+    let balanced = |x: &str| {
+        let mut depth = 0i32;
+        x.chars().all(|c| {
+            depth += match c {
+                '<' => 1,
+                '>' => -1,
+                _ => 0,
+            };
+            depth >= 0
+        }) && depth == 0
+    };
     match r.strip_prefix("Promise<").and_then(|x| x.strip_suffix('>')) {
-        Some(inner) => Some(inner.trim().to_string()),
+        Some(inner) if balanced(inner) => Some(inner.trim().to_string()),
+        Some(_) => None,
         None if r.starts_with("Promise") => None,
         None => Some(r.to_string()),
     }
