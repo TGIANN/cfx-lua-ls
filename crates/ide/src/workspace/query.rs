@@ -792,10 +792,7 @@ impl<'a> Q<'a> {
     /// no file creates.
     fn row_fields(&self, name: &str, res: Option<usize>) -> Option<Vec<(String, DocType, String)>> {
         let (table, fields) = crate::sql_schema::parse_row_class(name)?;
-        // The resource's own file first, then by file: the same pick each time.
-        let mut found = self.ws.sql_tables.iter().filter_map(|(k, (r, ts))| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (Some(*r) != res, k, cs))).collect::<Vec<_>>();
-        found.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-        let columns = found.first().map(|(_, _, cs)| *cs);
+        let columns = self.ws.sql_columns(&table, res);
         let any = || DocType::Name("any".into());
         Some(match fields {
             None => columns?.iter().map(|c| (c.name.clone(), c.ty.clone(), format!("`{table}`.`{}`", c.name))).collect(),
@@ -5270,6 +5267,54 @@ print(all.price)
         let mut ws = ws;
         ws.reread_user_lists();
         assert_eq!(view_in(&ws, "all").len(), 4);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn database_scalars() {
+        let root = std::env::temp_dir().join(format!("cfx-sqlscalar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "db/fxmanifest.lua", "server_script 'server.lua'
+");
+        write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (
+  `name` VARCHAR(50) NOT NULL,
+  `price` DECIMAL(10,2) NOT NULL,
+  `stock` INT NULL,
+  PRIMARY KEY (`name`)
+);
+");
+        let src = "local price = MySQL.scalar.await('SELECT price FROM shop_items WHERE name = ?', { 'a' })
+local stock = MySQL.scalar.await('SELECT `stock` FROM shop_items', {})
+local n = MySQL.scalar.await('SELECT COUNT(*) FROM shop_items', {})
+local other = MySQL.scalar.await('SELECT a FROM unknown_table', {})
+local all = MySQL.scalar.await('SELECT * FROM shop_items', {})
+print(price:upper())
+if price then print(price:upper()) end
+print(n + 1)
+print(other:upper())
+local by = MySQL.scalar.await('SELECT COUNT(*) FROM shop_items GROUP BY stock', {})
+print(by + 1)
+";
+        write(&root, "db/server.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let server = root.join("db/server.lua");
+        let views = |n: &str| ws.type_views(&server, None, &local(&server, n));
+        assert_eq!(views("price"), ["string"]);
+        assert_eq!(views("stock"), ["number?"]);
+        assert_eq!(views("n"), ["number"]);
+        assert!(views("all").is_empty());
+        // With `cfx.strict`: no row gives nil, unless the query selects aggregates only.
+        let p = crate::parse(src);
+        let names = crate::names(&p, src);
+        let nil_lines = |config: &crate::lint::LintConfig| -> Vec<usize> {
+            crate::workspace::lint_file(&ws, &server, &p, src, &names, config)
+                .into_iter()
+                .filter(|l| l.code == "need-check-nil")
+                .map(|l| src[..usize::from(l.range.start())].matches('\n').count() + 1)
+                .collect()
+        };
+        assert!(nil_lines(&crate::lint::LintConfig::default()).is_empty());
+        assert_eq!(nil_lines(&crate::lint::LintConfig { strict: true, ..Default::default() }), [6]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

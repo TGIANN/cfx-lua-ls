@@ -40,6 +40,25 @@ impl Plugin for Oxmysql {
         if list { crate::sql_schema::rows_class(&row) } else { Some(row) }
     }
 
+    /// `MySQL.scalar.await('SELECT price FROM t ...')`: the column, nil when no
+    /// row matched; `COUNT(...)` of a query of aggregates only: a number.
+    fn scalar(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<crate::plugin::Scalar> {
+        use crate::plugin::Scalar;
+        if !matches!(callee, "MySQL.scalar.await" | "MySQL.Sync.fetchScalar") {
+            return None;
+        }
+        let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
+        let q = crate::util::unquote(&text[t.text_range()])?;
+        if lint::aggregates_only(q, part) {
+            let first = q.split_whitespace().nth(1)?.to_ascii_lowercase();
+            return first.starts_with("count(").then(|| Scalar::Type(crate::luacats::DocType::Name("number".into())));
+        }
+        if part {
+            return None;
+        }
+        crate::sql_schema::select_column(q).map(|(t, c)| Scalar::Column(t, c))
+    }
+
     /// `MySQL.query.await('SELECT ...')`: no row matched gives an empty list,
     /// unless the query selects aggregates only. Not for other statements
     /// (an `UPDATE` gives `{ affectedRows }`) or a query of no literal.

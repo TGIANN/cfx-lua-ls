@@ -25,6 +25,15 @@ pub struct Rule {
     pub doc: &'static str,
 }
 
+/// What a call gives from the first column of its query's first row.
+pub(crate) enum Scalar {
+    /// A column of a table (lower case) the workspace's `.sql` files may
+    /// create; nil when no row matched.
+    Column(String, String),
+    /// A type the query itself says (`SELECT COUNT(*) FROM t`: a number).
+    Type(crate::luacats::DocType),
+}
+
 /// A built-in plugin.
 pub(crate) trait Plugin: Send + Sync {
     /// The system's name (`ox_lib`, `tgiann-inventory`).
@@ -198,6 +207,12 @@ pub(crate) trait Plugin: Send + Sync {
     /// does not say (`cfx.strict` only): the callee's path as written, and
     /// the call.
     fn call_returns(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Vec<crate::luacats::DocType>> {
+        None
+    }
+
+    /// What a call gives from the first column of its query's first row
+    /// (`MySQL.scalar.await`): the callee's path as written, and the call.
+    fn scalar(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Scalar> {
         None
     }
 

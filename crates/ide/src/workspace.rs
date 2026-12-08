@@ -1385,6 +1385,21 @@ impl Workspace {
     /// The file defining a global, relative to the resource, when only files no
     /// script list loads define it for a file the manifest does load (a dynamic
     /// manifest or an import that defines it gives `None`).
+    /// The columns the workspace's `.sql` files give a table: the resource's
+    /// own file first, then by file, the same pick each time.
+    pub(crate) fn sql_columns(&self, table: &str, res: Option<usize>) -> Option<&[crate::sql_schema::Column]> {
+        let mut found = self.sql_tables.iter().filter_map(|(k, (r, ts))| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (Some(*r) != res, k, cs))).collect::<Vec<_>>();
+        found.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        found.first().map(|(_, _, cs)| cs.as_slice())
+    }
+
+    /// The type a file's database driver gives a column (see `sql_columns`);
+    /// none for a table or column no `.sql` file declares.
+    pub(crate) fn sql_column(&self, path: &Path, table: &str, column: &str) -> Option<crate::luacats::DocType> {
+        let res = self.files.get(&key(path)).and_then(|e| e.resource);
+        self.sql_columns(table, res)?.iter().find(|c| c.name.eq_ignore_ascii_case(column)).map(|c| c.ty.clone())
+    }
+
     pub fn unloaded_definer(&self, path: &Path, name: &str) -> Option<String> {
         let k = key(path);
         let entry = self.files.get(&k)?;
@@ -1606,6 +1621,7 @@ pub fn lint_file(
     let defined = |n: &str| ws.defined_elsewhere(path, n);
     let used = |n: &str| ws.used_elsewhere(path, n);
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
+    let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
@@ -1622,6 +1638,7 @@ pub fn lint_file(
         defined_elsewhere: &defined,
         used_elsewhere: &used,
         unloaded_definer: &unloaded,
+        sql_column: &sql_column,
         globals_unknown: info.globals_unknown,
         aliases: &aliases,
         classes: &classes,

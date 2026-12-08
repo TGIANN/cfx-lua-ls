@@ -375,6 +375,9 @@ pub struct Context<'a> {
     /// The resource-relative path of the file defining a global when only files no
     /// script list loads define it (`defined_elsewhere` counts them).
     pub unloaded_definer: &'a dyn Fn(&str) -> Option<String>,
+    /// The type the database driver gives a column of a table (lower case)
+    /// the workspace's `.sql` files create (`MySQL.scalar.await`).
+    pub sql_column: &'a dyn Fn(&str, &str) -> Option<crate::luacats::DocType>,
     /// `undefined-global` stays silent: the resource has escrow files or imports a
     /// file that is not in the workspace (they may define any global).
     pub globals_unknown: bool,
@@ -392,6 +395,7 @@ impl Default for Context<'_> {
     fn default() -> Self {
         static NO: fn(&str) -> bool = |_| false;
         static NONE: fn(&str) -> Option<String> = |_| None;
+        static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
         Context {
             side: FileSide::Unknown,
@@ -404,6 +408,7 @@ impl Default for Context<'_> {
             defined_elsewhere: &NO,
             used_elsewhere: &NO,
             unloaded_definer: &NONE,
+            sql_column: &NO_COLUMN,
             globals_unknown: false,
             aliases: &[],
             classes: &[],
@@ -500,7 +505,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_sql(self.ctx.sql_column)
         })
     }
 

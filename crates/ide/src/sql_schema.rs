@@ -189,6 +189,19 @@ fn split_top(list: &str) -> Vec<&str> {
     out
 }
 
+/// The table and column a plain `SELECT col FROM t` gives first (what
+/// `MySQL.scalar` returns); none for `SELECT *` or an expression.
+pub(crate) fn select_column(sql: &str) -> Option<(String, String)> {
+    let (table, fields) = parse_row_class(&select_row(sql)?)?;
+    let (_, column) = fields?.into_iter().next()?;
+    (!column.is_empty()).then_some((table, column))
+}
+
+/// The row class holding one column of a table, as its field of the same name.
+pub(crate) fn column_row(table: &str, column: &str) -> String {
+    format!("{ROW_CLASS}{table}:{column}={column}")
+}
+
 /// The list class of a row class.
 pub(crate) fn rows_class(row: &str) -> Option<String> {
     row.strip_prefix(ROW_CLASS).map(|r| format!("{ROWS_CLASS}{r}"))
@@ -242,6 +255,9 @@ mod tests {
         assert_eq!(select_row("SELECT a FROM t JOIN u ON t.id = u.id"), None);
         assert_eq!(select_row("SELECT a FROM t, u"), None);
         assert_eq!(select_row("SELECT a + 1 FROM t"), None);
+        assert_eq!(select_column("SELECT `Price`, name FROM Shop WHERE x = ?"), Some(("shop".into(), "Price".into())));
+        assert_eq!(select_column("SELECT * FROM shop"), None);
+        assert_eq!(select_column("SELECT COUNT(*) AS n FROM shop"), None);
         assert_eq!(select_row("SELECT (SELECT 1 FROM u) AS x FROM t"), None);
         assert_eq!(rows_element(&rows_class("sql.row:t:a=a").unwrap()).as_deref(), Some("sql.row:t:a=a"));
         assert_eq!(parse_row_class("sql.row:Users:a=b,c="), Some(("users".into(), Some(vec![("a".into(), "b".into()), ("c".into(), String::new())]))));

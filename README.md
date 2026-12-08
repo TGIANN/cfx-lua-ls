@@ -122,7 +122,8 @@ the row `MySQL.single.await('SELECT ...')` gives, and each row of
 the query selects (every column for `SELECT *`, the `AS` names too) and hover
 shows each one's Lua type as oxmysql hands it over (`DATETIME` a number of
 milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that
-may be `NULL`). Only a whole literal query from one table counts, and only
+may be `NULL`). `MySQL.scalar.await('SELECT price FROM ...')` takes the type of
+its column, and `SELECT COUNT(*)` is a number. Only a whole literal query from one table counts, and only
 `CREATE TABLE` in a `.sql` file inside a resource (not `ALTER TABLE ... ADD`);
 a column read that the query does not select is not reported.
 

@@ -797,6 +797,14 @@ impl Builder<'_> {
                     if let Some(c) = crate::plugins::ALL.iter().find_map(|p| p.row_class(&path, e, self.text)) {
                         return Ref::Doc(crate::luacats::DocType::Name(c));
                     }
+                    // The first column of the first row (`MySQL.scalar.await`).
+                    match crate::plugins::ALL.iter().find_map(|p| p.scalar(&path, e, self.text)) {
+                        Some(crate::plugin::Scalar::Column(t, c)) => {
+                            return Ref::Field(Box::new(Ref::Doc(crate::luacats::DocType::Name(crate::sql_schema::column_row(&t, &c)))), c);
+                        }
+                        Some(crate::plugin::Scalar::Type(t)) => return Ref::Doc(t),
+                        None => {}
+                    }
                 }
                 if let Some(event) = self
                     .callback(e, &callee, false)

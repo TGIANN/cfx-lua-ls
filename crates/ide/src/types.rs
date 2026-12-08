@@ -196,6 +196,9 @@ fn numeric(t: &T) -> Option<bool> {
     }
 }
 
+/// The type of a column of a table (lower case), given the table and column.
+pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
+
 struct Infer<'a> {
     text: &'a str,
     names: &'a Names,
@@ -211,6 +214,8 @@ struct Infer<'a> {
     /// writes it (`UiUtility.sendNui`, `Obj:m`): `---@overload`s first, the
     /// function itself last, shaped for that call (`self` added or dropped).
     ext_calls: HashMap<String, Vec<FunType>>,
+    /// The type of a column of a table the workspace's `.sql` files create.
+    sql_column: Option<&'a SqlColumn<'a>>,
     aliases: HashMap<String, T>,
     /// `---@alias Callback<T> ...`: `T`.
     alias_generics: HashMap<String, Vec<String>>,
@@ -722,6 +727,12 @@ impl<'a> FileTypes<'a> {
         for (n, t) in ext {
             self.inf.aliases.entry(n.clone()).or_insert_with(|| t.clone());
         }
+        self
+    }
+
+    /// The column types of the workspace's `.sql` files (`MySQL.scalar.await`).
+    pub(crate) fn with_sql(mut self, column: &'a SqlColumn<'a>) -> FileTypes<'a> {
+        self.inf.sql_column = Some(column);
         self
     }
 
@@ -3956,7 +3967,7 @@ impl<'a> Infer<'a> {
         }
         let (mut aliases, alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), sql_column: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
@@ -7486,15 +7497,21 @@ impl<'a> Infer<'a> {
             return rets;
         }
         // `cfx.strict`: a system's function whose code does not say (a plugin's).
-        if self.ts_strict.get()
-            && global
-            && callee.kind() == INDEX_EXPR
-            && let Some(rets) = {
-                let path: String = self.text[callee.text_range()].split_whitespace().collect();
-                crate::plugins::ALL.iter().find_map(|p| p.call_returns(&path, call, self.text))
+        if self.ts_strict.get() && global && callee.kind() == INDEX_EXPR {
+            let path: String = self.text[callee.text_range()].split_whitespace().collect();
+            if let Some(rets) = crate::plugins::ALL.iter().find_map(|p| p.call_returns(&path, call, self.text)) {
+                return rets;
             }
-        {
-            return rets;
+            // The first column of the first row: nil when no row matched.
+            match crate::plugins::ALL.iter().find_map(|p| p.scalar(&path, call, self.text)) {
+                Some(crate::plugin::Scalar::Type(t)) => return vec![t],
+                Some(crate::plugin::Scalar::Column(table, column)) => {
+                    if let Some(t) = self.sql_column.and_then(|f| f(&table, &column)) {
+                        return vec![if matches!(t, T::Optional(_)) { t } else { T::Optional(Box::new(t)) }];
+                    }
+                }
+                None => {}
+            }
         }
         // `---@class A` / `---@overload fun(): self` on the local `A`, called.
         if let Some(rets) = self.class_call_returns(&callee) {

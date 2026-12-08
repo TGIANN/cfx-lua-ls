@@ -77,7 +77,9 @@ of aggregates only (`SELECT COUNT(*) FROM t`, no `GROUP BY`) always gives a
 row. The list `MySQL.query.await('SELECT ...')` gives may be empty, so
 `rows[1].name` and `local row = rows[1]` before `row.name` ask for a check too,
 unless an earlier condition tests `rows[1]` or the list (`#rows == 0`,
-`next(rows)`, any call given it). A rule's own `diagnostics.severity`,
+`next(rows)`, any call given it). `MySQL.scalar.await('SELECT price FROM t')`
+gives the column's type or nil; `SELECT COUNT(*)` with no `GROUP BY` always
+gives a number. A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
 ## `cfx.noUncheckedIndexedAccess`
