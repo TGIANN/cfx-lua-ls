@@ -175,6 +175,9 @@ fn native_handle_kinds() {
     // On the server a player is a source: not a handle kind.
     let f = run("local ped = GetPlayerPed(source)\nlocal v = GetVehiclePedIsIn(ped, false)\nSetPedArmour(v, 100)\nSetPedArmour(ped, 1)\n", &server);
     assert_eq!(only(&f, "param-type-mismatch"), ["v"]);
+    // Network and server ids.
+    let f = run("local veh = GetVehiclePedIsIn(PlayerPedId(), false)\nlocal net = VehToNet(veh)\nIsVehicleDamaged(net)\nIsVehicleDamaged(NetToVeh(net))\nNetworkGetEntityFromNetworkId(veh)\nNetworkGetEntityFromNetworkId(net)\nGetPlayerPed(GetPlayerServerId(PlayerId()))\nGetPlayerFromServerId(PlayerId())\nGetPlayerFromServerId(GetPlayerServerId(PlayerId()))\nlocal function f(vehicle) local vehicle = NetworkGetEntityFromNetworkId(vehicle) return vehicle end\n", &client);
+    assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
 #[test]
@@ -268,26 +271,6 @@ MySQL.query('SELECT * FROM t WHERE id = ' .. id)
 ",
     );
     assert_eq!(only(&f, "security/sql-concatenation"), ["id", "name", "a", "pat"]);
-}
-
-#[test]
-fn handle_kind() {
-    let src = "local npc = CreatePed(4, 0, 0.0, 0.0, 0.0, 0.0, true, true)
-local vehicle = GetVehiclePedIsIn(npc, false)
-TaskWanderStandard(vehicle, 10.0, 10)
-TaskWanderStandard(npc, 10.0, 10)
-SetVehicleEngineOn(npc, true, true, false)
-SetVehicleEngineOn(vehicle, true, true, false)
-local e = GetVehiclePedIsIn(npc, false)
-e = PlayerPedId()
-TaskWanderStandard(e, 10.0, 10)
-local function wrap() return 1 end
-local w = wrap()
-TaskWanderStandard(w, 10.0, 10)
-";
-    let ctx = Context { side: FileSide::Client, ..Context::default() };
-    let f = run(src, &ctx);
-    assert_eq!(only(&f, "fivem/handle-kind"), ["vehicle", "npc"], "{f:?}");
 }
 
 #[test]

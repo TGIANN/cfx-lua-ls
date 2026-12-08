@@ -152,7 +152,6 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/nui-callback-reply", Some(Severity::Warning)),
     ("fivem/event-argument-field", Some(Severity::Warning)),
     ("fivem/sql-parameter-count", Some(Severity::Warning)),
-    ("fivem/handle-kind", Some(Severity::Warning)),
     ("fivem/enhanced-only-native", Some(Severity::Warning)),
     ("fivem/backtick-hash", Some(Severity::Warning)),
     ("fivem/gethashkey", Some(Severity::Information)),

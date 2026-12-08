@@ -337,10 +337,6 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("fivem/readdir-pairs", "`pairs(io.readdir(...))`: `io.readdir` returns a handle; iterate it with `:lines()`."),
     ("fivem/sandbox-setlocale", "`os.setlocale` cannot change the locale in the FiveM sandbox."),
     (
-        "fivem/handle-kind",
-        "A local set once from a native that gives one kind of entity (`GetVehiclePedIsIn`: a vehicle), passed to a native's parameter named for another kind (`TaskWanderStandard(vehicle, ...)` takes a ped).",
-    ),
-    (
         "fivem/sql-parameter-count",
         "A literal query of a database call whose `?` placeholders do not match the values given as a list (`'... a = ? AND b = ?', { a }`): missing ones are sent as NULL, more values than placeholders make the call fail.",
     ),

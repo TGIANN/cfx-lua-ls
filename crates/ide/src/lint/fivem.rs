@@ -124,7 +124,6 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             call(l, n);
             sql_concatenation(l, n);
             sql_parameter_count(l, n);
-            handle_kind(l, n);
         }
         METHOD_CALL_EXPR => {
             sql_concatenation(l, n);
@@ -276,7 +275,9 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
 
 /// param-type-mismatch on a native: a handle of one kind given where the
 /// native takes another (`SetPedArmour(GetVehiclePedIsIn(ped), 100)`,
-/// `GetEntityCoords(PlayerId())`), the kinds from docs.fivem.net's data. The
+/// `GetEntityCoords(PlayerId())`), the kinds from docs.fivem.net's data, plus
+/// network ids and server ids by the natives' names (`IsVehicleDamaged(VehToNet(v))`,
+/// `GetPlayerPed(GetPlayerServerId(p))`). The
 /// value is a native's call, or a local set once from one; a ped, vehicle or
 /// object fits an entity and an entity may be any of them.
 fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
@@ -285,17 +286,17 @@ fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
     }
     let Some(side) = handle_side(l) else { return };
     let facts = crate::library::native_facts();
-    let Some(kinds) = facts.handle_kinds(path, side) else { return };
-    if own_global(l, path) {
-        return;
-    }
+    let kinds = facts.handle_kinds(path, side).unwrap_or_default();
     let lib = library();
     let params = lib.get(path).iter().find(|i| i.origin == Origin::Native && i.function).map(|i| lib.params(i)).unwrap_or_default();
+    if (kinds.is_empty() && !params.iter().any(|(n, _)| id_param(n, side).is_some())) || own_global(l, path) {
+        return;
+    }
     for (i, arg) in args.iter().enumerate() {
         if arg.kind() == VARARG_EXPR {
             return;
         }
-        let Some(want) = kinds.get(i + 1).copied().flatten() else { continue };
+        let Some(want) = kinds.get(i + 1).copied().flatten().or_else(|| params.get(i).and_then(|(n, _)| id_param(n, side))) else { continue };
         let Some((got, from)) = handle_of(l, arg, side) else { continue };
         let fits = got == want || (want == "Entity" && ENTITIES.contains(&got)) || (got == "Entity" && ENTITIES.contains(&want));
         if !fits {
@@ -303,9 +304,38 @@ fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
             l.push(
                 "param-type-mismatch",
                 arg.text_range(),
-                format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`): `{from}` returns a {} handle.", got.to_lowercase()),
+                format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`): `{from}` returns a {}.", kind_words(got)),
             );
         }
+    }
+}
+
+/// The kind a native's parameter takes by its name, for the ids the handle
+/// data leaves out: a network id (`netId`, `netHandle`) or, on the client, a
+/// player's server id (`serverId`).
+fn id_param(name: &str, side: Side) -> Option<&'static str> {
+    match name.trim_end_matches('?').to_ascii_lowercase().as_str() {
+        "netid" | "nethandle" | "networkid" => Some("NetId"),
+        "serverid" if side == Side::Client => Some("ServerId"),
+        _ => None,
+    }
+}
+
+/// The id a native returns, for the ones the handle data leaves out.
+fn id_return(name: &str, side: Side) -> Option<&'static str> {
+    match name {
+        "NetworkGetNetworkIdFromEntity" | "VehToNet" | "PedToNet" | "ObjToNet" => Some("NetId"),
+        "GetPlayerServerId" if side == Side::Client => Some("ServerId"),
+        _ => None,
+    }
+}
+
+/// A kind in words: `a ped handle`, `a network id`.
+fn kind_words(kind: &str) -> String {
+    match kind {
+        "NetId" => "network id".to_string(),
+        "ServerId" => "player's server id".to_string(),
+        k => format!("{} handle", k.to_lowercase()),
     }
 }
 
@@ -340,7 +370,7 @@ fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, St
     if crate::api::name_target(l.names, callee.text_range()) != Some(Target::Global) {
         return None;
     }
-    let kind = crate::library::native_facts().handle_kinds(name, side)?.first().copied().flatten()?;
+    let kind = crate::library::native_facts().handle_kinds(name, side).and_then(|k| k.first().copied().flatten()).or_else(|| id_return(name, side))?;
     if own_global(l, name) {
         return None;
     }
@@ -593,60 +623,6 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
         format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the missing ones are sent as NULL.")
     };
     l.push("fivem/sql-parameter-count", values.text_range(), message);
-}
-
-/// fivem/handle-kind: a local holding what a native gives as one kind of
-/// entity (`local vehicle = GetVehiclePedIsIn(ped, false)`), set once, passed
-/// to a native's parameter named for another kind (`TaskWanderStandard(vehicle,
-/// ...)` takes a `ped`). Natives type every handle as an integer; their names
-/// say the kind.
-fn handle_kind(l: &mut Linter, call: &SyntaxNode) {
-    fn kind(name: &str) -> Option<&'static str> {
-        Some(match name {
-            "PlayerPedId" | "GetPlayerPed" | "CreatePed" | "CreatePedInsideVehicle" | "ClonePed" | "GetPedInVehicleSeat" => "ped",
-            "GetVehiclePedIsIn" | "GetVehiclePedIsUsing" | "GetVehiclePedIsTryingToEnter" | "GetLastDrivenVehicle" | "CreateVehicle" => "vehicle",
-            "CreateObject" | "CreateObjectNoOffset" => "object",
-            _ => return None,
-        })
-    }
-    fn wanted(param: &str) -> Option<&'static str> {
-        Some(match param.to_ascii_lowercase().as_str() {
-            "ped" => "ped",
-            "vehicle" | "veh" => "vehicle",
-            "object" | "obj" => "object",
-            _ => return None,
-        })
-    }
-    let Some(callee) = l.callee(call) else { return };
-    let lib = crate::library::library();
-    let Some(item) = lib.get(&callee).iter().find(|i| i.function && i.origin == crate::library::Origin::Native && (i.game == Game::Any || i.game == l.ctx.game)) else { return };
-    let params = lib.params(item);
-    let Some(root) = call.ancestors().last() else { return };
-    for (i, arg) in Linter::args(call).iter().enumerate() {
-        let Some(want) = params.get(i).and_then(|(n, _)| wanted(n)) else { continue };
-        if arg.kind() != NAME_EXPR {
-            continue;
-        }
-        let Some(t) = arg.first_token() else { continue };
-        let Some(&(Target::Decl(d), _)) = l.refs.get(&t.text_range().start()) else { continue };
-        let decl = &l.names.decls[d];
-        let Some(stat) = root.covering_element(decl.owner).into_node().filter(|s| s.kind() == LOCAL_STAT) else { continue };
-        let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
-        let Some(at) = names.iter().position(|n| n.text_range().contains_range(decl.range)) else { continue };
-        let Some(value) = values.get(at).filter(|v| v.kind() == CALL_EXPR && names.len() == 1) else { continue };
-        let Some(origin) = l.callee(value) else { continue };
-        let Some(got) = kind(&origin) else { continue };
-        // Set once: no write after the declaration.
-        if got != want && !l.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access != Access::Read) {
-            let param = &params[i].0;
-            l.push(
-                "fivem/handle-kind",
-                arg.text_range(),
-                format!("`{}` holds a {got} (`{origin}`), but `{callee}` takes a {want} here (`{param}`).", l.src(arg.text_range())),
-            );
-        }
-    }
 }
 
 /// A string literal's contents.
