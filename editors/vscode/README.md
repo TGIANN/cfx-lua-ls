@@ -31,7 +31,7 @@ QBCore, Qbox and ESX. Written in Rust.
   with their parameters and docs; go-to-definition opens them, from Lua and
   from TypeScript resources alike. Event names complete inside
   `TriggerServerEvent('` and jump to their handlers.
-- **NUI pages.** A TypeScript `ui_page` is read: Lua's `SendNUIMessage` actions,
+- **NUI pages.** A TypeScript or React `ui_page` is read: Lua's `SendNUIMessage` actions,
   their data and `RegisterNUICallback` names are checked against it, complete
   from it and jump to it.
 - **ai-lib aware.** `aiLib.` lists the modules of the file's side, a module of

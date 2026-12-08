@@ -103,8 +103,9 @@ offers the workspace's event names, and go-to-definition jumps from a trigger to
 its handlers. A trigger that sends more arguments than its handlers take, or
 fewer than they require, is reported.
 
-**NUI.** When the resource's `ui_page` is a TypeScript project, the Lua side is
-checked against it: an action the page has no listener for, data its listener's
+**NUI.** When the resource's `ui_page` is a TypeScript or React project (with
+`fivem-nui-react`'s hooks, the boilerplate's or `fivem-nui-react-lib`'s; more by
+plugin), the Lua side is checked against it: an action the page has no listener for, data its listener's
 type does not take, a callback the page never calls. Inside
 `SendNUIMessage({ action = '` (or a function sending its parameters that way)
 and `RegisterNUICallback('` the page's names complete; inside `data = {` the

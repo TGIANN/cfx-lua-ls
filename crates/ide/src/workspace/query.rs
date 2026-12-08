@@ -3983,6 +3983,53 @@ RegisterNUICallback('raedy', function(_, cb) cb('ok') end)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A JavaScript page with the built-in `fivem-nui-react-lib`: the name is
+    /// the listener's second string (`useNuiEvent('app', 'x', ...)`), the
+    /// message's key `method`, the requests `send` from `useNuiRequest()` and
+    /// `useNuiCallback('app', 'x', ...)` (what it sends is not read). A
+    /// page that does not import the library is not its own (`send` is no
+    /// request there).
+    #[test]
+    fn nui_page_of_the_react_lib_in_javascript() {
+        let root = std::env::temp_dir().join(format!("cfx-nui-lib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'ui/build/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/ui/package.json", r#"{ "dependencies": { "fivem-nui-react-lib": "^2.3.13" } }"#);
+        write(
+            &root,
+            "app/ui/src/App.jsx",
+            "import { useNuiEvent, useNuiRequest, useNuiCallback } from 'fivem-nui-react-lib';\nexport default function App() {\n  const { send } = useNuiRequest();\n  const [refresh] = useNuiCallback('app-main', 'refresh', (r) => {});\n  useNuiEvent('app-main', 'open', (d) => {});\n  socket.send('x');\n  return <button onClick={() => send('close', { id: 1 })} />;\n}\n",
+        );
+        write(&root, "app/ui/build/index.js", "useNuiEvent('app-main','built',()=>{})");
+        let text = "SendNUIMessage({ app = 'app-main', method = 'opne', data = {} })
+SendNUIMessage({ app = 'app-main', method = 'open', data = {} })
+RegisterNUICallback('close', function(data, cb) print(data.id, data.idd) cb('ok') end)
+RegisterNUICallback('clsoe', function(_, cb) cb('ok') end)
+RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
+";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-callback-field idd", "fivem/nui-callback-uncalled 'clsoe'"], "{found:?}");
+        // Without the import, the page is not the library's: nothing is read.
+        write(
+            &root,
+            "app/ui/src/App.jsx",
+            "export default function App() {\n  useNuiEvent('app-main', 'open', (d) => {});\n  send('close');\n}\n",
+        );
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
+        assert!(!found.iter().any(|l| l.code.starts_with("fivem/nui-")), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn net_events_only_fired_by_the_server() {
         let root = std::env::temp_dir().join(format!("cfx-netev-{}", std::process::id()));

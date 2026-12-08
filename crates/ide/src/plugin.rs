@@ -462,6 +462,15 @@ pub struct NuiPage {
     pub reply: Option<u8>,
     /// Which type argument of the request is the data it sends.
     pub sent: Option<u8>,
+    /// Which string argument of the listener is the name (`listen(app, 'x',
+    /// handler)`: 1).
+    pub name_arg: u8,
+    /// The hooks come from `package` only: a page none of whose files imports
+    /// the listener from it is not this library's.
+    pub imported: bool,
+    /// Other calls that reach a callback, with which string argument is its
+    /// name (`useCallback(app, 'x', handler)`: 1); what they send is not read.
+    pub other_requests: Vec<(String, u8)>,
 }
 
 /// `"model"`, `"weapon"`... in `assetCalls` / `assetMethods`.
@@ -725,13 +734,22 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                             package: s("package"),
                             reply: spec.get("replyType").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()),
                             sent: spec.get("dataType").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()),
+                            name_arg: spec.get("nameArg").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()).unwrap_or(0),
+                            imported: spec.get("imported").and_then(Value::as_bool).unwrap_or(false),
+                            other_requests: spec
+                                .get("otherRequests")
+                                .and_then(Value::as_object)
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|(k, v)| Some((k.clone(), u8::try_from(v.as_u64()?).ok()?)))
+                                .collect(),
                         };
                         if !out.nui_pages.contains(&page) {
                             out.nui_pages.push(page);
                         }
                     }
                 }
-                None => bad("nuiPages: a list of { listen, request, action, data, package, replyType, dataType }".to_string()),
+                None => bad("nuiPages: a list of { listen, request, action, data, package, replyType, dataType, nameArg, imported, otherRequests }".to_string()),
             },
             "netArgSinks" => match value.as_array() {
                 Some(list) => out.net_arg_sinks.extend(list.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase)),

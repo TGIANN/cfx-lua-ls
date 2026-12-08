@@ -386,6 +386,12 @@ fn is_ts(name: &str) -> bool {
     n.ends_with(".ts") || n.ends_with(".tsx") || n.ends_with(".mts") || n.ends_with(".cts")
 }
 
+/// A TypeScript source, or another source a NUI page may hold.
+fn is_ts_or_page(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    is_ts(&n) || [".js", ".jsx", ".vue", ".svelte"].iter().any(|e| n.ends_with(e))
+}
+
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -808,7 +814,7 @@ impl Workspace {
             self.rescan();
             return true;
         }
-        if is_ts(&path.to_string_lossy()) {
+        if is_ts_or_page(&path.to_string_lossy()) {
             return self.update_ts(path);
         }
         let k = key(path);
@@ -926,7 +932,7 @@ impl Workspace {
         // resource's own holds the resource's other sources too).
         let mut page_changed = false;
         if let Some(page) = self.resources[id].nui.as_ref().map(|n| n.root.clone())
-            && path.starts_with(&page)
+            && path.strip_prefix(&page).is_ok_and(nui::is_source)
         {
             let index = nui::index(&page, &self.plugins.data.nui_pages);
             let r = &mut self.resources[id];

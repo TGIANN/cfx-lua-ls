@@ -68,6 +68,14 @@ pub(crate) enum Payload {
 /// Folders of the page that hold no sources.
 const SKIP: &[&str] = &["node_modules", ".git", "dist", "build", "out", "public", ".vite", "coverage"];
 
+/// Whether a file of the page (its path inside the page) is one `index`
+/// reads: a source outside the build and package folders.
+pub(crate) fn is_source(rel: &Path) -> bool {
+    let name = rel.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    [".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte"].iter().any(|e| name.ends_with(e))
+        && !rel.components().any(|c| SKIP.contains(&c.as_os_str().to_string_lossy().to_ascii_lowercase().as_str()))
+}
+
 /// The project folder of the page a `ui_page` path names: the closest folder
 /// holding `package.json`, inside the resource.
 pub(crate) fn page_root(resource: &Path, ui_page: &str) -> Option<PathBuf> {
@@ -112,6 +120,15 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
 
 fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bool) -> NuiIndex {
     let mut out = NuiIndex { root: root.to_path_buf(), page: Some(page.clone()), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
+    // The library's own hooks only: imported from it (when the plugin says
+    // so), and not a listener of the same name from another package.
+    let local = |src: &str| src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/');
+    let sources: Vec<&str> = texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s)).collect();
+    if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
+        || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
+    {
+        return out;
+    }
     let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
@@ -147,8 +164,8 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     out
 }
 
-/// The page's TypeScript files; `unread`: it has sources this does not read
-/// (`.vue`, `.svelte`, JavaScript under `src`).
+/// The page's TypeScript files (and JavaScript under `src`); `unread`: it has
+/// sources this does not read (`.vue`, `.svelte`).
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_src: bool) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -158,11 +175,11 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_
             if depth < 12 && !SKIP.contains(&name.as_str()) {
                 walk(&path, out, unread, depth + 1, in_src || name == "src");
             }
-        } else if name.ends_with(".ts") || name.ends_with(".tsx") {
+        } else if name.ends_with(".ts") || name.ends_with(".tsx") || (in_src && (name.ends_with(".js") || name.ends_with(".jsx"))) {
             if !name.contains(".test.") && !name.contains(".spec.") && !name.contains(".config.") {
                 out.push(path);
             }
-        } else if name.ends_with(".vue") || name.ends_with(".svelte") || (in_src && (name.ends_with(".js") || name.ends_with(".jsx"))) {
+        } else if name.ends_with(".vue") || name.ends_with(".svelte") {
             *unread = true;
         }
     }
@@ -211,15 +228,6 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
     if hook && ![format!(".data.{data}"), format!("{data} }} = event.data"), format!("{data}}} = event.data")].iter().any(|p| text.contains(p.as_str())) {
         out.payload_known = false;
     }
-    // A listener of the same name from another package.
-    let local = |src: &str| src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/');
-    if let Some(src) = imported_from(text, listen)
-        && !local(src)
-        && page.package.as_deref().is_some_and(|p| p != src)
-    {
-        out.handlers_known = false;
-        out.payload_known = false;
-    }
     tokens(text, |t| {
         let Tok::Word { word, end, prev, prev_word, .. } = t else { return };
         if prev == b'.' && !matches!(word, "post" | "onmessage" | "addEventListener") {
@@ -231,7 +239,7 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     decls.entry(name).and_modify(|d| *d = None).or_insert(Some(decl));
                 }
             }
-            w if (w == listen || w == request) && prev_word != "function" => {
+            w if (w == listen || w == request || page.other_requests.iter().any(|(r, _)| r == w)) && prev_word != "function" => {
                 // `listen<T>(` / `request<T>(`: a call (not the import or the
                 // definition).
                 let Some(mut at) = next_char(b, end) else { return };
@@ -245,7 +253,23 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                 if b[at] != b'(' {
                     return;
                 }
-                let Some((name, start, after)) = string_arg(text, at + 1) else {
+                // The strings before the name (`listen('app', 'x', ...)`).
+                let mut first = at + 1;
+                let other = page.other_requests.iter().find(|(r, _)| r == w).map(|(_, n)| *n);
+                for _ in 0..if w == listen { page.name_arg } else { other.unwrap_or(0) } {
+                    match string_arg(text, first).and_then(|(_, _, a)| next_char(b, a)).filter(|&j| b[j] == b',') {
+                        Some(j) => first = j + 1,
+                        None => {
+                            if w == listen {
+                                out.handlers_known = false;
+                            } else {
+                                out.calls_known = false;
+                            }
+                            return;
+                        }
+                    }
+                }
+                let Some((name, start, after)) = string_arg(text, first) else {
                     if w == listen {
                         out.handlers_known = false;
                     } else {
@@ -253,11 +277,12 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     }
                     return;
                 };
-                if w == request {
+                if w != listen {
                     let generics = generic.as_deref().map(|g| split_top(g).into_iter().map(|t| t.trim().to_string()).collect()).unwrap_or_default();
-                    let data = payload(text, after);
+                    let data = if other.is_some() { Payload::Unknown } else { payload(text, after) };
                     let then = matching(b, at, b'(', b')').and_then(|c| next_char(b, c + 1)).is_some_and(|j| b[j] == b'.');
-                    let used = then || matches!(prev_word, "await" | "return" | "yield") || (prev_word.is_empty() && matches!(prev, b'=' | b'(' | b',' | b':' | b'?' | b'[' | b'>' | b'&' | b'|'));
+                    let used = other.is_none()
+                        && (then || matches!(prev_word, "await" | "return" | "yield") || (prev_word.is_empty() && matches!(prev, b'=' | b'(' | b',' | b':' | b'?' | b'[' | b'>' | b'&' | b'|')));
                     out.requests.entry(name).or_default().push(Request { file: file.to_path_buf(), offset: start as u32, generics, data, reply: None, sent: None, used });
                     return;
                 }

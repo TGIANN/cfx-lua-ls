@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "fivem-nui-react-lib",
+  "description": "The NUI page hooks of fivem-nui-react-lib: useNuiEvent('app', 'x', handler) gets the data of the message { app = 'app', method = 'x', data = ... }; send('x', data) from useNuiRequest() and useNuiCallback('app', 'x', handler) call RegisterNUICallback('x').",
+  "nuiPages": [
+    {
+      "listen": "useNuiEvent",
+      "request": "send",
+      "action": "method",
+      "data": "data",
+      "package": "fivem-nui-react-lib",
+      "nameArg": 1,
+      "imported": true,
+      "otherRequests": { "useNuiCallback": 1 }
+    }
+  ]
+}
