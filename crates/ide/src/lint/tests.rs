@@ -1913,11 +1913,11 @@ print(math.floor([[ab]]), math.floor([==[12]==]))
 ---@type string|boolean
 local sb = ''
 print(math.floor(sb))
-print(math.floor('0x10'), math.floor([=[ 0x10 ]=]), math.floor('inf'))
+print(math.floor('0x10'), math.floor([=[ 0x10 ]=]), math.floor('inf'), math.floor('--5'))
 ";
     // A string where a number is taken counts as that number by default,
     // also in a union and when it would bind a generic (`math.max`).
-    assert_eq!(only(&codes(src), "param-type-mismatch"), ["'x'", "5", "5", "[[ab]]", "sb", "'inf'"]);
+    assert_eq!(only(&codes(src), "param-type-mismatch"), ["'x'", "5", "5", "[[ab]]", "sb", "'inf'", "'--5'"]);
     // The message names the argument's own type, not the number it counts as.
     let (p, n) = (crate::parse(src), crate::names(&crate::parse(src), src));
     let d = lint(&p, src, &n, &Context::default());
@@ -1926,7 +1926,7 @@ print(math.floor('0x10'), math.floor([=[ 0x10 ]=]), math.floor('inf'))
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
     // With `cfx.strict` the string itself is the argument that does not fit.
-    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'", "hour", "n", "[[ab]]", "[==[12]==]", "sb", "'0x10'", "[=[ 0x10 ]=]", "'inf'"], "{f:?}");
+    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'", "hour", "n", "[[ab]]", "[==[12]==]", "sb", "'0x10'", "[=[ 0x10 ]=]", "'inf'", "'--5'"], "{f:?}");
 }
 
 #[test]

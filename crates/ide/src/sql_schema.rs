@@ -71,7 +71,7 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
         }
         // `ALTER [ONLINE | IGNORE] TABLE [IF EXISTS] t`.
         let (mut start, mut w) = word(from);
-        if matches!(w, "online" | "ignore") {
+        while matches!(w, "online" | "ignore") {
             (start, w) = word(start);
         }
         if w != "table" {
@@ -97,7 +97,13 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
             let lower: Vec<String> = words.iter().map(|w| w.to_ascii_lowercase()).collect();
             // The clause's keyword: its first word, after the table's name in
             // the first clause (not a word of a `COMMENT 'we change it'`).
-            let k = usize::from(n == 0);
+            let k = match (n, lower.get(1).map(String::as_str)) {
+                // `ALTER TABLE t [WAIT n | NOWAIT] ADD ...`.
+                (0, Some("nowait")) => 2,
+                (0, Some("wait")) => 3,
+                (0, _) => 1,
+                _ => 0,
+            };
             let at = |w: &str| (lower.get(k).is_some_and(|x| x == w)).then_some(k);
             let skip = |mut i: usize, opt: &[&str]| {
                 if lower.get(i..i + opt.len()).is_some_and(|ws| ws.iter().zip(opt).all(|(a, b)| a == b)) {
@@ -463,7 +469,7 @@ mod column_tests {
         assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["users:id", "alter:users:skin,sex"]);
         assert_eq!(column_uses("SELECT a FROM t WHERE id IN (SELECT id FROM u)"), None);
         // The names a column takes by `RENAME COLUMN`, `CHANGE` and a list in `ADD (...)`.
-        let t = super::tables("ALTER TABLE users RENAME COLUMN firstname TO first_name;\nALTER TABLE users CHANGE COLUMN IF EXISTS position positions LONGTEXT;\nALTER TABLE users ADD (jobs LONGTEXT, `skin` LONGTEXT, PRIMARY KEY (id));\nAlter Table IF EXISTS shops ADD COLUMN levels INT COMMENT 'we change this', MODIFY rank INT COMMENT 'add later';\nALTER ONLINE TABLE cars ADD models INT;\nALTER IGNORE TABLE cars ADD plates INT;\nALTER\nTABLE  IF  EXISTS cars ADD grades INT;\nSELECT altered FROM t;");
-        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["alter:users:first_name", "alter:users:positions", "alter:users:jobs,skin", "alter:shops:levels", "alter:cars:models", "alter:cars:plates", "alter:cars:grades"]);
+        let t = super::tables("ALTER TABLE users RENAME COLUMN firstname TO first_name;\nALTER TABLE users CHANGE COLUMN IF EXISTS position positions LONGTEXT;\nALTER TABLE users ADD (jobs LONGTEXT, `skin` LONGTEXT, PRIMARY KEY (id));\nAlter Table IF EXISTS shops ADD COLUMN levels INT COMMENT 'we change this', MODIFY rank INT COMMENT 'add later';\nALTER ONLINE TABLE cars ADD models INT;\nALTER IGNORE TABLE cars ADD plates INT;\nALTER\nTABLE  IF  EXISTS cars ADD grades INT;\nALTER ONLINE IGNORE TABLE cars ADD flags INT;\nALTER TABLE cars WAIT 5 ADD waited INT;\nALTER TABLE cars NOWAIT ADD now INT;\nSELECT altered FROM t;");
+        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["alter:users:first_name", "alter:users:positions", "alter:users:jobs,skin", "alter:shops:levels", "alter:cars:models", "alter:cars:plates", "alter:cars:grades", "alter:cars:flags", "alter:cars:waited", "alter:cars:now"]);
     }
 }

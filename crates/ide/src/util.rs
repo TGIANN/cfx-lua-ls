@@ -82,8 +82,9 @@ pub(crate) fn named_fields(table: &SyntaxNode) -> Vec<(String, SyntaxNode)> {
 /// around it, never `inf` or `nan`.
 pub(crate) fn lua_number(s: &str) -> bool {
     let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c'));
+    // One sign at most.
     let t = t.strip_prefix(['-', '+']).unwrap_or(t);
-    if t.contains(['n', 'N']) {
+    if t.starts_with(['-', '+']) || t.contains(['n', 'N']) {
         return false;
     }
     let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) else { return t.parse::<f64>().is_ok() };
