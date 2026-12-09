@@ -210,8 +210,8 @@ fn stats(block: &SyntaxNode) -> Vec<SyntaxNode> {
 }
 
 /// unreachable-code: the statements of a function (or the file) after an `if`
-/// whose every branch returns, a `do` block that returns, or a `while true`
-/// loop that never breaks. Unlike LuaLS, a `return` inside a `for` or `while`
+/// whose every branch returns, a `do` block that returns, a call of `error` or
+/// `os.exit`, or a `while true` loop that never breaks. Unlike LuaLS, a `return` inside a `for` or `while`
 /// loop does not count (the loop may not run).
 fn unreachable(l: &mut Linter, block: &SyntaxNode) {
     let stats = stats(block);
@@ -237,6 +237,11 @@ fn exits(stat: &SyntaxNode) -> bool {
             stat.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(block_exits)
         }
         DO_STAT | REPEAT_STAT => stat.children().find(|b| b.kind() == BLOCK).is_some_and(|b| block_exits(&b)),
+        // `error('x')`, `os.exit()`: the function never returns.
+        CALL_STAT => stat.first_child().filter(|c| c.kind() == CALL_EXPR).and_then(|c| c.first_child()).is_some_and(|callee| {
+            let t = callee.text().to_string();
+            t == "error" || t == "os.exit"
+        }),
         WHILE_STAT => {
             let cond = stat.children().find(|c| c.kind() != BLOCK);
             let body = stat.children().find(|c| c.kind() == BLOCK);

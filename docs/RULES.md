@@ -72,7 +72,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `newline-call` | a line starting with `(` continues the previous line as a call | W | |
 | `count-down-loop` | `for i = 10, 1` without a negative step | W | |
 | `deprecated` | a field, global or export whose definition in the workspace is marked `---@deprecated`; the message carries the definition's advice (Qbox's qb bridge marks its old API this way); with `cfx.lualsCompat` also a library global of another Lua version (`unpack`, kept by CfxLua). In the resource that holds the definition it is a hint, still struck through, not a warning (ox_lib still uses the `lib.vehicle` it deprecates for others) | W | |
-| `unreachable-code` | statements after an `if` whose every branch (with an `else`) returns or calls `error` / `os.exit`, a `do` / `repeat` block that does, or a `while true` loop without `break`; unlike LuaLS a `return` inside a `for` / `while` loop does not count | H | |
+| `unreachable-code` | statements after an `if` whose every branch (with an `else`) returns or calls `error` / `os.exit`, a `do` / `repeat` block that does, a call of `error` / `os.exit` itself, or a `while true` loop without `break`; unlike LuaLS a `return` inside a `for` / `while` loop does not count | H | |
 | `redundant-return` | a `return` without values as the last statement of a function | H | |
 | `unused-function` | a function stored in a local that nothing calls, or that only other unused functions call | H | |
 | `ambiguity-1` | `a + b or 0`, `a or 0 + 1`: `or` binds looser than arithmetic and `..`; unlike LuaLS `a or "text" .. b` is left alone | W | |
