@@ -54,7 +54,8 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
             out.push((name.to_string(), columns));
         }
     }
-    // `ALTER TABLE t ADD [COLUMN] [IF NOT EXISTS] c TYPE, ADD ...`.
+    // `ALTER TABLE t ADD [COLUMN] [IF NOT EXISTS] c TYPE, ADD ...`, and the
+    // names `CHANGE` and `RENAME COLUMN` give.
     let mut from = 0;
     while let Some(i) = lower[from..].find("alter table") {
         let start = from + i + "alter table".len();
@@ -63,20 +64,36 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
         let stmt = &text[start..end];
         let Some(name) = stmt.split_whitespace().next().and_then(|w| w.rsplit('.').next()).map(|w| w.trim_matches(|c| matches!(c, '`' | '"' | '\'')).to_ascii_lowercase()) else { continue };
         let mut columns = Vec::new();
+        let ident = |w: &str| {
+            let c = w.trim_matches(|c| matches!(c, '`' | '"' | '\'' | '(' | ')' | ','));
+            let skip = ["index", "key", "primary", "unique", "constraint", "foreign", "fulltext", "spatial", "partition"];
+            (!c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !skip.contains(&c.to_ascii_lowercase().as_str()))
+                .then(|| Column { name: c.to_string(), ty: DocType::Name("any".into()) })
+        };
         for part in split_top(stmt) {
             let words: Vec<&str> = part.split_whitespace().collect();
-            let Some(at) = words.iter().position(|w| w.eq_ignore_ascii_case("add")) else { continue };
-            let mut rest = &words[at + 1..];
-            if rest.first().is_some_and(|w| w.eq_ignore_ascii_case("column")) {
-                rest = &rest[1..];
-            }
-            if rest.len() >= 3 && rest[..3].iter().map(|w| w.to_ascii_lowercase()).collect::<Vec<_>>() == ["if", "not", "exists"] {
-                rest = &rest[3..];
-            }
-            if let Some(c) = rest.first().map(|w| w.trim_matches(|c| matches!(c, '`' | '"' | '\''))).filter(|c| c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !c.is_empty()) {
-                let skip = ["index", "key", "primary", "unique", "constraint", "foreign", "fulltext", "spatial", "partition"];
-                if !skip.contains(&c.to_ascii_lowercase().as_str()) {
-                    columns.push(Column { name: c.to_string(), ty: DocType::Name("any".into()) });
+            let lower: Vec<String> = words.iter().map(|w| w.to_ascii_lowercase()).collect();
+            let at = |w: &str| lower.iter().position(|x| x == w);
+            let skip = |mut i: usize, opt: &[&str]| {
+                if lower.get(i..i + opt.len()).is_some_and(|ws| ws.iter().zip(opt).all(|(a, b)| a == b)) {
+                    i += opt.len();
+                }
+                i
+            };
+            // `RENAME COLUMN a TO b`: `b`.
+            if let Some(r) = at("rename").filter(|&r| lower.get(r + 1).is_some_and(|w| w == "column") && lower.get(r + 3).is_some_and(|w| w == "to")) {
+                columns.extend(words.get(r + 4).and_then(|w| ident(w)));
+            // `CHANGE [COLUMN] [IF EXISTS] a b TYPE`: `b`.
+            } else if let Some(c) = at("change") {
+                let i = skip(skip(c + 1, &["column"]), &["if", "exists"]);
+                columns.extend(words.get(i + 1).and_then(|w| ident(w)));
+            // `ADD [COLUMN] [IF NOT EXISTS] c TYPE` or `ADD (c TYPE, d TYPE)`.
+            } else if let Some(a) = at("add") {
+                let i = skip(skip(a + 1, &["column"]), &["if", "not", "exists"]);
+                let rest = words.get(i..).map(|w| w.join(" ")).unwrap_or_default();
+                match rest.strip_prefix('(') {
+                    Some(list) => columns.extend(top_level_items(list).unwrap_or_default().iter().filter_map(|it| it.split_whitespace().next().and_then(ident))),
+                    None => columns.extend(words.get(i).and_then(|w| ident(w))),
                 }
             }
         }
@@ -420,5 +437,8 @@ mod column_tests {
         let t = super::tables("CREATE TABLE users (id INT);\nALTER TABLE `users` ADD COLUMN `skin` LONGTEXT NULL, ADD IF NOT EXISTS sex VARCHAR(1), ADD INDEX (id);");
         assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["users:id", "alter:users:skin,sex"]);
         assert_eq!(column_uses("SELECT a FROM t WHERE id IN (SELECT id FROM u)"), None);
+        // The names a column takes by `RENAME COLUMN`, `CHANGE` and a list in `ADD (...)`.
+        let t = super::tables("ALTER TABLE users RENAME COLUMN firstname TO first_name;\nALTER TABLE users CHANGE COLUMN IF EXISTS position positions LONGTEXT;\nALTER TABLE users ADD (jobs LONGTEXT, `skin` LONGTEXT, PRIMARY KEY (id));");
+        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["alter:users:first_name", "alter:users:positions", "alter:users:jobs,skin"]);
     }
 }

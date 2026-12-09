@@ -2740,7 +2740,9 @@ impl Workspace {
         let source = &text[lit];
         let mut seen: Vec<&str> = Vec::new();
         for c in &used {
-            if columns.iter().any(|x| x.eq_ignore_ascii_case(c)) || seen.contains(&c.as_str()) || c.len() < 4 {
+            // A column a Lua file adds at run time (`ALTER TABLE ... ADD` in a query string) is one too.
+            let added = self.sql_column_files.contains_key(&format!("{}.{}", table.to_ascii_lowercase(), c.to_ascii_lowercase()));
+            if added || columns.iter().any(|x| x.eq_ignore_ascii_case(c)) || seen.contains(&c.as_str()) || c.len() < 4 {
                 continue;
             }
             seen.push(c);
@@ -5440,10 +5442,19 @@ print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsL
 ");
         write(&root, "db/install.sql", "CREATE TABLE `shops` (`id` INT NOT NULL, `name` VARCHAR(50) NOT NULL, `price` INT NOT NULL, `slot1` INT NULL, PRIMARY KEY (`id`));
 ");
+        // A column another file adds when the server starts, and the names
+        // `CHANGE` gives in a `.sql` file.
+        write(&root, "db/migrate.lua", "MySQL.query([[ALTER TABLE shops ADD COLUMN IF NOT EXISTS `prices` LONGTEXT]])
+");
+        write(&root, "db/fxmanifest.lua", "server_scripts { 'migrate.lua', 'server.lua' }
+");
+        write(&root, "db/update.sql", "ALTER TABLE shops CHANGE name names VARCHAR(50);
+");
         let src = "MySQL.insert.await('INSERT INTO shops (name, prise) VALUES (?, ?)', { 'a', 1 })
 MySQL.update.await('UPDATE shops SET price = ?, slot2 = ? WHERE nmae = ?', { 1, 2, 'a' })
 MySQL.query.await('SELECT id, owner FROM shops WHERE id = ?', { 1 })
 MySQL.query.await('SELECT prise FROM unknown_table', {})
+MySQL.query.await('SELECT prices, names FROM shops WHERE nmae = ?', { 1 })
 ";
         write(&root, "db/server.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5455,8 +5466,9 @@ MySQL.query.await('SELECT prise FROM unknown_table', {})
             .filter(|l| l.code == "fivem/unknown-column")
             .map(|l| &src[l.range])
             .collect();
-        // `slot2`: a trailing number only; `owner`: no column near it.
-        assert_eq!(found, ["prise", "nmae"]);
+        // `slot2`: a trailing number only; `owner`: no column near it;
+        // `prices` (added at run time) and `names` (`CHANGE`) are columns.
+        assert_eq!(found, ["prise", "nmae", "nmae"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

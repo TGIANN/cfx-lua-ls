@@ -195,6 +195,9 @@ pub struct FileApi {
     pub event_handlers: Vec<(String, Ref, bool)>,
     /// The state bag keys the file sets or watches (see [`state_writes`]).
     pub state_keys: Vec<String>,
+    /// Columns its SQL strings create or add at run time (`MySQL.query('ALTER
+    /// TABLE users ADD COLUMN x ...')`), as `table.column` in lower case.
+    pub sql_columns: Vec<String>,
     /// Event names the file triggers.
     pub events_triggered: Vec<(String, u32)>,
     /// What each `Trigger*Event` with a literal name sends after the name (and
@@ -280,6 +283,7 @@ impl FileApi {
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
             && self.event_handlers == other.event_handlers
             && self.state_keys == other.state_keys
+            && self.sql_columns == other.sql_columns
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
             && self.callback_sent == other.callback_sent
@@ -1800,6 +1804,20 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
             rowan::NodeOrToken::Token(t) => {
                 if t.kind() == STRING && t.text().contains("__cfx_export_") {
                     b.export_event(&t);
+                }
+                if matches!(t.kind(), STRING | LONG_STRING) && (t.text().contains("TABLE") || t.text().contains("table")) {
+                    let lower = t.text().to_ascii_lowercase();
+                    if lower.contains("alter table") || lower.contains("create table") {
+                        for (table, cols) in crate::sql_schema::tables(t.text()) {
+                            let table = table.strip_prefix(crate::sql_schema::ALTERED).unwrap_or(&table).to_string();
+                            for c in cols {
+                                let k = format!("{table}.{}", c.name.to_ascii_lowercase());
+                                if !b.api.sql_columns.contains(&k) {
+                                    b.api.sql_columns.push(k);
+                                }
+                            }
+                        }
+                    }
                 }
                 if t.kind() == STRING
                     && t.text().len() <= 130
