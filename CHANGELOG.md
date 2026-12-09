@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.16.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.15.1...v1.16.0) (2026-12-09)
+
+
+### New Features
+
+* **cfx.strict:** a local table built from named fields that nothing else extends is closed ([be78d04](https://github.com/TGIANN/cfx-lua-ls/commit/be78d0445750292cc3cf8d402c69c8c843a2897b))
+* **cfx.strict:** a value that may be nil is checked as an operand and a call that may give nil where its result is used; missing-return knows exhaustive literal if chains ([b5f66f4](https://github.com/TGIANN/cfx-lua-ls/commit/b5f66f468fafa666d99d566a3a0ef3d30fe9a019))
+* fivem/unknown-column reports a misspelt column of a table the workspace's .sql files create or alter ([34fcafc](https://github.com/TGIANN/cfx-lua-ls/commit/34fcafc5114aec9ab1f384c4b5831b097ad7a1cf))
+* fivem/unknown-state-key reports a misspelt state bag key ([f568d9f](https://github.com/TGIANN/cfx-lua-ls/commit/f568d9fd886cfd88b4a5ea61f5d0144f222179ed))
+* infer type guards from one-return functions of any file ([2b18cd5](https://github.com/TGIANN/cfx-lua-ls/commit/2b18cd53235b87f62917e785c9e8b1d79e619a49))
+* Lua library calls check their argument types, generics bound by the other arguments; with cfx.strict a closure reads an upvalue as every write it cannot follow ([d693862](https://github.com/TGIANN/cfx-lua-ls/commit/d6938623c34120f8906aa39629e25111b4aa5ef4))
+* type string method calls from Lua's string library; string.find / match values narrow together ([b4d0a1f](https://github.com/TGIANN/cfx-lua-ls/commit/b4d0a1f14a1b5c3c5266487dd4f4990b49e84afd))
+* type/and-falsy-or reports 'c and nil or b', which is always b ([cc0a60d](https://github.com/TGIANN/cfx-lua-ls/commit/cc0a60d21380ae4362124018cbd3192fe065d928))
+* type/bad-operand reports operands Lua raises an error on; fields narrow by truthiness tests and locals by type tests left of or ([95272d0](https://github.com/TGIANN/cfx-lua-ls/commit/95272d010ea0d85ba21f57ff26ff7860fc8c1384))
+* type/format-argument checks string.format values against a literal format ([8bc4ec8](https://github.com/TGIANN/cfx-lua-ls/commit/8bc4ec848e267aa44f8a9c3ed25740cb883a4aa6))
+* undefined-field knows vector swizzles; contract-typed values include locals set once from a literal or a documented call ([f4fb029](https://github.com/TGIANN/cfx-lua-ls/commit/f4fb02937f5e325074780c777601e63a9620639f))
+* unreachable-code after a bare error() or os.exit() call ([a409d18](https://github.com/TGIANN/cfx-lua-ls/commit/a409d1893fdf1b874d98913697bf8c75ea5ad3fa))
+
+
+### Bug Fixes
+
+* a long-string literal that is no number is still reported for a library number parameter, and the message names the argument's own type ([dd50522](https://github.com/TGIANN/cfx-lua-ls/commit/dd50522f793f7ae41867a5f86a48f89ffb242b2c))
+* a string a library function takes as a number follows Lua's grammar: hexadecimal counts, inf and nan do not ([03cbe2d](https://github.com/TGIANN/cfx-lua-ls/commit/03cbe2d2116a3c818e5d1c7509a23b7203feecfb))
+* by default a string counts as the number a Lua library function takes, also in a union, and binds no generic outside its bound ([94a5e63](https://github.com/TGIANN/cfx-lua-ls/commit/94a5e63b06fc3f7374a6e55627892db66df7f70a))
+* **fivem/unknown-column:** ALTER [ONLINE|IGNORE] TABLE [IF EXISTS] read word by word, any blanks between ([b87b1b4](https://github.com/TGIANN/cfx-lua-ls/commit/b87b1b41828b656234760717fa59c5f2d58a1087))
+* **fivem/unknown-column:** ALTER TABLE in any letter case, IF EXISTS, and a clause read by its first word, not a word of its COMMENT ([a29a2e5](https://github.com/TGIANN/cfx-lua-ls/commit/a29a2e535ec53830209c0d59be6025805007639d))
+* **fivem/unknown-column:** columns RENAME COLUMN, CHANGE and ADD (...) give, and those a Lua file's SQL string adds at run time, count ([f6186c3](https://github.com/TGIANN/cfx-lua-ls/commit/f6186c39810768c8806c3530fbff27df0fde98d3))
+* **fivem/unknown-state-key:** a key written by a name is never offered as the key meant ([f7f4b17](https://github.com/TGIANN/cfx-lua-ls/commit/f7f4b1716efee702202fc7ee35e213cd53777ada))
+* **fivem/unknown-state-key:** a key written by a name may be any name-like string of the workspace or start as a built key does, read from an index, not from the writer's files on disk; a bag in a variable or behind a nested JavaScript call counts ([d556f99](https://github.com/TGIANN/cfx-lua-ls/commit/d556f99e0b1abbb5dc4b57c0436ea6b191e203b7))
+* **fivem/unknown-state-key:** a key written by a name stands for the strings its resource holds, on that kind of bag only, in place of silencing the rule everywhere ([9cad135](https://github.com/TGIANN/cfx-lua-ls/commit/9cad13540d65c459125d6f5aa1336990edc7bb31))
+* **fivem/unknown-state-key:** a local's declared bag decides its kind before its name; a replicated flag on a bag of unknown kind opens every kind ([75c4652](https://github.com/TGIANN/cfx-lua-ls/commit/75c4652df8da7ef69f851855ebb2141da32fd6dc))
+* **fivem/unknown-state-key:** every JavaScript script's names and long strings count as names a key written by a name may take; JavaScript names kept in a set ([650f5fc](https://github.com/TGIANN/cfx-lua-ls/commit/650f5fc7e5c7661c7ec3830c8d04263a007cb4ca))
+* **fivem/unknown-state-key:** keys set through a local bag, a replicated set, or JavaScript count; a key set by a name leaves the rule silent ([dd773ec](https://github.com/TGIANN/cfx-lua-ls/commit/dd773ec7b1d6df9af3aec44066e002ca06355c48))
+* **fivem/unknown-state-key:** only a bag's own signs (a replicated flag, the state of an Entity or Player handle) open a kind of bag; a table named state opens none ([1975ef0](https://github.com/TGIANN/cfx-lua-ls/commit/1975ef01567ac82a1ad9e1fb24db96f28553f75d))
+* hover of a database row lists its columns once, not again as unknown fields ([9fbd897](https://github.com/TGIANN/cfx-lua-ls/commit/9fbd897f1ed6266e3af0141254d7d359db80c038))
+* hover of a database row lists the workspace's typed columns and the fields the file writes, in place of the file's unknown reads ([7e158dc](https://github.com/TGIANN/cfx-lua-ls/commit/7e158dc866c2ae661baf5a36563ea647dbe411c1))
+* hover of a database row takes its columns from the workspace as a type, also for a row a loop walks and a table of more than eight columns, in place of re-reading the shown text ([88b330f](https://github.com/TGIANN/cfx-lua-ls/commit/88b330f3566935a767e0f0473f72ac70f4d5f5b1))
+* **hover:** a database row reached through its list (rows[1], a loop's row) lists its columns, followed as completion follows it ([5300617](https://github.com/TGIANN/cfx-lua-ls/commit/5300617752ad7e3d37754c255831607f16133edd))
+* one sign at most in a number string; ALTER with both ONLINE and IGNORE, WAIT n and NOWAIT ([de39deb](https://github.com/TGIANN/cfx-lua-ls/commit/de39debbacfc9fb7b85faeba43e08eddd1adac64))
+* one undefined-field per field when the file and workspace passes both report it; closed keys listed once ([625c876](https://github.com/TGIANN/cfx-lua-ls/commit/625c87658b8f85c5146766118f7541bcc42a501d))
+* strict closures ignore untyped and declared writes; string-to-number library args strict-only; os.date literal format narrowing ([e174a95](https://github.com/TGIANN/cfx-lua-ls/commit/e174a95622f464152c9603e05e4e79b0258385db))
+* with cfx.strict a typo in a nested field of a closed local table is reported again ([2390ede](https://github.com/TGIANN/cfx-lua-ls/commit/2390edef340c388877c509fd75054f939cfb0c24))
+* with cfx.strict the file's pass alone reports a field of a closed local table, in place of dropping the workspace's copy after the merge ([3e40889](https://github.com/TGIANN/cfx-lua-ls/commit/3e408893fb594c73da593d5f4edf7a1b8c1da616))
+
+
+### Performance
+
+* find a token by binary search per tree level; rowan's token_at_offset scanned every top-level statement, making type flow quadratic in long files ([ce0973b](https://github.com/TGIANN/cfx-lua-ls/commit/ce0973b2ea0a5543d3d81372e1e563c5445656cb))
+* the JavaScript state key scan looks at most 256 bytes around each match, staying linear on minified files ([ec91389](https://github.com/TGIANN/cfx-lua-ls/commit/ec913894b3ad8fff171b41abff406c7351dc0f10))
+
 ## [1.15.1](https://github.com/TGIANN/cfx-lua-ls/compare/v1.15.0...v1.15.1) (2026-12-08)
 
 
