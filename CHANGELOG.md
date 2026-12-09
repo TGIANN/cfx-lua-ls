@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.1](https://github.com/TGIANN/cfx-lua-ls/compare/v1.16.0...v1.16.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **vscode:** send the Lua.cfx settings to the server ([8863e7f](https://github.com/TGIANN/cfx-lua-ls/commit/8863e7f1914077cebe7d9ef92b8732ba62554956))
+
 ## [1.16.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.15.1...v1.16.0) (2026-12-09)
 
 
