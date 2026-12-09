@@ -2690,7 +2690,11 @@ impl Workspace {
     /// trailing number, the letter case or `_` alone differing is left
     /// alone: another framework's key read for compatibility).
     fn near_state_key(&self, key: &str, overlay: &api::FileApi) -> Option<String> {
-        if key.len() < 4 || overlay.state_keys.iter().any(|k| k == key) || self.state_key_files.contains_key(key) {
+        let js = || self.resources.iter().flat_map(|r| r.js_state_keys.iter().map(String::as_str));
+        // A key written as no literal (`bag:set(name, ...)`) or by a script
+        // that cannot be read: the keys are not all known.
+        let known = |k: &str| overlay.state_keys.iter().any(|x| x == k) || self.state_key_files.contains_key(k) || js().any(|x| x == k);
+        if key.len() < 4 || known(key) || known(api::OPEN_STATE_KEY) {
             return None;
         }
         let stem = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
@@ -2709,6 +2713,7 @@ impl Workspace {
             .keys()
             .map(String::as_str)
             .chain(overlay.state_keys.iter().map(String::as_str))
+            .chain(js())
             .filter(|k| stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
             .collect();
         near.sort_unstable();
@@ -5382,11 +5387,28 @@ if Loud(c) then print(c + 2) end
 Player(1).state.isDead = false
 GlobalState.weather = 'x'
 AddStateBagChangeHandler('carKey', nil, print)
+local state = Player(1).state
+state:set('armour', 100, true)
+local bag = Entity(5).state
+bag.lockedOn = true
+local veh = { state = {} }
+veh.state.doorsLocked = true
+Player(2).state.armor = 1
+GlobalState.lockedOm = 1
+GlobalState.doorLocked = 1
+GlobalState.radioOm = 1
+");
+        // Keys a JavaScript script sets count too.
+        write(&root, "js/fxmanifest.lua", "server_script 'server.js'
+");
+        write(&root, "js/server.js", "Player(1).state.set('cuffed', true, true);
+GlobalState.radioOn = true;
 ");
         write(&root, "b/fxmanifest.lua", "client_script 'client.lua'
 ");
         let src = "print(Entity(2).state.fuelLevle, LocalPlayer.state.isdead, GlobalState.weather, GlobalState['wether'], LocalPlayer.state.carKeys, Entity(3).state.fuelLevel)
 print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
+print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsLocked, LocalPlayer.state.cuffed, GlobalState.radioOn, LocalPlayer.state.cuffd)
 ";
         write(&root, "b/client.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5398,7 +5420,15 @@ print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDae
             .filter(|l| l.code == "fivem/unknown-state-key")
             .map(|l| &src[l.range])
             .collect();
-        assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed"]);
+        assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd"]);
+        // A key set by a name (`bag:set(name, ...)`): not every key is known.
+        write(&root, "a/extra.lua", "Entity(1).state:set(name, 1, true)
+");
+        write(&root, "a/fxmanifest.lua", "server_scripts { 'server.lua', 'extra.lua' }
+");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let open = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default());
+        assert!(!open.iter().any(|l| l.code == "fivem/unknown-state-key"), "{open:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

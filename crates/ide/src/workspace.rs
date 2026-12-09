@@ -142,6 +142,8 @@ struct Resource {
     /// A script whose exports cannot be read (a computed name in JavaScript, a
     /// glob over JavaScript files, a .NET assembly, a Lua script missing on disk).
     foreign: bool,
+    /// State bag keys its JavaScript scripts set (see `js_state_keys`).
+    js_state_keys: Vec<String>,
     /// What its TypeScript sources register (a resource with a `tsconfig.json`
     /// or `package.json`, built into the JavaScript the manifest loads).
     ts: ts::TsIndex,
@@ -249,9 +251,53 @@ pub(super) fn type_names(t: &crate::luacats::DocType, out: &mut Vec<String>) {
     }
 }
 
-/// The exports of a resource's non-Lua scripts.
-fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>, bool) {
+/// State bag keys a JavaScript script sets (`Player(src).state.set('k', v,
+/// true)`, `state.k = v`, `GlobalState['k'] = v`); `OPEN_STATE_KEY` for one
+/// that is no literal.
+fn js_state_keys(text: &str) -> Vec<String> {
+    let quoted = |s: &str| {
+        let q = s.chars().next().filter(|c| matches!(c, '\'' | '"' | '`'))?;
+        let body = &s[1..1 + s[1..].find(q)?];
+        (!body.contains("${")).then(|| body.to_string())
+    };
+    let assigned = |s: &str| s.trim_start().strip_prefix('=').is_some_and(|r| !r.starts_with('='));
+    let (lower, b) = (text.to_ascii_lowercase(), text.as_bytes());
     let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(i) = lower[at..].find("state") {
+        let end = at + i + "state".len();
+        at = end;
+        if b.get(end).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$')) {
+            continue;
+        }
+        let rest = &text[end..];
+        let key = if let Some(r) = rest.strip_prefix(".set(") {
+            quoted(r.trim_start())
+        } else if let Some(r) = rest.strip_prefix('.') {
+            let name: String = r.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$')).collect();
+            if name.is_empty() || !assigned(&r[name.len()..]) {
+                continue;
+            }
+            Some(name)
+        } else if let Some(r) = rest.strip_prefix('[') {
+            let Some(close) = r.find(']') else { continue };
+            if !assigned(&r[close + 1..]) {
+                continue;
+            }
+            quoted(r[..close].trim())
+        } else {
+            continue;
+        };
+        out.push(key.unwrap_or_else(|| crate::api::OPEN_STATE_KEY.to_string()));
+    }
+    out
+}
+
+/// The exports of a resource's non-Lua scripts, whether some cannot be read,
+/// and the state bag keys they set (`OPEN_STATE_KEY` when one cannot be read).
+fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>, bool, Vec<String>) {
+    let mut out = Vec::new();
+    let mut keys = Vec::new();
     let mut foreign = false;
     for (list, side) in [(&manifest.client, FileSide::Client), (&manifest.server, FileSide::Server), (&manifest.shared, FileSide::Shared)] {
         // A Lua script the manifest names but the folder lacks: its exports are unknown.
@@ -269,19 +315,27 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>
                 && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
             if !entry.to_ascii_lowercase().ends_with(".js") || entry.contains('*') || !inside {
                 foreign = true;
+                keys.push(crate::api::OPEN_STATE_KEY.to_string());
                 continue;
             }
             match read_capped(&root.join(entry), 32 << 20) {
                 Some(bytes) => {
-                    let (names, dynamic) = js_exports(&String::from_utf8_lossy(&bytes));
+                    let text = String::from_utf8_lossy(&bytes);
+                    let (names, dynamic) = js_exports(&text);
                     foreign |= dynamic;
                     out.extend(names.into_iter().map(|n| (n, side)));
+                    keys.extend(js_state_keys(&text));
                 }
-                None => foreign = true,
+                None => {
+                    foreign = true;
+                    keys.push(crate::api::OPEN_STATE_KEY.to_string());
+                }
             }
         }
     }
-    (out, foreign)
+    keys.sort_unstable();
+    keys.dedup();
+    (out, foreign, keys)
 }
 
 #[derive(Debug, Default)]
@@ -595,7 +649,7 @@ impl Workspace {
                 .or_else(|| root.canonicalize().ok()?.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_default();
             let id = self.resources.len();
-            let (js_exports, foreign) = foreign_scripts(&root, &manifest);
+            let (js_exports, foreign, js_state_keys) = foreign_scripts(&root, &manifest);
             self.ts_events.extend(ts.events.iter().map(|e| e.name.clone()));
             self.resources.push(Resource {
                 root,
@@ -606,6 +660,7 @@ impl Workspace {
                 files: Vec::new(),
                 js_exports,
                 foreign,
+                js_state_keys,
                 ts,
                 nui,
             });
@@ -992,7 +1047,7 @@ impl Workspace {
             match self.by_root.get(&key(dir)) {
                 Some(&id) => {
                     let r = &mut self.resources[id];
-                    (r.js_exports, r.foreign) = foreign_scripts(&r.root, &manifest);
+                    (r.js_exports, r.foreign, r.js_state_keys) = foreign_scripts(&r.root, &manifest);
                     r.manifest = manifest;
                     for f in &self.resources[id].files {
                         if let Some(e) = self.files.get_mut(f) {
