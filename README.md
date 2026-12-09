@@ -174,8 +174,9 @@ Only a whole literal query from one table counts (no `JOIN`), from a
 Keys set anywhere in the workspace (`Entity(e).state:set('k', ...)`,
 `bag.k = v`, `bag.k += 1`, `SetStateBagValue`, `AddStateBagChangeHandler('k',
 ...)`, JavaScript scripts too) are known, so a read one letter off is a typo.
-A key set by a name (`Player(src).state[key] = v`) may be any string the
-resource writing it holds, on that kind of bag:
+A key set by a name (`Player(src).state[key] = v`) may be any name-like
+string of the workspace, or start as a key built from a literal does
+(`'status_' .. name`), on that kind of bag:
 
 ```lua
 Entity(veh).state:set('fuelLevel', 80, true)  -- server
