@@ -68,127 +68,193 @@ in the same workspace, or every problem shows twice.
 
 ## What it knows about FiveM
 
-**ox_lib.** With `@ox_lib/init.lua` in the manifest, `lib.` lists ox_lib's
-modules for the file's side, and calls ox_lib already caches are pointed out:
-`PlayerPedId()` becomes `cache.ped` in one key, `GetVehiclePedIsIn(cache.ped, false)`
-is `cache.vehicle`.
+[Your workspace](#your-workspace-is-the-library) ·
+[ox_lib and ai-lib](#ox_lib-and-ai-lib) ·
+[Events](#events-and-callbacks) ·
+[NUI](#nui) ·
+[Database](#database) ·
+[State bags](#state-bags) ·
+[Natives](#natives) ·
+[Types](#types-close-to-typescript) ·
+[164 rules](#164-rules)
 
-![Hovering PlayerPedId() shows the cache.ped suggestion and the native's docs; Ctrl+. offers "Use cache.ped" and applies it](docs/images/quick-fix.gif)
+### Your workspace is the library
 
-**ai-lib.** Where `aiLib` comes from ai-lib (`@ai-lib/init.lua`, or a copy such
-as ai-core's `bridge/lib/`), `aiLib.` lists only the modules the file's side can
-load, and reading a module of the other side is an error. `aiLib.cache` values
-are offered like ox_lib's, handlers of `aiLib.onClientEvent` take the sender
-first, and `aiLib.triggerServerCallback('` completes callback names and jumps to
-their `aiLib.onClientCallback`.
+Nothing from a framework is built in. The server reads the QBCore, Qbox, ESX
+and ox_lib copies in your workspace, so what you see is what your server runs.
 
-**Your workspace is the library.** Nothing from a framework is built in: the
-server reads the copies of QBCore, Qbox, ESX and ox_lib in your workspace.
-`exports.res:` lists `res`'s exports (also through `provide`, so
-`exports['qb-core']:` on a Qbox server lists what qbx_core registers for it). A
-value set from an export, such as `local QBCore = exports['qb-core']:GetCoreObject()`,
-completes its fields (`QBCore.Functions.`) with the parameters, doc comments and
-`---@deprecated` advice of their definitions, and go-to-definition opens them.
-A resource written in TypeScript is read too: its `exports(...)` and
-`registerExport(...)` calls give Lua callers the names, parameters and JSDoc,
-and its `onNet` / `emitNet` events join the event index. The parameter and
-return types come along, read with the resource's own `interface` and `type`
-declarations (an interface becomes a table shape, `'a' | 'b'` stays a union),
-so a Lua call sending the wrong value is reported as against a Lua export;
-an `async` export's `Promise<T>` reaches Lua as `T`, the value FiveM waits for.
+- `exports.res:` lists `res`'s exports, also through `provide` (on a Qbox
+  server `exports['qb-core']:` lists what qbx_core registers for it).
+- `local QBCore = exports['qb-core']:GetCoreObject()` completes
+  `QBCore.Functions.` with the parameters, docs and `---@deprecated` notes of
+  the real definitions; go-to-definition opens them.
+- A TypeScript resource counts too: its `exports(...)` reach Lua callers with
+  their parameter and return types, read from its own `interface` and `type`
+  declarations (an `async` export's `Promise<T>` arrives as `T`).
 
 ![Typing lib. lists ox_lib's modules, lib.callback. its functions, and lib.callback.await( shows the parameters and offers the workspace's event names](docs/images/completion.gif)
 
-**Events.** Inside `TriggerServerEvent('` and the other event calls, completion
-offers the workspace's event names, and go-to-definition jumps from a trigger to
-its handlers. A trigger that sends more arguments than its handlers take, or
-fewer than they require, is reported. A callback's result (`lib.callback.await`,
-and what the result function of `lib.callback`, `ESX.TriggerServerCallback` or
-`QBCore.Functions.TriggerCallback` gets) is what its handlers return or hand to
-`cb`, so a misspelt field of it (`res.plaet` for `plate`) is flagged on the client.
-A value or table sent to an event is checked against the types its handlers
-document, a field a handler reads that no trigger sends is pointed out, and a
-trigger whose handler is registered only in other letter case
-(`openShop` for `OpenShop`) is caught.
+### ox_lib and ai-lib
 
-**NUI.** When the resource's `ui_page` is a TypeScript or React project (with
-`fivem-nui-react`'s hooks, the boilerplate's or `fivem-nui-react-lib`'s; more by
-plugin), the Lua side is checked against it: an action the page has no listener for, data its listener's
-type does not take, a callback the page never calls. Inside
-`SendNUIMessage({ action = '` (or a function sending its parameters that way)
-and `RegisterNUICallback('` the page's names complete; inside `data = {` the
-fields its listener reads; hover shows the type and go-to-definition opens the
-listener or the call in the page.
+- With `@ox_lib/init.lua` in the manifest, `lib.` lists the modules the file's
+  side can load.
+- A call ox_lib already caches is pointed out and fixed in one key:
+  `PlayerPedId()` becomes `cache.ped`, `GetVehiclePedIsIn(cache.ped, false)`
+  becomes `cache.vehicle`.
+- ai-lib (`@ai-lib/init.lua`, or a copy such as ai-core's `bridge/lib/`) gets
+  the same: `aiLib.` lists the modules of the file's side, reading one of the
+  other side is an error, and `aiLib.triggerServerCallback('` completes and
+  jumps to the callback's `aiLib.onClientCallback`.
 
-**Database rows.** The tables your `.sql` files create (`CREATE TABLE`) type
-the row `MySQL.single.await('SELECT ...')` gives, and each row of
-`MySQL.query.await` (`rows[1].`, `for _, row in ipairs(rows)`): `row.` completes the columns
-the query selects (every column for `SELECT *`, the `AS` names too) and hover
-shows each one's Lua type as oxmysql hands it over (`DATETIME` a number of
-milliseconds, `DECIMAL` a string, `TINYINT(1)` a boolean, `?` for a column that
-may be `NULL`). `MySQL.scalar.await('SELECT price FROM ...')` takes the type of
-its column, and `SELECT COUNT(*)` is a number. Only a whole literal query (quoted or `[[...]]`) from one table counts, and only
-`CREATE TABLE` in a `.sql` file inside a resource (not `ALTER TABLE ... ADD`);
-a column read that the query does not select is not reported. A literal
-query's `?` placeholders are counted against the values given. With
-`cfx.strict` the row of `MySQL.single.await` and the first row of a
-`MySQL.query.await` list may be nil, so `rows[1].name` asks for a check
-(`if #rows == 0 then return end`) unless the query selects only aggregates
-(`SELECT COUNT(*)` with no `GROUP BY`).
+![Hovering PlayerPedId() shows the cache.ped suggestion and the native's docs; Ctrl+. offers "Use cache.ped" and applies it](docs/images/quick-fix.gif)
 
-**Natives.** Hover, completion and signature help for the GTA V and RDR3
-natives with their docs; a client-only native in a server file (or the
-reverse) is an error. The GTA V and CFX natives come from the data
-[docs.fivem.net](https://docs.fivem.net/natives/) shows, regenerated every week.
-A native called by an old name (`AddTextComponentString`) or its `N_0x` hash
-gets its current name in one key. The manifest's `game` / `games` lines say
-which GTA V builds a resource loads on: a GTA V Enhanced native in a resource
-that also loads on Legacy is reported unless it runs behind
-`IsGameEnhancedVersion()` (client) or the `gamename` convar (server). A string
-or a function given where a native takes a number or a boolean, which FiveM
-would pass on as garbage (`AddExplosion(x, y, z, 'EXPLOSION_GRENADE', ...)`),
-is flagged.
+### Events and callbacks
 
-**Types.** LuaCATS annotations (`---@class`, `---@type`, `---@param`, ...) are
-read across the workspace: completion after any expression
-(`ESX.GetPlayerFromId(src).`), types on hover, inlay hints (`Lua.hint.enable`,
-off by default, on in the screenshots), and type checks
-(`param-type-mismatch`, `missing-fields`, `need-check-nil`, `undefined-field`,
-...) that stay quiet where they would only be guessing. A class declared in
-another file of the resource, or of one its manifest names, is checked like
-one of the file's own; a mistyped type name (`---@param ok booleanab`) gets a
-"did you mean `boolean`", and `int` or `float` the Lua name; a value sent to an
-event whose handlers document their parameters is checked against them.
-`"cfx.strict": true` turns on the stricter checks TypeScript's `strict` stands
-for ([configuration](docs/CONFIGURATION.md#cfxstrict)): nil checked against
-declared types, table shapes field by field, `pcall`'s second value typed as
-the result or the error until `ok` is tested, a return type inferred for an
-undocumented function of another file. `"cfx.noUncheckedIndexedAccess": true`
-makes `map[k]` a value that may be nil, as in TypeScript. A comparison that
-can never hold (`kind == 'bike'` where `kind` is `'car'|'boat'`,
-`type(x) == 'tabel'`) is flagged. Quick fixes write the missing doc:
-**Generate doc comment** on an undocumented function, typed from the file,
-**Generate class** on a table constructor, and `---@field`, `---@cast` or
-`if not x then return end` for the type findings they answer.
+Event names complete inside `TriggerServerEvent('` and the other event calls,
+and go-to-definition jumps from a trigger to its handlers. Then they are
+checked like function calls:
 
-**159 rules.** Every LuaLS diagnostic, plus 96 of its own, reported as you type:
+```lua
+-- server
+---@param item string
+---@param amount integer
+RegisterNetEvent('shop:buy', function(item, amount) ... end)
+lib.callback.register('shop:info', function(source) return { plate = 'ABC' } end)
+
+-- client
+TriggerServerEvent('shop:buy', item)         -- the handlers of `shop:buy` require 2 arguments, 1 is sent
+TriggerEvent('shop:OpenShop')                -- no handler; `shop:openShop` has one (names are case-sensitive)
+local res = lib.callback.await('shop:info')
+print(res.plaet)                             -- undefined field `plaet`: did you mean `plate`?
+```
+
+A callback's result (`lib.callback.await`, the result function of
+`lib.callback`, `ESX.TriggerServerCallback` and
+`QBCore.Functions.TriggerCallback`) has the type of what its handlers return or
+hand to `cb`. Values sent to an event are checked against the types its handlers
+document.
+
+### NUI
+
+When the resource's `ui_page` is a React or TypeScript project (`fivem-nui-react`'s
+hooks, the boilerplate's, `fivem-nui-react-lib`'s), the Lua side is checked
+against the page:
+
+- `SendNUIMessage({ action = '` completes the page's actions, `data = {` the
+  fields its listener reads;
+- an action the page has no listener for, data its listener's type does not
+  take, and a `RegisterNUICallback` the page never calls are reported;
+- hover shows the page's type, go-to-definition opens the listener.
+
+### Database
+
+The tables your `.sql` files create type the rows oxmysql gives back.
+
+![A MySQL.single.await row may be nil until it is checked; after if not item, item. completes the two columns the query selects; a misspelt column in an UPDATE gets "did you mean price"](docs/images/database.gif)
+
+- `MySQL.single.await('SELECT label, price FROM shop_items ...')` gives a row
+  whose `label` and `price` complete and hover with the Lua type oxmysql hands
+  over (`DATETIME` a number of milliseconds, `DECIMAL` a string, `TINYINT(1)` a
+  boolean, `?` for a column that may be `NULL`). Each row of
+  `MySQL.query.await` is typed the same way; `MySQL.scalar.await` takes its
+  column's type, `SELECT COUNT(*)` is a number.
+- A misspelt column (a letter off, or two letters swapped) is flagged in
+  `INSERT`, `UPDATE ... SET`, `WHERE` and the `SELECT` list
+  (`fivem/unknown-column`), counting the columns `ALTER TABLE ... ADD` gives
+  too.
+- A literal query's `?` placeholders are counted against the values given, and
+  a value joined into the query text is a security warning.
+- With `cfx.strict` a row may be nil until it is checked, as in the GIF.
+
+Only a whole literal query from one table counts (no `JOIN`), from a
+`CREATE TABLE` in a `.sql` file inside a resource.
+
+### State bags
+
+Keys set anywhere in the workspace (`Entity(e).state:set('k', ...)`,
+`bag.k = v`, `AddStateBagChangeHandler('k', ...)`) are known, so a read one
+letter off is a typo:
+
+```lua
+Entity(veh).state:set('fuelLevel', 80, true)  -- server
+print(Entity(veh).state.fuelLevle)            -- client: nobody sets `fuelLevle`, `fuelLevel` is set
+```
+
+`isDead` / `isdead` / `is_dead` are left alone: that is usually another
+framework's key, read on purpose.
+
+### Natives
+
+- Hover, completion and signature help for every GTA V, RDR3 and CFX native,
+  regenerated every week from what [docs.fivem.net](https://docs.fivem.net/natives/)
+  shows.
+- A client-only native in a server file, or the reverse, is an error.
+- A native called by an old name (`AddTextComponentString`) or its `N_0x` hash
+  gets its current name in one key.
+- A string or a function given where a native takes a number
+  (`AddExplosion(x, y, z, 'EXPLOSION_GRENADE', ...)`) is flagged: FiveM would
+  pass it on as garbage.
+- The manifest's `game` / `games` lines say which GTA V builds a resource runs
+  on: a GTA V Enhanced native in a resource that also loads on Legacy is
+  reported unless it runs behind `IsGameEnhancedVersion()` (client) or the
+  `gamename` convar (server).
+
+### Types, close to TypeScript
+
+LuaCATS annotations (`---@class`, `---@type`, `---@param`, ...) are read across
+the workspace: completion after any expression, types on hover, inlay hints
+(`Lua.hint.enable`), and LuaLS's type checks. By default the checks stay quiet
+where they would only be guessing, as LuaLS does.
+
+Set `"cfx.strict": true` ([configuration](docs/CONFIGURATION.md#cfxstrict))
+and they work the way TypeScript's `strict` does:
+
+![price comes from tonumber and may be nil, so price < 0 is flagged; writing not IsFiniteNumber(price) or, a guard defined in another file, clears it; a format with one value too few and an "and nil or" that always gives its right side are flagged too](docs/images/types.gif)
+
+| TypeScript | cfx-lua-ls with `cfx.strict` |
+|---|---|
+| `strictNullChecks` | a value that may be nil is checked before `x.y`, `x + 1`, `#x`, `x < 1` and `..`: `tonumber(s)`, `s:find(p)`, a database row, `pcall`'s second value |
+| narrowing (`if (x)`, `typeof x === 'number'`, `===`) | `if x`, `type(x) == 'number'`, `x == 'a'`, early `return`s, `x = x or {}`; values of `s:find(p)` narrow together |
+| type predicates (`x is number`) | inferred: `function IsFiniteNumber(v) return type(v) == 'number' and ... end` narrows its argument, from any file |
+| `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true`: `map[k]` may be nil |
+| operator type errors | `#5`, `{} + 1`, `'a' < 1`, concatenating a table (`type/bad-operand`) |
+| excess and misspelt properties | a field a table built in place never gets (`Shop.opne` on `{ open = false }`), `.w` on a `vector3` |
+| exhaustive `switch` | `missing-return` knows a chain of `if kind == 'car'` / `'boat'` covers `'car'\|'boat'` |
+| template literal checks | `string.format` and `('%d'):format(...)`: missing or extra values, a non-number for `%d` (`type/format-argument`) |
+| unreachable code | after `do return end`, an `if` whose every branch returns, `error()` |
+| `noImplicitAny` | `no-unknown`: a value whose type cannot be inferred |
+
+Some mistakes are caught in every mode: a comparison that can never hold
+(`kind == 'bike'` where `kind` is `'car'|'boat'`, `type(x) == 'tabel'`), and
+`c and nil or b`, which is always `b` (`type/and-falsy-or`).
+
+![The Problems panel lists a misspelt state bag key, a field the Shop table never gets, a row that may be nil, a misspelt SQL column, a format with a value missing and an "and nil or" that is always its right side](docs/images/type-problems.png)
+
+Quick fixes write the missing doc: **Generate doc comment** on an undocumented
+function (typed from the file), **Generate class** on a table constructor, and
+`---@field`, `---@cast` or `if not x then return end` for the findings they
+answer. A mistyped type name (`---@param ok booleanab`) gets a "did you mean".
+
+### 164 rules
+
+Every LuaLS diagnostic, plus 101 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 
 | group | examples |
 |---|---|
 | security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `esx/unchecked-player`, `tgiann/unchecked-player`, `fivem/net-event-same-side` |
-| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/event-argument-field`, `fivem/unknown-event`, `fivem/manifest-missing-file` |
+| FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/event-argument-field`, `fivem/unknown-event`, `fivem/unknown-state-key`, `fivem/manifest-missing-file` |
 | NUI | `fivem/nui-message-unhandled`, `fivem/nui-message-type`, `fivem/nui-callback-uncalled`, `fivem/nui-callback-field`, `fivem/nui-callback-reply` |
-| database | `fivem/sql-parameter-count`, `need-check-nil` on oxmysql rows (`cfx.strict`) |
+| database | `fivem/unknown-column`, `fivem/sql-parameter-count`, `need-check-nil` on oxmysql rows (`cfx.strict`) |
 | natives | `fivem/renamed-native`, `fivem/enhanced-only-native`, `param-type-mismatch` on native arguments |
 | game assets and items | `fivem/unknown-anim-clip`, `fivem/unknown-model`, `fivem/unknown-anim-dict`, `fivem/unknown-weapon`, `fivem/unknown-item`, `fivem/unknown-key-mapping`, `fivem/unknown-radio-station`, `fivem/unknown-zone` |
+| types | `type/no-overlap`, `type/and-falsy-or`, `type/bad-operand`, `type/format-argument`, and with `cfx.strict` LuaLS's type checks the way TypeScript's `strict` makes them |
 | Lua 5.5 (GTA V Enhanced) | `fivem/lua55-global-name`, `fivem/lua55-for-variable`, `fivem/lua55-nil-error` |
 | ox_lib | `ox/cache-ped`, `ox/cache-vehicle`, `ox/callback`, ... |
 | translations | `ox/missing-locale`, `esx/missing-locale`, `qb/missing-locale`, `fivem/missing-translation` |
 | ai-lib | `ai/wrong-side`, `ai/cache-ped`, `ai/cache-vehicle`, ... |
 | performance | `perf/concat-in-loop`, `perf/closure-in-loop`, `perf/table-insert-append`, ... |
-| types | `type/no-overlap`, and with `cfx.strict` LuaLS's type checks the way TypeScript's `strict` makes them |
 | frameworks | `qb/core-object-event`, `esx/shared-object-event`, and the frameworks' own `---@deprecated` notes |
 
 The full list, with what each rule flags and where it comes from, is in

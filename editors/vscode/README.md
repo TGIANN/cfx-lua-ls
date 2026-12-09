@@ -14,7 +14,7 @@ QBCore, Qbox and ESX. Written in Rust.
 - **Light.** Checking 586 files takes about 85 MB where lua-language-server
   takes a gigabyte, and runs about 25 times faster
   ([numbers](https://github.com/TGIANN/cfx-lua-ls#speed-and-memory)).
-- **159 rules.** Every LuaLS diagnostic, plus 96 of its own: code that breaks on
+- **164 rules.** Every LuaLS diagnostic, plus 101 of its own: code that breaks on
   Lua 5.5 (FiveM for GTA V Enhanced), client values passed
   unchecked into money and item calls, values joined into SQL text, unknown
   exports, events fired with the wrong arguments or values, natives on the
@@ -37,8 +37,11 @@ QBCore, Qbox and ESX. Written in Rust.
 - **Database rows.** The `CREATE TABLE`s of your `.sql` files type the rows
   of `MySQL.single.await` and `MySQL.query.await`: `row.` completes the
   selected columns with the Lua type oxmysql hands over. A query's `?`
-  placeholders are counted against its values, and with `cfx.strict` a row
-  that may be missing asks for a check.
+  placeholders are counted against its values, a misspelt column
+  (`UPDATE shop_items SET prise = ?`) gets a "did you mean `price`", and with
+  `cfx.strict` a row that may be missing asks for a check.
+- **State bags.** Keys set anywhere in the workspace are known, so
+  `Entity(veh).state.fuelLevle` where `fuelLevel` is set is a typo.
 - **NUI pages.** A TypeScript or React `ui_page` is read: Lua's `SendNUIMessage` actions,
   their data and `RegisterNUICallback` names are checked against it, complete
   from it and jump to it.
@@ -53,9 +56,16 @@ QBCore, Qbox and ESX. Written in Rust.
   classes from other files included. A mistyped type name
   (`---@param ok booleanab`) gets a "did you mean `boolean`", and a
   comparison that can never hold (`kind == 'bike'` for `'car'|'boat'`) is
-  flagged. `"cfx.strict": true` turns on the checks TypeScript's `strict`
-  makes, `"cfx.noUncheckedIndexedAccess": true` makes `map[k]` maybe nil.
+  flagged, and so is `c and nil or b`, which is always `b`.
   **Generate doc comment** and **Generate class** write the missing docs.
+- **As strict as TypeScript, when you want it.** `"cfx.strict": true` turns
+  on the checks TypeScript's `strict` makes: a value that may be nil
+  (`tonumber(s)`, `s:find(p)`, a database row) is checked before `x.y`,
+  `x + 1` or `x < 1`; `if`, `type(x) == '...'`, early returns and type guards
+  such as `IsFiniteNumber(x)` (inferred from the function, in any file)
+  narrow it; `#5`, `{} + 1` and `string.format` with a value missing are
+  flagged, and so is a field a table built in place never gets.
+  `"cfx.noUncheckedIndexedAccess": true` makes `map[k]` maybe nil.
 - **Formatter.** EmmyLuaCodeStyle's style, from `.editorconfig`.
 - **GTA V model and animation names.** In `RequestModel`, `TaskPlayAnim` and
   the other natives that take one, in spawn helpers, model comparisons and
@@ -75,6 +85,10 @@ QBCore, Qbox and ESX. Written in Rust.
   game cannot load, files over FiveM's 16 MiB warning with their largest
   textures, file names streamed twice, and vehicles a `vehicles.meta` defines
   with no model.
+
+![price comes from tonumber and may be nil, so price < 0 is flagged; writing not IsFiniteNumber(price) or, a guard defined in another file, clears it; a format with one value too few and an "and nil or" that always gives its right side are flagged too](https://raw.githubusercontent.com/TGIANN/cfx-lua-ls/main/docs/images/types.gif)
+
+![A MySQL.single.await row may be nil until it is checked; after if not item, item. completes the two columns the query selects; a misspelt column in an UPDATE gets "did you mean price"](https://raw.githubusercontent.com/TGIANN/cfx-lua-ls/main/docs/images/database.gif)
 
 ![Hovering PlayerPedId() shows the cache.ped suggestion and the native's docs; Ctrl+. offers "Use cache.ped" and applies it](https://raw.githubusercontent.com/TGIANN/cfx-lua-ls/main/docs/images/quick-fix.gif)
 
