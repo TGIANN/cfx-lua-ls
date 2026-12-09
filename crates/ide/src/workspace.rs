@@ -252,8 +252,9 @@ pub(super) fn type_names(t: &crate::luacats::DocType, out: &mut Vec<String>) {
 }
 
 /// State bag keys a JavaScript script sets (`Player(src).state.set('k', v,
-/// true)`, `state.k = v`, `GlobalState['k'] = v`); `OPEN_STATE_KEY` for one
-/// that is no literal.
+/// true)`, `state.k = v`, `GlobalState['k'] = v`); for one that is no literal,
+/// `open_state_key` of the bag's family when the receiver is a bag
+/// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`).
 fn js_state_keys(text: &str) -> Vec<String> {
     let quoted = |s: &str| {
         let q = s.chars().next().filter(|c| matches!(c, '\'' | '"' | '`'))?;
@@ -265,8 +266,28 @@ fn js_state_keys(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(i) = lower[at..].find("state") {
-        let end = at + i + "state".len();
+        let (start, end) = (at + i, at + i + "state".len());
         at = end;
+        // The receiver's family: `GlobalState`, `LocalPlayer.state`, or
+        // `Player(...)` / `Entity(...)` before `.state`.
+        let before = &text[..start];
+        let family = if before.ends_with("Global") {
+            Some("global")
+        } else if before.ends_with("LocalPlayer.") {
+            Some("player")
+        } else if let Some(call) = before.strip_suffix(").") {
+            let open = call.rfind('(').unwrap_or(0);
+            let callee = call[..open].trim_end();
+            if callee.ends_with("Player") && !callee.ends_with("LocalPlayer") {
+                Some("player")
+            } else if callee.ends_with("Entity") {
+                Some("entity")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         if b.get(end).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$')) {
             continue;
         }
@@ -288,13 +309,13 @@ fn js_state_keys(text: &str) -> Vec<String> {
         } else {
             continue;
         };
-        out.push(key.unwrap_or_else(|| crate::api::OPEN_STATE_KEY.to_string()));
+        out.extend(key.or_else(|| family.map(crate::api::open_state_key)));
     }
     out
 }
 
 /// The exports of a resource's non-Lua scripts, whether some cannot be read,
-/// and the state bag keys they set (`OPEN_STATE_KEY` when one cannot be read).
+/// and the state bag keys they set (see `js_state_keys`).
 fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>, bool, Vec<String>) {
     let mut out = Vec::new();
     let mut keys = Vec::new();
@@ -315,7 +336,6 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>
                 && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
             if !entry.to_ascii_lowercase().ends_with(".js") || entry.contains('*') || !inside {
                 foreign = true;
-                keys.push(crate::api::OPEN_STATE_KEY.to_string());
                 continue;
             }
             match read_capped(&root.join(entry), 32 << 20) {
@@ -326,10 +346,7 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>
                     out.extend(names.into_iter().map(|n| (n, side)));
                     keys.extend(js_state_keys(&text));
                 }
-                None => {
-                    foreign = true;
-                    keys.push(crate::api::OPEN_STATE_KEY.to_string());
-                }
+                None => foreign = true,
             }
         }
     }

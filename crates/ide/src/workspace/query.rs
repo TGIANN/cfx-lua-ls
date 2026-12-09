@@ -2032,7 +2032,8 @@ impl Workspace {
             // A state bag key no file sets, a letter from one that is set.
             if n.kind() == INDEX_EXPR
                 && let Some((key, range)) = api::state_key(text, &n)
-                && let Some(near) = self.near_state_key(&key, overlay)
+                && let Some(family) = n.first_child().and_then(|o| api::state_family(text, &o))
+                && let Some(near) = self.near_state_key(&key, family, overlay, text)
             {
                 push("fivem/unknown-state-key", range, format!("No code of the workspace sets or watches the state bag key `{key}`, but `{near}` is set: a typo reads nil."), None);
             }
@@ -2694,12 +2695,10 @@ impl Workspace {
     /// neighbours from one that is set (names of four letters or more; a
     /// trailing number, the letter case or `_` alone differing is left
     /// alone: another framework's key read for compatibility).
-    fn near_state_key(&self, key: &str, overlay: &api::FileApi) -> Option<String> {
+    fn near_state_key(&self, key: &str, family: &str, overlay: &api::FileApi, text: &str) -> Option<String> {
         let js = || self.resources.iter().flat_map(|r| r.js_state_keys.iter().map(String::as_str));
-        // A key written as no literal (`bag:set(name, ...)`) or by a script
-        // that cannot be read: the keys are not all known.
         let known = |k: &str| overlay.state_keys.iter().any(|x| x == k) || self.state_key_files.contains_key(k) || js().any(|x| x == k);
-        if key.len() < 4 || known(key) || known(api::OPEN_STATE_KEY) {
+        if key.len() < 4 || known(key) {
             return None;
         }
         let stem = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
@@ -2723,10 +2722,30 @@ impl Workspace {
             .collect();
         near.sort_unstable();
         near.dedup();
-        match near.as_slice() {
-            [one] => Some(one.to_string()),
-            _ => None,
+        let [one] = near.as_slice() else { return None };
+        // A key written by a name on this kind of bag (`Player(src).state[k]
+        // = v`) takes a string the writing resource holds (`local KEY =
+        // 'isDead'`, `{ head = 'headDamage' }`): one it holds may be set.
+        let open = api::open_state_key(family);
+        let quoted = |t: &str| ['\'', '"', '`'].iter().any(|q| t.contains(&format!("{q}{key}{q}"))) || t.contains(&format!("[[{key}]]"));
+        if overlay.state_keys.contains(&open) && quoted(text) {
+            return None;
         }
+        let mut writers: Vec<usize> = self.state_key_files.get(&open).into_iter().flatten().filter_map(|f| self.files.get(f)?.resource).collect();
+        writers.extend((0..self.resources.len()).filter(|&r| self.resources[r].js_state_keys.contains(&open)));
+        writers.sort_unstable();
+        writers.dedup();
+        for r in writers {
+            let res = &self.resources[r];
+            let lua = res.files.iter().filter_map(|f| self.files.get(f)).map(|e| e.path.clone());
+            let js = res.manifest.client.iter().chain(&res.manifest.server).chain(&res.manifest.shared).filter(|e| e.to_ascii_lowercase().ends_with(".js") && !e.contains('*') && !e.contains("..")).map(|e| res.root.join(e));
+            for p in lua.chain(js) {
+                if super::read_capped(&p, 32 << 20).is_some_and(|b| quoted(&String::from_utf8_lossy(&b))) {
+                    return None;
+                }
+            }
+        }
+        Some(one.to_string())
     }
 
     /// The columns a statement names that no `.sql` file of the workspace
@@ -5404,6 +5423,23 @@ Player(2).state.armor = 1
 GlobalState.lockedOm = 1
 GlobalState.doorLocked = 1
 GlobalState.radioOm = 1
+Player(2).state.stamina = 1
+Player(3).state.staminb += 1
+Player(2).state.oxygen = 1
+SetStateBagValue('player:1', 'oxygem', '', 0, true)
+");
+        // What is no state bag writes no key and leaves the rule on: a table
+        // named `...State`, a `:set` with a flag, a JavaScript `Map`, scripts
+        // that cannot be read.
+        write(&root, "c/fxmanifest.lua", "server_scripts { 'server.lua', 'server.js', 'Server.net.dll' }
+client_scripts { 'client/*.js' }
+");
+        write(&root, "c/server.lua", "local PlayerState = {}
+PlayerState[id] = true
+cache:set(k, v, true)
+");
+        write(&root, "c/server.js", "const state = new Map();
+state.set(id, 1);
 ");
         // Keys a JavaScript script sets count too.
         write(&root, "js/fxmanifest.lua", "server_script 'server.js'
@@ -5416,6 +5452,7 @@ GlobalState.radioOn = true;
         let src = "print(Entity(2).state.fuelLevle, LocalPlayer.state.isdead, GlobalState.weather, GlobalState['wether'], LocalPlayer.state.carKeys, Entity(3).state.fuelLevel)
 print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
 print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsLocked, LocalPlayer.state.cuffed, GlobalState.radioOn, LocalPlayer.state.cuffd)
+print(LocalPlayer.state.staminb, LocalPlayer.state.oxygem)
 ";
         write(&root, "b/client.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5428,14 +5465,25 @@ print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsL
             .map(|l| &src[l.range])
             .collect();
         assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd"]);
-        // A key set by a name (`bag:set(name, ...)`): not every key is known.
-        write(&root, "a/extra.lua", "Entity(1).state:set(name, 1, true)
+        // A key set by a name (`bag:set(name, ...)`) is one of the strings
+        // the writing resource holds, on that kind of bag only.
+        let rescan = |extra: &str| {
+            write(&root, "a/extra.lua", extra);
+            write(&root, "a/fxmanifest.lua", "server_scripts { 'server.lua', 'extra.lua' }
 ");
-        write(&root, "a/fxmanifest.lua", "server_scripts { 'server.lua', 'extra.lua' }
-");
-        let ws = Workspace::scan(std::slice::from_ref(&root));
-        let open = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default());
-        assert!(!open.iter().any(|l| l.code == "fivem/unknown-state-key"), "{open:?}");
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let lints = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default());
+            lints.iter().filter(|l| l.code == "fivem/unknown-state-key").map(|l| src[l.range].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(rescan("Entity(1).state:set(name, 1, true)
+"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd"]);
+        assert_eq!(rescan("local KEY = 'fuelLevle'
+Entity(1).state:set(KEY, 1, true)
+local names = { a = 'isDaed' }
+local bag = Player(src).state
+bag[names[k]] = amount
+print('wether')
+"), ["'wether'", "carKeys", "cuffd"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

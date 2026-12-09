@@ -1655,8 +1655,26 @@ fn pairs_table(call: &SyntaxNode, key: &str) -> Option<SyntaxNode> {
 /// A state bag: `GlobalState`, `LocalPlayer.state`, `Entity(e).state`,
 /// `Player(src).state`.
 pub(crate) fn state_bag(text: &str, o: &SyntaxNode) -> bool {
+    state_family(text, o).is_some()
+}
+
+/// The kind of bag a state bag expression is: `global` (`GlobalState`),
+/// `player` (`LocalPlayer.state`, `Player(src).state`) or `entity`.
+pub(crate) fn state_family(text: &str, o: &SyntaxNode) -> Option<&'static str> {
     let t: String = text[o.text_range()].split_whitespace().collect();
-    t == "GlobalState" || t == "LocalPlayer.state" || (t.ends_with(").state") && (t.starts_with("Entity(") || t.starts_with("Player(")))
+    match () {
+        _ if t == "GlobalState" => Some("global"),
+        _ if t == "LocalPlayer.state" || (t.starts_with("Player(") && t.ends_with(").state")) => Some("player"),
+        _ if t.starts_with("Entity(") && t.ends_with(").state") => Some("entity"),
+        _ => None,
+    }
+}
+
+/// The key standing for "a key of this family's bags written in a way that
+/// cannot be read" (`Player(src).state[name] = v`): that family's keys are
+/// then not all known.
+pub(crate) fn open_state_key(family: &str) -> String {
+    format!("*{family}")
 }
 
 /// The key of `bag.key` / `bag['key']` on a state bag, and its range.
@@ -1672,58 +1690,71 @@ pub(crate) fn state_key(text: &str, e: &SyntaxNode) -> Option<(String, TextRange
     Some((crate::util::unquote(text[k.text_range()].trim())?.to_string(), k.text_range()))
 }
 
-/// A state bag key written in a way that cannot be read (`bag:set(key, ...)`):
-/// the workspace's keys are then not all known.
-pub(crate) const OPEN_STATE_KEY: &str = "*";
-
-/// What may be a state bag where a key is written: a bag as `state_bag`
-/// reads it, a name ending in `state` (`state`, `veh.state`, `entState`), or
-/// a local set to one (`local bag = Entity(veh).state`).
-fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) -> bool {
-    let stated = |v: &SyntaxNode| state_bag(text, v) || text[v.text_range()].split_whitespace().collect::<String>().to_ascii_lowercase().ends_with("state");
-    if stated(o) {
-        return true;
+/// What may be a state bag where a key is written: `Some(Some(family))` for
+/// a bag `state_family` reads or a local set to one (`local bag =
+/// Entity(veh).state`); `Some(None)` for a name ending in `state` (`veh.state`,
+/// `entState`), whose literal keys count but whose computed keys say nothing.
+fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) -> Option<Option<&'static str>> {
+    let family = |v: &SyntaxNode| {
+        state_family(text, v)
+            .map(Some)
+            .or_else(|| text[v.text_range()].split_whitespace().collect::<String>().to_ascii_lowercase().ends_with("state").then_some(None))
+    };
+    if let Some(f) = family(o) {
+        return Some(f);
     }
-    let Some(tok) = o.first_token().filter(|_| o.kind() == NAME_EXPR) else { return false };
+    let tok = o.first_token().filter(|_| o.kind() == NAME_EXPR)?;
     let i = names.refs.partition_point(|r| r.range.start() < tok.text_range().start());
-    let Some(Target::Decl(d)) = names.refs.get(i).filter(|r| r.range == tok.text_range()).map(|r| r.target) else { return false };
+    let Target::Decl(d) = names.refs.get(i).filter(|r| r.range == tok.text_range())?.target else { return None };
     let decl = names.decls[d].range;
-    let Some(stat) = crate::util::token_at(root, decl.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)) else { return false };
-    let Some(at) = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl)) else { return false };
-    stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(at)).is_some_and(|v| stated(&v))
+    let stat = crate::util::token_at(root, decl.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
+    let at = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl))?;
+    family(&stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(at)?)
 }
 
-/// A key `n` sets on a state bag or watches: `bag.key = v`, `bag:set('key',
-/// v, true)` (any receiver given a `replicated` flag), `AddStateBagChangeHandler('key',
-/// ...)`; `OPEN_STATE_KEY` for a key that is no literal. `bag` says whether an
-/// expression may be a state bag.
-fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> bool) -> Option<String> {
+/// A key `n` sets on a state bag or watches: `bag.key = v`, `bag.key += v`,
+/// `bag:set('key', v, true)` (any receiver given a `replicated` flag),
+/// `SetStateBagValue(bag, 'key', ...)`, `AddStateBagChangeHandler('key', ...)`;
+/// `open_state_key` of the bag's family for a key that is no literal, on a
+/// bag whose family is known. `bag` reads a receiver as `state_bag_like`.
+fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<Option<&'static str>>) -> Option<String> {
     let args = |c: &SyntaxNode| c.children().find(|x| x.kind() == ARG_LIST).map(|l| l.children().collect::<Vec<_>>()).unwrap_or_default();
-    let key = |a: &SyntaxNode| match a.kind() {
+    let key = |a: &SyntaxNode, family: Option<&str>| match a.kind() {
         LITERAL_EXPR => crate::util::unquote(text[a.text_range()].trim()).map(str::to_string),
-        _ => Some(OPEN_STATE_KEY.to_string()),
+        _ => family.map(open_state_key),
     };
+    let literal = |a: Option<&SyntaxNode>| a.filter(|a| a.kind() == LITERAL_EXPR).and_then(|a| key(a, None));
     match n.kind() {
         INDEX_EXPR => {
-            let stat = n.parent().filter(|p| p.kind() == ASSIGN_STAT).or_else(|| n.parent()?.parent().filter(|p| p.kind() == ASSIGN_STAT))?;
-            let eq = stat.children_with_tokens().find(|c| c.kind() == EQ)?;
-            if n.text_range().end() > eq.text_range().start() || !bag(&n.first_child()?) {
-                return None;
+            let compound = n.parent().is_some_and(|p| p.kind() == COMPOUND_ASSIGN_STAT && p.first_child().as_ref() == Some(n));
+            if !compound {
+                let stat = n.parent().filter(|p| p.kind() == ASSIGN_STAT).or_else(|| n.parent()?.parent().filter(|p| p.kind() == ASSIGN_STAT))?;
+                let eq = stat.children_with_tokens().find(|c| c.kind() == EQ)?;
+                if n.text_range().end() > eq.text_range().start() {
+                    return None;
+                }
             }
+            let family = bag(&n.first_child()?)?;
             if n.children_with_tokens().any(|c| c.kind() == DOT) {
                 let t = n.children_with_tokens().filter_map(|c| c.into_token()).filter(|t| t.kind() == NAME).last()?;
                 return Some(t.text().to_string());
             }
-            key(&n.children().nth(1)?)
+            key(&n.children().nth(1)?, family)
         }
         METHOD_CALL_EXPR if method_name(n).is_some_and(|m| m.text() == "set") => {
             let a = args(n);
             let replicated = a.len() == 3 && a[2].kind() == LITERAL_EXPR && matches!(text[a[2].text_range()].trim(), "true" | "false");
-            (replicated || bag(&n.first_child()?)).then(|| key(a.first()?)).flatten()
+            match bag(&n.first_child()?) {
+                Some(family) => key(a.first()?, family),
+                None if replicated => literal(a.first()),
+                None => None,
+            }
         }
-        CALL_EXPR if n.first_child().is_some_and(|c| c.kind() == NAME_EXPR && c.text() == "AddStateBagChangeHandler") => {
-            args(n).first().filter(|a| a.kind() == LITERAL_EXPR).and_then(key)
-        }
+        CALL_EXPR => match n.first_child().filter(|c| c.kind() == NAME_EXPR).map(|c| c.text().to_string()).as_deref() {
+            Some("AddStateBagChangeHandler") => literal(args(n).first()),
+            Some("SetStateBagValue") => literal(args(n).get(1)),
+            _ => None,
+        },
         _ => None,
     }
 }
