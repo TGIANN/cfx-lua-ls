@@ -33,7 +33,7 @@ fixtures are built in code.
 - Escrow files (`FXAP` header) are never parsed.
 - The core knows FiveM and Lua only. Anything about a library, framework, core or
   inventory lives in its plugin (`crates/ide/src/plugins/<system>/`) behind a
-  `Plugin` hook (`docs/PLUGINS.md`); `tests/plugin_boundary.rs` fails when a
+  `Plugin` hook (`docs/PLUGINS.md`); `crates/ide/tests/plugin_boundary.rs` fails when a
   library name from its list shows up in core code. Its per-file allowances
   (documentation examples) only go down; a new system's names join the list.
 - Compile-time rules follow `ref/cfxlua/lparser.c`; LuaLS fixtures decide only the
@@ -183,8 +183,7 @@ Baseline memory measurement (LuaLS spawns 2 processes; sum them):
 
 - Commits: Conventional Commits in English, imperative, one line (`feat(syntax): ...`,
   `fix(lsp): ...`, `perf(...)`, `docs(...)`; `feat!:` or a `BREAKING CHANGE:` footer
-  for a breaking change). One commit = one change. No AI attribution lines. Commits
-  before `950f31c` are not conventional; release-please skips them.
+  for a breaking change). One commit = one change. No AI attribution lines.
 - Versions: SemVer from release-please (`googleapis/release-please-action@v5`,
   `release-please-config.json`, type `simple`; the workspace version in `Cargo.toml`
   and every workspace crate in `Cargo.lock` follow through toml extra-files; a new
@@ -197,10 +196,7 @@ Baseline memory measurement (LuaLS spawns 2 processes; sum them):
   release-please 17.6.0's own `GenericToml` on our `Cargo.lock`).
 - The repo allows Actions to create pull requests (Settings > Actions > Workflow
   permissions); without it the release job fails after pushing its branch.
-- The first release is 1.0.0 (owner's choice), set by a `Release-As: 1.0.0` footer;
-  the manifest said 0.0.0 before it.
-- Remote: `origin` is the private TGIANN/cfx-lua-ls, created again on 2026-11-18
-  with a fresh history (no local path in it). Push, merging the release pull
+- Remote: `origin` is the public TGIANN/cfx-lua-ls. Push, merging the release pull
   request, tags and GitHub releases only when the owner asks. Local paths and the
   owner's server folder names stay out of tracked files (`CLAUDE.local.md` is
   git-ignored; `docs/ROADMAP.md` names corpora by letter). After a release pull
