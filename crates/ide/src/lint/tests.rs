@@ -1904,11 +1904,19 @@ local v = 0
 print(table.unpack(v))
 print(math.ceil(os.date('%H')), math.random(0, '99'))
 print(os.date('*t').hour + 1, #os.date('%Y'), os.date('!*t').min)
+local hour = os.date('%H')
+print(math.max(hour, 1))
+---@param n string|number
+local function floor(n) return math.floor(n) end
+print(floor)
 ";
+    // A string where a number is taken counts as that number by default,
+    // also in a union and when it would bind a generic (`math.max`).
     assert_eq!(only(&codes(src), "param-type-mismatch"), ["'x'", "5", "5"]);
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'"], "{f:?}");
+    // With `cfx.strict` the string itself is the argument that does not fit.
+    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'", "hour", "n"], "{f:?}");
 }
 
 #[test]

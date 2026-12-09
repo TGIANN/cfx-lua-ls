@@ -3796,29 +3796,6 @@ impl<'a> FileTypes<'a> {
     /// An argument of a call to a function of this file whose parameter type
     /// it surely does not fit: (the argument's type, the parameter's).
     pub(crate) fn param_mismatch(&self, arg: &SyntaxNode) -> Option<(String, String)> {
-        let found = self.param_mismatch_inner(arg)?;
-        // `math.ceil(os.date('%H'))`: Lua turns a string into the number a
-        // library function takes at run time; by default only a literal that
-        // is no number (`math.floor('x')`) is reported, as `type/bad-operand`.
-        let inf = &self.inf;
-        if !inf.ts_strict.get()
-            && let Some(call) = arg.parent().and_then(|l| l.parent()).filter(|c| c.kind() == CALL_EXPR)
-            && call.first_child().is_some_and(|c| self.lua_library_function(&c))
-        {
-            let got = inf.expr_type(arg);
-            let stringy = !members_of(&non_nil(got.clone())).is_empty() && members_of(&non_nil(got)).iter().all(|m| value_kind(m) == K::Str);
-            let numeric_literal = arg.kind() == LITERAL_EXPR && crate::util::unquote(&inf.text[arg.text_range()]).is_some_and(|v| v.trim().parse::<f64>().is_ok());
-            let wants_number = members_of(&inf.expected_type(arg).unwrap_or_else(unknown)).iter().any(|m| value_kind(m) == K::Num)
-                || found.1.contains("number")
-                || found.1.contains("integer");
-            if stringy && wants_number && (arg.kind() != LITERAL_EXPR || numeric_literal) {
-                return None;
-            }
-        }
-        Some(found)
-    }
-
-    fn param_mismatch_inner(&self, arg: &SyntaxNode) -> Option<(String, String)> {
         let inf = &self.inf;
         if inf.exhausted.get() {
             return None;
@@ -3859,7 +3836,8 @@ impl<'a> FileTypes<'a> {
         if !local && inf.ext_funs(&call).is_none() {
             return self.class_call_mismatch(&call, &callee, arg);
         }
-        let mut want = if !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee) {
+        let library = !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee);
+        let mut want = if library {
             let args: Vec<SyntaxNode> = arg.parent()?.children().collect();
             inf.library_arg_type(&callee, &args, args.iter().position(|c| c == arg)?)?
         } else {
@@ -3900,6 +3878,23 @@ impl<'a> FileTypes<'a> {
         // A field read is not narrowed: its falsy members are left out (LuaLS).
         if arg.kind() == INDEX_EXPR {
             got = truthy(got);
+        }
+        // `math.ceil(os.date('%H'))`: Lua turns a string into the number a
+        // library function takes. By default (LuaLS) a string counts as that
+        // number unless it is a literal that is none (`math.floor('x')`);
+        // `cfx.strict` asks for the `tonumber()`.
+        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(&inf.text[arg.text_range()]).is_some_and(|v| v.trim().parse::<f64>().is_err());
+        if library
+            && !inf.ts_strict.get()
+            && !no_number
+            && let Some(num) = members_of(&want).into_iter().find(|m| value_kind(m) == K::Num)
+        {
+            let coerce = |m: T| match &m {
+                T::Str(v, _) if v.trim().parse::<f64>().is_err() => m,
+                _ if value_kind(&m) == K::Str => num.clone(),
+                _ => m,
+            };
+            got = union(members_of(&got).into_iter().map(coerce).collect());
         }
         // A documented function passed where a `fun(...)` is wanted: its
         // parameters and returns against that shape.
@@ -8738,7 +8733,16 @@ impl<'a> Infer<'a> {
                 if j != i
                     && let Some((_, Some(p), _)) = sig.get(j)
                 {
-                    bind(p, &self.expr_type(a), &gens, &mut map);
+                    // An argument outside a generic's bound binds nothing
+                    // (`math.max(s, 1)` with a string `s`: `Number` is the
+                    // `1`'s, and `s` is the one that does not fit).
+                    let got = self.expr_type(a);
+                    let mut one = HashMap::new();
+                    bind(p, &got, &gens, &mut one);
+                    let fits = one.iter().all(|(g, t)| bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.as_ref()).is_none_or(|b| self.cast(t, b, 0) != Some(false)));
+                    if fits {
+                        bind(p, &got, &gens, &mut map);
+                    }
                 }
             }
             match &ty {
