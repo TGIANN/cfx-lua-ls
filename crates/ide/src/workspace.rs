@@ -256,9 +256,13 @@ pub(super) fn type_names(t: &crate::luacats::DocType, out: &mut Vec<String>) {
 /// `open_state_key` of the bag's family when the receiver is a bag
 /// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`).
 fn js_state_keys(text: &str) -> Vec<String> {
+    // A key is short: every look ahead stays within 256 bytes.
+    fn near(s: &str) -> &str {
+        &s[..s.floor_char_boundary(256)]
+    }
     let quoted = |s: &str| {
         let q = s.chars().next().filter(|c| matches!(c, '\'' | '"' | '`'))?;
-        let body = &s[1..1 + s[1..].find(q)?];
+        let body = &s[1..1 + near(&s[1..]).find(q)?];
         (!body.contains("${")).then(|| body.to_string())
     };
     let assigned = |s: &str| s.trim_start().strip_prefix('=').is_some_and(|r| !r.starts_with('='));
@@ -276,7 +280,10 @@ fn js_state_keys(text: &str) -> Vec<String> {
         } else if before.ends_with("LocalPlayer.") {
             Some("player")
         } else if let Some(call) = before.strip_suffix(").") {
-            let open = call.rfind('(').unwrap_or(0);
+            // The callee is a word or two back: a bounded look, so a minified
+            // file full of `).state` stays linear.
+            let from = call.len().saturating_sub(256);
+            let open = call.as_bytes()[from..].iter().rposition(|&c| c == b'(').map_or(0, |i| from + i);
             let callee = call[..open].trim_end();
             if callee.ends_with("Player") && !callee.ends_with("LocalPlayer") {
                 Some("player")
@@ -301,7 +308,7 @@ fn js_state_keys(text: &str) -> Vec<String> {
             }
             Some(name)
         } else if let Some(r) = rest.strip_prefix('[') {
-            let Some(close) = r.find(']') else { continue };
+            let Some(close) = near(r).find(']') else { continue };
             if !assigned(&r[close + 1..]) {
                 continue;
             }
