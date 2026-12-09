@@ -160,8 +160,8 @@ The tables your `.sql` files create type the rows oxmysql gives back.
   column's type, `SELECT COUNT(*)` is a number.
 - A misspelt column (a letter off, or two letters swapped) is flagged in
   `INSERT`, `UPDATE ... SET`, `WHERE` and the `SELECT` list
-  (`fivem/unknown-column`), counting the columns `ALTER TABLE ... ADD` gives
-  too.
+  (`fivem/unknown-column`), counting the columns `ALTER TABLE` adds, renames
+  or changes, in a `.sql` file or in a query string the scripts run.
 - A literal query's `?` placeholders are counted against the values given, and
   a value joined into the query text is a security warning.
 - With `cfx.strict` a row may be nil until it is checked, as in the GIF.
@@ -172,8 +172,10 @@ Only a whole literal query from one table counts (no `JOIN`), from a
 ### State bags
 
 Keys set anywhere in the workspace (`Entity(e).state:set('k', ...)`,
-`bag.k = v`, `AddStateBagChangeHandler('k', ...)`) are known, so a read one
-letter off is a typo:
+`bag.k = v`, `bag.k += 1`, `SetStateBagValue`, `AddStateBagChangeHandler('k',
+...)`, JavaScript scripts too) are known, so a read one letter off is a typo.
+A key set by a name (`Player(src).state[key] = v`) may be any string the
+resource writing it holds, on that kind of bag:
 
 ```lua
 Entity(veh).state:set('fuelLevel', 80, true)  -- server
