@@ -2058,3 +2058,15 @@ Back = {}
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "undefined-field"), ["shopz", "'shopz'"], "{f:?}");
 }
+
+#[test]
+fn and_falsy_or() {
+    let src = "local c = tostring(1)
+local a = c:find('x') and nil or c
+local b = (c == 'y') and false or true
+local d = c and 1 or 2
+local e = c and nil
+print(a, b, d, e)
+";
+    assert_eq!(only(&codes(src), "type/and-falsy-or"), ["c:find('x') and nil or c", "(c == 'y') and false or true"]);
+}

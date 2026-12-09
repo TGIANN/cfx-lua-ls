@@ -20,6 +20,7 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         }
         BINARY_EXPR => {
             ambiguity(l, n);
+            and_falsy_or(l, n);
             for (range, msg) in l.types().bad_operands(n) {
                 l.push("type/bad-operand", range, msg);
             }
@@ -190,6 +191,21 @@ fn object_key(l: &Linter, name: TextRange) -> Option<String> {
         Target::Decl(d) => format!("local {d}"),
         Target::Global => format!("global {}", l.src(name)),
     })
+}
+
+/// type/and-falsy-or: `c and nil or b` (or `and false`): the `and` side is
+/// never truthy, so the whole is always `b`; the ternary idiom needs a
+/// truthy middle value.
+fn and_falsy_or(l: &mut Linter, n: &SyntaxNode) {
+    let op = |e: &SyntaxNode| e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
+    if op(n) != Some(OR_KW) {
+        return;
+    }
+    let Some(left) = n.first_child().filter(|c| c.kind() == BINARY_EXPR && op(c) == Some(AND_KW)) else { return };
+    let Some(mid) = left.children().nth(1).filter(|m| m.kind() == LITERAL_EXPR && m.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW))) else { return };
+    let Some(right) = n.children().nth(1) else { return };
+    let (m, r) = (l.src(mid.text_range()).to_string(), l.src(right.text_range()).to_string());
+    l.push("type/and-falsy-or", n.text_range(), format!("`... and {m} or {r}` is always `{r}`: `and {m}` is never truthy, so `or` takes its right side. Use an `if` to get `{m}`."));
 }
 
 /// The innermost `if` branch, function or file around a statement (LuaLS's
