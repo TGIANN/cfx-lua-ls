@@ -1867,3 +1867,44 @@ print(all, some, split, optional, flag)
     assert!(msgs.iter().any(|m| m.contains("`'bike'` reaches the end")), "{msgs:?}");
     assert!(msgs.iter().any(|m| m.contains("`nil` reaches the end")), "{msgs:?}");
 }
+#[test]
+fn library_argument_types() {
+    // Lua's own functions check their arguments: the overload the argument
+    // count picks, a generic bound by the other arguments or else its bound.
+    let src = "print(math.floor('x'))
+ipairs(5)
+---@type string[]
+local a = {}
+table.insert(a, 5)
+table.insert(a, 'ok')
+table.insert(a, 1, 'ok')
+local u = {}
+table.insert(u, 5)
+pairs({})
+print(math.floor(1.5), string.rep('x', 3))
+local v = 0
+print(table.unpack(v))
+";
+    assert_eq!(only(&codes(src), "param-type-mismatch"), ["'x'", "5", "5"]);
+}
+
+#[test]
+fn strict_closures_see_other_writes() {
+    // With `cfx.strict` a closure sees what other functions write to an
+    // upvalue (and its own function after it), not only the first value.
+    let src = "local pos = 0
+---@param n integer
+local function use(n) end
+CreateThread(function() use(pos) end)
+function Move() pos = 'x' end
+local count = 0
+CreateThread(function() count = count + 1 use(count) end)
+local last = 1
+CreateThread(function() use(last) end)
+last = 2
+";
+    assert!(only(&codes(src), "param-type-mismatch").is_empty());
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "param-type-mismatch"), ["pos"], "{f:?}");
+}

@@ -261,6 +261,9 @@ struct Infer<'a> {
     unchecked_index: Cell<bool>,
     /// `cfx.strict`: see `LintConfig::strict`.
     ts_strict: Cell<bool>,
+    /// Locals whose unseen writes are being worked out: a write reading the
+    /// local itself (`n = n + 1`) takes what the flow gives.
+    widening: RefCell<Vec<usize>>,
     /// Answers already worked out; `None` while one is being worked out, so a
     /// cycle (`local function f() return f() end`) ends as `unknown`.
     decls: RefCell<HashMap<usize, Option<T>>>,
@@ -2384,6 +2387,12 @@ impl<'a> FileTypes<'a> {
         out
     }
 
+    /// A function of Lua's own library (`math.floor`, `string.format`,
+    /// `table.insert`, `ipairs`, `tonumber`), not a native or a framework's.
+    fn lua_library_function(&self, e: &SyntaxNode) -> bool {
+        self.library_function(e).is_some_and(|p| crate::library::library().get(&p).iter().any(|i| i.function && i.origin == crate::library::Origin::Lua))
+    }
+
     /// `string.lower`, `GetHashKey`: a global (not shadowed by a local) or a field
     /// path on one that the library defines as a function.
     fn library_function(&self, e: &SyntaxNode) -> Option<String> {
@@ -3438,12 +3447,15 @@ impl<'a> FileTypes<'a> {
         }
         let pcalled = callee != call.first_child()?;
         let local = pcalled || match call.kind() {
-            // A local function, or `function M.f()` / `function F()` of this file.
+            // A local function, or `function M.f()` / `function F()` of this
+            // file, or one of the Lua library's (`math.floor`, `ipairs`).
             CALL_EXPR => {
-                inf.function_body(&callee).is_some() || {
-                    let want: String = inf.text[callee.text_range()].split_whitespace().collect();
-                    inf.file_functions().contains_key(&want)
-                }
+                inf.function_body(&callee).is_some()
+                    || {
+                        let want: String = inf.text[callee.text_range()].split_whitespace().collect();
+                        inf.file_functions().contains_key(&want)
+                    }
+                    || self.lua_library_function(&callee)
             }
             METHOD_CALL_EXPR => {
                 callee.kind() == NAME_EXPR
@@ -3455,7 +3467,12 @@ impl<'a> FileTypes<'a> {
         if !local && inf.ext_funs(&call).is_none() {
             return self.class_call_mismatch(&call, &callee, arg);
         }
-        let mut want = inf.expected_type(arg)?;
+        let mut want = if !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee) {
+            let args: Vec<SyntaxNode> = arg.parent()?.children().collect();
+            inf.library_arg_type(&callee, &args, args.iter().position(|c| c == arg)?)?
+        } else {
+            inf.expected_type(arg)?
+        };
         // `---@generic T: string|table` and `---@param x T`: the bound.
         if let T::Name(g) = &want {
             let body = match call.kind() {
@@ -4048,6 +4065,7 @@ impl<'a> Infer<'a> {
             table_shape: Cell::new(false),
             unchecked_index: Cell::new(false),
             ts_strict: Cell::new(false),
+            widening: RefCell::new(Vec::new()),
             decls: RefCell::default(),
             globals: RefCell::default(),
             bodies: RefCell::default(),
@@ -4367,8 +4385,10 @@ impl<'a> Infer<'a> {
     fn read_type(&self, e: &SyntaxNode, d: usize) -> T {
         let mut effects: Vec<Effect> = Vec::new();
         let mut node = e.clone();
-        // The read is in a function nested in the one declaring the local.
+        // The read is in a function nested in the one declaring the local:
+        // the outermost such function.
         let mut closure = false;
+        let mut outer: Option<TextRange> = None;
         let base = 'walk: loop {
             let Some(parent) = node.parent() else { break self.decl_type(d) };
             match parent.kind() {
@@ -4438,7 +4458,10 @@ impl<'a> Infer<'a> {
                         FUNC_BODY if self.names.decls[d].range.start() >= owner.text_range().start() && owner.text_range().contains_range(self.names.decls[d].range) => {
                             break self.decl_type(d)
                         }
-                        FUNC_BODY => closure = true,
+                        FUNC_BODY => {
+                            closure = true;
+                            outer = Some(owner.text_range());
+                        }
                         SOURCE_FILE => break self.decl_type(d),
                         _ => {}
                     }
@@ -4499,6 +4522,19 @@ impl<'a> Infer<'a> {
         // In a closure, a local declared without a value is what its first
         // write in the declaring function gives (LuaLS).
         let base = if closure && is(&base, UNSET) { self.first_write(d) } else { base };
+        // A closure runs later: it also sees what other functions write
+        // (`local pos = 0`, `pos = GetEntityCoords(ped)` in a handler) and
+        // what its own function writes after it.
+        // With `cfx.strict` only: LuaLS shows the closure the first value.
+        let base = match outer.filter(|_| self.ts_strict.get()) {
+            // `any` takes in the rest (`nil|any` is `any`).
+            Some(at) => match self.unseen_writes(d, at) {
+                Some(w) if mentions_any(&w) => name("any"),
+                Some(w) => union(vec![base, w]),
+                None => base,
+            },
+            None => base,
+        };
         let mut t = base;
         for x in effects.into_iter().rev() {
             t = self.apply_effect(t, x);
@@ -4624,6 +4660,39 @@ impl<'a> Infer<'a> {
 
     /// The value of the first write to local `d` when it is in the function
     /// that declares `d`, else unknown.
+    /// What the writes to `d` a closure at `at` cannot follow give: those in
+    /// another function than the declaring one, and those of the declaring
+    /// function after the closure (none inside it).
+    fn unseen_writes(&self, d: usize, at: TextRange) -> Option<T> {
+        if self.widening.borrow().contains(&d) {
+            return None;
+        }
+        self.widening.borrow_mut().push(d);
+        let found = self.unseen_writes_inner(d, at);
+        self.widening.borrow_mut().retain(|w| *w != d);
+        found
+    }
+
+    fn unseen_writes_inner(&self, d: usize, at: TextRange) -> Option<T> {
+        let home = |pos: TextSize| self.root.token_at_offset(pos).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        let decl_home = home(self.names.decls[d].range.start());
+        let mut found = Vec::new();
+        for w in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
+            if at.contains_range(w.range) || (home(w.range.start()) == decl_home && w.range.start() < at.start()) {
+                continue;
+            }
+            let v = self
+                .root
+                .token_at_offset(w.range.start())
+                .right_biased()
+                .and_then(|t| t.parent())
+                .and_then(|e| if e.kind() == FUNC_NAME { Some(name("function")) } else { self.assigned_value(&e) })
+                .unwrap_or_else(unknown);
+            found.push(v);
+        }
+        (!found.is_empty()).then(|| union(found))
+    }
+
     fn first_write(&self, d: usize) -> T {
         let decl = self.names.decls[d].range;
         let home = |at: TextSize| self.root.token_at_offset(at).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY));
@@ -8115,6 +8184,80 @@ impl<'a> Infer<'a> {
             }
         }
         self.expr_type(v)
+    }
+
+    /// The type a library function takes for argument `i` of this call: its
+    /// `---@param` lines and each `---@overload` the number of arguments fits,
+    /// joined (`table.insert(t, v)` takes the two-parameter overload). A
+    /// generic is bound by the other arguments (`table.insert(names, v)` with
+    /// `names: string[]` takes a string), else stands for its bound (`ipairs`
+    /// takes a table). None when one of them leaves it untyped or unbound.
+    fn library_arg_type(&self, callee: &SyntaxNode, args: &[SyntaxNode], i: usize) -> Option<T> {
+        let path = dotted(callee)?;
+        let lib = crate::library::library();
+        let item = lib.get(&path).iter().map(crate::library::resolved).find(|i| i.doc.is_some())?;
+        let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[item.doc?], TextSize::from(0));
+        let tags: Vec<Tag> = tags.into_iter().map(|t| t.tag).collect();
+        let bounds: Vec<(String, Option<T>)> = tags
+            .iter()
+            .filter_map(|t| match t {
+                Tag::Generic { names } => Some(names.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let gens: Vec<String> = bounds.iter().map(|(g, _)| g.clone()).collect();
+        let generic = |ty: T, sig: &[(String, Option<T>, bool)]| -> Option<T> {
+            if gens.is_empty() || subst(&ty, &HashMap::new(), &gens, false) == ty {
+                return Some(ty);
+            }
+            let mut map = HashMap::new();
+            for (j, a) in args.iter().enumerate() {
+                if j != i
+                    && let Some((_, Some(p), _)) = sig.get(j)
+                {
+                    bind(p, &self.expr_type(a), &gens, &mut map);
+                }
+            }
+            match &ty {
+                T::Name(g) if !map.contains_key(g) => bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.clone()),
+                _ => {
+                    // Every generic it names bound (`table.unpack(t)` binds none).
+                    let unbound = gens.iter().any(|g| !map.contains_key(g) && subst(&ty, &HashMap::new(), std::slice::from_ref(g), false) != ty);
+                    let t = subst(&ty, &map, &gens, true);
+                    (!unbound && !has_unknown(&t)).then_some(t)
+                }
+            }
+        };
+        // (name, type, optional) per parameter, for the main signature and each overload.
+        let mut sigs: Vec<Vec<(String, Option<T>, bool)>> = vec![tags
+            .iter()
+            .filter_map(|t| match t {
+                Tag::Param { name, ty, optional, .. } => Some((name.clone(), ty.clone(), *optional)),
+                _ => None,
+            })
+            .collect()];
+        for t in &tags {
+            if let Tag::Overload(T::Fun(f)) = t {
+                sigs.push(f.params.iter().map(|p| (p.name.clone(), p.ty.clone(), p.optional)).collect());
+            }
+        }
+        // A call or `...` last gives any number of values.
+        let open = args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let n = args.len();
+        let mut found = Vec::new();
+        for sig in sigs {
+            let vararg = sig.last().is_some_and(|(name, _, _)| name == "...");
+            let fixed = sig.len() - usize::from(vararg);
+            let required = sig.iter().take(fixed).rposition(|(_, t, o)| !o && !t.as_ref().is_some_and(maybe_nil)).map_or(0, |p| p + 1);
+            let fits = (n <= fixed || vararg || (open && n - 1 <= fixed)) && (n >= required || open);
+            if !fits {
+                continue;
+            }
+            let ty = if i < fixed { sig[i].1.clone() } else if vararg { sig.last()?.1.clone() } else { None };
+            found.push(generic(ty?, &sig)?);
+        }
+        (!found.is_empty()).then(|| union(found))
     }
 
     /// The `---@param` type of a library function's `i`th argument (`...` for

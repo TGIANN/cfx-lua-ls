@@ -22,10 +22,11 @@ function table.concat(list, sep, i, j) end
 function table.create(nseq, nrec) end
 
 ---Inserts element `value` at position `pos` in `list`.
----@overload fun(list: table, value: any)
----@param list table
+---@generic V
+---@overload fun(list: V[], value: V)
+---@param list V[]
 ---@param pos integer
----@param value any
+---@param value V
 function table.insert(list, pos, value) end
 
 ---@version <5.1
