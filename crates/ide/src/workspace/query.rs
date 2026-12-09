@@ -5478,6 +5478,7 @@ Entity(9).state.engineOm = 1
 Player(9).state.status_hungar = 1
 Entity(9).state.lightsOm = 1
 Player(9).state.hasBat = 1
+GlobalState.vehicleLocked = true
 ");
         // What is no state bag writes no key and leaves the rule on: a table
         // named `...State`, a `:set` with no flag, a JavaScript `Map`, scripts
@@ -5488,6 +5489,9 @@ client_scripts { 'client/*.js' }
         write(&root, "c/server.lua", "local PlayerState = {}
 PlayerState[id] = true
 cache:set(k, v)
+local state = {}
+state[src] = true
+print('vehicleLocker')
 ");
         write(&root, "c/server.js", "const state = new Map();
 state.set(id, 1);
@@ -5504,7 +5508,7 @@ GlobalState.radioOn = true;
 print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
 print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsLocked, LocalPlayer.state.cuffed, GlobalState.radioOn, LocalPlayer.state.cuffd)
 print(LocalPlayer.state.staminb, LocalPlayer.state.oxygem, Entity(8).state.entity)
-print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state.lightsOn, LocalPlayer.state.hasBag)
+print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state.lightsOn, LocalPlayer.state.hasBag, GlobalState.vehicleLocker)
 ";
         write(&root, "b/client.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -5516,7 +5520,7 @@ print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state
             .filter(|l| l.code == "fivem/unknown-state-key")
             .map(|l| &src[l.range])
             .collect();
-        assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag"]);
+        assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
         // A key set by a name (`bag:set(name, ...)`) is one of the strings
         // the writing resource holds, on that kind of bag only.
         let rescan = |extra: &str| {
@@ -5528,14 +5532,14 @@ print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state
             lints.iter().filter(|l| l.code == "fivem/unknown-state-key").map(|l| src[l.range].to_string()).collect::<Vec<_>>()
         };
         assert_eq!(rescan("Entity(1).state:set(name, 1, true)
-"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag"]);
+"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
         assert_eq!(rescan("local KEY = 'fuelLevle'
 Entity(1).state:set(KEY, 1, true)
 local names = { a = 'isDaed' }
 local bag = Player(src).state
 bag[names[k]] = amount
 print('wether')
-"), ["'wether'", "carKeys", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag"]);
+"), ["'wether'", "carKeys", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
         // A name another resource passes (an event's argument), a key built
         // from a literal start, a bag held in a variable or reached through a
         // nested call in JavaScript.
@@ -5556,7 +5560,7 @@ Entity(NetworkGetEntityFromNetworkId(netId)).state.set(KEYS[i], true, true);
 local ent = Entity(5)
 ent.state:set(KEYS[1], true, true)
 Player(1).state['status_' .. n] = 1
-"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd"]);
+"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "vehicleLocker"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

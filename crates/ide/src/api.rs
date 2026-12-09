@@ -1722,26 +1722,40 @@ pub(crate) fn state_key(text: &str, e: &SyntaxNode) -> Option<(String, TextRange
 }
 
 /// What may be a state bag where a key is written: `Some(Some(family))` for
-/// a bag `state_family` reads or a local set to one (`local bag =
-/// Entity(veh).state`); `Some(None)` for a name ending in `state` (`veh.state`,
-/// `entState`), whose literal keys count but whose computed keys say nothing.
+/// a bag `state_family` reads, the `state` of a local set to `Entity(...)` or
+/// `Player(...)` (`ent.state`), or a local set to one of these (`local bag =
+/// Entity(veh).state`); `Some(None)` for another name ending in `state`
+/// (`veh.state`, `entState`, a table `state`), whose literal keys count but
+/// whose computed keys say nothing.
 fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) -> Option<Option<&'static str>> {
-    let family = |v: &SyntaxNode| {
-        let t = text[v.text_range()].split_whitespace().collect::<String>().to_ascii_lowercase();
-        // `ent.state` / a local `state`: a bag of unknown family.
-        let bag = t == "state" || t.ends_with(".state");
-        state_family(text, v).map(Some).or_else(|| (bag || t.ends_with("state")).then_some(bag.then_some("any")))
+    // The value a local name is declared with.
+    let init = |v: &SyntaxNode| {
+        let tok = v.first_token().filter(|_| v.kind() == NAME_EXPR)?;
+        let i = names.refs.partition_point(|r| r.range.start() < tok.text_range().start());
+        let Target::Decl(d) = names.refs.get(i).filter(|r| r.range == tok.text_range())?.target else { return None };
+        let decl = names.decls[d].range;
+        let stat = crate::util::token_at(root, decl.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
+        let at = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl))?;
+        stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(at)
     };
-    if let Some(f) = family(o) {
-        return Some(f);
-    }
-    let tok = o.first_token().filter(|_| o.kind() == NAME_EXPR)?;
-    let i = names.refs.partition_point(|r| r.range.start() < tok.text_range().start());
-    let Target::Decl(d) = names.refs.get(i).filter(|r| r.range == tok.text_range())?.target else { return None };
-    let decl = names.decls[d].range;
-    let stat = crate::util::token_at(root, decl.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
-    let at = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl))?;
-    family(&stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(at)?)
+    let family = |v: &SyntaxNode| {
+        if let Some(f) = state_family(text, v) {
+            return Some(Some(f));
+        }
+        let t = text[v.text_range()].split_whitespace().collect::<String>();
+        if !t.to_ascii_lowercase().ends_with("state") {
+            return None;
+        }
+        // `ent.state` with `local ent = Entity(veh)`.
+        let handle = (v.kind() == INDEX_EXPR && t.ends_with(".state")).then(|| v.first_child().and_then(|x| init(&x))).flatten();
+        let call: Option<String> = handle.map(|h| text[h.text_range()].split_whitespace().collect());
+        Some(match call.as_deref() {
+            Some(c) if c.starts_with("Entity(") => Some("entity"),
+            Some(c) if c.starts_with("Player(") => Some("player"),
+            _ => None,
+        })
+    };
+    family(o).or_else(|| family(&init(o)?))
 }
 
 /// A key `n` sets on a state bag or watches: `bag.key = v`, `bag.key += v`,
