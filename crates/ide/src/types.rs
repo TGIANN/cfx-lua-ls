@@ -3895,7 +3895,7 @@ impl<'a> FileTypes<'a> {
             let eq = literal.strip_prefix('[')?.bytes().take_while(|&b| b == b'=').count();
             literal.get(eq + 2..literal.len().checked_sub(eq + 2)?)
         };
-        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(literal).or_else(long).is_some_and(|v| v.trim().parse::<f64>().is_err());
+        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(literal).or_else(long).is_some_and(|v| !crate::util::lua_number(v));
         // What is checked; the message shows the argument's own type.
         let shown = got.clone();
         if library
@@ -3904,7 +3904,7 @@ impl<'a> FileTypes<'a> {
             && let Some(num) = members_of(&want).into_iter().find(|m| value_kind(m) == K::Num)
         {
             let coerce = |m: T| match &m {
-                T::Str(v, _) if v.trim().parse::<f64>().is_err() => m,
+                T::Str(v, _) if !crate::util::lua_number(v) => m,
                 _ if value_kind(&m) == K::Str => num.clone(),
                 _ => m,
             };

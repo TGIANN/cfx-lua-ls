@@ -77,6 +77,28 @@ pub(crate) fn named_fields(table: &SyntaxNode) -> Vec<(String, SyntaxNode)> {
         .collect()
 }
 
+/// Whether Lua reads `s` as a number where a library function takes one
+/// (`tonumber`'s grammar): decimal or hexadecimal (`0x10`, `0x1p4`), blanks
+/// around it, never `inf` or `nan`.
+pub(crate) fn lua_number(s: &str) -> bool {
+    let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c'));
+    let t = t.strip_prefix(['-', '+']).unwrap_or(t);
+    if t.contains(['n', 'N']) {
+        return false;
+    }
+    let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) else { return t.parse::<f64>().is_ok() };
+    let (mantissa, exp) = hex.split_once(['p', 'P']).map_or((hex, None), |(m, e)| (m, Some(e)));
+    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = |d: &str| d.chars().all(|c| c.is_ascii_hexdigit());
+    digits(int)
+        && digits(frac)
+        && !(int.is_empty() && frac.is_empty())
+        && exp.is_none_or(|e| {
+            let e = e.strip_prefix(['-', '+']).unwrap_or(e);
+            !e.is_empty() && e.chars().all(|c| c.is_ascii_digit())
+        })
+}
+
 /// A quoted string's contents, `None` when it is not closed by the same quote
 /// (an unterminated string the parser recovered).
 pub(crate) fn unquote(s: &str) -> Option<&str> {
