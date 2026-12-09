@@ -5536,8 +5536,8 @@ print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state
         assert_eq!(rescan("local KEY = 'fuelLevle'
 Entity(1).state:set(KEY, 1, true)
 local names = { a = 'isDaed' }
-local bag = Player(src).state
-bag[names[k]] = amount
+local state = Player(src).state
+state[names[k]] = amount
 print('wether')
 "), ["'wether'", "carKeys", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
         // A name another resource passes (an event's argument), a key built
@@ -5560,7 +5560,9 @@ Entity(NetworkGetEntityFromNetworkId(netId)).state.set(KEYS[i], true, true);
 local ent = Entity(5)
 ent.state:set(KEYS[1], true, true)
 Player(1).state['status_' .. n] = 1
-"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "vehicleLocker"]);
+local function put(ent, k) ent.state:set(k, 1, true) end
+put(nil, 'wether')
+"), ["fuelLevle", "carKeys", "isDaed", "cuffd"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

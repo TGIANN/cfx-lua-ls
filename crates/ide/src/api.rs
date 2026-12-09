@@ -1755,7 +1755,12 @@ fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) 
             _ => None,
         })
     };
-    family(o).or_else(|| family(&init(o)?))
+    // A local's declared value first: `local state = Player(src).state` is a
+    // player bag, not a name that merely ends in `state`.
+    match (family(o), init(o).and_then(|v| family(&v))) {
+        (_, Some(Some(f))) => Some(Some(f)),
+        (direct, declared) => direct.or(declared),
+    }
 }
 
 /// A key `n` sets on a state bag or watches: `bag.key = v`, `bag.key += v`,
@@ -1791,10 +1796,11 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
             let a = args(n);
             let replicated = a.len() == 3 && a[2].kind() == LITERAL_EXPR && matches!(text[a[2].text_range()].trim(), "true" | "false");
             match bag(&n.first_child()?) {
-                Some(family) => key(a.first()?, family),
-                // A `replicated` flag on an unknown receiver (`bag:set(k, v,
-                // true)` with `bag` a parameter): a bag of unknown family.
-                None if replicated => key(a.first()?, Some("any")),
+                Some(Some(family)) => key(a.first()?, Some(family)),
+                // A `replicated` flag on a receiver of unknown kind (`bag:set(k,
+                // v, true)`, `ent.state:set(...)` with `bag`, `ent` parameters).
+                _ if replicated => key(a.first()?, Some("any")),
+                Some(None) => key(a.first()?, None),
                 None => None,
             }
         }
