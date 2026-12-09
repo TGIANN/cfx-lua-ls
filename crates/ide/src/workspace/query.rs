@@ -2718,7 +2718,8 @@ impl Workspace {
             .map(String::as_str)
             .chain(overlay.state_keys.iter().map(String::as_str))
             .chain(js())
-            .filter(|k| stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
+            // Not an `open_state_key`: it stands for keys, it is none.
+            .filter(|k| !k.starts_with('*') && stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
             .collect();
         near.sort_unstable();
         near.dedup();
@@ -5452,7 +5453,7 @@ GlobalState.radioOn = true;
         let src = "print(Entity(2).state.fuelLevle, LocalPlayer.state.isdead, GlobalState.weather, GlobalState['wether'], LocalPlayer.state.carKeys, Entity(3).state.fuelLevel)
 print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
 print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsLocked, LocalPlayer.state.cuffed, GlobalState.radioOn, LocalPlayer.state.cuffd)
-print(LocalPlayer.state.staminb, LocalPlayer.state.oxygem)
+print(LocalPlayer.state.staminb, LocalPlayer.state.oxygem, Entity(8).state.entity)
 ";
         write(&root, "b/client.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
