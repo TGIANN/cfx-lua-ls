@@ -821,37 +821,28 @@ impl<'a> Q<'a> {
     }
 
     /// The database row (or list of rows) `r` holds, as a table type of its
-    /// columns: what a hover lists under a local the file cannot type.
-    fn row_type(&self, r: &Ref, cx: &Cx, depth: usize) -> Option<DocType> {
-        if let Ref::Doc(t) = r {
-            return match t {
-                DocType::Name(n) => self.row_type_named(n, cx.res),
-                _ => None,
-            };
+    /// columns: what a hover lists under a local the file cannot type. The
+    /// value is followed as completion follows it (`rows[1]`, a loop's row).
+    fn row_type(&self, r: &Ref, cx: &Cx) -> Option<DocType> {
+        if let Ref::Doc(DocType::Name(n)) = r {
+            return self.row_type_named(n, cx.res);
         }
         let mut vals = Vec::new();
         self.resolve(r, cx, &mut vals);
+        let mut members = Vec::new();
+        let mut seen = HashSet::new();
         for v in vals {
-            let Val::Anchor(a) = v else { continue };
-            match (&a.base, a.path.as_slice()) {
-                (Base::Class { name, res, .. }, []) => {
-                    if let Some(t) = self.row_type_named(name, *res) {
-                        return Some(t);
-                    }
-                }
-                (Base::Class { .. }, _) => {}
-                // Through what the value is set to, as `type_views` follows it.
-                _ if depth < 3 => {
-                    for (d, dcx) in self.defs(&a, false) {
-                        if let Some(t) = self.row_type(&d.value, &dcx, depth + 1) {
-                            return Some(t);
-                        }
-                    }
-                }
-                _ => {}
+            if let Val::Anchor(a) = v {
+                self.members(&a, &mut members, &mut seen);
             }
         }
-        None
+        // The row classes the value reached; none for any other value.
+        seen.iter()
+            .filter(|a| a.path.is_empty())
+            .filter_map(|a| if let Base::Class { name, res, .. } = &a.base { Some((name, *res)) } else { None })
+            .filter(|(name, res)| self.row_fields(name, *res).is_some())
+            .min()
+            .and_then(|(name, res)| self.row_type_named(name, res))
     }
 
     fn row_type_named(&self, name: &str, res: Option<usize>) -> Option<DocType> {
@@ -3800,7 +3791,7 @@ impl Workspace {
     pub(crate) fn row_type(&self, file: &Path, overlay: Option<&api::FileApi>, r: &Ref) -> Option<DocType> {
         let (k, cx) = self.query_cx(file);
         let q = Q::new(self, overlay.map(|o| (k.as_str(), o)));
-        q.row_type(r, &cx, 0)
+        q.row_type(r, &cx)
     }
 
     pub fn type_views(&self, file: &Path, overlay: Option<&api::FileApi>, r: &Ref) -> Vec<String> {
@@ -5634,7 +5625,7 @@ MySQL.query.await('SELECT prices, names FROM shops WHERE nmae = ?', { 1 })
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
         write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\nCREATE TABLE `wide` (`c1` INT, `c2` INT, `c3` INT, `c4` INT, `c5` INT, `c6` INT, `c7` INT, `c8` INT, `c9` INT, `last one` INT NOT NULL);\n");
-        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\nlocal wide = MySQL.single.await('SELECT * FROM wide', {})\nprint(wide.c1, wide.zz)\n";
+        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\nlocal wide = MySQL.single.await('SELECT * FROM wide', {})\nprint(wide.c1, wide.zz)\nlocal rows = MySQL.query.await('SELECT * FROM shop_items', {})\nlocal first = rows[1]\nfor _, r in ipairs(rows) do print(r.price) end\n";
         write(&root, "db/server.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let server = root.join("db/server.lua");
@@ -5675,6 +5666,11 @@ for _, row in ipairs(MySQL.query.await('SELECT * FROM shop_items', {{}})) do pri
         // A table of more columns than the type line shows, one with a space.
         let h = hover(text.find("local wide").unwrap() + 7);
         assert!(h.contains("c9?: number") && h.contains("last one: number") && !h.contains("c1: unknown"), "{h}");
+        // A row reached through the list: as completion lists it.
+        for at in [text.find("local first").unwrap() + 7, text.find("_, r in").unwrap() + 3] {
+            let h = hover(at);
+            assert!(h.contains("price: string") && h.contains("added: number") && !h.contains("unknown"), "{h}");
+        }
         // Item lists read again (a plugin's): the tables stay.
         let mut ws = ws;
         ws.reread_user_lists();

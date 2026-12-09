@@ -720,7 +720,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         {
             let overlay = api::file_api_full(parse, text, names);
             types = ws.type_views(file, Some(&overlay), &Ref::Local(i as u32));
-            if types.first().is_some_and(|t| t.starts_with('{')) {
+            if types.first().is_none_or(|t| t.starts_with('{')) {
                 row = ws.row_type(file, Some(&overlay), &Ref::Local(i as u32));
             }
         }

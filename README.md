@@ -156,8 +156,10 @@ The tables your `.sql` files create type the rows oxmysql gives back.
   whose `label` and `price` complete and hover with the Lua type oxmysql hands
   over (`DATETIME` a number of milliseconds, `DECIMAL` a string, `TINYINT(1)` a
   boolean, `?` for a column that may be `NULL`). Each row of
-  `MySQL.query.await` is typed the same way; `MySQL.scalar.await` takes its
-  column's type, `SELECT COUNT(*)` is a number.
+  `MySQL.query.await` is typed the same way (`rows[1]`, `for _, row in
+  ipairs(rows)`); `MySQL.scalar.await` takes its column's type, `SELECT
+  COUNT(*)` is a number. The rows a callback receives and `MySQL.prepare`
+  are not typed yet.
 - A misspelt column (a letter off, or two letters swapped) is flagged in
   `INSERT`, `UPDATE ... SET`, `WHERE` and the `SELECT` list
   (`fivem/unknown-column`), counting the columns `ALTER TABLE` adds, renames
