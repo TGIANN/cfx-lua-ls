@@ -61,7 +61,9 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
         let start = from + i + "alter table".len();
         from = start;
         let end = lower[start..].find(';').map_or(lower.len(), |e| start + e);
-        let stmt = &text[start..end];
+        let stmt = text[start..end].trim_start();
+        // MariaDB's `ALTER TABLE IF EXISTS t`.
+        let stmt = if stmt.get(..9).is_some_and(|w| w.eq_ignore_ascii_case("if exists")) { &stmt[9..] } else { stmt };
         let Some(name) = stmt.split_whitespace().next().and_then(|w| w.rsplit('.').next()).map(|w| w.trim_matches(|c| matches!(c, '`' | '"' | '\'')).to_ascii_lowercase()) else { continue };
         let mut columns = Vec::new();
         let ident = |w: &str| {
@@ -70,10 +72,13 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
             (!c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !skip.contains(&c.to_ascii_lowercase().as_str()))
                 .then(|| Column { name: c.to_string(), ty: DocType::Name("any".into()) })
         };
-        for part in split_top(stmt) {
+        for (n, part) in split_top(stmt).into_iter().enumerate() {
             let words: Vec<&str> = part.split_whitespace().collect();
             let lower: Vec<String> = words.iter().map(|w| w.to_ascii_lowercase()).collect();
-            let at = |w: &str| lower.iter().position(|x| x == w);
+            // The clause's keyword: its first word, after the table's name in
+            // the first clause (not a word of a `COMMENT 'we change it'`).
+            let k = usize::from(n == 0);
+            let at = |w: &str| (lower.get(k).is_some_and(|x| x == w)).then_some(k);
             let skip = |mut i: usize, opt: &[&str]| {
                 if lower.get(i..i + opt.len()).is_some_and(|ws| ws.iter().zip(opt).all(|(a, b)| a == b)) {
                     i += opt.len();
@@ -438,7 +443,7 @@ mod column_tests {
         assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["users:id", "alter:users:skin,sex"]);
         assert_eq!(column_uses("SELECT a FROM t WHERE id IN (SELECT id FROM u)"), None);
         // The names a column takes by `RENAME COLUMN`, `CHANGE` and a list in `ADD (...)`.
-        let t = super::tables("ALTER TABLE users RENAME COLUMN firstname TO first_name;\nALTER TABLE users CHANGE COLUMN IF EXISTS position positions LONGTEXT;\nALTER TABLE users ADD (jobs LONGTEXT, `skin` LONGTEXT, PRIMARY KEY (id));");
-        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["alter:users:first_name", "alter:users:positions", "alter:users:jobs,skin"]);
+        let t = super::tables("ALTER TABLE users RENAME COLUMN firstname TO first_name;\nALTER TABLE users CHANGE COLUMN IF EXISTS position positions LONGTEXT;\nALTER TABLE users ADD (jobs LONGTEXT, `skin` LONGTEXT, PRIMARY KEY (id));\nAlter Table IF EXISTS shops ADD COLUMN levels INT COMMENT 'we change this', MODIFY rank INT COMMENT 'add later';");
+        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["alter:users:first_name", "alter:users:positions", "alter:users:jobs,skin", "alter:shops:levels"]);
     }
 }

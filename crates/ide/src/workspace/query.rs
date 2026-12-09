@@ -5521,7 +5521,7 @@ print(Cfg.shopz, Cfg.jobs, Cfg.shops.itmes)
 ");
         // A column another file adds when the server starts, and the names
         // `CHANGE` gives in a `.sql` file.
-        write(&root, "db/migrate.lua", "MySQL.query([[ALTER TABLE shops ADD COLUMN IF NOT EXISTS `prices` LONGTEXT]])
+        write(&root, "db/migrate.lua", "MySQL.query([[Alter Table shops ADD COLUMN IF NOT EXISTS `prices` LONGTEXT]])
 ");
         write(&root, "db/fxmanifest.lua", "server_scripts { 'migrate.lua', 'server.lua' }
 ");

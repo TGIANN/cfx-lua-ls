@@ -1836,7 +1836,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 if t.kind() == STRING && t.text().contains("__cfx_export_") {
                     b.export_event(&t);
                 }
-                if matches!(t.kind(), STRING | LONG_STRING) && (t.text().contains("TABLE") || t.text().contains("table")) {
+                if matches!(t.kind(), STRING | LONG_STRING) && t.text().as_bytes().windows(5).any(|w| w.eq_ignore_ascii_case(b"table")) {
                     let lower = t.text().to_ascii_lowercase();
                     if lower.contains("alter table") || lower.contains("create table") {
                         for (table, cols) in crate::sql_schema::tables(t.text()) {
