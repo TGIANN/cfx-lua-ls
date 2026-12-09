@@ -6057,7 +6057,8 @@ print(area, f, warn, late, g, x.b, t.b, x.a)
         assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope", "nmae", "b"]);
         // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
         assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope", "nmae", "b"]);
-        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope", "nmae", "b"]);
+        // `t.b`: with `cfx.strict` a table built from named fields is closed.
+        assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope", "nmae", "b", "b"]);
         // The union's classes declared in another file of the resource.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'u.lua' }
 ");

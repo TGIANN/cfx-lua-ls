@@ -613,6 +613,8 @@ pub struct FileTypes<'a> {
     /// `written_field` by (class, field, constructor only).
     written: RefCell<HashMap<(String, String, bool), Option<T>>>,
     class_writes: std::cell::OnceCell<ClassWrites>,
+    /// `closed_keys` by local.
+    closed: RefCell<HashMap<usize, Option<Vec<String>>>>,
 }
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
@@ -702,11 +704,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default() }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default() }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default() }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default() }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -3031,6 +3033,108 @@ impl<'a> FileTypes<'a> {
         let missing = f.chars().find(|c| !has.contains(c))?;
         let list = has.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
         Some(format!("Undefined field `{missing}`: a `{}` has {list}.", crate::luacats::view(&t)))
+    }
+
+    /// `cfx.strict`: `Cfg.shopz` with `local Cfg = { shops = ..., jobs = ... }`,
+    /// a key the constructor does not give and the file never writes (LuaLS
+    /// leaves a table it infers open). The range of the key and the message,
+    /// for `undefined-field`.
+    pub(crate) fn closed_table_field(&self, e: &SyntaxNode) -> Option<(TextRange, String)> {
+        let inf = &self.inf;
+        if !inf.ts_strict.get() || e.parent().is_some_and(|p| p.kind() == VAR_LIST) {
+            return None;
+        }
+        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let (key, range) = match crate::lint::field_name(e) {
+            Some(f) => (f.text().to_string(), f.text_range()),
+            None => {
+                let k = e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR)?;
+                (crate::util::unquote(&inf.text[k.text_range()])?.to_string(), k.text_range())
+            }
+        };
+        let Target::Decl(d) = inf.ref_at(object.first_token()?.text_range())?.target else { return None };
+        let keys = self.closed_keys(d)?;
+        if keys.contains(&key) {
+            return None;
+        }
+        let name = &inf.text[object.text_range()];
+        let near = keys.iter().filter(|k| crate::workspace::query::distance(k, &key) <= 2).min_by_key(|k| crate::workspace::query::distance(k, &key));
+        let list = keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ");
+        Some((range, match near {
+            Some(n) => format!("Undefined field `{key}`: did you mean `{n}`? `{name}` is built with {list} and no other key is set."),
+            None => format!("Undefined field `{key}`: `{name}` is built with {list} and no other key is set."),
+        }))
+    }
+
+    /// The keys of a local set to a table constructor of named fields only,
+    /// never assigned again, whose every use is a field read or write by
+    /// name (`Cfg.x`, `Cfg['x']`, `function Cfg.f()`, `Cfg:m()`) or a read
+    /// that adds nothing (`pairs(Cfg)`, `#Cfg`): the constructor's names and
+    /// the names written. None when it escapes (passed on, returned, stored).
+    fn closed_keys(&self, d: usize) -> Option<Vec<String>> {
+        if let Some(k) = self.closed.borrow().get(&d) {
+            return k.clone();
+        }
+        let k = self.closed_keys_inner(d);
+        self.closed.borrow_mut().insert(d, k.clone());
+        k
+    }
+
+    fn closed_keys_inner(&self, d: usize) -> Option<Vec<String>> {
+        let inf = &self.inf;
+        let decl = &inf.names.decls[d];
+        if decl.kind != DeclKind::Local {
+            return None;
+        }
+        let stat = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT)?;
+        if !stat_tags(inf.text, &stat).is_empty() {
+            return None;
+        }
+        let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(decl.range))?;
+        let ctor = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
+        let mut keys = Vec::new();
+        for f in ctor.children() {
+            if f.kind() != FIELD_NAMED {
+                return None;
+            }
+            keys.push(f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?.text().to_string());
+        }
+        if keys.is_empty() {
+            return None;
+        }
+        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            if !matches!(r.access, Access::Read | Access::FieldSet) {
+                return None;
+            }
+            let tok = inf.root.token_at_offset(r.range.start()).right_biased()?;
+            let user = tok.parent()?;
+            // `function Cfg.f()` / `function Cfg:m()`.
+            if user.kind() == FUNC_NAME {
+                keys.push(user.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).nth(1)?.text().to_string());
+                continue;
+            }
+            let at = user.parent()?;
+            match at.kind() {
+                INDEX_EXPR if at.first_child().as_ref() == Some(&user) => {
+                    let name = match crate::lint::field_name(&at) {
+                        Some(f) => Some(f.text().to_string()),
+                        None => at.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| crate::util::unquote(&inf.text[k.text_range()]).map(str::to_string)),
+                    };
+                    let written = at.parent().is_some_and(|p| p.kind() == VAR_LIST);
+                    match (name, written) {
+                        (Some(n), true) => keys.push(n),
+                        // `Cfg[k] = v` may set any key.
+                        (None, true) => return None,
+                        _ => {}
+                    }
+                }
+                METHOD_CALL_EXPR if at.first_child().as_ref() == Some(&user) => {}
+                UNARY_EXPR if at.first_token().is_some_and(|t| t.kind() == HASH) => {}
+                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| matches!(&*inf.builtin(&c), "pairs" | "ipairs" | "next" | "print" | "type" | "tostring")) => {}
+                _ => return None,
+            }
+        }
+        Some(keys)
     }
 
     /// A value whose type a contract gives, not a guess the flow walk may

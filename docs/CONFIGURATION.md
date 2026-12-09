@@ -70,7 +70,9 @@ call that may give nil where its result is used at once (`find().x`,
 `tonumber(s) + 1`), as TypeScript's "possibly undefined". A function
 running later (a thread, a handler) reads an upvalue as anything another
 function writes to it (`local pos = 0`, `pos = GetEntityCoords(ped)` in an
-event), not only its first value. Also as TypeScript does: a constructor
+event), not only its first value. A local table built from named fields that nothing else can
+add to is closed: `Cfg.shopz` for `local Cfg = { shops = ... }` is an
+undefined field, as an object literal's type in TypeScript. Also as TypeScript does: a constructor
 given for a `{ a: T }` shape that leaves out a required field
 (`missing-fields`), a union narrowed by a field that is truthy in some of its
 classes only (`if d.show then`, `d.show and d.secs`), and a function of another

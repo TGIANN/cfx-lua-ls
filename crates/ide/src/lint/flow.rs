@@ -83,6 +83,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             {
                 l.push("undefined-field", f.text_range(), msg);
             }
+            if let Some((range, msg)) = l.types().closed_table_field(n) {
+                l.push("undefined-field", range, msg);
+            }
             if l.types().unchecked_index_use(n) {
                 l.push("need-check-nil", n.text_range(), "Need check nil.".to_string());
             }

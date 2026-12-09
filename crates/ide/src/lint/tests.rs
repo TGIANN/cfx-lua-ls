@@ -2008,3 +2008,30 @@ print(u.w)
 ";
     assert_eq!(only(&codes(src), "undefined-field"), ["w", "a", "w", "z", "w"]);
 }
+
+#[test]
+fn closed_table_keys() {
+    // With `cfx.strict`, a local built from named fields, used only by name:
+    // a key it never gets.
+    let src = "local Cfg = { shops = { a = 1 }, jobs = {} }
+print(Cfg.shopz, Cfg['shopz'], Cfg.shops, Cfg.jobs)
+Cfg.extra = 1
+print(Cfg.extra)
+function Cfg.run() end
+Cfg.run()
+for k in pairs(Cfg) do print(k) end
+local Map = { a = 1 }
+Map[GetPlayerName(1)] = 2
+print(Map.b)
+local Passed = { a = 1 }
+Setup(Passed)
+print(Passed.b)
+local Back = { a = 1 }
+print(Back.b)
+Back = {}
+";
+    assert!(only(&codes(src), "undefined-field").is_empty());
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "undefined-field"), ["shopz", "'shopz'"], "{f:?}");
+}
