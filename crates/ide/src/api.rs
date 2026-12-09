@@ -98,6 +98,9 @@ pub struct FuncDef {
     pub nil_ok: Vec<bool>,
     /// `---@overload fun(...)` lines above the function.
     pub overloads: Vec<crate::luacats::FunType>,
+    /// A type guard (see [`guard_of`]): the parameter and the type it holds
+    /// when the function returns true.
+    pub guard: Option<(usize, DocType)>,
     /// It sends the NUI page `SendNUIMessage({ k = p, ... })` with some of its
     /// parameters as fields: each key with the parameter's index
     /// (`SendNui(method, data)` sending `{ action = method, data = data }`).
@@ -257,6 +260,7 @@ impl FileApi {
                 && a.inferred_ret == b.inferred_ret
                 && a.nil_ok == b.nil_ok
                 && a.overloads == b.overloads
+                && a.guard == b.guard
         }) && all(&self.classes, &other.classes, |a, b| {
             a.name == b.name
                 && a.parents == b.parents
@@ -491,6 +495,58 @@ fn literal_string(text: &str, e: &cfx_lua_syntax::SyntaxElement) -> Option<Strin
 /// a return type: each gives one value whose kind is plain (`nil`, a literal,
 /// a table constructor, a comparison, `not`, `..`, `#`) and the body ends
 /// with a `return`. None otherwise, and for a function returning only `nil`.
+/// A type guard: a body of one `return` whose value holds only when a
+/// parameter has a type (`return type(v) == 'number' and v == v`; `type(v) ==
+/// 'string' or type(v) == 'table'` gives both). The parameter's index and
+/// that type.
+pub(crate) fn guard_of(body: &SyntaxNode, params: &[String]) -> Option<(usize, DocType)> {
+    fn op(n: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
+        n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind())
+    }
+    fn strip(n: SyntaxNode) -> SyntaxNode {
+        if n.kind() == PAREN_EXPR { n.first_child().map_or(n, strip) } else { n }
+    }
+    // `a and b` / `a or b`: the sides.
+    fn sides(n: &SyntaxNode, kind: cfx_lua_syntax::SyntaxKind, out: &mut Vec<SyntaxNode>) {
+        let n = strip(n.clone());
+        if n.kind() == BINARY_EXPR && op(&n) == Some(kind) {
+            n.children().for_each(|c| sides(&c, kind, out));
+        } else {
+            out.push(n);
+        }
+    }
+    // `type(p) == 'x'`: (p, x).
+    fn test(n: &SyntaxNode) -> Option<(String, String)> {
+        if n.kind() != BINARY_EXPR || op(n)? != EQ2 {
+            return None;
+        }
+        let mut k = n.children();
+        let (a, b) = (strip(k.next()?), strip(k.next()?));
+        let (call, lit) = if a.kind() == CALL_EXPR { (a, b) } else { (b, a) };
+        let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR && c.text() == "type")?;
+        let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
+        let [p] = args.as_slice() else { return None };
+        let _ = callee;
+        let t = crate::util::unquote(&lit.text().to_string()).filter(|_| lit.kind() == LITERAL_EXPR)?.to_string();
+        (p.kind() == NAME_EXPR && matches!(t.as_str(), "number" | "string" | "table" | "boolean" | "function" | "userdata" | "thread")).then(|| (p.text().to_string().trim().to_string(), t))
+    }
+    let stats: Vec<SyntaxNode> = body.children().find(|c| c.kind() == BLOCK)?.children().collect();
+    let [ret] = stats.as_slice() else { return None };
+    let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
+    let [e] = values.as_slice() else { return None };
+    let mut all = Vec::new();
+    sides(e, AND_KW, &mut all);
+    let (p, types) = all.iter().find_map(|c| {
+        let mut any = Vec::new();
+        sides(c, OR_KW, &mut any);
+        let tests = any.iter().map(test).collect::<Option<Vec<_>>>()?;
+        let p = tests.first()?.0.clone();
+        tests.iter().all(|(q, _)| *q == p).then(|| (p, tests.into_iter().map(|(_, t)| DocType::Name(t)).collect::<Vec<_>>()))
+    })?;
+    let i = params.iter().position(|n| *n == p)?;
+    Some((i, if types.len() == 1 { types.into_iter().next()? } else { DocType::Union(types) }))
+}
+
 fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     fn kind(v: &SyntaxNode) -> Option<&'static str> {
         let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
@@ -686,7 +742,7 @@ impl Builder<'_> {
         if let Some(&i) = self.funcs.get(&body.text_range().start()) {
             return i;
         }
-        let params = body
+        let params: Vec<String> = body
             .children()
             .find(|c| c.kind() == PARAM_LIST)
             .map(|l| {
@@ -697,7 +753,9 @@ impl Builder<'_> {
             })
             .unwrap_or_default();
         let i = self.api.funcs.len() as u32;
+        let guard = guard_of(body, &params);
         self.api.funcs.push(FuncDef {
+            guard,
             params,
             method,
             ret: None,

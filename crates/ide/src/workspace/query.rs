@@ -1859,6 +1859,11 @@ impl Workspace {
                 continue;
             }
             let Some(&&(f, ref fcx)) = defs.first() else { continue };
+            // A type guard, under its own key (`Infer::guard_effect`).
+            if let Some((i, ty)) = f.guard.clone().filter(|_| !defs.iter().any(|d| d.1.file == k) && defs.iter().all(|d| d.0.guard == f.guard)) {
+                let p = crate::luacats::FunParam { name: i.to_string(), ty: Some(ty), optional: false };
+                out.push((format!("{key} guard"), vec![FunType { params: vec![p], rets: Vec::new(), is_async: false }]));
+            }
             let inferred = |f: &FuncDef| if strict && f.returns.is_empty() { f.inferred_ret.clone() } else { None };
             if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none()) {
                 continue;
@@ -5287,6 +5292,40 @@ local r = s:rep(7)
         assert!(h.contains("(parameter) p: xPlayer"), "{h}");
         let h = hover("esx13/functions.lua", FileSide::Server, "---@param p xPlayer\nlocal function g(p)\n    p.getAcc$ounts()\nend\n");
         assert!(h.contains("function getAccounts(minimal?: boolean):table"), "{h}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn type_guards_of_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-guards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "g/fxmanifest.lua", "shared_script 'util.lua'
+server_script 'server.lua'
+");
+        write(&root, "g/util.lua", "function IsFiniteNumber(v)
+    return type(v) == 'number' and v == v and v ~= math.huge
+end
+function Loud(v)
+    print(v)
+    return type(v) == 'number'
+end
+");
+        let src = "local a = tonumber('5')
+if not IsFiniteNumber(a) or a < 0 then print(1) end
+local b = tonumber('6')
+if IsFiniteNumber(b) then print(b + 1) end
+local c = tonumber('7')
+if Loud(c) then print(c + 2) end
+";
+        write(&root, "g/server.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("g/server.lua");
+        let p = crate::parse(src);
+        let n = crate::names(&p, src);
+        let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &config).iter().filter(|l| l.code == "need-check-nil").map(|l| src[l.range].to_string()).collect();
+        // `Loud` does more than return a test: no guard.
+        assert_eq!(found, ["c"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

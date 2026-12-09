@@ -1830,11 +1830,17 @@ local p, q = str:find('=')
 if q then print(p + 1) end
 local _, r = str:find('=')
 print(r + 1)
+local function isNumber(v) return type(v) == 'number' and v == v end
+local function noGuard(v) print(v) return type(v) == 'number' end
+local m = tonumber('5')
+if isNumber(m) then print(m + 1) end
+if not isNumber(m) or m < 0 then print(1) end
+if noGuard(m) then print(m + 2) end
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["a", "s", "c", "t", "find()", "tonumber('3')", "r"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["a", "s", "c", "t", "find()", "tonumber('3')", "r", "m"], "{f:?}");
 }
 
 #[test]

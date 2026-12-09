@@ -5737,8 +5737,40 @@ impl<'a> Infer<'a> {
                     _ => None,
                 }
             }
+            CALL_EXPR => self.guard_effect(cond, d, truth),
             _ => None,
         }
+    }
+
+    /// `isNumber(x)` with `local function isNumber(v) return type(v) ==
+    /// 'number' and v == v end`: what the function's one `return` says of
+    /// the parameter `x` is given as, said of `x` (a type guard).
+    fn guard_effect(&self, call: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
+        let depth = self.depth.get();
+        if depth >= MAX_DEPTH {
+            return None;
+        }
+        let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
+        let k = args.iter().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))?;
+        let callee = call.first_child()?;
+        // A function of another file: the guard its summary holds.
+        let Some(body) = self.function_body(&callee) else {
+            let key = format!("{} guard", ext_call_key(self.text, call)?);
+            let g = self.ext_funs_at(&callee, &key, None)?;
+            let p = g.first()?.params.first()?;
+            return (truth && p.name.parse::<usize>().ok()? == k).then(|| p.ty.clone().map(Effect::Narrow)).flatten();
+        };
+        let stats: Vec<SyntaxNode> = body.children().find(|c| c.kind() == BLOCK)?.children().collect();
+        let [ret] = stats.as_slice() else { return None };
+        let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
+        let [e] = values.as_slice() else { return None };
+        let param = body.children().find(|c| c.kind() == PARAM_LIST)?.children().filter(|p| p.kind() == PARAM).nth(k)?;
+        let pd = self.decl_at(param.first_token().filter(|t| t.kind() == NAME)?.text_range())?;
+        self.depth.set(depth + 1);
+        let effect = self.type_effect(e, pd, truth);
+        self.depth.set(depth);
+        // Only what holds of any value: a type, truthiness.
+        effect.filter(|f| matches!(f, Effect::Narrow(_) | Effect::Exclude(_) | Effect::Truthy | Effect::NonNil | Effect::Then(_) | Effect::Any(_)))
     }
 
     /// `type(x)` (or a local holding it) compared with a string: that string.
