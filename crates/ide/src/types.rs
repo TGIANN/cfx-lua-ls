@@ -3897,7 +3897,14 @@ impl<'a> FileTypes<'a> {
         // library function takes. By default (LuaLS) a string counts as that
         // number unless it is a literal that is none (`math.floor('x')`);
         // `cfx.strict` asks for the `tonumber()`.
-        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(&inf.text[arg.text_range()]).is_some_and(|v| v.trim().parse::<f64>().is_err());
+        let literal = &inf.text[arg.text_range()];
+        let long = || {
+            let eq = literal.strip_prefix('[')?.bytes().take_while(|&b| b == b'=').count();
+            literal.get(eq + 2..literal.len().checked_sub(eq + 2)?)
+        };
+        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(literal).or_else(long).is_some_and(|v| v.trim().parse::<f64>().is_err());
+        // What is checked; the message shows the argument's own type.
+        let shown = got.clone();
         if library
             && !inf.ts_strict.get()
             && !no_number
@@ -3922,7 +3929,7 @@ impl<'a> FileTypes<'a> {
         if inf.exhausted.get() || inf.cast(&got, &want, 0) != Some(false) {
             return None;
         }
-        Some((crate::luacats::view(&got), crate::luacats::view(&want)))
+        Some((crate::luacats::view(&shown), crate::luacats::view(&want)))
     }
 
     /// A function's own doc as a `fun(...)` type: its parameters in order
