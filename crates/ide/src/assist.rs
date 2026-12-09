@@ -712,12 +712,28 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         // What the file alone tells (literals, operators, doc tags, narrowing),
         // else what the workspace knows (another file's export, a native).
         let mut types: Vec<String> = crate::types::type_at_with(parse, names, text, range.start(), settings).filter(|t| t != "unknown" && t != "any").into_iter().collect();
+        // A database row's columns, from the workspace's `.sql` files.
+        let mut row = None;
         if types.is_empty()
             && let Some((ws, file)) = cx.ws
             && let Some(Symbol::Decl(i)) = names.symbol_at(range.start())
         {
             let overlay = api::file_api_full(parse, text, names);
             types = ws.type_views(file, Some(&overlay), &Ref::Local(i as u32));
+            if types.first().is_some_and(|t| t.starts_with('{')) {
+                row = ws.row_type(file, Some(&overlay), &Ref::Local(i as u32));
+            }
+        }
+        // A row class the file's own types name (`for _, row in
+        // ipairs(MySQL.query.await(...))`): shown as the workspace shows it.
+        if let Some((ws, file)) = cx.ws
+            && let Some(class) = types.first().filter(|t| crate::sql_schema::parse_row_class(t).is_some() || crate::sql_schema::rows_element(t).is_some()).cloned()
+        {
+            let named = Ref::Doc(crate::luacats::DocType::Name(class));
+            row = ws.row_type(file, None, &named);
+            if let Some(view) = ws.type_views(file, None, &named).into_iter().next() {
+                types[0] = view;
+            }
         }
         if types.is_empty()
             && let Some(t) = crate::types::type_at_with(parse, names, text, range.start(), settings)
@@ -738,7 +754,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         let ft = crate::types::FileTypes::new(parse, names, text);
         let fields = match d.kind {
             DeclKind::SelfParam => types.first().and_then(|c| ft.class_hover_fields(c)),
-            _ => ft.hover_fields(di, types.first().map(String::as_str)),
+            _ => ft.hover_fields(di, types.first().map(String::as_str), row),
         };
         if let Some(fields) = fields {
             // LuaLS leaves out a type that says nothing more than the fields.

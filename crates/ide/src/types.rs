@@ -1061,26 +1061,19 @@ impl<'a> FileTypes<'a> {
     /// sorts them (names, then `[keys]`, `_names` last; by value when every
     /// entry is a number), `key: type = literal`; past `HOVER_FIELDS` a last
     /// `...(+n)`. None when there are none, or the value is a string.
-    pub(crate) fn hover_fields(&self, d: usize, shown: Option<&str>) -> Option<Vec<String>> {
+    pub(crate) fn hover_fields(&self, d: usize, shown: Option<&str>, row: Option<T>) -> Option<Vec<String>> {
         let inf = &self.inf;
         let mut shape = Shape::default();
         let own = inf.decl_stat(d).and_then(|s| last_class_tag(inf.text, &s));
         self.local_shape(d, &mut shape, None);
         self.metatable_shape(d, &mut shape);
         let mut t = inf.expand_aliases(&non_nil(inf.decl_type(d)), 0);
-        // A shape only the workspace knows (a database row): its fields, typed,
-        // in place of the unknown ones the file reads on it.
-        if (has_unknown(&t) || is(&t, "any"))
-            && let Some(s) = shown.filter(|s| s.starts_with('{'))
+        // A database row only the workspace types: its columns in place of
+        // the unknown fields the file reads on it.
+        if (has_unknown(&t) || is(&t, "any") || is_row_class(&t))
+            && let Some(r) = row
         {
-            let line = format!("-@type {s}");
-            let tags = crate::luacats::parse_lines([(TextSize::from(0), line.as_str())]).0;
-            if let Some(full) = tags.into_iter().find_map(|d| match d.tag {
-                Tag::Type { tys } => tys.into_iter().next(),
-                _ => None,
-            }) {
-                t = full;
-            }
+            t = r;
         }
         // The type the hover shows when the file alone does not know it (a
         // class of the workspace or the library).
@@ -9586,6 +9579,11 @@ fn nil_able(t: &T) -> bool {
         T::Union(ps) => ps.iter().any(nil_able),
         _ => false,
     }
+}
+
+/// A database row class the workspace gives its columns (`sql.row:t`).
+fn is_row_class(t: &T) -> bool {
+    matches!(t, T::Name(n) if crate::sql_schema::parse_row_class(n).is_some() || crate::sql_schema::rows_element(n).is_some())
 }
 
 fn has_unknown(t: &T) -> bool {

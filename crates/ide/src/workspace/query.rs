@@ -820,6 +820,48 @@ impl<'a> Q<'a> {
         Some(format!("{{ {} }}", parts.join(", ")))
     }
 
+    /// The database row (or list of rows) `r` holds, as a table type of its
+    /// columns: what a hover lists under a local the file cannot type.
+    fn row_type(&self, r: &Ref, cx: &Cx, depth: usize) -> Option<DocType> {
+        if let Ref::Doc(t) = r {
+            return match t {
+                DocType::Name(n) => self.row_type_named(n, cx.res),
+                _ => None,
+            };
+        }
+        let mut vals = Vec::new();
+        self.resolve(r, cx, &mut vals);
+        for v in vals {
+            let Val::Anchor(a) = v else { continue };
+            match (&a.base, a.path.as_slice()) {
+                (Base::Class { name, res, .. }, []) => {
+                    if let Some(t) = self.row_type_named(name, *res) {
+                        return Some(t);
+                    }
+                }
+                (Base::Class { .. }, _) => {}
+                // Through what the value is set to, as `type_views` follows it.
+                _ if depth < 3 => {
+                    for (d, dcx) in self.defs(&a, false) {
+                        if let Some(t) = self.row_type(&d.value, &dcx, depth + 1) {
+                            return Some(t);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn row_type_named(&self, name: &str, res: Option<usize>) -> Option<DocType> {
+        if let Some(e) = crate::sql_schema::rows_element(name) {
+            return self.row_type_named(&e, res).map(|t| DocType::Array(Box::new(t)));
+        }
+        let fields = self.row_fields(name, res)?;
+        Some(DocType::Table(fields.into_iter().map(|(n, ty, _)| crate::luacats::TableField { key: crate::luacats::Key::Name(n), ty, optional: false }).collect()))
+    }
+
     /// The declared types of a class field, parents included.
     fn class_field_types(&self, name: &str, res: Option<usize>, field: &str, cx: &Cx) -> Vec<(DocType, Cx)> {
         let mut out = Vec::new();
@@ -3757,6 +3799,14 @@ impl Workspace {
     /// The declared types a value has (`xPlayer`, `vector3`,
     /// `fun(id: number):xPlayer?`), as the editor shows them; empty when none
     /// is known.
+    /// The database row type `r` holds in `file` (see `Q::row_type`); `r` a
+    /// `Ref::Doc` of a row class name the file's own types give.
+    pub(crate) fn row_type(&self, file: &Path, overlay: Option<&api::FileApi>, r: &Ref) -> Option<DocType> {
+        let (k, cx) = self.query_cx(file);
+        let q = Q::new(self, overlay.map(|o| (k.as_str(), o)));
+        q.row_type(r, &cx, 0)
+    }
+
     pub fn type_views(&self, file: &Path, overlay: Option<&api::FileApi>, r: &Ref) -> Vec<String> {
         let (k, cx) = self.query_cx(file);
         let q = Q::new(self, overlay.map(|o| (k.as_str(), o)));
@@ -5555,8 +5605,8 @@ MySQL.query.await('SELECT prices, names FROM shops WHERE nmae = ?', { 1 })
         let root = std::env::temp_dir().join(format!("cfx-sqlrows-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
-        write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\n");
-        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\n";
+        write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\nCREATE TABLE `wide` (`c1` INT, `c2` INT, `c3` INT, `c4` INT, `c5` INT, `c6` INT, `c7` INT, `c8` INT, `c9` INT, `last one` INT NOT NULL);\n");
+        let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\nlocal wide = MySQL.single.await('SELECT * FROM wide', {})\nprint(wide.c1, wide.zz)\n";
         write(&root, "db/server.lua", src);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let server = root.join("db/server.lua");
@@ -5575,6 +5625,7 @@ MySQL.query.await('SELECT prices, names FROM shops WHERE nmae = ?', { 1 })
         let text = format!("{src}print(all.)
 print(all.price)
 all.note = 'sold out'
+for _, row in ipairs(MySQL.query.await('SELECT * FROM shop_items', {{}})) do print(row.price, row.zzz) end
 ");
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
@@ -5590,6 +5641,12 @@ all.note = 'sold out'
         // The columns typed (not the ones the file reads, as unknown), and
         // a field the file writes on the row too.
         assert!(!h.contains("unknown") && h.contains("price: string") && h.contains("note: string"), "{h}");
+        // Each row of a query the loop walks.
+        let h = hover(text.find("row in").unwrap() + 1);
+        assert!(h.contains("price: string") && !h.contains("price: unknown"), "{h}");
+        // A table of more columns than the type line shows, one with a space.
+        let h = hover(text.find("local wide").unwrap() + 7);
+        assert!(h.contains("c9?: number") && h.contains("last one: number") && !h.contains("c1: unknown"), "{h}");
         // Item lists read again (a plugin's): the tables stay.
         let mut ws = ws;
         ws.reread_user_lists();
