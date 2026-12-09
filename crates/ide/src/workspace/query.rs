@@ -2270,7 +2270,7 @@ impl Workspace {
         }
         // undefined-field without docs: `Config.Itmes` where the table's fields
         // (what its constructors and assignments give it) have `Items`.
-        let shape_ranges = self.misspelt_fields(&q, &cx, k.as_str(), parse, text, names, self.info(path).globals_unknown);
+        let shape_ranges = self.misspelt_fields(&q, &cx, k.as_str(), parse, text, names, self.info(path).globals_unknown, config.strict);
         for (range, near) in &shape_ranges {
             type_fixes.push((*range, near.clone()));
             push("undefined-field", *range, format!("Undefined field `{}`. Did you mean `{near}`?", &text[*range]), None);
@@ -2397,7 +2397,7 @@ impl Workspace {
     /// that is a typo of exactly one of the table's fields (`Items`), with it.
     /// Nothing when a file the table may come from cannot be read (`unknown`).
     #[allow(clippy::too_many_arguments)]
-    fn misspelt_fields(&self, q: &Q, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names, unknown: bool) -> Vec<(crate::TextRange, String)> {
+    fn misspelt_fields(&self, q: &Q, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names, unknown: bool, strict: bool) -> Vec<(crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
         if unknown || cx.res.is_none() || !text.contains('.') {
@@ -2416,6 +2416,10 @@ impl Workspace {
                 }
         };
         let mut written: Option<HashSet<&str>> = None;
+        // With `cfx.strict` the file's own pass reports the fields of a local
+        // table it knows every key of (`closed_table_field`).
+        let types = std::cell::OnceCell::new();
+        let closed = |d: usize| strict && types.get_or_init(|| crate::types::FileTypes::new(parse, names, text)).closes(d);
         for n in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
             let Some(f) = crate::lint::field_name(&n) else { continue };
             // A write (`t.x = 1`, `t.x += 1`) gives the field.
@@ -2430,6 +2434,7 @@ impl Workspace {
                 Ref::Global(_) => {}
                 // A local inside a function: its first value (`local r =
                 // exports.x:get()` in a thread), when nothing writes it again.
+                Ref::Local(d) if closed(*d as usize) => continue,
                 Ref::Local(d) => {
                     if let Some(first) = q.api(k).and_then(|a| a.inner.binary_search_by_key(d, |(x, _)| *x).ok().map(|i| a.inner[i].1.clone())) {
                         let d = *d as usize;

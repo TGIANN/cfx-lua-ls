@@ -3080,6 +3080,11 @@ impl<'a> FileTypes<'a> {
         }))
     }
 
+    /// Whether `closed_keys` knows every key of local `d`.
+    pub(crate) fn closes(&self, d: usize) -> bool {
+        self.closed_keys(d).is_some()
+    }
+
     /// The keys of a local set to a table constructor of named fields only,
     /// never assigned again, whose every use is a field read or write by
     /// name (`Cfg.x`, `Cfg['x']`, `function Cfg.f()`, `Cfg:m()`) or a read
