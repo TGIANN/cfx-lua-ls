@@ -5496,6 +5496,7 @@ MySQL.query.await('SELECT prices, names FROM shops WHERE nmae = ?', { 1 })
         // The editor: `row.` completes the columns; hovers read well.
         let text = format!("{src}print(all.)
 print(all.price)
+all.note = 'sold out'
 ");
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
@@ -5503,13 +5504,14 @@ print(all.price)
         let o = crate::TextSize::from((text.find("all.)").unwrap() + 4) as u32);
         let mut labels: Vec<String> = crate::complete(&p, &n, &text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
         labels.sort();
-        assert_eq!(labels, ["added", "name", "price", "stock"]);
+        assert_eq!(labels, ["added", "name", "note", "price", "stock"]);
         let hover = |at: usize| crate::hover(&p, &n, &text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default();
         assert!(hover(text.find("all.price").unwrap() + 5).contains("(field) price: string"));
         let h = hover(text.find("local all").unwrap() + 7);
         assert!(h.contains("local all: { name: string, price: string, stock: number?, added: number }"), "{h}");
-        // Not the fields the file reads on it again, typed unknown.
-        assert!(!h.contains("unknown"), "{h}");
+        // The columns typed (not the ones the file reads, as unknown), and
+        // a field the file writes on the row too.
+        assert!(!h.contains("unknown") && h.contains("price: string") && h.contains("note: string"), "{h}");
         // Item lists read again (a plugin's): the tables stay.
         let mut ws = ws;
         ws.reread_user_lists();
