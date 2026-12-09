@@ -5,6 +5,24 @@ use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::{CfxLua, SyntaxNode, SyntaxToken};
 use rowan::{GreenNodeData, Language, NodeOrToken};
 
+/// The token at `at`, the one starting there when two meet (as
+/// `token_at_offset(at).right_biased()`). Each level is found by binary search:
+/// rowan's `token_at_offset` scans every child of every level, so a file with
+/// thousands of top-level statements made each lookup cost thousands of steps.
+pub(crate) fn token_at(root: &SyntaxNode, at: TextSize) -> Option<SyntaxToken> {
+    if at >= root.text_range().end() {
+        return root.token_at_offset(at).right_biased();
+    }
+    let byte = TextRange::at(at, TextSize::from(1));
+    let mut node = root.clone();
+    loop {
+        match node.child_or_token_at_range(byte)? {
+            NodeOrToken::Node(n) => node = n,
+            NodeOrToken::Token(t) => return Some(t),
+        }
+    }
+}
+
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
 /// (`local function` with no body). Walks the green tree: no red nodes are allocated.

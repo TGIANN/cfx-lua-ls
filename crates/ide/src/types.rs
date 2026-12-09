@@ -370,7 +370,7 @@ impl Default for TypeSettings {
 /// `type_at` with LuaLS's settings.
 pub fn type_at_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, settings: &TypeSettings) -> Option<String> {
     let root = parse.syntax();
-    let tok = root.token_at_offset(offset).right_biased()?;
+    let tok = crate::util::token_at(&root, offset)?;
     let inf = Infer::new(root, names, text);
     inf.infer_params.set(settings.infer_param_type);
     *inf.special.borrow_mut() = settings.special.clone();
@@ -948,7 +948,7 @@ impl<'a> FileTypes<'a> {
             }
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(var) = inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
+            let Some(var) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
             if var.kind() != INDEX_EXPR || var.parent().is_none_or(|l| l.kind() != VAR_LIST) {
                 continue;
             }
@@ -1120,7 +1120,7 @@ impl<'a> FileTypes<'a> {
             self.constructor_shape(&table, shape);
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(tok) = inf.root.token_at_offset(r.range.start()).right_biased() else { continue };
+            let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { continue };
             let Some(e) = tok.parent().filter(|p| p.kind() == NAME_EXPR) else {
                 // `function t.f()` / `function t:f()`.
                 if let Some(fname) = tok.parent().filter(|p| p.kind() == FUNC_NAME)
@@ -2021,7 +2021,7 @@ impl<'a> FileTypes<'a> {
                         class_tag(inf.text, &st)
                     }
                     DeclKind::SelfParam => {
-                        let colon = inf.root.token_at_offset(decl.range.start()).right_biased()?;
+                        let colon = crate::util::token_at(&inf.root, decl.range.start())?;
                         let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
                         let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
                         if parts.len() != 2 {
@@ -2520,7 +2520,7 @@ impl<'a> FileTypes<'a> {
         let Some(tok) = param.first_token().filter(|t| t.kind() == NAME) else { return false };
         let Some(d) = inf.decl_at(tok.text_range()) else { return false };
         inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
-            let Some(e) = inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).filter(|e| e.kind() == NAME_EXPR) else { return false };
+            let Some(e) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).filter(|e| e.kind() == NAME_EXPR) else { return false };
             if e.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() != Some(body) {
                 return false;
             }
@@ -2683,7 +2683,7 @@ impl<'a> FileTypes<'a> {
             && decl.kind == DeclKind::Local
             && (first_value_of(inf, d).is_some_and(|v| inf.index_may_miss(&v))
                 || inf.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write).any(|r| {
-                    inf.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.index_may_miss(&v))
+                    crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.index_may_miss(&v))
                 }));
         if !(declared || from_call || from_index) || !maybe_nil(&inf.decl_type(d)) {
             return false;
@@ -2755,7 +2755,7 @@ impl<'a> FileTypes<'a> {
         let ids: Vec<usize> = inf.names.decls.iter().enumerate().filter(|(_, x)| siblings.iter().any(|r| r.contains_range(x.range))).map(|(i, _)| i).collect();
         let (from, to) = (stat.text_range().end(), at.text_range().start());
         inf.names.refs.iter().filter(|r| r.range.start() >= from && r.range.end() <= to && matches!(r.target, Target::Decl(i) if ids.contains(&i))).any(|r| {
-            let Some(tok) = inf.root.token_at_offset(r.range.start()).right_biased() else { return false };
+            let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { return false };
             tok.parent_ancestors().take_while(|a| !matches!(a.kind(), BLOCK | FUNC_BODY)).any(|a| {
                 let parent = a.parent();
                 let cond = parent.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a));
@@ -3111,7 +3111,7 @@ impl<'a> FileTypes<'a> {
             if !matches!(r.access, Access::Read | Access::FieldSet) {
                 return None;
             }
-            let tok = inf.root.token_at_offset(r.range.start()).right_biased()?;
+            let tok = crate::util::token_at(&inf.root, r.range.start())?;
             let user = tok.parent()?;
             // `function Cfg.f()` / `function Cfg:m()`.
             if user.kind() == FUNC_NAME {
@@ -3320,7 +3320,7 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-        let decl_home = inf.root.token_at_offset(decl.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        let decl_home = crate::util::token_at(&inf.root, decl.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
         // A parameter's name sits in its own function's parameter list.
         if home != decl_home {
             return false;
@@ -4736,7 +4736,7 @@ impl<'a> Infer<'a> {
 
     fn decl_type_inner(&self, d: usize) -> T {
         let decl = &self.names.decls[d];
-        let Some(tok) = self.root.token_at_offset(decl.range.start()).right_biased() else { return unknown() };
+        let Some(tok) = crate::util::token_at(&self.root, decl.range.start()) else { return unknown() };
         match decl.kind {
             DeclKind::LocalFunction => name("function"),
             DeclKind::Label => unknown(),
@@ -4780,7 +4780,7 @@ impl<'a> Infer<'a> {
                 }
                 // Declared empty: the first value written to it.
                 for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
-                    let Some(e) = self.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()) else { continue };
+                    let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { continue };
                     if let Some(v) = self.assigned_value(&e) {
                         return v;
                     }
@@ -5105,17 +5105,14 @@ impl<'a> Infer<'a> {
     }
 
     fn unseen_writes_inner(&self, d: usize, at: TextRange) -> Option<T> {
-        let home = |pos: TextSize| self.root.token_at_offset(pos).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        let home = |pos: TextSize| crate::util::token_at(&self.root, pos).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
         let decl_home = home(self.names.decls[d].range.start());
         let mut found = Vec::new();
         for w in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
             if at.contains_range(w.range) || (home(w.range.start()) == decl_home && w.range.start() < at.start()) {
                 continue;
             }
-            let v = self
-                .root
-                .token_at_offset(w.range.start())
-                .right_biased()
+            let v = crate::util::token_at(&self.root, w.range.start())
                 .and_then(|t| t.parent())
                 .and_then(|e| if e.kind() == FUNC_NAME { Some(name("function")) } else { self.assigned_value(&e) })
                 .unwrap_or_else(unknown);
@@ -5130,14 +5127,12 @@ impl<'a> Infer<'a> {
 
     fn first_write(&self, d: usize) -> T {
         let decl = self.names.decls[d].range;
-        let home = |at: TextSize| self.root.token_at_offset(at).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY));
+        let home = |at: TextSize| crate::util::token_at(&self.root, at).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY));
         let Some(w) = self.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.access == Access::Write) else { return unknown() };
         if home(w.range.start()) != home(decl.start()) {
             return unknown();
         }
-        self.root
-            .token_at_offset(w.range.start())
-            .right_biased()
+        crate::util::token_at(&self.root, w.range.start())
             .and_then(|t| t.parent())
             // `function f() end` sets it too.
             .and_then(|e| if e.kind() == FUNC_NAME { Some(name("function")) } else { self.assigned_value(&e) })
@@ -5392,7 +5387,7 @@ impl<'a> Infer<'a> {
         }
         let Some(Target::Decl(d)) = key.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
         let decl = &self.names.decls[d];
-        let Some(tok) = self.root.token_at_offset(decl.range.start()).right_biased() else { return false };
+        let Some(tok) = crate::util::token_at(&self.root, decl.range.start()) else { return false };
         let Some(lp) = tok.parent_ancestors().find(|a| a.kind() == GENERIC_FOR_STAT) else { return false };
         // The first name of the loop.
         if lp.descendants_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text_range()) != Some(decl.range) {
@@ -5800,7 +5795,7 @@ impl<'a> Infer<'a> {
             .filter(|x| x.target == Target::Decl(d) && x.access == Access::Write)
             // A write inside a function defined here runs later, if at all.
             .filter(|x| {
-                self.root.token_at_offset(x.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home
+                crate::util::token_at(&self.root, x.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home
             })
             .collect();
         let declares = self.names.decls[d].range;
@@ -5812,7 +5807,7 @@ impl<'a> Infer<'a> {
             return Some(Effect::Set(self.decl_type(d)));
         }
         let value_of = |w: &crate::names::NameRef| {
-            let e = self.root.token_at_offset(w.range.start()).right_biased().and_then(|t| t.parent())?;
+            let e = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent())?;
             self.assigned_value(&e)
         };
         match s.kind() {
@@ -5848,7 +5843,7 @@ impl<'a> Infer<'a> {
                 // its last write (a statement of the branch itself, not a nested one).
                 if simple
                     && let Some(last) = writes.last()
-                    && writes.iter().all(|w| self.root.token_at_offset(w.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref() == Some(&then))
+                    && writes.iter().all(|w| crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref() == Some(&then))
                     && let Some(f) = self.type_effect(&cond, d, false)
                     && let Some(v) = value_of(last)
                 {
@@ -5867,7 +5862,7 @@ impl<'a> Infer<'a> {
                     if simple && !writes.is_empty() {
                         // `if not x then x = f(); if not x then return end end`: what
                         // the branch's own statements after its last write say.
-                        let last = writes.last().and_then(|w| self.root.token_at_offset(w.range.start()).right_biased()?.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT));
+                        let last = writes.last().and_then(|w| crate::util::token_at(&self.root, w.range.start())?.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT));
                         if let Some(last) = last.filter(|a| a.parent().as_ref() == Some(&then))
                             && let Some(mut t) = writes.last().and_then(|w| value_of(w))
                         {
@@ -5894,7 +5889,7 @@ impl<'a> Infer<'a> {
                         None => None,
                     }
                     && writes.iter().all(|w| {
-                        self.root.token_at_offset(w.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref()
+                        crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref()
                             == Some(filled)
                     })
                 {
@@ -6689,7 +6684,7 @@ impl<'a> Infer<'a> {
                 if decl.kind != DeclKind::Local {
                     return None;
                 }
-                let dt = self.root.token_at_offset(decl.range.start()).right_biased()?;
+                let dt = crate::util::token_at(&self.root, decl.range.start())?;
                 let stat = dt.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
                 let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().start() == decl.range.start())?;
                 let v = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
@@ -6971,7 +6966,7 @@ impl<'a> Infer<'a> {
         self.deeper(|| {
             let mut parts = Vec::new();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global) {
-                let Some(e) = self.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()) else { continue };
+                let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { continue };
                 if let Some(v) = self.assigned_value(&e) {
                     parts.push(v);
                 } else if e.kind() == FUNC_NAME {
@@ -7986,7 +7981,7 @@ impl<'a> Infer<'a> {
         if decl.kind != DeclKind::Local {
             return None;
         }
-        let stat = self.root.token_at_offset(decl.range.start()).right_biased()?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
+        let stat = crate::util::token_at(&self.root, decl.range.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
         let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().start() == decl.range.start())?;
         stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)
     }
@@ -9192,7 +9187,7 @@ impl<'a> Infer<'a> {
             return known.clone();
         }
         let decl = &self.names.decls[d];
-        let tok = self.root.token_at_offset(decl.range.start()).right_biased();
+        let tok = crate::util::token_at(&self.root, decl.range.start());
         let st = tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT)));
         self.decl_stats.borrow_mut().insert(d, st.clone());
         st
@@ -9393,7 +9388,7 @@ impl<'a> Infer<'a> {
                 match self.ref_at(tok.text_range())?.target {
                     Target::Decl(d) => {
                         let decl = &self.names.decls[d];
-                        let dt = self.root.token_at_offset(decl.range.start()).right_biased()?;
+                        let dt = crate::util::token_at(&self.root, decl.range.start())?;
                         match decl.kind {
                             DeclKind::LocalFunction => dt.parent()?.children().find(|c| c.kind() == FUNC_BODY),
                             DeclKind::Local => {
