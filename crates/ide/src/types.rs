@@ -2822,46 +2822,8 @@ impl<'a> FileTypes<'a> {
         let Some(op) = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)) else { return out };
         let operands: Vec<SyntaxNode> = e.children().collect();
         let unary = e.kind() == UNARY_EXPR;
-        #[derive(Clone, Copy, PartialEq)]
-        enum K {
-            Num,
-            Str,
-            Bool,
-            Fun,
-            Tab,
-            Other,
-        }
-        let kind = |m: &T| match m {
-            T::Int(_) => K::Num,
-            T::Str(..) => K::Str,
-            T::Bool(_) => K::Bool,
-            T::Fun(_) => K::Fun,
-            T::Table(_) | T::Array(_) | T::Tuple(_) => K::Tab,
-            T::Name(n) => match n.as_str() {
-                "number" | "integer" => K::Num,
-                "string" => K::Str,
-                "boolean" => K::Bool,
-                "function" => K::Fun,
-                "table" => K::Tab,
-                _ => K::Other,
-            },
-            T::Generic(n, _) if n == "table" => K::Tab,
-            _ => K::Other,
-        };
         let strict = inf.ts_strict.get();
-        // The value's kinds when its type is sure, nil left out.
-        let kinds = |x: &SyntaxNode| -> Option<(Vec<K>, String)> {
-            if !self.contract_typed(x) {
-                return None;
-            }
-            let t = inf.expr_type(x);
-            if has_unknown(&t) || mentions_any(&t) || inf.exhausted.get() {
-                return None;
-            }
-            let parts = inf.open_aliases(members_of(&non_nil(t.clone())));
-            let ks: Vec<K> = parts.iter().map(kind).collect();
-            (!ks.is_empty() && !ks.contains(&K::Other)).then(|| (ks, crate::luacats::view(&non_nil(t))))
-        };
+        let kinds = |x: &SyntaxNode| self.sure_kinds(x);
         let fails = |ks: &[K], bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
         let sym = op.text().to_string();
         match (unary, op.kind()) {
@@ -2912,6 +2874,113 @@ impl<'a> FileTypes<'a> {
                 }
             }
             _ => {}
+        }
+        out
+    }
+
+    /// The value kinds of `x` (nil left out) when a contract gives its type,
+    /// with the type shown; none when a member is not a plain Lua kind (a
+    /// class, a vector: it may have metamethods).
+    fn sure_kinds(&self, x: &SyntaxNode) -> Option<(Vec<K>, String)> {
+        let inf = &self.inf;
+        if !self.contract_typed(x) {
+            return None;
+        }
+        let t = inf.expr_type(x);
+        if has_unknown(&t) || mentions_any(&t) || inf.exhausted.get() {
+            return None;
+        }
+        let parts = inf.open_aliases(members_of(&non_nil(t.clone())));
+        let ks: Vec<K> = parts.iter().map(value_kind).collect();
+        (!ks.is_empty() && !ks.contains(&K::Other)).then(|| (ks, crate::luacats::view(&non_nil(t))))
+    }
+
+    /// `string.format('%d %s', a)` and `('%d'):format(a)` with a literal
+    /// format: a value missing for a conversion, more values than it uses,
+    /// a conversion Lua does not know, and a value a conversion raises an
+    /// error on (`%d` given a boolean or `1.5`, `%q` a table). (Range, message.)
+    pub(crate) fn format_mismatches(&self, call: &SyntaxNode) -> Vec<(TextRange, String)> {
+        let inf = &self.inf;
+        let mut out = Vec::new();
+        let Some(list) = call.children().find(|c| c.kind() == ARG_LIST) else { return out };
+        let mut args: Vec<SyntaxNode> = list.children().collect();
+        let fmt = match call.kind() {
+            CALL_EXPR => {
+                if call.first_child().and_then(|c| self.library_function(&c)).as_deref() != Some("string.format") || args.is_empty() {
+                    return out;
+                }
+                args.remove(0)
+            }
+            METHOD_CALL_EXPR if crate::api::method_name(call).is_some_and(|m| m.text() == "format") => {
+                let Some(mut o) = call.first_child() else { return out };
+                while o.kind() == PAREN_EXPR {
+                    let Some(i) = o.first_child() else { return out };
+                    o = i;
+                }
+                o
+            }
+            _ => return out,
+        };
+        let lit = &inf.text[fmt.text_range()];
+        if fmt.kind() != LITERAL_EXPR || !(lit.starts_with('"') || lit.starts_with('\'')) {
+            return out;
+        }
+        let text = crate::util::lua_string(lit);
+        // The conversions, in order: `d`, `s`, ...
+        let mut convs = Vec::new();
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c != '%' {
+                continue;
+            }
+            if chars.peek() == Some(&'%') {
+                chars.next();
+                continue;
+            }
+            while chars.peek().is_some_and(|c| "-+ #0".contains(*c) || c.is_ascii_digit() || *c == '.') {
+                chars.next();
+            }
+            let Some(conv) = chars.next() else {
+                out.push((fmt.text_range(), "The format ends with a lone `%`: Lua raises an error, write `%%` for a percent sign.".to_string()));
+                return out;
+            };
+            if !"cdiouxXaAfFeEgGqsp".contains(conv) {
+                out.push((fmt.text_range(), format!("`%{conv}` is not a conversion Lua knows: it raises an error.")));
+                return out;
+            }
+            convs.push(conv);
+        }
+        let open = args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        if args.len() < convs.len() && !open {
+            let n = convs.len();
+            out.push((call.text_range(), format!("The format takes {n} value{}, {} given: Lua raises an error.", if n == 1 { "" } else { "s" }, args.len())));
+        } else if args.len() > convs.len() && !(open && args.len() == convs.len() + 1) {
+            for a in &args[convs.len()..] {
+                out.push((a.text_range(), "The format has no conversion for this value: it is left out.".to_string()));
+            }
+        }
+        let strict = inf.ts_strict.get();
+        for (conv, a) in convs.iter().zip(&args) {
+            let integer = "cdiouxX".contains(*conv);
+            if integer
+                && a.kind() == LITERAL_EXPR
+                && let Ok(v) = inf.text[a.text_range()].parse::<f64>()
+                && v.fract() != 0.0
+            {
+                out.push((a.text_range(), format!("`%{conv}` takes an integer: Lua raises an error on a number with a fraction.")));
+                continue;
+            }
+            let Some((ks, ty)) = self.sure_kinds(a) else { continue };
+            let fails = |bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
+            if "cdiouxXaAfFeEgG".contains(*conv) {
+                if fails(&|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
+                    out.push((a.text_range(), format!("`%{conv}` takes a number, `{ty}` given: Lua raises an error.")));
+                } else if strict && ks.contains(&K::Str) {
+                    out.push((a.text_range(), format!("`%{conv}` takes a number, `{ty}` is converted at run time: use `tonumber()`.")));
+                }
+            } else if *conv == 'q' && fails(&|k| matches!(k, K::Fun | K::Tab)) {
+                out.push((a.text_range(), format!("`%q` takes a string, number, boolean or nil, `{ty}` given: Lua raises an error.")));
+            }
         }
         out
     }
@@ -3923,6 +3992,39 @@ fn given_fields(table: &SyntaxNode) -> Option<Vec<String>> {
 
 /// The call giving local `d` its value: its own (`local v = f()`), or the
 /// last value spreading over it (`local ok, v = f()`).
+/// What Lua can do with a value, for `type/bad-operand` and
+/// `type/format-argument`: `Other` for a class or vector (it may have
+/// metamethods).
+#[derive(Clone, Copy, PartialEq)]
+enum K {
+    Num,
+    Str,
+    Bool,
+    Fun,
+    Tab,
+    Other,
+}
+
+fn value_kind(m: &T) -> K {
+    match m {
+        T::Int(_) => K::Num,
+        T::Str(..) => K::Str,
+        T::Bool(_) => K::Bool,
+        T::Fun(_) => K::Fun,
+        T::Table(_) | T::Array(_) | T::Tuple(_) => K::Tab,
+        T::Name(n) => match n.as_str() {
+            "number" | "integer" => K::Num,
+            "string" => K::Str,
+            "boolean" => K::Bool,
+            "function" => K::Fun,
+            "table" => K::Tab,
+            _ => K::Other,
+        },
+        T::Generic(n, _) if n == "table" => K::Tab,
+        _ => K::Other,
+    }
+}
+
 fn call_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
     let stat = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT)?;
     let range = inf.names.decls[d].range;

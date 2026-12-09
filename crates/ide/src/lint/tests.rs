@@ -1964,3 +1964,23 @@ print(c)
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "type/bad-operand"), ["true", "n", "ok", "n < '3'", "s", "mixed", "guess", "'2'", "g.l"], "{f:?}");
 }
+
+#[test]
+fn format_arguments() {
+    // `string.format` with a literal format.
+    let src = "print(string.format('%s %s', 'a'))
+print(string.format('%d', true))
+print(string.format('%d', 1.5))
+print(('%s'):format('a', 'b'))
+print(string.format('%y', 1))
+print(string.format('%d%%', 5), string.format('%5.2f', 1.5), string.format('%s', {}))
+print(string.format('%s %s', ...))
+---@type string
+local s = '1'
+print(string.format('%d', s))
+";
+    assert_eq!(only(&codes(src), "type/format-argument"), ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'"]);
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "type/format-argument"), ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'", "s"], "{f:?}");
+}

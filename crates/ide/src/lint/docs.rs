@@ -365,6 +365,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("perf/runtime-load", "`load` / `loadstring` compiles code at run time."),
     ("type/no-overlap", "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\"), and a value an earlier test of the same never-written local already ruled out (`elseif kind == 'car'` after `if kind == 'car'`)."),
     ("type/bad-operand", "An operand Lua raises an error on: `'x' .. ok` with a boolean, `#n` with a number, `true + 1`, `n < '3'` (a value whose type is sure; with `cfx.strict` also a string in arithmetic)."),
+    ("type/format-argument", "`string.format` with a literal format: a value missing for a conversion, more values than it uses, an unknown conversion, a value a conversion raises an error on (`%d` given a boolean or `1.5`)."),
     ("style/redundant-boolean-return", "`if c then return true else return false end` is `return c` (when `c` is a boolean)."),
     ("style/string-key-access", "`t[\"name\"]` with an identifier-like key reads the same as `t.name`."),
     ("naming/local", "A local variable or function not in camelCase."),
