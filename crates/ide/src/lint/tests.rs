@@ -1818,11 +1818,23 @@ local b = tonumber('1')
 if b then print(b + 1) end
 print((tonumber('2') or 0) + 1)
 print(tonumber('3') + 1)
+local str, from = tostring(a), 1
+local first, last = string.find(str, ',', from)
+while first do
+    print(last + 1)
+    first, last = str:find(',', last + 1)
+end
+local k, v = str:match('(%w+)=(%w+)')
+if k then print(v .. '') end
+local p, q = str:find('=')
+if q then print(p + 1) end
+local _, r = str:find('=')
+print(r + 1)
 ";
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["a", "s", "c", "t", "find()", "tonumber('3')"], "{f:?}");
+    assert_eq!(only(&f, "need-check-nil"), ["a", "s", "c", "t", "find()", "tonumber('3')", "r"], "{f:?}");
 }
 
 #[test]

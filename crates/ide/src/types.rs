@@ -7687,7 +7687,21 @@ impl<'a> Infer<'a> {
                 _ => None,
             };
         }
-        let rows = self.call_pairs(call, i, j)?;
+        // `local from, to = s:find(p)`: every value is set when it matched,
+        // nil when not (and every later write is such a call too).
+        let rows = if self.matched_together(call)
+            && self.names.refs.iter().filter(|r| r.range.start() >= from && matches!(r.target, Target::Decl(x) if x == d || x == s) && r.access != crate::names::Access::Read).all(|r| {
+                self.root
+                    .covering_element(r.range)
+                    .ancestors()
+                    .find(|a| a.kind() == ASSIGN_STAT)
+                    .and_then(|a| a.children().filter(|c| c.kind() == EXPR_LIST).last())
+                    .is_some_and(|l| matches!(l.children().collect::<Vec<_>>().as_slice(), [c] if self.matched_together(c)))
+            }) {
+            vec![(Some(true), Some(true), false), (Some(false), Some(false), false)]
+        } else {
+            self.call_pairs(call, i, j)?
+        };
         // `err ~= nil` holds for a `false` too: no pairing then.
         if nil_test && rows.iter().any(|r| r.2) {
             return None;
@@ -7702,6 +7716,25 @@ impl<'a> Infer<'a> {
             Some(Effect::NonNil)
         } else {
             None
+        }
+    }
+
+    /// `string.find(s, p)`, `s:match(p)`: its values are all set (it
+    /// matched) or all nil.
+    fn matched_together(&self, call: &SyntaxNode) -> bool {
+        match call.kind() {
+            CALL_EXPR => call.first_child().filter(|c| c.kind() == INDEX_EXPR).is_some_and(|c| {
+                let path: String = self.text[c.text_range()].split_whitespace().collect();
+                matches!(path.as_str(), "string.find" | "string.match") && c.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+            }),
+            METHOD_CALL_EXPR => {
+                crate::api::method_name(call).is_some_and(|m| matches!(m.text(), "find" | "match"))
+                    && call.first_child().is_some_and(|o| {
+                        let ms = members_of(&non_nil(self.expr_type(&o)));
+                        !ms.is_empty() && ms.iter().all(|m| is(m, "string") || matches!(m, T::Str(..)))
+                    })
+            }
+            _ => false,
         }
     }
 
@@ -8096,6 +8129,16 @@ impl<'a> Infer<'a> {
                 let ft = self.index_type(&callee, &Key::Name(m.text().to_string()));
                 fun_info(&ft)
             });
+            // `s:upper()` on a string: Lua's `string.upper`.
+            if info.is_none() {
+                let ms = members_of(&non_nil(object.clone()));
+                if !ms.is_empty()
+                    && ms.iter().all(|t| is(t, "string") || matches!(t, T::Str(..)))
+                    && let Some(item) = crate::library::library().get(&format!("string.{}", m.text())).iter().find(|i| i.function).map(crate::library::resolved)
+                {
+                    return crate::library::returns(item);
+                }
+            }
             // `exports.res:f()`: what the export's `---@return` says.
             let Some(mut info) = info else { return self.ext_returns(call, &args).unwrap_or_else(|| vec![unknown()]) };
             // `function C.new(self)` called as `C:new()`: `self` is the object, and
