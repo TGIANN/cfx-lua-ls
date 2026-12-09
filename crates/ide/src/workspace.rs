@@ -1685,6 +1685,10 @@ pub fn lint_file(
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
+        // A finding the file's own pass made too (`undefined-field` of a
+        // table both see): the file's, which comes first.
+        let mut seen = std::collections::HashSet::new();
+        lints.retain(|d| seen.insert((d.code, d.range.start())));
     }
     lints
 }

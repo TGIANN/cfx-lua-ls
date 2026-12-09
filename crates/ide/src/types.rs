@@ -3134,6 +3134,8 @@ impl<'a> FileTypes<'a> {
                 _ => return None,
             }
         }
+        let mut seen = std::collections::HashSet::new();
+        keys.retain(|k| seen.insert(k.clone()));
         Some(keys)
     }
 
