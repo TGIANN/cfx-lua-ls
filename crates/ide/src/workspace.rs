@@ -254,7 +254,9 @@ pub(super) fn type_names(t: &crate::luacats::DocType, out: &mut Vec<String>) {
 /// State bag keys a JavaScript script sets (`Player(src).state.set('k', v,
 /// true)`, `state.k = v`, `GlobalState['k'] = v`); for one that is no literal,
 /// `open_state_key` of the bag's family when the receiver is a bag
-/// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`).
+/// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`),
+/// and then every name-like string of the script marked `~` (`~engineOn`):
+/// the strings such a key may take.
 fn js_state_keys(text: &str) -> Vec<String> {
     // A key is short: every look ahead stays within 256 bytes.
     fn near(s: &str) -> &str {
@@ -280,11 +282,19 @@ fn js_state_keys(text: &str) -> Vec<String> {
         } else if before.ends_with("LocalPlayer.") {
             Some("player")
         } else if let Some(call) = before.strip_suffix(").") {
-            // The callee is a word or two back: a bounded look, so a minified
+            // The `(` matching the call's `)`, within 256 bytes so a minified
             // file full of `).state` stays linear.
             let from = call.len().saturating_sub(256);
-            let open = call.as_bytes()[from..].iter().rposition(|&c| c == b'(').map_or(0, |i| from + i);
-            let callee = call[..open].trim_end();
+            let mut depth = 1;
+            let open = call.as_bytes()[from..].iter().rposition(|&c| {
+                depth += match c {
+                    b')' => 1,
+                    b'(' => -1,
+                    _ => 0,
+                };
+                depth == 0
+            });
+            let callee = open.map_or("", |i| call[..from + i].trim_end());
             if callee.ends_with("Player") && !callee.ends_with("LocalPlayer") {
                 Some("player")
             } else if callee.ends_with("Entity") {
@@ -308,7 +318,18 @@ fn js_state_keys(text: &str) -> Vec<String> {
             }
             Some(name)
         } else if let Some(r) = rest.strip_prefix('[') {
-            let Some(close) = near(r).find(']') else { continue };
+            // The `]` matching this `[` (`state[KEYS[i]]`).
+            let mut depth = 1;
+            let Some(close) = near(r).bytes().position(|c| {
+                depth += match c {
+                    b'[' => 1,
+                    b']' => -1,
+                    _ => 0,
+                };
+                depth == 0
+            }) else {
+                continue;
+            };
             if !assigned(&r[close + 1..]) {
                 continue;
             }
@@ -317,6 +338,16 @@ fn js_state_keys(text: &str) -> Vec<String> {
             continue;
         };
         out.extend(key.or_else(|| family.map(crate::api::open_state_key)));
+    }
+    if out.iter().any(|k| k.starts_with('*')) {
+        let mut strings: Vec<String> = Vec::new();
+        for (i, q) in text.char_indices().filter(|(_, c)| matches!(c, '\'' | '"')) {
+            let body: String = text[i + 1..].chars().take(65).take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if body.len() >= 4 && body.len() <= 64 && text[i + 1 + body.len()..].starts_with(q) && !strings.contains(&body) {
+                strings.push(body);
+            }
+        }
+        out.extend(strings.into_iter().map(|s| format!("~{s}")));
     }
     out
 }
@@ -389,6 +420,9 @@ pub struct Workspace {
     event_handler_files: HashMap<String, Vec<String>>,
     /// State bag keys set or watched, with the files doing it.
     state_key_files: HashMap<String, Vec<String>>,
+    /// Name-like string literals (`'isDead'`), with the number of files
+    /// holding each: the keys a state bag written by a name may get.
+    name_strings: HashMap<String, usize>,
     /// `table.column` created or added by a Lua file's SQL string, with the files.
     sql_column_files: HashMap<String, Vec<String>>,
     /// `---@alias` / `---@enum` names, with the number of files.
@@ -872,6 +906,9 @@ impl Workspace {
         for n in api.deprecated_names() {
             *self.deprecated.entry(n.to_string()).or_insert(0) += 1;
         }
+        for n in &api.name_strings {
+            *self.name_strings.entry(n.clone()).or_insert(0) += 1;
+        }
         for n in &api.doc_names {
             *self.doc_names.entry(n.clone()).or_insert(0) += 1;
         }
@@ -977,6 +1014,9 @@ impl Workspace {
         }
         for n in api.deprecated_names() {
             dec(&mut self.deprecated, n);
+        }
+        for n in &api.name_strings {
+            dec(&mut self.name_strings, n);
         }
         for n in &api.doc_names {
             dec(&mut self.doc_names, n);

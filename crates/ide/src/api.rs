@@ -1672,9 +1672,40 @@ pub(crate) fn state_family(text: &str, o: &SyntaxNode) -> Option<&'static str> {
 
 /// The key standing for "a key of this family's bags written in a way that
 /// cannot be read" (`Player(src).state[name] = v`): that family's keys are
-/// then not all known.
+/// then not all known. `any` for a receiver of unknown family; `prefix` for a
+/// key built from a literal start (`'status_' .. n`, `('job_%s'):format(x)`).
 pub(crate) fn open_state_key(family: &str) -> String {
     format!("*{family}")
+}
+
+fn open_state_prefix(family: &str, prefix: &str) -> String {
+    format!("*{family}:{prefix}")
+}
+
+/// The literal start of a key built at run time: `'status_' .. n`,
+/// `('job_%s'):format(x)`, `string.format('job_%s', x)`.
+fn key_prefix(text: &str, a: &SyntaxNode) -> Option<String> {
+    let lit = |n: &SyntaxNode| {
+        let n = if n.kind() == PAREN_EXPR { n.first_child()? } else { n.clone() };
+        (n.kind() == LITERAL_EXPR).then(|| crate::util::unquote(text[n.text_range()].trim()).map(str::to_string)).flatten()
+    };
+    let before_format = |s: String| s.split('%').next().map(str::to_string);
+    let prefix = match a.kind() {
+        BINARY_EXPR if a.children_with_tokens().any(|c| c.kind() == DOT2) => lit(&a.first_child()?),
+        METHOD_CALL_EXPR if method_name(a).is_some_and(|m| m.text() == "format") => lit(&a.first_child()?).and_then(before_format),
+        CALL_EXPR if a.first_child().is_some_and(|c| text[c.text_range()].split_whitespace().collect::<String>() == "string.format") => {
+            lit(&a.children().find(|x| x.kind() == ARG_LIST)?.first_child()?).and_then(before_format)
+        }
+        _ => None,
+    }?;
+    (!prefix.is_empty()).then_some(prefix)
+}
+
+/// Whether a string is the key of `bag['key']` on a state bag: a read names
+/// a key, it does not hold one a computed write may use.
+fn state_read_key(text: &str, t: &SyntaxToken) -> bool {
+    let Some(lit) = t.parent().filter(|l| l.kind() == LITERAL_EXPR) else { return false };
+    lit.parent().is_some_and(|i| i.kind() == INDEX_EXPR && i.children().nth(1).as_ref() == Some(&lit) && i.first_child().is_some_and(|o| state_bag(text, &o)))
 }
 
 /// The key of `bag.key` / `bag['key']` on a state bag, and its range.
@@ -1696,9 +1727,10 @@ pub(crate) fn state_key(text: &str, e: &SyntaxNode) -> Option<(String, TextRange
 /// `entState`), whose literal keys count but whose computed keys say nothing.
 fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) -> Option<Option<&'static str>> {
     let family = |v: &SyntaxNode| {
-        state_family(text, v)
-            .map(Some)
-            .or_else(|| text[v.text_range()].split_whitespace().collect::<String>().to_ascii_lowercase().ends_with("state").then_some(None))
+        let t = text[v.text_range()].split_whitespace().collect::<String>().to_ascii_lowercase();
+        // `ent.state` / a local `state`: a bag of unknown family.
+        let bag = t == "state" || t.ends_with(".state");
+        state_family(text, v).map(Some).or_else(|| (bag || t.ends_with("state")).then_some(bag.then_some("any")))
     };
     if let Some(f) = family(o) {
         return Some(f);
@@ -1721,7 +1753,7 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
     let args = |c: &SyntaxNode| c.children().find(|x| x.kind() == ARG_LIST).map(|l| l.children().collect::<Vec<_>>()).unwrap_or_default();
     let key = |a: &SyntaxNode, family: Option<&str>| match a.kind() {
         LITERAL_EXPR => crate::util::unquote(text[a.text_range()].trim()).map(str::to_string),
-        _ => family.map(open_state_key),
+        _ => family.map(|f| key_prefix(text, a).map_or_else(|| open_state_key(f), |p| open_state_prefix(f, &p))),
     };
     let literal = |a: Option<&SyntaxNode>| a.filter(|a| a.kind() == LITERAL_EXPR).and_then(|a| key(a, None));
     match n.kind() {
@@ -1746,7 +1778,9 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
             let replicated = a.len() == 3 && a[2].kind() == LITERAL_EXPR && matches!(text[a[2].text_range()].trim(), "true" | "false");
             match bag(&n.first_child()?) {
                 Some(family) => key(a.first()?, family),
-                None if replicated => literal(a.first()),
+                // A `replicated` flag on an unknown receiver (`bag:set(k, v,
+                // true)` with `bag` a parameter): a bag of unknown family.
+                None if replicated => key(a.first()?, Some("any")),
                 None => None,
             }
         }
@@ -1838,7 +1872,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 }
                 if matches!(t.kind(), STRING | LONG_STRING) && t.text().as_bytes().windows(5).any(|w| w.eq_ignore_ascii_case(b"table")) {
                     let lower = t.text().to_ascii_lowercase();
-                    if lower.contains("alter table") || lower.contains("create table") {
+                    if lower.contains("alter") || lower.contains("create table") {
                         for (table, cols) in crate::sql_schema::tables(t.text()) {
                             let table = table.strip_prefix(crate::sql_schema::ALTERED).unwrap_or(&table).to_string();
                             for c in cols {
@@ -1861,6 +1895,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 }
                 if t.kind() == STRING
                     && t.text().len() <= 66
+                    && !state_read_key(text, &t)
                     && let Some(s) = string_value(text, &t)
                     && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
