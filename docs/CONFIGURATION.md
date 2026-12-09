@@ -90,6 +90,18 @@ gives the column's type or nil; `SELECT COUNT(*)` with no `GROUP BY` always
 gives a number. A rule's own `diagnostics.severity`,
 `diagnostics.disable` or the `type.*` setting still wins. Off by default.
 
+For every project at once, put it in the VS Code user settings, where the
+`cfx.*` keys sit under `Lua.`. On code without annotations most strict findings
+are `no-unknown` and `incomplete-signature-doc`; turned down to hints, the
+rest stay warnings:
+
+```json
+{
+  "Lua.cfx.strict": true,
+  "Lua.diagnostics.severity": { "no-unknown": "Hint", "incomplete-signature-doc": "Hint" }
+}
+```
+
 ## `cfx.noUncheckedIndexedAccess`
 
 `true` makes `local v = map[k]` and `v = map[k]` (a key that is not a

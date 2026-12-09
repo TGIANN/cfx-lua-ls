@@ -924,6 +924,17 @@ fn style_and_spell_checks_from_client_settings() {
 }
 
 #[test]
+fn strict_from_client_settings() {
+    let (c, handle) = Client::start(json!({}));
+    c.notify("workspace/didChangeConfiguration", json!({ "settings": { "Lua": { "cfx": { "strict": true } } } }));
+    let text = "local Shop = { open = false }\nprint(Shop.opne)\n";
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": URI, "languageId": "lua", "version": 1, "text": text } }));
+    let d = c.diagnostics();
+    assert!(d["diagnostics"].as_array().unwrap().iter().any(|x| x["code"] == "undefined-field"), "{d}");
+    c.shutdown(handle);
+}
+
+#[test]
 fn suggestions_as_code_actions() {
     let (mut c, handle) = Client::start(json!({}));
     open(&c, URI, "---@return table?
