@@ -2417,8 +2417,8 @@ impl Workspace {
                 }
         };
         let mut written: Option<HashSet<&str>> = None;
-        // With `cfx.strict` the file's own pass reports the fields of a local
-        // table it knows every key of (`closed_table_field`).
+        // With `cfx.strict` the file's own pass reports the direct fields of a
+        // local table it knows every key of (`closed_table_field`).
         let types = std::cell::OnceCell::new();
         let closed = |d: usize| strict && types.get_or_init(|| crate::types::FileTypes::new(parse, names, text)).closes(d);
         for n in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
@@ -2435,7 +2435,7 @@ impl Workspace {
                 Ref::Global(_) => {}
                 // A local inside a function: its first value (`local r =
                 // exports.x:get()` in a thread), when nothing writes it again.
-                Ref::Local(d) if closed(*d as usize) => continue,
+                Ref::Local(d) if parent.is_empty() && closed(*d as usize) => continue,
                 Ref::Local(d) => {
                     if let Some(first) = q.api(k).and_then(|a| a.inner.binary_search_by_key(d, |(x, _)| *x).ok().map(|i| a.inner[i].1.clone())) {
                         let d = *d as usize;
@@ -5484,6 +5484,30 @@ local bag = Player(src).state
 bag[names[k]] = amount
 print('wether')
 "), ["'wether'", "carKeys", "cuffd"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn closed_table_fields_once() {
+        let root = std::env::temp_dir().join(format!("cfx-closedonce-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "server_script 'a.lua'
+");
+        let src = "local Cfg = { shops = { items = 1, price = 2 }, jobs = 2 }
+print(Cfg.shopz, Cfg.jobs, Cfg.shops.itmes)
+";
+        write(&root, "r/a.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("r/a.lua");
+        let p = crate::parse(src);
+        let n = crate::names(&p, src);
+        let found = |config: &crate::lint::LintConfig| {
+            crate::workspace::lint_file(&ws, &file, &p, src, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| src[l.range].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(found(&crate::lint::LintConfig::default()), ["shopz", "itmes"]);
+        // With `cfx.strict` the file's pass reports `shopz` (the table is
+        // closed), the workspace's the nested `itmes`: each once.
+        assert_eq!(found(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["shopz", "itmes"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
