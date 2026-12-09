@@ -5466,6 +5466,8 @@ print(all.price)
         assert!(hover(text.find("all.price").unwrap() + 5).contains("(field) price: string"));
         let h = hover(text.find("local all").unwrap() + 7);
         assert!(h.contains("local all: { name: string, price: string, stock: number?, added: number }"), "{h}");
+        // Not the fields the file reads on it again, typed unknown.
+        assert!(!h.contains("unknown"), "{h}");
         // Item lists read again (a plugin's): the tables stay.
         let mut ws = ws;
         ws.reread_user_lists();

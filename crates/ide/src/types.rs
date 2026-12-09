@@ -1068,6 +1068,11 @@ impl<'a> FileTypes<'a> {
         self.local_shape(d, &mut shape, None);
         self.metatable_shape(d, &mut shape);
         let mut t = inf.expand_aliases(&non_nil(inf.decl_type(d)), 0);
+        // A shape only the workspace knows (a database row) lists its fields
+        // itself; what the file reads on it would show as unknown.
+        if (has_unknown(&t) || is(&t, "any")) && shown.is_some_and(|s| s.starts_with('{')) {
+            return None;
+        }
         // The type the hover shows when the file alone does not know it (a
         // class of the workspace or the library).
         if (has_unknown(&t) || is(&t, "any"))
