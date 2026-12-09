@@ -209,6 +209,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("perf/runtime-load", Some(Severity::Information)),
     // Readability and naming
     ("type/no-overlap", Some(Severity::Warning)),
+    ("type/bad-operand", Some(Severity::Warning)),
     ("style/redundant-boolean-return", Some(Severity::Hint)),
     ("style/string-key-access", Some(Severity::Hint)),
     ("naming/local", Some(Severity::Information)),

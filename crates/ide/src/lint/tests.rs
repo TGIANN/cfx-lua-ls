@@ -1908,3 +1908,59 @@ last = 2
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "param-type-mismatch"), ["pos"], "{f:?}");
 }
+
+#[test]
+fn bad_operands() {
+    // An operand Lua raises an error on, when its type is sure.
+    let src = "print(true + 1)
+---@type number
+local n = 3
+print(#n)
+---@type boolean
+local ok = true
+print('x' .. ok)
+print(n < '3')
+print(n .. 'x', #'abc', -n, 'a' < 'b', n + 1)
+---@type string
+local s = '1'
+print(s + 1)
+---@type boolean|string
+local mixed = 'a'
+print('x' .. mixed)
+local guess = false
+print('x' .. guess)
+print(1 + '2')
+---@class F
+---@field s? number|number[]
+---@param f F
+local function a(f)
+    if type(f.s) ~= 'table' then f.s = { f.s } end
+    print(#f.s)
+end
+---@param ... number|table
+local function b(...)
+    local k = type(...) == 'table' and ... or { ... }
+    print(#k)
+end
+print(a, b)
+---@class G
+---@field since number|false
+---@field l string[]|false
+---@param g G
+local function c(g)
+    print(g.since and os.time() - g.since)
+    if g.l then print(#g.l) end
+    if not g.l or #g.l == 0 then end
+    print(#g.l)
+end
+---@return string[]|false
+local function rows() return false end
+local r = rows()
+if type(r) ~= 'table' or #r == 0 then end
+print(c)
+";
+    assert_eq!(only(&codes(src), "type/bad-operand"), ["true", "n", "ok", "n < '3'"]);
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "type/bad-operand"), ["true", "n", "ok", "n < '3'", "s", "mixed", "guess", "'2'", "g.l"], "{f:?}");
+}

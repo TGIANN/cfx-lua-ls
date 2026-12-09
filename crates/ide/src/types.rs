@@ -2807,6 +2807,148 @@ impl<'a> FileTypes<'a> {
         (!kinds.is_empty()).then(|| (kinds, crate::luacats::view(&t)))
     }
 
+    /// type/bad-operand: an operand Lua raises an error on (`'x' .. ok` with
+    /// `ok: boolean`, `#n` with `n: number`, `true + 1`, `n < '3'`). Only a
+    /// value whose type is sure (a literal, a doc-typed local or field, a
+    /// documented call; with `cfx.strict` any): by default every member but
+    /// nil must fail, with `cfx.strict` one is enough, and a string in
+    /// arithmetic counts too (Lua converts it at run time). (Range, message.)
+    pub(crate) fn bad_operands(&self, e: &SyntaxNode) -> Vec<(TextRange, String)> {
+        let inf = &self.inf;
+        let mut out = Vec::new();
+        if inf.exhausted.get() {
+            return out;
+        }
+        let Some(op) = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)) else { return out };
+        let operands: Vec<SyntaxNode> = e.children().collect();
+        let unary = e.kind() == UNARY_EXPR;
+        #[derive(Clone, Copy, PartialEq)]
+        enum K {
+            Num,
+            Str,
+            Bool,
+            Fun,
+            Tab,
+            Other,
+        }
+        let kind = |m: &T| match m {
+            T::Int(_) => K::Num,
+            T::Str(..) => K::Str,
+            T::Bool(_) => K::Bool,
+            T::Fun(_) => K::Fun,
+            T::Table(_) | T::Array(_) | T::Tuple(_) => K::Tab,
+            T::Name(n) => match n.as_str() {
+                "number" | "integer" => K::Num,
+                "string" => K::Str,
+                "boolean" => K::Bool,
+                "function" => K::Fun,
+                "table" => K::Tab,
+                _ => K::Other,
+            },
+            T::Generic(n, _) if n == "table" => K::Tab,
+            _ => K::Other,
+        };
+        let strict = inf.ts_strict.get();
+        // The value's kinds when its type is sure, nil left out.
+        let kinds = |x: &SyntaxNode| -> Option<(Vec<K>, String)> {
+            if !self.contract_typed(x) {
+                return None;
+            }
+            let t = inf.expr_type(x);
+            if has_unknown(&t) || mentions_any(&t) || inf.exhausted.get() {
+                return None;
+            }
+            let parts = inf.open_aliases(members_of(&non_nil(t.clone())));
+            let ks: Vec<K> = parts.iter().map(kind).collect();
+            (!ks.is_empty() && !ks.contains(&K::Other)).then(|| (ks, crate::luacats::view(&non_nil(t))))
+        };
+        let fails = |ks: &[K], bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
+        let sym = op.text().to_string();
+        match (unary, op.kind()) {
+            (true, HASH) => {
+                if let Some(x) = operands.first()
+                    && let Some((ks, ty)) = kinds(x)
+                    && fails(&ks, &|k| matches!(k, K::Num | K::Bool | K::Fun))
+                {
+                    out.push((x.text_range(), format!("Cannot take the length of `{ty}`: `#` works on strings and tables.")));
+                }
+            }
+            (true, MINUS) | (false, PLUS | MINUS | STAR | SLASH | SLASH2 | PERCENT | CARET | AMP | TILDE | PIPE | SHL | SHR) => {
+                for x in &operands {
+                    let Some((ks, ty)) = kinds(x) else { continue };
+                    if fails(&ks, &|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
+                        out.push((x.text_range(), format!("Cannot use `{ty}` in arithmetic (`{sym}`): Lua raises an error.")));
+                    } else if strict && ks.contains(&K::Str) {
+                        out.push((x.text_range(), format!("`{ty}` in arithmetic (`{sym}`) is converted at run time: use `tonumber()`.")));
+                    }
+                }
+            }
+            (false, DOT2) => {
+                for x in &operands {
+                    let Some((ks, ty)) = kinds(x) else { continue };
+                    if fails(&ks, &|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
+                        out.push((x.text_range(), format!("Cannot concatenate `{ty}`: Lua raises an error, use `tostring()`.")));
+                    }
+                }
+            }
+            (false, LT | LTEQ | GT | GTEQ) => {
+                let both: Vec<Option<(Vec<K>, String)>> = operands.iter().map(kinds).collect();
+                for (x, k) in operands.iter().zip(&both) {
+                    if let Some((ks, ty)) = k
+                        && fails(ks, &|k| matches!(k, K::Bool | K::Fun | K::Tab))
+                    {
+                        out.push((x.text_range(), format!("Cannot compare `{ty}` with `{sym}`: Lua raises an error.")));
+                    }
+                }
+                // `n < '3'`: a number and a string are never ordered.
+                if out.is_empty()
+                    && let [Some((a, at)), Some((b, bt))] = both.as_slice()
+                {
+                    let num = |ks: &[K]| ks.iter().all(|k| *k == K::Num);
+                    let st = |ks: &[K]| ks.iter().all(|k| *k == K::Str);
+                    if (num(a) && st(b)) || (st(a) && num(b)) {
+                        out.push((e.text_range(), format!("Cannot compare `{at}` with `{bt}`: Lua raises an error, convert one with `tonumber()` or `tostring()`.")));
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// A value whose type a contract gives, not a guess the flow walk may
+    /// get wrong: a literal, a doc-typed local or class field (not written
+    /// earlier in the function), a documented call, or with `cfx.strict` a
+    /// local set once from one of those.
+    fn contract_typed(&self, x: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        match x.kind() {
+            PAREN_EXPR => x.first_child().is_some_and(|i| self.contract_typed(&i)),
+            LITERAL_EXPR | FUNCTION_EXPR | TABLE_EXPR => true,
+            CALL_EXPR | METHOD_CALL_EXPR => inf.documented_call(x),
+            // `if type(f.s) ~= 'table' then f.s = { f.s } end`: the write is not followed.
+            INDEX_EXPR => {
+                self.doc_typed_value(x)
+                    && !name_path(inf.text, x).and_then(|p| inf.path_writes_map().get(&p)).is_some_and(|ws| {
+                        let home = x.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                        ws.iter().any(|w| w.text_range().end() <= x.text_range().start() && home.is_none_or(|h| h.contains_range(w.text_range())))
+                    })
+            }
+            NAME_EXPR => {
+                self.doc_typed_value(x)
+                    || (inf.ts_strict.get()
+                        && self.narrowed_by_tests(x)
+                        && x.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| match r.target {
+                            Target::Decl(d) => call_of(inf, d).is_some_and(|c| inf.documented_call(&c)) || inf.decl_stat(d).is_some_and(|st| {
+                                st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).is_some_and(|v| v.kind() == LITERAL_EXPR)
+                            }),
+                            _ => false,
+                        }))
+            }
+            _ => false,
+        }
+    }
+
     /// type/no-overlap: `x == 'c'` (or `~=`) where `x` can never hold the
     /// literal: neither its declared type nor its type at the test takes it
     /// (`---@param kind 'car'|'boat'`, `kind == 'bike'`). Only a value a doc
@@ -4493,6 +4635,8 @@ impl<'a> Infer<'a> {
                             (Some(OR_KW), _) if let Some(f) = self.field_effect(&l, d, false) => effects.push(f),
                             // `type(x) == 'string' and x`.
                             (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => effects.push(Effect::Narrow(t)),
+                            // `type(x) ~= 'table' or #x`.
+                            (Some(OR_KW), _) if let Some(f) = self.type_effect(&l, d, false).filter(|f| matches!(f, Effect::Narrow(_))) => effects.push(f),
                             (Some(AND_KW), Some(true)) | (Some(OR_KW), Some(false)) => effects.push(self.guard(&l, d)),
                             // `not x and x`, `x or x`.
                             (Some(AND_KW), _) if let Some(f) = self.falsy_when(&l, d, true) => effects.push(f),
@@ -6660,11 +6804,8 @@ impl<'a> Infer<'a> {
         let field = crate::lint::field_name(e)?;
         let target = self.ref_at(object.first_token()?.text_range())?.target;
         let Target::Decl(d) = target else { return None };
-        // A condition can only test the field if its text names `type` and the field.
-        let may_test = |c: &SyntaxNode| {
-            let t = &self.text[c.text_range()];
-            t.contains("type") && t.contains(field.text())
-        };
+        // A condition can only test the field if its text names it.
+        let may_test = |c: &SyntaxNode| self.text[c.text_range()].contains(field.text());
         let same = |x: &SyntaxNode| {
             x.kind() == INDEX_EXPR
                 && crate::lint::field_name(x).is_some_and(|f| f.text() == field.text())
@@ -6675,8 +6816,12 @@ impl<'a> Infer<'a> {
         while let Some(parent) = node.parent() {
             match parent.kind() {
                 FUNC_BODY => break,
-                BINARY_EXPR if parent.first_child().as_ref() != Some(&node) && parent.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW) => {
-                    if let Some(f) = parent.first_child().filter(may_test).and_then(|l| self.field_type_effect(&l, &same, true)) {
+                // `t.v and t.v.x`, `not t.v or #t.v`.
+                BINARY_EXPR if parent.first_child().as_ref() != Some(&node) => {
+                    let op = parent.children_with_tokens().filter_map(|x| x.into_token()).find(|t| matches!(t.kind(), AND_KW | OR_KW)).map(|t| t.kind());
+                    if let Some(op) = op
+                        && let Some(f) = parent.first_child().filter(may_test).and_then(|l| self.field_type_effect(&l, &same, op == AND_KW))
+                    {
                         found = Some((f, parent.first_child()?));
                         break;
                     }
@@ -6702,6 +6847,10 @@ impl<'a> Infer<'a> {
 
     /// [`Self::type_effect`] for a field: `type(t.v) == 'string'` where `same(t.v)`.
     fn field_type_effect(&self, cond: &SyntaxNode, same: &dyn Fn(&SyntaxNode) -> bool, truth: bool) -> Option<Effect> {
+        // `if t.v then`: set and not false.
+        if same(cond) {
+            return truth.then_some(Effect::Truthy);
+        }
         match cond.kind() {
             PAREN_EXPR => self.field_type_effect(&cond.first_child()?, same, truth),
             UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.field_type_effect(&cond.first_child()?, same, !truth),

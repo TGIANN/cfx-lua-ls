@@ -13,8 +13,16 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     match n.kind() {
         BLOCK if n.parent().is_some_and(|p| matches!(p.kind(), FUNC_BODY | SOURCE_FILE)) => unreachable(l, n),
         RETURN_STAT => redundant_return(l, n),
+        UNARY_EXPR => {
+            for (range, msg) in l.types().bad_operands(n) {
+                l.push("type/bad-operand", range, msg);
+            }
+        }
         BINARY_EXPR => {
             ambiguity(l, n);
+            for (range, msg) in l.types().bad_operands(n) {
+                l.push("type/bad-operand", range, msg);
+            }
             if let Some((lit, ty, eq, handled)) = l.types().no_overlap(n) {
                 let always = if eq { "false" } else { "true" };
                 let msg = if handled {
