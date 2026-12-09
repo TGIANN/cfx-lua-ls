@@ -1913,10 +1913,11 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 {
                     event_like.push((u32::from(t.text_range().start()), s));
                 }
-                if t.kind() == STRING
-                    && t.text().len() <= 66
+                if matches!(t.kind(), STRING | LONG_STRING)
+                    && t.text().len() <= 70
                     && !state_read_key(text, &t)
-                    && let Some(s) = string_value(text, &t)
+                    && let Some(s) = string_value(text, &t).or_else(|| crate::util::long_body(t.text()).map(str::to_string))
+                    && s.len() <= 64
                     && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                     && name_seen.insert(s.clone())

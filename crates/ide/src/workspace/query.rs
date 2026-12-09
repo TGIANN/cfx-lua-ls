@@ -2751,9 +2751,8 @@ impl Workspace {
             .map(String::as_str)
             .chain(overlay.state_keys.iter().map(String::as_str))
             .chain(js())
-            // Not an `open_state_key` nor a JavaScript string (`~k`): they
-            // stand for keys, they are none.
-            .filter(|k| !k.starts_with(['*', '~']) && stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
+            // Not an `open_state_key`: it stands for keys, it is none.
+            .filter(|k| !k.starts_with('*') && stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
             .collect();
         near.sort_unstable();
         near.dedup();
@@ -2763,7 +2762,7 @@ impl Workspace {
         // name-like string of the workspace (a key table, an event's or an
         // export's argument), or start as a key built from a literal does.
         let opens = self.state_key_files.keys().map(String::as_str).chain(overlay.state_keys.iter().map(String::as_str)).chain(js()).filter(|k| k.starts_with('*'));
-        let held = || self.name_strings.contains_key(key) || overlay.name_strings.iter().any(|s| s == key) || js().any(|s| s.strip_prefix('~') == Some(key));
+        let held = || self.name_strings.contains_key(key) || overlay.name_strings.iter().any(|s| s == key) || self.resources.iter().any(|r| r.js_names.contains(key));
         for open in opens {
             let (kind, prefix) = open[1..].split_once(':').map_or((&open[1..], None), |(f, p)| (f, Some(p)));
             if kind != family && kind != "any" {
@@ -5554,6 +5553,22 @@ Player(1).state['status_' .. n] = 1
 local function put(ent, k) ent.state:set(k, 1, true) end
 put(nil, 'wether')
 "), ["fuelLevle", "carKeys", "isDaed", "cuffd"]);
+        // A name held only by a JavaScript script that writes no key itself,
+        // or only as a long string.
+        write(&root, "rd/fxmanifest.lua", "client_scripts { 'client.lua', 'client.js' }
+");
+        write(&root, "rd/client.js", "emitNet('setter:set', 'isDaed', true);
+");
+        write(&root, "rd/client.lua", "TriggerServerEvent('setter:set', 'hasBag', true)
+local LONG = { [[cuffd]] }
+");
+        assert_eq!(rescan("local KEYS = { 'engineOn' }
+local ent = Entity(5)
+ent.state:set(KEYS[1], true, true)
+Player(1).state['status_' .. n] = 1
+local function put(ent, k) ent.state:set(k, 1, true) end
+put(nil, 'wether')
+"), ["fuelLevle", "carKeys"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

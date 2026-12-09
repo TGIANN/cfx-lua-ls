@@ -144,6 +144,9 @@ struct Resource {
     foreign: bool,
     /// State bag keys its JavaScript scripts set (see `js_state_keys`).
     js_state_keys: Vec<String>,
+    /// The name-like quoted strings of its JavaScript scripts: keys a state
+    /// bag written by a name may take (an event's argument).
+    js_names: HashSet<String>,
     /// What its TypeScript sources register (a resource with a `tsconfig.json`
     /// or `package.json`, built into the JavaScript the manifest loads).
     ts: ts::TsIndex,
@@ -254,9 +257,7 @@ pub(super) fn type_names(t: &crate::luacats::DocType, out: &mut Vec<String>) {
 /// State bag keys a JavaScript script sets (`Player(src).state.set('k', v,
 /// true)`, `state.k = v`, `GlobalState['k'] = v`); for one that is no literal,
 /// `open_state_key` of the bag's family when the receiver is a bag
-/// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`),
-/// and then every name-like string of the script marked `~` (`~engineOn`):
-/// the strings such a key may take.
+/// (`GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state`).
 fn js_state_keys(text: &str) -> Vec<String> {
     // A key is short: every look ahead stays within 256 bytes.
     fn near(s: &str) -> &str {
@@ -339,24 +340,28 @@ fn js_state_keys(text: &str) -> Vec<String> {
         };
         out.extend(key.or_else(|| family.map(crate::api::open_state_key)));
     }
-    if out.iter().any(|k| k.starts_with('*')) {
-        let mut strings: Vec<String> = Vec::new();
-        for (i, q) in text.char_indices().filter(|(_, c)| matches!(c, '\'' | '"')) {
-            let body: String = text[i + 1..].chars().take(65).take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-            if body.len() >= 4 && body.len() <= 64 && text[i + 1 + body.len()..].starts_with(q) && !strings.contains(&body) {
-                strings.push(body);
-            }
-        }
-        out.extend(strings.into_iter().map(|s| format!("~{s}")));
-    }
     out
 }
 
+/// The name-like quoted strings of a JavaScript script (`'engineOn'`), four
+/// to 64 characters: what a state bag key written by a name may be.
+fn js_names(text: &str, out: &mut HashSet<String>) {
+    for (i, q) in text.char_indices().filter(|(_, c)| matches!(c, '\'' | '"')) {
+        let body = &text[i + 1..];
+        let len = body.bytes().take(65).take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+        if (4..=64).contains(&len) && body[len..].starts_with(q) && !out.contains(&body[..len]) {
+            out.insert(body[..len].to_string());
+        }
+    }
+}
+
 /// The exports of a resource's non-Lua scripts, whether some cannot be read,
-/// and the state bag keys they set (see `js_state_keys`).
-fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>, bool, Vec<String>) {
+/// the state bag keys they set (see `js_state_keys`) and their name-like
+/// strings (see `js_names`).
+fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
     let mut out = Vec::new();
     let mut keys = Vec::new();
+    let mut names_held = HashSet::new();
     let mut foreign = false;
     for (list, side) in [(&manifest.client, FileSide::Client), (&manifest.server, FileSide::Server), (&manifest.shared, FileSide::Shared)] {
         // A Lua script the manifest names but the folder lacks: its exports are unknown.
@@ -383,6 +388,7 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>
                     foreign |= dynamic;
                     out.extend(names.into_iter().map(|n| (n, side)));
                     keys.extend(js_state_keys(&text));
+                    js_names(&text, &mut names_held);
                 }
                 None => foreign = true,
             }
@@ -390,7 +396,15 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> (Vec<(String, FileSide)>
     }
     keys.sort_unstable();
     keys.dedup();
-    (out, foreign, keys)
+    Foreign { exports: out, foreign, state_keys: keys, names: names_held }
+}
+
+/// What `foreign_scripts` reads.
+struct Foreign {
+    exports: Vec<(String, FileSide)>,
+    foreign: bool,
+    state_keys: Vec<String>,
+    names: HashSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -709,7 +723,7 @@ impl Workspace {
                 .or_else(|| root.canonicalize().ok()?.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_default();
             let id = self.resources.len();
-            let (js_exports, foreign, js_state_keys) = foreign_scripts(&root, &manifest);
+            let Foreign { exports: js_exports, foreign, state_keys: js_state_keys, names: js_names } = foreign_scripts(&root, &manifest);
             self.ts_events.extend(ts.events.iter().map(|e| e.name.clone()));
             self.resources.push(Resource {
                 root,
@@ -721,6 +735,7 @@ impl Workspace {
                 js_exports,
                 foreign,
                 js_state_keys,
+                js_names,
                 ts,
                 nui,
             });
@@ -1127,7 +1142,7 @@ impl Workspace {
             match self.by_root.get(&key(dir)) {
                 Some(&id) => {
                     let r = &mut self.resources[id];
-                    (r.js_exports, r.foreign, r.js_state_keys) = foreign_scripts(&r.root, &manifest);
+                    Foreign { exports: r.js_exports, foreign: r.foreign, state_keys: r.js_state_keys, names: r.js_names } = foreign_scripts(&r.root, &manifest);
                     r.manifest = manifest;
                     for f in &self.resources[id].files {
                         if let Some(e) = self.files.get_mut(f) {
