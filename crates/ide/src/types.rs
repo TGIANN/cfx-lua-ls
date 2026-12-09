@@ -3789,6 +3789,29 @@ impl<'a> FileTypes<'a> {
     /// An argument of a call to a function of this file whose parameter type
     /// it surely does not fit: (the argument's type, the parameter's).
     pub(crate) fn param_mismatch(&self, arg: &SyntaxNode) -> Option<(String, String)> {
+        let found = self.param_mismatch_inner(arg)?;
+        // `math.ceil(os.date('%H'))`: Lua turns a string into the number a
+        // library function takes at run time; by default only a literal that
+        // is no number (`math.floor('x')`) is reported, as `type/bad-operand`.
+        let inf = &self.inf;
+        if !inf.ts_strict.get()
+            && let Some(call) = arg.parent().and_then(|l| l.parent()).filter(|c| c.kind() == CALL_EXPR)
+            && call.first_child().is_some_and(|c| self.lua_library_function(&c))
+        {
+            let got = inf.expr_type(arg);
+            let stringy = !members_of(&non_nil(got.clone())).is_empty() && members_of(&non_nil(got)).iter().all(|m| value_kind(m) == K::Str);
+            let numeric_literal = arg.kind() == LITERAL_EXPR && crate::util::unquote(&inf.text[arg.text_range()]).is_some_and(|v| v.trim().parse::<f64>().is_ok());
+            let wants_number = members_of(&inf.expected_type(arg).unwrap_or_else(unknown)).iter().any(|m| value_kind(m) == K::Num)
+                || found.1.contains("number")
+                || found.1.contains("integer");
+            if stringy && wants_number && (arg.kind() != LITERAL_EXPR || numeric_literal) {
+                return None;
+            }
+        }
+        Some(found)
+    }
+
+    fn param_mismatch_inner(&self, arg: &SyntaxNode) -> Option<(String, String)> {
         let inf = &self.inf;
         if inf.exhausted.get() {
             return None;
@@ -5059,9 +5082,13 @@ impl<'a> Infer<'a> {
     /// that declares `d`, else unknown.
     /// What the writes to `d` a closure at `at` cannot follow give: those in
     /// another function than the declaring one, and those of the declaring
-    /// function after the closure (none inside it).
+    /// function after the closure (none inside it). None for a local with a
+    /// declared type, or a parameter.
     fn unseen_writes(&self, d: usize, at: TextRange) -> Option<T> {
-        if self.widening.borrow().contains(&d) {
+        // `local items ---@type Item[]`: the declared type holds everywhere.
+        let declared = self.names.decls[d].kind != DeclKind::Local
+            || self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })));
+        if declared || self.widening.borrow().contains(&d) {
             return None;
         }
         self.widening.borrow_mut().push(d);
@@ -5085,7 +5112,11 @@ impl<'a> Infer<'a> {
                 .and_then(|t| t.parent())
                 .and_then(|e| if e.kind() == FUNC_NAME { Some(name("function")) } else { self.assigned_value(&e) })
                 .unwrap_or_else(unknown);
-            found.push(v);
+            // A value not typed adds nothing known (it would make every use
+            // `unknown`).
+            if !has_unknown(&v) {
+                found.push(v);
+            }
         }
         (!found.is_empty()).then(|| union(found))
     }
@@ -8109,6 +8140,18 @@ impl<'a> Infer<'a> {
                 info.generics.retain(|x| *x != g);
             }
             return self.apply(&info, &args).into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
+        }
+        // `os.date('%H')`: a literal format gives a string, `'*t'` the table.
+        if callee.kind() == INDEX_EXPR
+            && self.text[callee.text_range()].split_whitespace().collect::<String>() == "os.date"
+            && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+        {
+            let format = args.first().map(|a| (a.kind() == LITERAL_EXPR).then(|| crate::util::unquote(&self.text[a.text_range()]).map(str::to_string)).flatten());
+            match format {
+                None => return vec![name("string")],
+                Some(Some(f)) => return vec![name(if f.trim_start_matches('!').starts_with("*t") { "osdate" } else { "string" })],
+                Some(None) => {}
+            }
         }
         // `runtime.special` names (`xx.require`) count as the builtin they stand for.
         let mapped = self.builtin(&callee);

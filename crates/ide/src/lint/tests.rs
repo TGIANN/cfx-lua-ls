@@ -1884,8 +1884,13 @@ pairs({})
 print(math.floor(1.5), string.rep('x', 3))
 local v = 0
 print(table.unpack(v))
+print(math.ceil(os.date('%H')), math.random(0, '99'))
+print(os.date('*t').hour + 1, #os.date('%Y'), os.date('!*t').min)
 ";
     assert_eq!(only(&codes(src), "param-type-mismatch"), ["'x'", "5", "5"]);
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'"], "{f:?}");
 }
 
 #[test]
