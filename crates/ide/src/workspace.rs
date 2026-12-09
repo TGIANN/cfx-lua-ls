@@ -309,6 +309,8 @@ pub struct Workspace {
     classes: HashMap<String, Vec<String>>,
     /// Event name to the files that pass it a handler function.
     event_handler_files: HashMap<String, Vec<String>>,
+    /// State bag keys set or watched, with the files doing it.
+    state_key_files: HashMap<String, Vec<String>>,
     /// `---@alias` / `---@enum` names, with the number of files.
     doc_names: HashMap<String, usize>,
     /// Event names TypeScript sources handle or send: the event rules that
@@ -774,6 +776,12 @@ impl Workspace {
                 files.push(k.clone());
             }
         }
+        for n in &api.state_keys {
+            let files = self.state_key_files.entry(n.clone()).or_default();
+            if !files.contains(&k) {
+                files.push(k.clone());
+            }
+        }
         for n in api.deprecated_names() {
             *self.deprecated.entry(n.to_string()).or_insert(0) += 1;
         }
@@ -853,6 +861,14 @@ impl Workspace {
                 files.retain(|f| f != k);
                 if files.is_empty() {
                     self.event_handler_files.remove(n);
+                }
+            }
+        }
+        for n in &api.state_keys {
+            if let Some(files) = self.state_key_files.get_mut(n) {
+                files.retain(|f| f != k);
+                if files.is_empty() {
+                    self.state_key_files.remove(n);
                 }
             }
         }

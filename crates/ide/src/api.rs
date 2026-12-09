@@ -193,6 +193,8 @@ pub struct FileApi {
     /// whether the handler takes the sender's id first (ai-lib's
     /// `aiLib.onClientEvent('e', function(source, ...))`).
     pub event_handlers: Vec<(String, Ref, bool)>,
+    /// The state bag keys the file sets or watches (see [`state_writes`]).
+    pub state_keys: Vec<String>,
     /// Event names the file triggers.
     pub events_triggered: Vec<(String, u32)>,
     /// What each `Trigger*Event` with a literal name sends after the name (and
@@ -277,6 +279,7 @@ impl FileApi {
         }) && self.dynamic_export_calls == other.dynamic_export_calls
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
             && self.event_handlers == other.event_handlers
+            && self.state_keys == other.state_keys
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
             && self.callback_sent == other.callback_sent
@@ -1645,6 +1648,45 @@ fn pairs_table(call: &SyntaxNode, key: &str) -> Option<SyntaxNode> {
 }
 
 /// The API summary of a file.
+/// A state bag: `GlobalState`, `LocalPlayer.state`, `Entity(e).state`,
+/// `Player(src).state`.
+pub(crate) fn state_bag(text: &str, o: &SyntaxNode) -> bool {
+    let t: String = text[o.text_range()].split_whitespace().collect();
+    t == "GlobalState" || t == "LocalPlayer.state" || (t.ends_with(").state") && (t.starts_with("Entity(") || t.starts_with("Player(")))
+}
+
+/// The key of `bag.key` / `bag['key']` on a state bag, and its range.
+pub(crate) fn state_key(text: &str, e: &SyntaxNode) -> Option<(String, TextRange)> {
+    if e.kind() != INDEX_EXPR || !state_bag(text, &e.first_child()?) {
+        return None;
+    }
+    if e.children_with_tokens().any(|c| c.kind() == DOT) {
+        let t = e.children_with_tokens().filter_map(|c| c.into_token()).filter(|t| t.kind() == NAME).last()?;
+        return Some((t.text().to_string(), t.text_range()));
+    }
+    let k = e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR)?;
+    Some((crate::util::unquote(text[k.text_range()].trim())?.to_string(), k.text_range()))
+}
+
+/// A key `n` sets on a state bag or watches: `bag.key = v`, `bag:set('key',
+/// v, true)`, `AddStateBagChangeHandler('key', ...)`.
+fn state_writes(text: &str, n: &SyntaxNode) -> Option<String> {
+    let first_literal = |c: &SyntaxNode| {
+        let a = c.children().find(|x| x.kind() == ARG_LIST)?.children().next().filter(|a| a.kind() == LITERAL_EXPR)?;
+        crate::util::unquote(text[a.text_range()].trim()).map(str::to_string)
+    };
+    match n.kind() {
+        INDEX_EXPR => {
+            let stat = n.parent().filter(|p| p.kind() == ASSIGN_STAT).or_else(|| n.parent()?.parent().filter(|p| p.kind() == ASSIGN_STAT))?;
+            let eq = stat.children_with_tokens().find(|c| c.kind() == EQ)?;
+            (n.text_range().end() <= eq.text_range().start()).then(|| state_key(text, n).map(|k| k.0)).flatten()
+        }
+        METHOD_CALL_EXPR if method_name(n).is_some_and(|m| m.text() == "set") && state_bag(text, &n.first_child()?) => first_literal(n),
+        CALL_EXPR if n.first_child().is_some_and(|c| c.kind() == NAME_EXPR && c.text() == "AddStateBagChangeHandler") => first_literal(n),
+        _ => None,
+    }
+}
+
 pub fn file_api(parse: &Parse, text: &str, names: &Names) -> FileApi {
     finish(build(parse, text, names, false))
 }
@@ -1712,7 +1754,12 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     let mut name_seen = std::collections::HashSet::new();
     for e in root.descendants_with_tokens() {
         match e {
-            rowan::NodeOrToken::Node(n) => b.stat(&n),
+            rowan::NodeOrToken::Node(n) => {
+                if let Some(k) = state_writes(text, &n).filter(|k| !b.api.state_keys.contains(k)) {
+                    b.api.state_keys.push(k);
+                }
+                b.stat(&n)
+            }
             rowan::NodeOrToken::Token(t) => {
                 if t.kind() == STRING && t.text().contains("__cfx_export_") {
                     b.export_event(&t);

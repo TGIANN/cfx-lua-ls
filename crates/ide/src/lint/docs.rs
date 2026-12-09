@@ -344,6 +344,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/sql-parameter-count",
         "A literal query of a database call whose `?` placeholders do not match the values given as a list (`'... a = ? AND b = ?', { a }`): missing ones are sent as NULL, more values than placeholders make the call fail.",
     ),
+    ("fivem/unknown-state-key", "A key read on a state bag (`Entity(e).state.k`, `Player(s).state`, `LocalPlayer.state`, `GlobalState`) that no code of the workspace sets or watches, one letter or two swapped neighbours from one that is set (not the letter case or `_` alone, another framework's spelling): a typo reads nil."),
     ("fivem/unknown-column", "A column of a literal query (`INSERT INTO t (a)`, `UPDATE t SET a = ?`, `WHERE a = ?`, a `SELECT` list) that no `.sql` file of the workspace gives the table (`CREATE TABLE`, `ALTER TABLE ... ADD`), one letter or two swapped neighbours from one it has: a typo."),
     (
         "security/sql-concatenation",

@@ -2029,6 +2029,13 @@ impl Workspace {
                     }
                 }
             }
+            // A state bag key no file sets, a letter from one that is set.
+            if n.kind() == INDEX_EXPR
+                && let Some((key, range)) = api::state_key(text, &n)
+                && let Some(near) = self.near_state_key(&key, overlay)
+            {
+                push("fivem/unknown-state-key", range, format!("No code of the workspace sets or watches the state bag key `{key}`, but `{near}` is set: a typo reads nil."), None);
+            }
             // A misspelt column of a table a `.sql` file creates.
             if n.kind() == CALL_EXPR
                 && let Some(callee) = n.first_child().filter(|c| c.kind() == INDEX_EXPR)
@@ -2674,6 +2681,42 @@ impl Workspace {
             arity = Some(a);
         }
         arity.map_or(Arity::Unknown, |(max, min)| Arity::Known(max, min))
+    }
+
+    /// fivem/unknown-state-key: a key read on a state bag that no file sets
+    /// (`bag.k = v`, `bag:set('k', ...)`) or watches
+    /// (`AddStateBagChangeHandler('k', ...)`), one letter or two swapped
+    /// neighbours from one that is set (names of four letters or more; a
+    /// trailing number, the letter case or `_` alone differing is left
+    /// alone: another framework's key read for compatibility).
+    fn near_state_key(&self, key: &str, overlay: &api::FileApi) -> Option<String> {
+        if key.len() < 4 || overlay.state_keys.iter().any(|k| k == key) || self.state_key_files.contains_key(key) {
+            return None;
+        }
+        let stem = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+        // `isDead` / `isdead` / `is_dead`: another framework's spelling of the
+        // same key (read for compatibility), not a typo.
+        let fold = |s: &str| s.replace('_', "").to_lowercase();
+        let swapped = |a: &str, b: &str| {
+            let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
+            a.len() == b.len() && {
+                let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+                matches!(diff.as_slice(), [i, j] if *j == i + 1 && a[*i] == b[*j] && a[*j] == b[*i])
+            }
+        };
+        let mut near: Vec<&str> = self
+            .state_key_files
+            .keys()
+            .map(String::as_str)
+            .chain(overlay.state_keys.iter().map(String::as_str))
+            .filter(|k| stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
+            .collect();
+        near.sort_unstable();
+        near.dedup();
+        match near.as_slice() {
+            [one] => Some(one.to_string()),
+            _ => None,
+        }
     }
 
     /// The columns a statement names that no `.sql` file of the workspace
@@ -5326,6 +5369,36 @@ if Loud(c) then print(c + 2) end
         let found: Vec<String> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &config).iter().filter(|l| l.code == "need-check-nil").map(|l| src[l.range].to_string()).collect();
         // `Loud` does more than return a test: no guard.
         assert_eq!(found, ["c"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn misspelt_state_keys() {
+        let root = std::env::temp_dir().join(format!("cfx-statekeys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "a/fxmanifest.lua", "server_script 'server.lua'
+");
+        write(&root, "a/server.lua", "Entity(1).state:set('fuelLevel', 1, true)
+Player(1).state.isDead = false
+GlobalState.weather = 'x'
+AddStateBagChangeHandler('carKey', nil, print)
+");
+        write(&root, "b/fxmanifest.lua", "client_script 'client.lua'
+");
+        let src = "print(Entity(2).state.fuelLevle, LocalPlayer.state.isdead, GlobalState.weather, GlobalState['wether'], LocalPlayer.state.carKeys, Entity(3).state.fuelLevel)
+print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
+";
+        write(&root, "b/client.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("b/client.lua");
+        let p = crate::parse(src);
+        let n = crate::names(&p, src);
+        let found: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default())
+            .iter()
+            .filter(|l| l.code == "fivem/unknown-state-key")
+            .map(|l| &src[l.range])
+            .collect();
+        assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
