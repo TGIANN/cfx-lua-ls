@@ -2024,6 +2024,17 @@ impl Workspace {
                     }
                 }
             }
+            // A misspelt column of a table a `.sql` file creates.
+            if n.kind() == CALL_EXPR
+                && let Some(callee) = n.first_child().filter(|c| c.kind() == INDEX_EXPR)
+            {
+                let path: String = text[callee.text_range()].split_whitespace().collect();
+                if let Some((sql, lit)) = crate::plugins::ALL.iter().find_map(|p| p.sql_statement(&path, &n, text)) {
+                    for (range, message) in self.unknown_columns(&sql, lit, text, cx.res) {
+                        push("fivem/unknown-column", range, message, None);
+                    }
+                }
+            }
             // A translation call (`_U('key')`, `Lang:t('key')`, `t('key')`): the
             // first plugin that knows the function checks the key
             // (`Plugin::translation`).
@@ -2658,6 +2669,56 @@ impl Workspace {
             arity = Some(a);
         }
         arity.map_or(Arity::Unknown, |(max, min)| Arity::Known(max, min))
+    }
+
+    /// The columns a statement names that no `.sql` file of the workspace
+    /// gives the table (`CREATE TABLE`, `ALTER TABLE ... ADD`), each a typo
+    /// of one it has: one letter off or two neighbours swapped (two letters
+    /// for a name of eight or more); a column the code adds at run time is
+    /// rarely that close. The trailing number alone differing (`slot2`,
+    /// `slot1`) and names under four letters are left alone.
+    fn unknown_columns(&self, sql: &str, lit: crate::TextRange, text: &str, res: Option<usize>) -> Vec<(crate::TextRange, String)> {
+        let mut out = Vec::new();
+        let Some((table, used)) = crate::sql_schema::column_uses(sql) else { return out };
+        if self.sql_columns(&table, res).is_none() {
+            return out;
+        }
+        let columns = self.sql_column_names(&table);
+        let source = &text[lit];
+        let mut seen: Vec<&str> = Vec::new();
+        for c in &used {
+            if columns.iter().any(|x| x.eq_ignore_ascii_case(c)) || seen.contains(&c.as_str()) || c.len() < 4 {
+                continue;
+            }
+            seen.push(c);
+            let stem = |s: &str| s.trim_end_matches(|ch: char| ch.is_ascii_digit()).to_ascii_lowercase();
+            let swapped = |a: &str, b: &str| {
+                let (a, b): (Vec<char>, Vec<char>) = (a.to_ascii_lowercase().chars().collect(), b.to_ascii_lowercase().chars().collect());
+                a.len() == b.len() && {
+                    let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+                    matches!(diff.as_slice(), [i, j] if *j == i + 1 && a[*i] == b[*j] && a[*j] == b[*i])
+                }
+            };
+            let allowed = if c.len() >= 8 { 2 } else { 1 };
+            let near = columns
+                .iter()
+                .map(|x| (if swapped(x, c) { 1 } else { distance(x, c) }, *x))
+                .filter(|(d, n)| *d <= allowed && stem(n) != stem(c))
+                .min_by_key(|(d, _)| *d);
+            let Some((_, near)) = near else { continue };
+            // The name in the literal, as a whole word.
+            let at = source.match_indices(c.as_str()).find(|(i, _)| {
+                let before = source[..*i].chars().next_back();
+                let after = source[i + c.len()..].chars().next();
+                !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !after.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            });
+            let range = match at {
+                Some((i, _)) => crate::TextRange::at(lit.start() + crate::TextSize::from(i as u32), crate::TextSize::from(c.len() as u32)),
+                None => lit,
+            };
+            out.push((range, format!("Unknown column `{c}` of `{table}`: did you mean `{near}`? (the table as a `.sql` file of the workspace creates it)")));
+        }
+        out
     }
 
     /// The function a call calls is `---@nodiscard`: a local function of the
@@ -5226,6 +5287,34 @@ local r = s:rep(7)
         assert!(h.contains("(parameter) p: xPlayer"), "{h}");
         let h = hover("esx13/functions.lua", FileSide::Server, "---@param p xPlayer\nlocal function g(p)\n    p.getAcc$ounts()\nend\n");
         assert!(h.contains("function getAccounts(minimal?: boolean):table"), "{h}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn misspelt_sql_columns() {
+        let root = std::env::temp_dir().join(format!("cfx-sqlcols-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "db/fxmanifest.lua", "server_script 'server.lua'
+");
+        write(&root, "db/install.sql", "CREATE TABLE `shops` (`id` INT NOT NULL, `name` VARCHAR(50) NOT NULL, `price` INT NOT NULL, `slot1` INT NULL, PRIMARY KEY (`id`));
+");
+        let src = "MySQL.insert.await('INSERT INTO shops (name, prise) VALUES (?, ?)', { 'a', 1 })
+MySQL.update.await('UPDATE shops SET price = ?, slot2 = ? WHERE nmae = ?', { 1, 2, 'a' })
+MySQL.query.await('SELECT id, owner FROM shops WHERE id = ?', { 1 })
+MySQL.query.await('SELECT prise FROM unknown_table', {})
+";
+        write(&root, "db/server.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("db/server.lua");
+        let p = crate::parse(src);
+        let n = crate::names(&p, src);
+        let found: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default())
+            .iter()
+            .filter(|l| l.code == "fivem/unknown-column")
+            .map(|l| &src[l.range])
+            .collect();
+        // `slot2`: a trailing number only; `owner`: no column near it.
+        assert_eq!(found, ["prise", "nmae"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -175,6 +175,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/readdir-pairs", Some(Severity::Error)),
     ("fivem/sandbox-setlocale", Some(Severity::Warning)),
     ("security/sql-concatenation", Some(Severity::Warning)),
+    ("fivem/unknown-column", Some(Severity::Warning)),
     ("fivem/missing-translation", Some(Severity::Warning)),
     ("fivem/incomplete-translation", Some(Severity::Warning)),
     ("fivem/unknown-item", Some(Severity::Warning)),

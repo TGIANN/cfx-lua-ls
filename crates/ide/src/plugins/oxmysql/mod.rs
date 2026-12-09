@@ -25,6 +25,19 @@ impl Plugin for Oxmysql {
         lint::prepared(l, call)
     }
 
+    /// `MySQL.update.await('UPDATE ...')`, any `MySQL.*` call: its whole
+    /// literal query.
+    fn sql_statement(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<(String, crate::TextRange)> {
+        if !callee.starts_with("MySQL.") {
+            return None;
+        }
+        let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
+        if part {
+            return None;
+        }
+        Some((lint::literal_text(&t, text)?.into_owned(), t.text_range()))
+    }
+
     /// `MySQL.single.await('SELECT ...')`: the row of a whole literal query.
     fn row_class(&self, callee: &str, call: &SyntaxNode, text: &str) -> Option<String> {
         let list = match callee {

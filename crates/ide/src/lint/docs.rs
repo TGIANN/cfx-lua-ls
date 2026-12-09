@@ -344,6 +344,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/sql-parameter-count",
         "A literal query of a database call whose `?` placeholders do not match the values given as a list (`'... a = ? AND b = ?', { a }`): missing ones are sent as NULL, more values than placeholders make the call fail.",
     ),
+    ("fivem/unknown-column", "A column of a literal query (`INSERT INTO t (a)`, `UPDATE t SET a = ?`, `WHERE a = ?`, a `SELECT` list) that no `.sql` file of the workspace gives the table (`CREATE TABLE`, `ALTER TABLE ... ADD`), one letter or two swapped neighbours from one it has: a typo."),
     (
         "security/sql-concatenation",
         "A value joined with `..` into the query of a MySQL call (`'... WHERE id = ' .. id`): pass it as a `?` parameter, or a quote in it changes the query.",

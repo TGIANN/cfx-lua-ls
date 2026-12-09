@@ -222,6 +222,12 @@ pub(crate) trait Plugin: Send + Sync {
         false
     }
 
+    /// The whole literal SQL a call runs and the range of its literal (a
+    /// database driver's): the callee's path as written, and the call.
+    fn sql_statement(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<(String, crate::TextRange)> {
+        None
+    }
+
     /// The row class (`crate::sql_schema::select_row`) of a call that gives
     /// one row of its query: the callee's path as written, and the call.
     fn row_class(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<String> {

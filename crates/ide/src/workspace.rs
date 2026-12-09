@@ -1390,6 +1390,13 @@ impl Workspace {
         found.first().map(|(_, _, cs)| cs.as_slice())
     }
 
+    /// Every column name a `.sql` file of the workspace gives `table`: each
+    /// `CREATE TABLE` of it and each `ALTER TABLE ... ADD`.
+    pub(crate) fn sql_column_names(&self, table: &str) -> Vec<&str> {
+        let altered = format!("{}{table}", crate::sql_schema::ALTERED);
+        self.sql_tables.values().flat_map(|(_, ts)| ts.iter()).filter(|(t, _)| *t == table || *t == altered).flat_map(|(_, cs)| cs.iter().map(|c| c.name.as_str())).collect()
+    }
+
     /// The type a file's database driver gives a column (see `sql_columns`);
     /// none for a table or column no `.sql` file declares.
     pub(crate) fn sql_column(&self, path: &Path, table: &str, column: &str) -> Option<crate::luacats::DocType> {

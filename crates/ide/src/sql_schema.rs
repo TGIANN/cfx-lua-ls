@@ -11,6 +11,10 @@ const ROW_CLASS: &str = "sql.row:";
 /// are the row class of the same name.
 const ROWS_CLASS: &str = "sql.rows:";
 
+/// The name prefix of the columns an `ALTER TABLE t ADD` gives `t`: kept
+/// apart from the tables, read only for the names a table may have.
+pub(crate) const ALTERED: &str = "alter:";
+
 /// A table: its lower-case name and columns.
 pub(crate) type Table = (String, Vec<Column>);
 /// A row's fields as (name, column), `None` for every column of the table.
@@ -48,6 +52,36 @@ pub(crate) fn tables(text: &str) -> Vec<Table> {
         let columns: Vec<Column> = items.iter().filter_map(|it| column(it, &keys)).collect();
         if !columns.is_empty() {
             out.push((name.to_string(), columns));
+        }
+    }
+    // `ALTER TABLE t ADD [COLUMN] [IF NOT EXISTS] c TYPE, ADD ...`.
+    let mut from = 0;
+    while let Some(i) = lower[from..].find("alter table") {
+        let start = from + i + "alter table".len();
+        from = start;
+        let end = lower[start..].find(';').map_or(lower.len(), |e| start + e);
+        let stmt = &text[start..end];
+        let Some(name) = stmt.split_whitespace().next().and_then(|w| w.rsplit('.').next()).map(|w| w.trim_matches(|c| matches!(c, '`' | '"' | '\'')).to_ascii_lowercase()) else { continue };
+        let mut columns = Vec::new();
+        for part in split_top(stmt) {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            let Some(at) = words.iter().position(|w| w.eq_ignore_ascii_case("add")) else { continue };
+            let mut rest = &words[at + 1..];
+            if rest.first().is_some_and(|w| w.eq_ignore_ascii_case("column")) {
+                rest = &rest[1..];
+            }
+            if rest.len() >= 3 && rest[..3].iter().map(|w| w.to_ascii_lowercase()).collect::<Vec<_>>() == ["if", "not", "exists"] {
+                rest = &rest[3..];
+            }
+            if let Some(c) = rest.first().map(|w| w.trim_matches(|c| matches!(c, '`' | '"' | '\''))).filter(|c| c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !c.is_empty()) {
+                let skip = ["index", "key", "primary", "unique", "constraint", "foreign", "fulltext", "spatial", "partition"];
+                if !skip.contains(&c.to_ascii_lowercase().as_str()) {
+                    columns.push(Column { name: c.to_string(), ty: DocType::Name("any".into()) });
+                }
+            }
+        }
+        if !columns.is_empty() {
+            out.push((format!("{ALTERED}{name}"), columns));
         }
     }
     out
@@ -171,6 +205,113 @@ pub(crate) fn select_row(sql: &str) -> Option<String> {
     Some(format!("{ROW_CLASS}{table}:{}", fields.join(",")))
 }
 
+/// The table a plain one-table statement uses and the columns it names:
+/// `INSERT INTO t (a, b)` (and `ON DUPLICATE KEY UPDATE a = ...`), `UPDATE t
+/// SET a = ? WHERE b = ?`, `DELETE FROM t WHERE a = ?`, `SELECT a FROM t
+/// WHERE b = ?`. Joins, unions and subqueries give none.
+pub(crate) fn column_uses(sql: &str) -> Option<(String, Vec<String>)> {
+    let q: String = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = q.to_ascii_lowercase();
+    if lower.contains(" join ") || lower.contains(" union ") || lower.matches("select ").count() > usize::from(lower.starts_with("select ")) {
+        return None;
+    }
+    let ident = |w: &str| {
+        let w = w.trim_matches('`');
+        (!w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !w.starts_with(|c: char| c.is_ascii_digit())).then(|| w.to_string())
+    };
+    let table_at = |rest: &str| -> Option<(String, usize)> {
+        let word = rest.split([' ', '(', ';']).next()?;
+        Some((ident(word.rsplit('.').next()?)?.to_ascii_lowercase(), word.len()))
+    };
+    let mut cols = Vec::new();
+    let table;
+    if let Some(rest) = lower.strip_prefix("insert into ").or_else(|| lower.strip_prefix("insert ignore into ")).or_else(|| lower.strip_prefix("replace into ")) {
+        let (t, len) = table_at(rest)?;
+        table = t;
+        let at = q.len() - rest.len() + len;
+        let after = q[at..].trim_start();
+        if let Some(list) = after.strip_prefix('(') {
+            for c in list.split(')').next()?.split(',') {
+                cols.push(ident(c.trim())?);
+            }
+        }
+        if let Some(i) = lower.find(" on duplicate key update ") {
+            cols.extend(condition_columns(&q[i + " on duplicate key update ".len()..]));
+        }
+    } else if let Some(rest) = lower.strip_prefix("update ") {
+        let (t, _) = table_at(rest)?;
+        table = t;
+        let set = lower.find(" set ")?;
+        cols.extend(condition_columns(&q[set + 5..]));
+    } else if let Some(rest) = lower.strip_prefix("delete from ") {
+        let (t, _) = table_at(rest)?;
+        table = t;
+        if let Some(w) = lower.find(" where ") {
+            cols.extend(condition_columns(&q[w + 7..]));
+        }
+    } else if lower.starts_with("select ") {
+        let (t, fields) = parse_row_class(&select_row(&q)?)?;
+        table = t;
+        cols.extend(fields.into_iter().flatten().map(|(_, c)| c).filter(|c| !c.is_empty()));
+        if let Some(w) = lower.find(" where ") {
+            cols.extend(condition_columns(&q[w + 7..]));
+        }
+    } else {
+        return None;
+    }
+    Some((table, cols))
+}
+
+/// The columns a `SET` list or a `WHERE` condition compares or assigns:
+/// each name right before `=`, `<`, `>`, `!=`, `IN`, `LIKE`, `IS`,
+/// `BETWEEN` (`t.name` as `name`), up to `ORDER BY` / `LIMIT` / `GROUP BY`.
+fn condition_columns(cond: &str) -> Vec<String> {
+    const KEYWORDS: [&str; 12] = ["and", "or", "not", "null", "values", "where", "set", "true", "false", "interval", "is", "in"];
+    let lower = cond.to_ascii_lowercase();
+    let end = ["order by", "limit ", "group by", "for update"].iter().filter_map(|k| lower.find(k)).min().unwrap_or(cond.len());
+    let cond = &cond[..end];
+    let b = cond.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut quote: Option<u8> = None;
+    while i < b.len() {
+        let c = b[i];
+        if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'\'' || c == b'"' {
+            quote = Some(c);
+            i += 1;
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == b'_' || c == b'`' {
+            let start = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'_' | b'`' | b'.')) {
+                i += 1;
+            }
+            let word = &cond[start..i];
+            let rest = cond[i..].trim_start().to_ascii_lowercase();
+            let compared = ["=", "<", ">", "!="].iter().any(|o| rest.starts_with(o)) || ["in ", "in(", "like ", "is ", "between ", "not "].iter().any(|o| rest.starts_with(o));
+            let name = word.rsplit('.').next().unwrap_or("").trim_matches('`');
+            if compared
+                && !rest.starts_with('(')
+                && !name.is_empty()
+                && !KEYWORDS.contains(&name.to_ascii_lowercase().as_str())
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                out.push(name.to_string());
+            }
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
 fn split_top(list: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let (mut depth, mut start) = (0i32, 0);
@@ -261,5 +402,23 @@ mod tests {
         assert_eq!(select_row("SELECT (SELECT 1 FROM u) AS x FROM t"), None);
         assert_eq!(rows_element(&rows_class("sql.row:t:a=a").unwrap()).as_deref(), Some("sql.row:t:a=a"));
         assert_eq!(parse_row_class("sql.row:Users:a=b,c="), Some(("users".into(), Some(vec![("a".into(), "b".into()), ("c".into(), String::new())]))));
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::column_uses;
+
+    #[test]
+    fn statements_name_their_columns() {
+        assert_eq!(column_uses("INSERT INTO shops (name, prise) VALUES (?, ?)"), Some(("shops".into(), vec!["name".into(), "prise".into()])));
+        assert_eq!(column_uses("UPDATE `shops` SET prise = ?, stock = stock - 1 WHERE id = ? AND owner IN (?)"), Some(("shops".into(), vec!["prise".into(), "stock".into(), "id".into(), "owner".into()])));
+        assert_eq!(column_uses("SELECT id FROM shops WHERE nmae = ? ORDER BY id"), Some(("shops".into(), vec!["id".into(), "nmae".into()])));
+        assert_eq!(column_uses("DELETE FROM shops WHERE id = ? AND name LIKE 'a=b'"), Some(("shops".into(), vec!["id".into(), "name".into()])));
+        assert_eq!(column_uses("INSERT INTO t (a) VALUES (?) ON DUPLICATE KEY UPDATE a = VALUES(a)"), Some(("t".into(), vec!["a".into(), "a".into()])));
+        assert_eq!(column_uses("SELECT a FROM t JOIN u ON u.id = t.id"), None);
+        let t = super::tables("CREATE TABLE users (id INT);\nALTER TABLE `users` ADD COLUMN `skin` LONGTEXT NULL, ADD IF NOT EXISTS sex VARCHAR(1), ADD INDEX (id);");
+        assert_eq!(t.iter().map(|(n, cs)| format!("{n}:{}", cs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>(), ["users:id", "alter:users:skin,sex"]);
+        assert_eq!(column_uses("SELECT a FROM t WHERE id IN (SELECT id FROM u)"), None);
     }
 }
