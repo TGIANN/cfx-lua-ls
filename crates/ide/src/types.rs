@@ -2985,10 +2985,58 @@ impl<'a> FileTypes<'a> {
         out
     }
 
+    /// `p.w` on a `vector3`, `v.z` on a `vector2`: a swizzle (`xyzw` or
+    /// `rgba` letters, up to four) naming a component the vector lacks (each
+    /// member of a union), not as a test (`coords.w or 0.0`). The message,
+    /// for `undefined-field`.
+    pub(crate) fn vector_field(&self, e: &SyntaxNode) -> Option<String> {
+        let inf = &self.inf;
+        if e.parent().is_some_and(|p| p.kind() == VAR_LIST) {
+            return None;
+        }
+        let field = crate::lint::field_name(e)?;
+        let f = field.text();
+        let set = if f.chars().all(|c| "xyzw".contains(c)) { "xyzw" } else if f.chars().all(|c| "rgba".contains(c)) { "rgba" } else { return None };
+        if f.len() > 4 || !f.chars().any(|c| "zwba".contains(c)) || inf.exhausted.get() {
+            return None;
+        }
+        let object = e.first_child()?;
+        if !self.contract_typed(&object) {
+            return None;
+        }
+        let t = non_nil(inf.expr_type(&object));
+        let dims: Vec<usize> = members_of(&t)
+            .iter()
+            .map(|m| match m {
+                T::Name(n) if n == "vector2" => Some(2),
+                T::Name(n) if n == "vector3" => Some(3),
+                T::Name(n) if n == "vector4" || n == "quat" => Some(4),
+                _ => None,
+            })
+            .collect::<Option<Vec<usize>>>()?;
+        // `coords.w or 0.0`, `if p.w then`: a test whether it is there (a
+        // `vector3` gives nil).
+        let tested = e.parent().is_some_and(|p| match p.kind() {
+            BINARY_EXPR => p.first_child().as_ref() == Some(e) && p.children_with_tokens().any(|t| matches!(t.kind(), AND_KW | OR_KW)),
+            UNARY_EXPR => p.first_token().is_some_and(|t| t.kind() == NOT_KW),
+            IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => p.first_child().as_ref() == Some(e),
+            _ => false,
+        });
+        if tested {
+            return None;
+        }
+        // `vector3|vector4`: only a component none has.
+        let dim = *dims.iter().max()?;
+        let has: Vec<char> = set.chars().take(dim).collect();
+        let missing = f.chars().find(|c| !has.contains(c))?;
+        let list = has.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
+        Some(format!("Undefined field `{missing}`: a `{}` has {list}.", crate::luacats::view(&t)))
+    }
+
     /// A value whose type a contract gives, not a guess the flow walk may
     /// get wrong: a literal, a doc-typed local or class field (not written
-    /// earlier in the function), a documented call, or with `cfx.strict` a
-    /// local set once from one of those.
+    /// earlier in the function), a documented call, or a local set once from
+    /// a literal or a documented call.
     fn contract_typed(&self, x: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match x.kind() {
@@ -3005,8 +3053,7 @@ impl<'a> FileTypes<'a> {
             }
             NAME_EXPR => {
                 self.doc_typed_value(x)
-                    || (inf.ts_strict.get()
-                        && self.narrowed_by_tests(x)
+                    || (self.narrowed_by_tests(x)
                         && x.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| match r.target {
                             Target::Decl(d) => call_of(inf, d).is_some_and(|c| inf.documented_call(&c)) || inf.decl_stat(d).is_some_and(|st| {
                                 st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).is_some_and(|v| v.kind() == LITERAL_EXPR)

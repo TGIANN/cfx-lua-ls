@@ -77,7 +77,16 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push("need-check-nil", n.text_range(), "Need check nil.".to_string());
             }
         }
-        INDEX_EXPR if l.types().unchecked_index_use(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
+        INDEX_EXPR => {
+            if let Some(msg) = l.types().vector_field(n)
+                && let Some(f) = crate::lint::field_name(n)
+            {
+                l.push("undefined-field", f.text_range(), msg);
+            }
+            if l.types().unchecked_index_use(n) {
+                l.push("need-check-nil", n.text_range(), "Need check nil.".to_string());
+            }
+        }
         _ => {}
     }
 }

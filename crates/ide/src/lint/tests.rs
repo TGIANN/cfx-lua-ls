@@ -1959,7 +1959,7 @@ local r = rows()
 if type(r) ~= 'table' or #r == 0 then end
 print(c)
 ";
-    assert_eq!(only(&codes(src), "type/bad-operand"), ["true", "n", "ok", "n < '3'"]);
+    assert_eq!(only(&codes(src), "type/bad-operand"), ["true", "n", "ok", "n < '3'", "guess"]);
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "type/bad-operand"), ["true", "n", "ok", "n < '3'", "s", "mixed", "guess", "'2'", "g.l"], "{f:?}");
@@ -1983,4 +1983,28 @@ print(string.format('%d', s))
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "type/format-argument"), ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'", "s"], "{f:?}");
+}
+
+#[test]
+fn vector_fields() {
+    // A swizzle naming a component the vector lacks.
+    let src = "local p = vector3(1, 2, 3)
+print(p.w, p.xy, p.xyz, p.x, p.rgb, p.a)
+local c = GetEntityCoords(PlayerPedId())
+print(c.w, c.xy)
+local v2 = vector2(1, 2)
+print(v2.z)
+---@type vector4
+local q = vector4(1, 2, 3, 4)
+print(q.w, q.xyzw)
+---@type vector3
+local d = vector3(0, 0, 0)
+print(d.w)
+print(d.w or 0.0, d.w and 1, not d.w)
+if d.w then end
+---@type vector3|vector4
+local u = vector3(0, 0, 0)
+print(u.w)
+";
+    assert_eq!(only(&codes(src), "undefined-field"), ["w", "a", "w", "z", "w"]);
 }
