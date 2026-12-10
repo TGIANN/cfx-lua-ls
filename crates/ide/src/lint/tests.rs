@@ -2088,3 +2088,37 @@ print(a, b, d, e)
 ";
     assert_eq!(only(&codes(src), "type/and-falsy-or"), ["c:find('x') and nil or c", "(c == 'y') and false or true"]);
 }
+
+#[test]
+fn client_state_bag_writes() {
+    let client = Context { side: FileSide::Client, ..Context::default() };
+    let text = "local veh = 1
+LocalPlayer.state:set('busy', true, true)
+Entity(veh).state:set('fuel', 50.0, true)
+local bag = LocalPlayer.state
+bag:set('talking', true, true)
+SetStateBagValue('player:1', 'busy', 'x', 1, true)
+LocalPlayer.state:set('local', true, false)
+LocalPlayer.state.seat = 2
+local replicate = true
+LocalPlayer.state:set('flag', true, replicate)
+SetStateBagValue('player:1', 'busy', 'x', 1, false)
+";
+    assert_eq!(
+        only(&run(text, &client), "fivem/client-state-bag-write"),
+        [
+            "LocalPlayer.state:set('busy', true, true)",
+            "Entity(veh).state:set('fuel', 50.0, true)",
+            "bag:set('talking', true, true)",
+            "SetStateBagValue('player:1', 'busy', 'x', 1, true)",
+        ]
+    );
+    // The server sets bags; a shared file may run there.
+    for side in [FileSide::Server, FileSide::Shared] {
+        assert!(only(&run(text, &Context { side, ..Context::default() }), "fivem/client-state-bag-write").is_empty());
+    }
+    // `cfx.stateBagStrictMode: false`: the server takes client writes.
+    let config = LintConfig { state_bag_strict_mode: Some(false), ..LintConfig::default() };
+    let lenient = Context { side: FileSide::Client, config: &config, ..Context::default() };
+    assert!(only(&run(text, &lenient), "fivem/client-state-bag-write").is_empty());
+}

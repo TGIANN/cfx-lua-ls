@@ -167,6 +167,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/unsigned-hash", Some(Severity::Warning)),
     ("fivem/source-after-wait", Some(Severity::Warning)),
     ("fivem/unchecked-net-arg", Some(Severity::Warning)),
+    ("fivem/client-state-bag-write", Some(Severity::Warning)),
     ("fivem/load-order", Some(Severity::Error)),
     ("fivem/unloaded-global", Some(Severity::Warning)),
     ("fivem/sandbox-blocked", Some(Severity::Error)),
@@ -313,6 +314,9 @@ pub struct LintConfig {
     pub lua_version: crate::LuaVersion,
     /// `type.weakNilCheck`, when set; unset: on, unless `luals_compat`.
     pub weak_nil_check: Option<bool>,
+    /// `cfx.stateBagStrictMode`, when set; unset: on. The server runs with
+    /// `sv_stateBagStrictMode`, so no state bag write a client sends arrives.
+    pub state_bag_strict_mode: Option<bool>,
     /// `type.weakUnionCheck`: a union fits when one of its members does.
     pub weak_union_check: bool,
     /// `type.castNumberToInteger`: a `number` fits `integer`.
@@ -337,6 +341,12 @@ pub struct LintConfig {
 }
 
 impl LintConfig {
+    /// Whether the server drops every state bag write a client sends
+    /// (`sv_stateBagStrictMode`).
+    pub fn state_bag_strict(&self) -> bool {
+        self.state_bag_strict_mode.unwrap_or(true)
+    }
+
     /// Whether nil is checked against a declared type.
     pub fn strict_nil(&self) -> bool {
         !self.weak_nil_check.unwrap_or(!self.luals_compat)

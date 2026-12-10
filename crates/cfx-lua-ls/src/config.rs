@@ -187,6 +187,9 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     if let Some(b) = get(v, "cfx", "gameAssets").and_then(Value::as_bool) {
         d.lint.game_assets = b;
     }
+    if let Some(b) = get(v, "cfx", "stateBagStrictMode").and_then(Value::as_bool) {
+        d.lint.state_bag_strict_mode = Some(b);
+    }
     if let Some(b) = get(v, "type", "weakNilCheck").and_then(Value::as_bool) {
         d.lint.weak_nil_check = Some(b);
     }
@@ -496,6 +499,10 @@ mod tests {
         // `weakNilCheck` set wins over the compat default.
         apply(&mut d, &serde_json::json!({ "type.weakNilCheck": true }));
         assert!(!d.lint.strict_nil());
+        // `sv_stateBagStrictMode` is assumed on until a config says otherwise.
+        assert!(d.lint.state_bag_strict());
+        apply(&mut d, &serde_json::json!({ "cfx.stateBagStrictMode": false }));
+        assert!(!d.lint.state_bag_strict());
         apply(&mut d, &serde_json::json!({ "runtime": { "special": { "xx.assert": "assert" } } }));
         assert_eq!(d.lint.special, [("xx.assert".to_string(), "assert".to_string())]);
         // `cfx.strict` turns on what no other setting gives.

@@ -145,6 +145,15 @@ it, a clip's length, the model a number hashes to), and `fivem/unknown-model`, `
 `fivem/unknown-anim-clip` check them. `"cfx.gameAssets": false` turns all of
 it off.
 
+## `cfx.stateBagStrictMode`
+
+On by default: the server is taken to run with `sv_stateBagStrictMode true`,
+which drops every state bag change a client sends (player, entity and global
+bags). `fivem/client-state-bag-write` then reports a client file that sends one
+(`bag:set(k, v, true)`, `SetStateBagValue(bag, k, v, size, true)`): set the
+value on the server instead. `"cfx.stateBagStrictMode": false` turns the check
+off for a server that takes client writes.
+
 ## Libraries outside the workspace
 
 When you open a single resource, point `Lua.workspace.library` at folders that

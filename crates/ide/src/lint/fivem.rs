@@ -124,10 +124,12 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             call(l, n);
             sql_concatenation(l, n);
             sql_parameter_count(l, n);
+            client_state_bag_write(l, n);
         }
         METHOD_CALL_EXPR => {
             sql_concatenation(l, n);
             sql_parameter_count(l, n);
+            client_state_bag_write(l, n);
         }
         NAME_EXPR => {
             if l.src(n.text_range()) == "source"
@@ -381,6 +383,48 @@ fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, St
         return None;
     }
     Some((kind, name.to_string()))
+}
+
+/// fivem/client-state-bag-write: a client file sends a state bag change to the
+/// server, `bag:set(k, v, true)` or `SetStateBagValue(bag, k, v, size, true)`,
+/// while `cfx.stateBagStrictMode` is on: a server with `sv_stateBagStrictMode`
+/// drops every state bag packet a client sends (player, entity and global
+/// bags alike). `bag.k = v` on the client stays local and is not reported, nor
+/// a flag other than the literal `true` or a shared file, which may run on the
+/// server. The bag is `GlobalState`, `LocalPlayer.state`, `Player(x).state`,
+/// `Entity(x).state` or a local holding one of these.
+fn client_state_bag_write(l: &mut Linter, n: &SyntaxNode) {
+    if l.ctx.side != FileSide::Client || !l.ctx.config.state_bag_strict() {
+        return;
+    }
+    let args = Linter::args(n);
+    let flag = match n.kind() {
+        METHOD_CALL_EXPR => {
+            let Some(bag) = n.first_child() else { return };
+            let bag = match bag.kind() {
+                NAME_EXPR => match crate::api::name_target(l.names, bag.text_range()) {
+                    Some(Target::Decl(d)) if !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write) => {
+                        local_init(l, d)
+                    }
+                    _ => None,
+                },
+                _ => Some(bag),
+            };
+            if !crate::api::method_name(n).is_some_and(|m| m.text() == "set") || !bag.is_some_and(|b| crate::api::state_bag(l.text, &b)) {
+                return;
+            }
+            args.get(2)
+        }
+        _ if l.callee(n).as_deref() == Some("SetStateBagValue") && !own_global(l, "SetStateBagValue") => args.get(4),
+        _ => return,
+    };
+    if flag.is_some_and(|f| l.src(f.text_range()).trim() == "true") {
+        l.push(
+            "fivem/client-state-bag-write",
+            n.text_range(),
+            "`sv_stateBagStrictMode` drops every state bag change a client sends: set it on the server (a net event whose handler checks the value, then `Player(source).state:set(...)`), or keep it on this client (`false` as the replicate argument). Turn the check off with `cfx.stateBagStrictMode: false` if the server does not use strict mode.",
+        );
+    }
 }
 
 /// The expression `local x = e` starts `x` with (the first value only).

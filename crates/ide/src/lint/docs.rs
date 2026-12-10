@@ -329,6 +329,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "A server net event handler (`RegisterNetEvent(name, fn)`, `AddEventHandler` for a name the file registers as a net event, or ai-lib's `aiLib.onClientEvent` / `aiLib.onClientCallback` after their first parameter, the sender's id) passing one of its parameters, read nowhere before, straight into a money, item, weapon, job or permission call (`addMoney`, `addAccountMoney`, `addInventoryItem`, `AddItem`, `setJob`, ...). The client chooses that value: check its type and range, and that the player may do it. Any earlier read of the parameter (a check, `tonumber`, a lookup) keeps it silent.",
     ),
     (
+        "fivem/client-state-bag-write",
+        "A client file sending a state bag change to the server: `bag:set(k, v, true)` on `GlobalState`, `LocalPlayer.state`, `Player(x).state`, `Entity(x).state` or a local holding one, or `SetStateBagValue(bag, k, v, size, true)`. A server with `sv_stateBagStrictMode true` drops every such change, and without it any client can write its own bags. Set the value on the server, from a net event whose handler checks it. `bag.k = v` stays on the client and is not reported. Off with `cfx.stateBagStrictMode: false`.",
+    ),
+    (
         "fivem/source-after-wait",
         "`source` read after a `Wait` / yield in an event handler: the scheduler restores the previous `source` at the first yield. Copy it to a local on the first line.",
     ),
