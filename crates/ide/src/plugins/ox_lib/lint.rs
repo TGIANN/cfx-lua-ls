@@ -22,6 +22,37 @@ fn path(l: &Linter, expr: &SyntaxNode) -> Option<String> {
     }
 }
 
+/// A control read inside a loop that runs every frame for other work: it draws
+/// (`Draw*`), blocks controls (`DisableControlAction`, `DisableAllControlActions`)
+/// or calls a `*ThisFrame` native in its own body (nested functions aside).
+/// `lib.addKeybind` would not remove that loop, so reading the key there is free.
+fn in_frame_loop(l: &Linter, call: &SyntaxNode) -> bool {
+    let Some(body) = call
+        .ancestors()
+        .skip(1)
+        .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNCTION_EXPR | FUNCTION_STAT | LOCAL_FUNCTION_STAT))
+    else {
+        return false;
+    };
+    frame_call(l, &body)
+}
+
+/// A call in `n` (nested functions aside, they run elsewhere) to a native that
+/// only lasts the frame: `Draw*`, `*ThisFrame`, `DisableControlAction`, `DisableAllControlActions`.
+fn frame_call(l: &Linter, n: &SyntaxNode) -> bool {
+    n.children().any(|c| {
+        if matches!(c.kind(), FUNCTION_EXPR | FUNCTION_STAT | LOCAL_FUNCTION_STAT) {
+            return false;
+        }
+        let native = c.kind() == CALL_EXPR
+            && l.callee(&c).is_some_and(|name| {
+                !name.contains('.')
+                    && (name.starts_with("Draw") || name.ends_with("ThisFrame") || matches!(name.as_str(), "DisableControlAction" | "DisableAllControlActions"))
+            });
+        native || frame_call(l, &c)
+    })
+}
+
 /// `PlayerPedId()`, `cache.ped` or `GetPlayerPed(-1)`: the local player's ped.
 fn is_self_ped(l: &Linter, expr: &SyntaxNode) -> bool {
     match expr.kind() {
@@ -123,7 +154,7 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
             "RegisterKeyMapping" if client => {
                 l.push("ox/keybind", r, "ox_lib's `lib.addKeybind` registers the command and the key mapping together.");
             }
-            "IsControlJustPressed" | "IsControlJustReleased" if client && l.in_loop() => {
+            "IsControlJustPressed" | "IsControlJustReleased" if client && l.in_loop() && !in_frame_loop(l, call) => {
                 l.push("ox/keybind", r, "Polling a control every frame: ox_lib's `lib.addKeybind` reacts to the key without a loop.");
             }
             // Not the synchronous probe: ox_lib's raycast waits a frame and always

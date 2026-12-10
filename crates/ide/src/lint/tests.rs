@@ -2122,3 +2122,31 @@ SetStateBagValue('player:1', 'busy', 'x', 1, false)
     let lenient = Context { side: FileSide::Client, config: &config, ..Context::default() };
     assert!(only(&run(text, &lenient), "fivem/client-state-bag-write").is_empty());
 }
+
+#[test]
+fn keybind_poll_in_a_frame_loop() {
+    // The loop draws or blocks controls every frame anyway: reading a key there costs nothing more.
+    let text = "local open, near = true, true
+CreateThread(function()
+    while open do
+        DisableControlAction(0, 1, true)
+        if IsControlJustReleased(0, 200) then open = false end
+        Wait(0)
+    end
+end)
+CreateThread(function()
+    while near do
+        DrawMarker(1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 255, 255, 255, 100, false, false, 2, false, nil, nil, false)
+        if IsControlJustPressed(0, 38) then near = false end
+        Wait(0)
+    end
+end)
+CreateThread(function()
+    while near do
+        if IsControlJustPressed(0, 38) then print('pressed') end
+        Wait(0)
+    end
+end)
+";
+    assert_eq!(only(&run(text, &client_ox()), "ox/keybind"), ["IsControlJustPressed(0, 38)"]);
+}

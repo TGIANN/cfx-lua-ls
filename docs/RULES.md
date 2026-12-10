@@ -263,7 +263,7 @@ Only where the manifest loads `@ox_lib/init.lua` for the file's side.
 | `ox/text-ui` | per-frame help text | H | |
 | `ox/progress` | framework progress bars | H | |
 | `ox/closest` | entity pool scans, framework closest-entity helpers | H | |
-| `ox/keybind` | key polling in a loop, `RegisterKeyMapping` | H | |
+| `ox/keybind` | key polling in a loop, `RegisterKeyMapping`; not in a loop that draws (`Draw*`), blocks controls (`DisableControlAction`) or calls a `*ThisFrame` native every frame anyway | H | |
 | `ox/add-command` | manual `chat:addSuggestion` in a server file that does not use `lib.addCommand` (server only) | H | |
 | `ox/raycast` | hand-rolled asynchronous shape tests (`StartShapeTestLosProbe`; not the synchronous probe, read in the same frame) | H | |
 
