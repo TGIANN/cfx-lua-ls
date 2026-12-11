@@ -8607,7 +8607,7 @@ impl<'a> Infer<'a> {
     }
 
     /// `v:m()` on a value of one class another file declares and writes `m`
-    /// on, which the file neither declares nor gives `m` itself.
+    /// on (or on a parent), which the file neither declares nor gives `m` itself.
     fn ext_method_funs(&self, call: &SyntaxNode, object: &SyntaxNode) -> Option<Vec<FunType>> {
         let lookup = self.class_method?;
         if call.kind() != METHOD_CALL_EXPR {
@@ -8618,7 +8618,21 @@ impl<'a> Infer<'a> {
         if !self.ext_classes.contains_key(&class) || self.classes.contains_key(&class) || self.method_body(object, m.text()).is_some() {
             return None;
         }
-        lookup(&class, m.text())
+        // The class's own method first, then its parents'.
+        let mut todo = vec![class];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(c) = todo.pop() {
+            if !seen.insert(c.clone()) || seen.len() > 16 {
+                continue;
+            }
+            if let Some(funs) = lookup(&c, m.text()) {
+                return Some(funs);
+            }
+            if let Some(def) = self.ext_classes.get(&c) {
+                todo.extend(def.parents.iter().rev().cloned());
+            }
+        }
+        None
     }
 
     /// The signatures `ext_calls` holds for `f` of `pcall(f, ...)`, and the

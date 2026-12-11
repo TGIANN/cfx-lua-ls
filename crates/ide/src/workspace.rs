@@ -2114,13 +2114,13 @@ Fields.number('z')
         write(
             &root,
             "lib/p.lua",
-            "---@class Acct\n---@field id integer\nlocal Acct = {}\n\n---@param account string\n---@return number\nfunction Acct:balance(account) return 0 end\n\n---@return string\nfunction Acct.label(self) return '' end\n\n---@return Acct?\nfunction FindAcct() return nil end\n",
+            "---@class Acct\n---@field id integer\nlocal Acct = {}\n\n---@param account string\n---@return number\nfunction Acct:balance(account) return 0 end\n\n---@return string\nfunction Acct.label(self) return '' end\n\n---@return Acct?\nfunction FindAcct() return nil end\n\n---@class Vip : Acct\nlocal Vip = setmetatable({}, { __index = Acct })\n\n---@return boolean\nfunction Vip:perk() return true end\n",
         );
         write(&root, "app/fxmanifest.lua", "server_scripts { '@lib/p.lua', 'main.lua' }\n");
         // Values of the class a text key cannot name: a `---@type` local inside a
         // function (the same name in two functions), a parameter, a narrowed
         // `Acct?`, and a `.`-written method called with `:`.
-        let text = "local function a()\n    ---@type Acct\n    local acc = {}\n    local x = acc:balance('cash')\n    local y = acc:label()\n    print(x, y)\nend\nlocal function b()\n    ---@type Acct\n    local acc = {}\n    local z = acc:balance('bank')\n    print(z)\nend\n---@param p Acct\nlocal function c(p)\n    local w = p:balance('cash')\n    print(w)\nend\nlocal function d()\n    local f = FindAcct()\n    if not f then return end\n    local v = f:balance('cash')\n    local bad = f:balance(5)\n    print(v, bad)\nend\nprint(a, b, c, d)\n";
+        let text = "local function a()\n    ---@type Acct\n    local acc = {}\n    local x = acc:balance('cash')\n    local y = acc:label()\n    print(x, y)\nend\nlocal function b()\n    ---@type Acct\n    local acc = {}\n    local z = acc:balance('bank')\n    print(z)\nend\n---@param p Acct\nlocal function c(p)\n    local w = p:balance('cash')\n    print(w)\nend\nlocal function d()\n    local f = FindAcct()\n    if not f then return end\n    local v = f:balance('cash')\n    local bad = f:balance(5)\n    print(v, bad)\nend\nlocal function e()\n    ---@type Vip\n    local vip = {}\n    local u = vip:perk()\n    local s = vip:balance('cash')\n    print(u, s)\nend\nprint(a, b, c, d, e)\n";
         write(&root, "app/main.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
