@@ -2110,6 +2110,23 @@ Fields.number('z')
     }
 
     #[test]
+    fn a_false_written_in_a_branch_stays_false() {
+        let root = std::env::temp_dir().join(format!("cfx-wsfalse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'main.lua'\n");
+        // `id = false` in a branch: `if id then` below gets only the number.
+        let text = "---@param n number\nlocal function use(n) print(n) end\n---@param on boolean\n---@param x integer|false\nlocal function t(on, x)\n    local id = x\n    if not on then id = false end\n    if id then use(id) end\n    local flag = x and true\n    if on then flag = true end\n    if not flag then print(flag) end\nend\nprint(t)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config);
+        assert!(!lints.iter().any(|l| l.code == "param-type-mismatch"), "{lints:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn methods_of_other_files_classes_on_any_value() {
         let root = std::env::temp_dir().join(format!("cfx-wsmethods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -2188,11 +2205,12 @@ Fields.number('z')
         write(
             &root,
             "app/config.lua",
-            "Cfg = LoadCfg()\nCfg.distance = 15.0\nCfg.count = 3\nCfg.mixed = 1\nCfg.mixed = 2.5\nCfg.text = { title = 'Shop', deep = { on = true } }\nCfg.dynamic = GetConvar('a', 'b')\nCfg.mine = 1\n",
+            "Cfg = LoadCfg()\nCfg.distance = 15.0\nCfg.count = 3\nCfg.mixed = 1\nCfg.mixed = 2.5\nCfg.text = { title = 'Shop', deep = { on = true } }\nCfg.convar = GetConvar('a', 'b')\nCfg.mode = {\n    ---@type 'day'|'night'|false\n    forced = false,\n}\nfunction SetDynamic(v) Cfg.dynamic = v end\nCfg.mine = 1\n",
         );
-        // Literal fields, nested ones, a field another write gives a call's
-        // value, a field this file writes too, and one nobody sets.
-        let text = "local function f()\n    local a = Cfg.distance\n    local b = Cfg.count\n    local c = Cfg.mixed\n    local d = Cfg.text.title\n    local e = Cfg.text.deep.on\n    local g = Cfg.dynamic\n    local h = Cfg.mine\n    local i = Cfg.missing\n    return a + b + c, d .. '', e, g, h, i\nend\nCfg.mine = {}\nprint(f)\n";
+        // Literal fields, nested ones, a library function's result, a field's
+        // own `---@type`, a field a parameter is written to, a field this file
+        // writes too, and one nobody sets.
+        let text = "local function f()\n    local a = Cfg.distance\n    local b = Cfg.count\n    local c = Cfg.mixed\n    local d = Cfg.text.title\n    local e = Cfg.text.deep.on\n    local g = Cfg.dynamic\n    local h = Cfg.mine\n    local i = Cfg.missing\n    local j = Cfg.convar\n    local m = Cfg.mode.forced\n    if m then UseMode(m) end\n    return a + b + c, d .. j, e, g, h, i\nend\nCfg.mine = {}\n---@param mode 'day'|'night'\nfunction UseMode(mode) print(mode) end\nprint(f)\n";
         write(&root, "app/main.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);

@@ -1892,10 +1892,10 @@ impl Workspace {
         out
     }
 
-    /// `Config.text.title` where other files set that field only to literals
-    /// (`Config.text = { title = 'Shop' }`): the literals' types, keyed by the
-    /// path as the file writes it. A field any write gives another value (a
-    /// call, a parameter) or the file itself writes stays to the file's flow.
+    /// `Config.text.title` where every write of that field has a type of its
+    /// own (`written_type`): those types, keyed by the path as the file writes
+    /// it. A field any write gives another value (a parameter, a table) stays
+    /// unknown.
     pub(crate) fn ext_global_fields(&self, path: &Path, overlay: &api::FileApi, reads: &[String]) -> Vec<(String, DocType)> {
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, Some((k.as_str(), overlay)));
@@ -1921,19 +1921,22 @@ impl Workspace {
                     }
                     i += 1;
                 }
-                for a in &anchors {
-                    for (d, dcx) in q.defs(a, false) {
-                        if dcx.file == k {
-                            continue 'read;
+                let defs: Vec<&Def> = anchors.iter().flat_map(|a| q.defs(a, false)).map(|(d, _)| d).collect();
+                // A field declared with `---@type` is that type, whatever is
+                // written to it later (as in LuaLS).
+                let declared: Vec<DocType> = defs.iter().filter_map(|d| declared_type(d)).collect();
+                if !declared.is_empty() {
+                    for t in declared {
+                        if !types.contains(&t) {
+                            types.push(t);
                         }
-                        match &d.value {
-                            Ref::Doc(t @ DocType::Name(n)) if matches!(n.as_str(), "integer" | "number" | "string" | "boolean") => {
-                                if !types.contains(t) {
-                                    types.push(t.clone());
-                                }
-                            }
-                            _ => continue 'read,
-                        }
+                    }
+                    continue;
+                }
+                for d in defs {
+                    let Some(t) = written_type(d) else { continue 'read };
+                    if !types.contains(&t) {
+                        types.push(t);
                     }
                 }
             }
@@ -4247,6 +4250,38 @@ impl Workspace {
 
 /// A signature written as `function A:m(x)` (`method`) shaped for a call
 /// with `:` (`method_call`) or `.`: `self` added or dropped.
+/// The `---@type` above a write (`---@type 'day'|'night'|false` on a table field).
+fn declared_type(d: &Def) -> Option<DocType> {
+    if !d.doc.contains("@type") {
+        return None;
+    }
+    // The index keeps the comment without its dashes.
+    let block: String = d.doc.lines().map(|l| format!("---{l}\n")).collect();
+    let (tags, _) = crate::luacats::parse_block(&block, crate::TextSize::from(0));
+    tags.into_iter().find_map(|t| match t.tag {
+        crate::luacats::Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
+}
+
+/// The type a write gives its field: a literal (`15.0`, `'Shop'`), a
+/// documented value, or what a library function returns (`vector3(...)`,
+/// `joaat(...)`).
+fn written_type(d: &Def) -> Option<DocType> {
+    match &d.value {
+        // A flag set to `false` here may be `true` elsewhere.
+        Ref::Doc(DocType::Bool(_)) => Some(DocType::Name("boolean".into())),
+        Ref::Doc(t) => Some(t.clone()),
+        Ref::Call(callee) => {
+            let Ref::Global(g) = callee.as_ref() else { return None };
+            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function).map(|i| crate::library::returns(i).into_iter().next());
+            let first = rets.next()??;
+            rets.all(|r| r.as_ref() == Some(&first)).then_some(first)
+        }
+        _ => None,
+    }
+}
+
 fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
     for g in funs {
         match (method, method_call) {

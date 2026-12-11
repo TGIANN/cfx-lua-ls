@@ -5919,7 +5919,15 @@ impl<'a> Infer<'a> {
         }
         let value_of = |w: &crate::names::NameRef| {
             let e = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent())?;
-            self.assigned_value(&e)
+            let t = self.assigned_value(&e)?;
+            // `x = false` leaves `false`, not `boolean`: `if x then` after it
+            // does not run (as in LuaLS).
+            if is(&t, "boolean")
+                && let Some(b @ T::Bool(_)) = self.write_value(&e).as_ref().and_then(literal_type)
+            {
+                return Some(b);
+            }
+            Some(t)
         };
         match s.kind() {
             FUNCTION_STAT if !writes.is_empty() => Some(Effect::Set(name("function"))),
