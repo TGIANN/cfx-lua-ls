@@ -106,6 +106,7 @@ documented examples it allows, so a new system's names belong in its plugin
 | `active` | Whether the system is in a file's Lua state (ox_lib: the manifest loads `@ox_lib/init.lua`). Most hooks below run only where it is. |
 | `defines_global`, `missing_global_hint` | Globals the system defines without a file to read them from, and the hint added to `undefined-global` when one is used where the system is not loaded. |
 | `local_ped`, `covers_native` | Where the system keeps the local ped (`cache.ped`), and natives one of its own rules reports, so the core's rules leave them alone. |
+| `global_field` | The type of a field of one of the system's globals that its code sets under a computed key, so no assignment shows it (ox_lib's `cache:set('ped', ped)` gives `cache.ped`). |
 | `member_globals` | The globals whose files and members the plugin shapes (`lib`, `aiLib`). The three hooks below are asked only for these. |
 | `global_files` | More files that may define such a global or a field of it, with the state each runs in (ox_lib's `lib.x` falls back to ox_lib's own files and to `imports/x/`). |
 | `lazy_fields` | Fields loaded on first use, listed for completion (`lib.<module>`). |
