@@ -2082,19 +2082,26 @@ Fields.number('z')
         let root = std::env::temp_dir().join(format!("cfx-wsbranches-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'main.lua'\n");
-        let head = "---@class Acc\nlocal Acc = {}\n---@return Acc?\nlocal function find() return nil end\n---@param a Acc\nlocal function use(a) return a end\n";
+        let head = "---@class Acc\nlocal Acc = {}\n---@return Acc?\nlocal function find() return nil end\n---@return Acc\nlocal function make() return Acc end\n---@param a Acc\nlocal function use(a) return a end\n";
         // Each branch that goes on rules nil out; one that returns or raises adds
         // nothing. Without an `else` the value from before the `if` gets through.
         let text = format!(
-            "{head}---@param login boolean\nlocal function setup(login)\n    local account\n    if login then\n        account = find()\n        if not account then return end\n    else\n        account = find()\n        if not account then error('no') end\n    end\n    use(account)\n    local other = find()\n    if login then\n        if not other then return end\n    else\n        return\n    end\n    use(other)\n    local open = find()\n    if login then\n        if not open then return end\n    end\n    use(open)\nend\nreturn setup, Acc\n"
+            "{head}---@param login boolean\nlocal function setup(login)\n    local account\n    if login then\n        account = find()\n        if not account then return end\n    else\n        account = find()\n        if not account then error('no') end\n    end\n    use(account)\n    local other = find()\n    if login then\n        if not other then return end\n    else\n        return\n    end\n    use(other)\n    local open = find()\n    if login then\n        if not open then return end\n    end\n    use(open)\n    local q\n    if login then\n        q = find()\n        if not q then return end\n    elseif Acc then\n        q = find()\n        if not q then return end\n    else\n        q = make()\n    end\n    use(q)\n    local p\n    if login then\n        p = make()\n    elseif Acc then\n        p = make()\n    end\n    use(p)\n    local r\n    if login then\n        r = find()\n    elseif Acc then\n        r = find()\n    end\n    use(r)\nend\n\n---@class Spot\n---@field z number\n\nlocal last\n---@param pos Spot\n---@param dead boolean\nlocal function tick(pos, dead)\n    if dead then\n        last = pos\n        return\n    end\n    if last then\n        local rise = pos.z - last.z\n        print(rise)\n    end\n    last = pos\nend\nreturn setup, tick\n"
         );
         write(&root, "app/main.lua", &text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
-        let config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+        let mut config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
         let lints = lint_file(&ws, &root.join("app/main.lua"), &p, &text, &n, &config);
-        assert_eq!(lints.iter().filter(|l| l.code == "param-type-mismatch").map(|l| &text[l.range]).collect::<Vec<_>>(), ["open"]);
+        // An `elseif` chain every branch sets; one without `else` whose unset
+        // way adds nothing (no `<unset>`, no nil); an upvalue a returning branch
+        // writes keeps that value for the read below it.
+        let mismatches: Vec<_> = lints.iter().filter(|l| l.code == "param-type-mismatch").collect();
+        assert_eq!(mismatches.iter().map(|l| &text[l.range]).collect::<Vec<_>>(), ["open", "r"]);
+        assert!(mismatches.iter().all(|l| !l.message.contains("<unset>")), "{mismatches:?}");
+        assert!(!lints.iter().any(|l| l.code == "no-unknown" && &text[l.range] == "rise"), "{lints:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
