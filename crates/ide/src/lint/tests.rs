@@ -2207,3 +2207,14 @@ f()
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+#[test]
+fn loops_over_a_library_iterator() {
+    // `utf8.codes` returns its iterator by its doc: the loop variables are
+    // its values.
+    let src = "for p, c in utf8.codes('abc') do print(p, c) end\n";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+}

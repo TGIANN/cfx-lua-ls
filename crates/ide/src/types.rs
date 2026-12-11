@@ -6618,6 +6618,14 @@ impl<'a> Infer<'a> {
                 return self.iterate(&iter, &state, i);
             }
         }
+        // One whose returns are known otherwise (Lua's `utf8.codes`, another
+        // file's documented function).
+        if !matches!(callee.as_str(), "pairs" | "ipairs") {
+            let rets = self.call_returns(&call);
+            if let Some(iter) = rets.first().and_then(fun_info) {
+                return self.iterate(&iter, &rets.get(1).cloned().unwrap_or_else(unknown), i);
+            }
+        }
         let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return unknown() };
         let (k, v) = self.key_value_types(&arg);
         match (callee.as_str(), i) {
