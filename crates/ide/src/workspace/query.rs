@@ -881,6 +881,45 @@ impl<'a> Q<'a> {
                 todo.extend(def.parents.iter().cloned());
             }
         }
+        // A field a server file and a client file both declare (a library whose
+        // `getJob` takes the player on the server only): the side asking.
+        let other = match cx.side {
+            FileSide::Server => FileSide::Client,
+            FileSide::Client => FileSide::Server,
+            _ => return out,
+        };
+        if out.iter().any(|(_, c)| c.side == cx.side) {
+            out.retain(|(_, c)| c.side != other);
+        }
+        out
+    }
+
+    /// `---@field name fun(...)` of the classes bound to the anchor's table.
+    /// Through other names for the table too: a script's `tgiLib = exports.lib:getCore()`
+    /// reaches the lib's own `tgiLib` and its class.
+    /// `side`: where the call is, which picks a server or client declaration.
+    fn class_field_funs(&self, a: &Anchor, side: FileSide) -> Vec<Val> {
+        let mut out = Vec::new();
+        let mut todo = vec![a.clone()];
+        let mut seen: Vec<Anchor> = Vec::new();
+        while let Some(a) = todo.pop() {
+            if seen.contains(&a) || seen.len() >= 8 {
+                continue;
+            }
+            seen.push(a.clone());
+            for alias in self.aliases(&a, true) {
+                if let (Base::Class { name, res, .. }, [field]) = (&alias.base, alias.path.as_slice()) {
+                    let cx = Cx { file: String::new(), res: *res, side };
+                    for (ty, fcx) in self.class_field_types(name, *res, field, &cx) {
+                        let mut inner = Vec::new();
+                        self.resolve_doc(&ty, &fcx, &mut inner);
+                        out.extend(inner.into_iter().filter(|v| matches!(v, Val::Fun(..))));
+                    }
+                } else if alias.path.len() == 1 {
+                    todo.push(alias);
+                }
+            }
+        }
         out
     }
 
@@ -1930,7 +1969,7 @@ impl Workspace {
             }
             // An export known only by its doc type (a TypeScript export's
             // signature): every value the callee may hold is that one type.
-            if defs.is_empty() && export_call {
+            if defs.is_empty() {
                 let mut found = Vec::new();
                 q.resolve(&r, &cx, &mut found);
                 // `exports.res:f`: the values the export holds.
@@ -1940,6 +1979,16 @@ impl Workspace {
                         Val::Anchor(Anchor { base: Base::Global { name, side, .. }, path }) if name == "exports" && path.len() == 2 => {
                             for (value, vcx) in q.export_values(&path[0], &path[1], side) {
                                 q.resolve(&value, &vcx, &mut vals);
+                            }
+                        }
+                        // `Api.f` where `---@class Api` sits on `Api = {}`: the
+                        // class's `---@field f fun(...)`.
+                        Val::Anchor(a) => {
+                            let funs = q.class_field_funs(&a, cx.side);
+                            if funs.is_empty() {
+                                vals.push(Val::Anchor(a));
+                            } else {
+                                vals.extend(funs);
                             }
                         }
                         v => vals.push(v),
@@ -1955,7 +2004,12 @@ impl Workspace {
                         tried.remove(&key);
                         continue;
                     }
-                    out.push((key, vec![g.clone()]));
+                    let mut funs = vec![g.clone()];
+                    // `obj:f(x)` on a `fun(self, x)` field: the `:` fills `self`.
+                    if !export_call {
+                        shift_self(&mut funs, false, method_call);
+                    }
+                    out.push((key, funs));
                 }
                 continue;
             }

@@ -2143,6 +2143,40 @@ Fields.number('z')
     }
 
     #[test]
+    fn class_field_functions_of_a_table_another_file_or_resource_fills() {
+        let root = std::env::temp_dir().join(format!("cfx-wsfieldfuns-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // A library whose table is filled at run time: its functions are only
+        // `---@field`s, one name typed differently on each side.
+        write(&root, "lib/fxmanifest.lua", "shared_script 'shared.lua'\nserver_script 'sv.lua'\nclient_script 'cl.lua'\n");
+        write(&root, "lib/shared.lua", "---@class Api\n---@field label fun(id: integer): string\n---@field obj fun(self: Api, n: integer): boolean\nApi = {}\nexports('get', function() return Api end)\n");
+        write(&root, "lib/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n");
+        write(&root, "lib/cl.lua", "---@class Api\n---@field job fun(): boolean\n");
+        // A script holding the library's table under its own global.
+        write(&root, "app/fxmanifest.lua", "shared_script 'init.lua'\nserver_script 'sv.lua'\nclient_script 'cl.lua'\n");
+        write(&root, "app/init.lua", "L = exports.lib:get()\n");
+        let lint = |file: &str, text: &str| {
+            write(&root, file, text);
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            let mut config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+            config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+            let lints = lint_file(&ws, &root.join(file), &p, text, &n, &config);
+            lints.iter().map(|l| (l.code.to_string(), text[l.range].to_string())).collect::<Vec<_>>()
+        };
+        let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
+        let sv = "local a = L.job(1)\nlocal b = L.label(2)\nlocal c = L:obj(3)\nlocal bad = L:obj('x')\nlocal n = a + b\nprint(c, bad, n)\n";
+        assert_eq!(
+            lint("app/sv.lua", sv),
+            [pair("param-type-mismatch", "'x'"), pair("no-unknown", "n"), pair("type/bad-operand", "a"), pair("type/bad-operand", "b")]
+        );
+        let cl = "local a = L.job()\nlocal n = a + 1\nprint(n)\n";
+        assert_eq!(lint("app/cl.lua", cl), [pair("no-unknown", "n"), pair("type/bad-operand", "a")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn declared_types_of_other_files_globals() {
         let root = std::env::temp_dir().join(format!("cfx-wsglobals-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
