@@ -199,6 +199,9 @@ fn numeric(t: &T) -> Option<bool> {
 /// The type of a column of a table (lower case), given the table and column.
 pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 
+/// The signatures other files give a method of a class: `(class, method)`.
+pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str) -> Option<Vec<FunType>> + 'a;
+
 struct Infer<'a> {
     text: &'a str,
     names: &'a Names,
@@ -219,6 +222,9 @@ struct Infer<'a> {
     ext_globals: HashMap<String, T>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
+    /// The methods other files write on a class of `ext_classes`, for a value
+    /// of it `ext_calls` has no key for (a local inside a function, a parameter).
+    class_method: Option<&'a ClassMethod<'a>>,
     aliases: HashMap<String, T>,
     /// `---@alias Callback<T> ...`: `T`.
     alias_generics: HashMap<String, Vec<String>>,
@@ -741,6 +747,12 @@ impl<'a> FileTypes<'a> {
     /// The column types of the workspace's `.sql` files (a plugin's query call).
     pub(crate) fn with_sql(mut self, column: &'a SqlColumn<'a>) -> FileTypes<'a> {
         self.inf.sql_column = Some(column);
+        self
+    }
+
+    /// Methods other files write on classes (see `Infer::class_method`).
+    pub(crate) fn with_methods(mut self, lookup: &'a ClassMethod<'a>) -> FileTypes<'a> {
+        self.inf.class_method = Some(lookup);
         self
     }
 
@@ -4487,7 +4499,7 @@ impl<'a> Infer<'a> {
         }
         let (mut aliases, alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), sql_column: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
@@ -8534,12 +8546,29 @@ impl<'a> Infer<'a> {
     /// The signatures `ext_calls` holds for a call, unless the file defines
     /// the callee itself.
     fn ext_funs(&self, call: &SyntaxNode) -> Option<Vec<FunType>> {
-        if self.ext_calls.is_empty() {
+        let callee = call.first_child()?;
+        if !self.ext_calls.is_empty()
+            && let Some(key) = ext_call_key(self.text, call)
+            && let Some(funs) = self.ext_funs_at(&callee, &key, callback_key(self.text, call))
+        {
+            return Some(funs);
+        }
+        self.ext_method_funs(call, &callee)
+    }
+
+    /// `v:m()` on a value of one class another file declares and writes `m`
+    /// on, which the file neither declares nor gives `m` itself.
+    fn ext_method_funs(&self, call: &SyntaxNode, object: &SyntaxNode) -> Option<Vec<FunType>> {
+        let lookup = self.class_method?;
+        if call.kind() != METHOD_CALL_EXPR {
             return None;
         }
-        let callee = call.first_child()?;
-        let key = ext_call_key(self.text, call)?;
-        self.ext_funs_at(&callee, &key, callback_key(self.text, call))
+        let m = crate::api::method_name(call)?;
+        let T::Name(class) = non_nil(self.expr_type(object)) else { return None };
+        if !self.ext_classes.contains_key(&class) || self.classes.contains_key(&class) || self.method_body(object, m.text()).is_some() {
+            return None;
+        }
+        lookup(&class, m.text())
     }
 
     /// The signatures `ext_calls` holds for `f` of `pcall(f, ...)`, and the

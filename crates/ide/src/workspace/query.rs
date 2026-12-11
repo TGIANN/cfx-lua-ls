@@ -199,6 +199,9 @@ pub(crate) type RawExports = (usize, Vec<Member>, Vec<FileSide>, bool);
 /// The files whose globals a Lua state sees.
 type StateFiles<'a> = Rc<Vec<&'a str>>;
 
+/// `Workspace::class_method` answers of one file, by (class, method).
+pub(crate) type MethodMemo = HashMap<(String, String), Option<Vec<FunType>>>;
+
 /// One member while it is being collected.
 /// One file's arity checks: locals assigned after their declaration, and what
 /// each callee takes once found.
@@ -1956,71 +1959,20 @@ impl Workspace {
                 }
                 continue;
             }
-            let Some(&&(f, ref fcx)) = defs.first() else { continue };
+            let Some(&&(f, _)) = defs.first() else { continue };
             // A type guard, under its own key (`Infer::guard_effect`).
             if let Some((i, ty)) = f.guard.clone().filter(|_| !defs.iter().any(|d| d.1.file == k) && defs.iter().all(|d| d.0.guard == f.guard)) {
                 let p = crate::luacats::FunParam { name: i.to_string(), ty: Some(ty), optional: false };
                 out.push((format!("{key} guard"), vec![FunType { params: vec![p], rets: Vec::new(), is_async: false }]));
             }
-            let inferred = |f: &FuncDef| if strict && f.returns.is_empty() { f.inferred_ret.clone() } else { None };
-            if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none()) {
-                continue;
-            }
-            let signature = |f: &FuncDef| -> Vec<FunType> {
-                let own = FunType {
-                    params: f
-                        .params
-                        .iter()
-                        .enumerate()
-                        .map(|(i, n)| {
-                            let ty = f.param_types.get(i).cloned().flatten();
-                            let optional = f.nil_ok.get(i).copied().unwrap_or(false) || matches!(ty, Some(DocType::Optional(_)));
-                            crate::luacats::FunParam { name: n.clone(), ty, optional }
-                        })
-                        .collect(),
-                    rets: f.returns.iter().cloned().chain(inferred(f)).map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect(),
-                    is_async: false,
-                };
-                f.overloads.iter().cloned().chain(std::iter::once(own)).collect()
-            };
-            let mut funs = signature(f);
-            if defs.iter().skip(1).any(|d| d.0.method != f.method || signature(d.0) != funs) {
-                continue;
-            }
-            // A function of another resource (`@lib/file.lua`, an export) names its
-            // types as that resource sees them: left out when a name means another
-            // class here. A class only theirs declares is read from there
-            // (`visible_classes`).
-            if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&fcx.file).and_then(|e| e.resource))
-                && home != theirs
-            {
-                let types: Vec<DocType> = funs.iter().map(|g| DocType::Fun(Box::new(g.clone()))).collect();
-                if self.names_unclear(home, theirs, &types) {
-                    continue;
-                }
-            }
-            // What it returns only when every value the callee may hold is one
-            // of the functions found.
-            if funs.iter().any(|g| !g.rets.is_empty()) && !q.funcs_complete(&r, &cx, &mut HashSet::new()) {
-                for g in &mut funs {
-                    g.rets.clear();
-                }
-            }
+            let Some(mut funs) = self.signatures(&q, &k, &cx, &r, &defs, strict) else { continue };
             if no_args && funs.iter().all(|g| g.rets.is_empty()) {
                 // A later call with arguments may still need the parameters.
                 tried.remove(&key);
                 continue;
             }
-            for g in funs.iter_mut().filter(|_| !export_call) {
-                match (f.method, method_call) {
-                    // `function A:m(x)` called as `A.m(obj, x)`.
-                    (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
-                    // `function A.m(self, x)` called as `A:m(x)`.
-                    (false, true) if !g.params.is_empty() => {
-                        g.params.remove(0);
-                    }
-                    _ => {}
-                }
+            if !export_call {
+                shift_self(&mut funs, f.method, method_call);
             }
             out.push((key, funs));
         }
@@ -2037,6 +1989,92 @@ impl Workspace {
             out.push((cb, funs));
         }
         out
+    }
+
+    /// What calling one of `defs` (the functions `r` may hold, the first
+    /// standing for all) gives, as its docs say; None when the file itself
+    /// defines one, none is documented, they disagree, or a name in them means
+    /// another class in the caller's resource.
+    fn signatures(&self, q: &Q<'_>, k: &str, cx: &Cx, r: &Ref, defs: &[&(&FuncDef, Cx)], strict: bool) -> Option<Vec<FunType>> {
+        let &&(f, ref fcx) = defs.first()?;
+        let inferred = |f: &FuncDef| if strict && f.returns.is_empty() { f.inferred_ret.clone() } else { None };
+        if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none()) {
+            return None;
+        }
+        let signature = |f: &FuncDef| -> Vec<FunType> {
+            let own = FunType {
+                params: f
+                    .params
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| {
+                        let ty = f.param_types.get(i).cloned().flatten();
+                        let optional = f.nil_ok.get(i).copied().unwrap_or(false) || matches!(ty, Some(DocType::Optional(_)));
+                        crate::luacats::FunParam { name: n.clone(), ty, optional }
+                    })
+                    .collect(),
+                rets: f.returns.iter().cloned().chain(inferred(f)).map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect(),
+                is_async: false,
+            };
+            f.overloads.iter().cloned().chain(std::iter::once(own)).collect()
+        };
+        let mut funs = signature(f);
+        if defs.iter().skip(1).any(|d| d.0.method != f.method || signature(d.0) != funs) {
+            return None;
+        }
+        // A function of another resource (`@lib/file.lua`, an export) names its
+        // types as that resource sees them: left out when a name means another
+        // class here. A class only theirs declares is read from there
+        // (`visible_classes`).
+        if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&fcx.file).and_then(|e| e.resource))
+            && home != theirs
+        {
+            let types: Vec<DocType> = funs.iter().map(|g| DocType::Fun(Box::new(g.clone()))).collect();
+            if self.names_unclear(home, theirs, &types) {
+                return None;
+            }
+        }
+        // What it returns only when every value the callee may hold is one
+        // of the functions found.
+        if funs.iter().any(|g| !g.rets.is_empty()) && !q.funcs_complete(r, cx, &mut HashSet::new()) {
+            for g in &mut funs {
+                g.rets.clear();
+            }
+        }
+        Some(funs)
+    }
+
+    /// The signatures of method `m` of class `class` that other files write
+    /// (`function C:m()` on the table `---@class C` names), shaped for a `:`
+    /// call from the file at `path`: for a value of the class the file holds
+    /// in a way `ext_calls` cannot key (a local inside a function, a parameter).
+    fn class_method(&self, path: &Path, class: &str, m: &str, strict: bool) -> Option<Vec<FunType>> {
+        let (k, cx) = self.query_cx(path);
+        let q = Q::new(self, None);
+        q.budget.set(BUDGET);
+        let r = Ref::Field(Box::new(Ref::Doc(DocType::Name(class.to_string()))), m.to_string());
+        let mut found: Vec<(&FuncDef, Cx)> = Vec::new();
+        q.funcs_of_ref(&r, &cx, &mut found, &mut HashSet::new());
+        let mut defs: Vec<&(&FuncDef, Cx)> = Vec::new();
+        for d in &found {
+            if !defs.iter().any(|e| e.1.file == d.1.file && e.0.offset == d.0.offset) {
+                defs.push(d);
+            }
+        }
+        let mut funs = self.signatures(&q, &k, &cx, &r, &defs, strict)?;
+        shift_self(&mut funs, defs.first()?.0.method, true);
+        Some(funs)
+    }
+
+    /// `class_method`, each (class, method) asked once per file.
+    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, class: &str, m: &str, strict: bool) -> Option<Vec<FunType>> {
+        let k = (class.to_string(), m.to_string());
+        if let Some(v) = memo.borrow().get(&k) {
+            return v.clone();
+        }
+        let v = self.class_method(path, class, m, strict);
+        memo.borrow_mut().insert(k, v.clone());
+        v
     }
 
     /// Diagnostics that need the index: exports a resource does not have or
@@ -2378,7 +2416,9 @@ impl Workspace {
             // resource cannot be read. inject-field: only the first kind.
             let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, globals) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column);
+            let methods = std::cell::RefCell::new(HashMap::new());
+            let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
+            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
             let found = types.undefined_fields(&parse.syntax());
             let injected = types.inject_fields();
             // Field names other files of the resource, or of the resources it
@@ -4090,6 +4130,22 @@ impl Workspace {
             out.entry(e.name.clone()).or_default().push((e.file.clone(), e.offset, e.handler));
         }
         out
+    }
+}
+
+/// A signature written as `function A:m(x)` (`method`) shaped for a call
+/// with `:` (`method_call`) or `.`: `self` added or dropped.
+fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
+    for g in funs {
+        match (method, method_call) {
+            // `function A:m(x)` called as `A.m(obj, x)`.
+            (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
+            // `function A.m(self, x)` called as `A:m(x)`.
+            (false, true) if !g.params.is_empty() => {
+                g.params.remove(0);
+            }
+            _ => {}
+        }
     }
 }
 

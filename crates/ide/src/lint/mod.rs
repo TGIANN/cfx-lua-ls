@@ -393,6 +393,9 @@ pub struct Context<'a> {
     /// The type the database driver gives a column of a table (lower case)
     /// the workspace's `.sql` files create (a plugin's query call).
     pub sql_column: &'a dyn Fn(&str, &str) -> Option<crate::luacats::DocType>,
+    /// The signatures other files give method `m` of class `c` (`function
+    /// C:m()`), shaped for a `:` call: `(c, m)`.
+    pub class_method: &'a crate::types::ClassMethod<'a>,
     /// `undefined-global` stays silent: the resource has escrow files or imports a
     /// file that is not in the workspace (they may define any global).
     pub globals_unknown: bool,
@@ -413,6 +416,7 @@ impl Default for Context<'_> {
         static NO: fn(&str) -> bool = |_| false;
         static NONE: fn(&str) -> Option<String> = |_| None;
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
+        static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
         Context {
             side: FileSide::Unknown,
@@ -426,6 +430,7 @@ impl Default for Context<'_> {
             used_elsewhere: &NO,
             unloaded_definer: &NONE,
             sql_column: &NO_COLUMN,
+            class_method: &NO_METHOD,
             globals_unknown: false,
             aliases: &[],
             classes: &[],
@@ -523,7 +528,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 

@@ -1799,6 +1799,8 @@ pub fn lint_file(
     let used = |n: &str| ws.used_elsewhere(path, n);
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
+    let methods = std::cell::RefCell::new(HashMap::new());
+    let class_method = |c: &str, m: &str| ws.class_method_cached(&methods, path, c, m, config.strict);
     let aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
@@ -1825,6 +1827,7 @@ pub fn lint_file(
         used_elsewhere: &used,
         unloaded_definer: &unloaded,
         sql_column: &sql_column,
+        class_method: &class_method,
         globals_unknown: info.globals_unknown,
         aliases: &aliases,
         classes: &classes,
@@ -2071,6 +2074,43 @@ Fields.number('z')
         config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
         let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
         assert_eq!(found, ["c"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn methods_of_other_files_classes_on_any_value() {
+        let root = std::env::temp_dir().join(format!("cfx-wsmethods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // A class with methods in a file another resource imports.
+        write(&root, "lib/fxmanifest.lua", "files { 'p.lua' }\n");
+        write(
+            &root,
+            "lib/p.lua",
+            "---@class Acct\n---@field id integer\nlocal Acct = {}\n\n---@param account string\n---@return number\nfunction Acct:balance(account) return 0 end\n\n---@return string\nfunction Acct.label(self) return '' end\n\n---@return Acct?\nfunction FindAcct() return nil end\n",
+        );
+        write(&root, "app/fxmanifest.lua", "server_scripts { '@lib/p.lua', 'main.lua' }\n");
+        // Values of the class a text key cannot name: a `---@type` local inside a
+        // function (the same name in two functions), a parameter, a narrowed
+        // `Acct?`, and a `.`-written method called with `:`.
+        let text = "local function a()\n    ---@type Acct\n    local acc = {}\n    local x = acc:balance('cash')\n    local y = acc:label()\n    print(x, y)\nend\nlocal function b()\n    ---@type Acct\n    local acc = {}\n    local z = acc:balance('bank')\n    print(z)\nend\n---@param p Acct\nlocal function c(p)\n    local w = p:balance('cash')\n    print(w)\nend\nlocal function d()\n    local f = FindAcct()\n    if not f then return end\n    local v = f:balance('cash')\n    local bad = f:balance(5)\n    print(v, bad)\nend\nprint(a, b, c, d)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..Default::default() };
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config);
+        let of = |code: &str| lints.iter().filter(|l| l.code == code).map(|l| &text[l.range]).collect::<Vec<_>>();
+        assert_eq!(of("no-unknown"), Vec::<&str>::new());
+        assert_eq!(of("param-type-mismatch"), ["5"]);
+        // A file declaring the class itself keeps its own view.
+        let text = "---@class Acct\nlocal Mine = {}\nlocal function g()\n    ---@type Acct\n    local acc = {}\n    local x = acc:balance('cash')\n    print(x)\nend\nprint(Mine, g)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config);
+        assert_eq!(lints.iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect::<Vec<_>>(), ["x"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
