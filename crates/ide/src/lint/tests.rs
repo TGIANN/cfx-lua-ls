@@ -2209,6 +2209,23 @@ f()
 }
 
 #[test]
+fn natives_return_the_list_their_docs_describe() {
+    // An object result the docs lay out is that list, not a bare table: its
+    // loop variables and elements are known.
+    let src = "for _, key in pairs(GetStateBagKeys('global') or {}) do print(key) end\n\
+for _, veh in ipairs(GetGamePool('CVehicle')) do print(veh) end\n\
+local first = GetActivePlayers()[1]\n\
+for _, cmd in ipairs(GetRegisteredCommands()) do print(cmd.name, cmd.arity) end\n";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    // A state bag value can be anything, a string included.
+    let f = run("local v = GetStateBagValue('global', 'k')\nprint(v:upper())\n", &Context::default());
+    assert!(f.iter().all(|(c, _)| *c != "undefined-field"), "{f:?}");
+}
+
+#[test]
 fn loops_over_a_library_iterator() {
     // `utf8.codes` returns its iterator by its doc: the loop variables are
     // its values.

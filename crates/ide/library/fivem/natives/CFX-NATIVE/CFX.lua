@@ -813,7 +813,7 @@ function DoesVehicleUseFuel(vehicle) end
 ---```
 ---[{doorHash1, doorHandle1}, ..., {doorHashN, doorHandleN}]
 ---```
----@return table
+---@return integer[][]
 function DoorSystemGetActive() end
 
 ---**`CFX` `client`**  
@@ -1135,7 +1135,7 @@ function FreezeEntityPosition(entity, toggle) end
 ---```
 ---[127, 42, 13, 37]
 ---```
----@return table
+---@return integer[]
 function GetActivePlayers() end
 
 ---**`CFX` `server`**  
@@ -1153,7 +1153,7 @@ function GetAirDragMultiplierForPlayersVehicle(playerSrc) end
 ---```
 ---[127, 42, 13, 37]
 ---```
----@return table
+---@return integer[]
 function GetAllObjects() end
 
 ---**`CFX` `server`**  
@@ -1164,7 +1164,7 @@ function GetAllObjects() end
 ---```
 ---[127, 42, 13, 37]
 ---```
----@return table
+---@return integer[]
 function GetAllPeds() end
 
 ---**`CFX` `client`**  
@@ -1174,7 +1174,7 @@ function GetAllPeds() end
 ---```
 ---[ 770, 1026, 1282, 1538, 1794, 2050, 2306, 2562, 2818, 3074, 3330, 3586, 3842, 4098, 4354, 4610, ...]
 ---```
----@return table
+---@return integer[]
 function GetAllRopes() end
 
 ---**`CFX` `client`**  
@@ -1185,7 +1185,7 @@ function GetAllRopes() end
 ---```
 ---[1, 2, 4, 6, 69, 420]
 ---```
----@return table
+---@return integer[]
 function GetAllTrackJunctions() end
 
 ---**`CFX` `client`**  
@@ -1199,7 +1199,7 @@ function GetAllTrackJunctions() end
 ---```
 ---
 ---This native will not return vehicles that are unregistered (i.e from a resource being stopped) during runtime.
----@return table
+---@return string[]
 function GetAllVehicleModels() end
 
 ---**`CFX` `server`**  
@@ -1210,7 +1210,7 @@ function GetAllVehicleModels() end
 ---```
 ---[127, 42, 13, 37]
 ---```
----@return table
+---@return integer[]
 function GetAllVehicles() end
 
 ---**`CFX` `client`**  
@@ -1448,7 +1448,7 @@ function GetDuiHandle(duiObject) end
 ---@param entityType integer
 ---@param sortByDistance boolean
 ---@param models table
----@return table
+---@return integer[]
 function GetEntitiesInRadius(x, y, z, radius, entityType, sortByDistance, models) end
 
 ---**`CFX` `client`**  
@@ -1764,7 +1764,7 @@ function GetGameName() end
 ---*   `CVehicle`: Vehicles.
 ---*   `CPickup`: Pickups.
 ---@param poolName string
----@return table
+---@return integer[]
 function GetGamePool(poolName) end
 
 ---**`CFX` `server`**  
@@ -2443,7 +2443,7 @@ function GetPedCollectionsCount(ped) end
 ---
 ---This command will return undefined data if invoked on a remote player ped.
 ---@param ped integer
----@return table
+---@return integer[][]
 function GetPedDecorations(ped) end
 
 ---**`CFX` `client`**  
@@ -2986,7 +2986,7 @@ function GetRandomVehicleDensityMultiplier() end
 ---}
 ---]
 ---```
----@return table
+---@return { name: string, resource: string, arity: integer }[]
 function GetRegisteredCommands() end
 
 ---**`CFX` `shared`**  
@@ -3016,7 +3016,7 @@ function GetResourceByFindIndex(findIndex) end
 ---]
 ---```
 ---@param resource string
----@return table
+---@return { name: string, resource: string, arity: integer }[]
 function GetResourceCommands(resource) end
 
 ---**`CFX` `shared`**  
@@ -3147,7 +3147,7 @@ function GetSelectedPedWeapon(ped) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x78D864C7)  
 ---This native does not have an official description.
 ---@param bagName string
----@return table
+---@return string[]
 function GetStateBagKeys(bagName) end
 
 ---**`CFX` `shared`**  
@@ -3155,7 +3155,7 @@ function GetStateBagKeys(bagName) end
 ---Returns the value of a state bag key.
 ---@param bagName string
 ---@param key string
----@return table
+---@return any
 function GetStateBagValue(bagName, key) end
 
 ---**`CFX` `server`**  

@@ -37,6 +37,26 @@ FLOAT = {"float"}
 BOOL = {"BOOL", "bool"}
 STRING = {"char*", "const char*"}
 VECTOR = {"Vector3"}
+# An `object` result is a msgpack value, `table` by default. These natives' docs
+# lay out what they return, so their result is that type.
+RESULTS = {
+    "DOOR_SYSTEM_GET_ACTIVE": "integer[][]",
+    "GET_ACTIVE_PLAYERS": "integer[]",
+    "GET_ALL_OBJECTS": "integer[]",
+    "GET_ALL_PEDS": "integer[]",
+    "GET_ALL_ROPES": "integer[]",
+    "GET_ALL_TRACK_JUNCTIONS": "integer[]",
+    "GET_ALL_VEHICLE_MODELS": "string[]",
+    "GET_ALL_VEHICLES": "integer[]",
+    "GET_ENTITIES_IN_RADIUS": "integer[]",
+    "GET_GAME_POOL": "integer[]",
+    "GET_PED_DECORATIONS": "integer[][]",
+    "GET_REGISTERED_COMMANDS": "{ name: string, resource: string, arity: integer }[]",
+    "GET_RESOURCE_COMMANDS": "{ name: string, resource: string, arity: integer }[]",
+    "GET_STATE_BAG_KEYS": "string[]",
+    # any value a state bag holds
+    "GET_STATE_BAG_VALUE": "any",
+}
 
 
 def load(folder, name):
@@ -95,7 +115,7 @@ def signature(n):
     args = [p for p in params if not is_pointer(p["type"]) or single]
     rets = []
     if n.get("results") and n["results"] != "void":
-        rets.append(lua_type(n["results"], False))
+        rets.append(RESULTS.get(n.get("name"), lua_type(n["results"], False)))
     rets += [lua_type(p["type"], False) for p in pointers]
     return args, rets, bool(single)
 
