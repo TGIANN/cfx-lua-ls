@@ -2242,6 +2242,14 @@ fn method_overload_naming_self_types_the_next_parameter() {
 }
 
 #[test]
+fn ox_lib_zones_global_is_defined() {
+    // `lib.zones` sets `_ENV.Zones` when it loads.
+    let src = "if Zones then for _, z in pairs(Zones) do print(z) end end\n";
+    assert!(run(src, &client_ox()).iter().all(|(c, _)| *c != "undefined-global"));
+    assert!(codes(src).iter().any(|(c, _)| *c == "undefined-global"));
+}
+
+#[test]
 fn natives_return_the_list_their_docs_describe() {
     // An object result the docs lay out is that list, not a bare table: its
     // loop variables and elements are known.

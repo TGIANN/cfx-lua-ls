@@ -135,8 +135,10 @@ impl Plugin for OxLib {
         text.contains("lib.load(") || text.contains("lib.require(")
     }
 
+    /// `Zones`: `imports/zones/shared.lua` sets `_ENV.Zones` once `lib.zones`
+    /// is first used, so code reads it as `if Zones then`.
     fn defines_global(&self, name: &str) -> bool {
-        matches!(name, "lib" | "cache")
+        matches!(name, "lib" | "cache" | "Zones")
     }
 
     fn missing_global_hint(&self, name: &str) -> Option<&'static str> {
