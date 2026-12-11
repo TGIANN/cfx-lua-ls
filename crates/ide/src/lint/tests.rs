@@ -2230,6 +2230,9 @@ fn ox_lib_cache_fields_have_their_types() {
     let f = run(src, &Context { config: &config, ..client_ox() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+    // Without ox_lib there is no `cache` to type.
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "undefined-global").contains(&"cache".to_string()), "{f:?}");
 }
 
 #[test]
