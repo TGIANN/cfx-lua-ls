@@ -6068,12 +6068,18 @@ impl<'a> Infer<'a> {
                     return t;
                 }
             }
-            // `---@overload fun(a: string)` / `fun(a: number)`: any of them.
+            // `---@overload fun(a: string)` / `fun(a: number)`: any of them. A
+            // method's (`function C:m(a)`) may start with `self` (LuaLS skips it).
             if let Some(i) = index {
+                let method = holder.kind() == FUNCTION_STAT
+                    && holder.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|n| n.children_with_tokens().any(|t| t.kind() == COLON));
                 let from: Vec<T> = tags
                     .iter()
                     .filter_map(|t| match t {
-                        Tag::Overload(T::Fun(f)) => f.params.get(i).and_then(|p| p.ty.clone()),
+                        Tag::Overload(T::Fun(f)) => {
+                            let skip = usize::from(method && f.params.first().is_some_and(|p| p.name == "self"));
+                            f.params.get(i + skip).and_then(|p| p.ty.clone())
+                        }
                         _ => None,
                     })
                     .collect();

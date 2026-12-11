@@ -2222,6 +2222,15 @@ local outside = source\n";
 }
 
 #[test]
+fn method_overload_naming_self_types_the_next_parameter() {
+    // `---@overload fun(self: C, id: number)` on `function C:new(id)`: `id`
+    // is a number, as LuaLS reads it.
+    let src = "---@class C\n---@field id number\nlocal C = {}\n\n---@overload fun(self: C, id: number): C\nfunction C:new(id)\n    ---@type integer\n    local given = 5\n    if id == -1 then id = given end\n    self.id = id\n    return self\nend\n";
+    let f = codes(src);
+    assert!(only(&f, "assign-type-mismatch").is_empty() && only(&f, "cast-local-type").is_empty(), "{f:?}");
+}
+
+#[test]
 fn natives_return_the_list_their_docs_describe() {
     // An object result the docs lay out is that list, not a bare table: its
     // loop variables and elements are known.
