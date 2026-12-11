@@ -9019,28 +9019,21 @@ impl<'a> Infer<'a> {
             if !self.text.contains("@class") {
                 return out;
             }
-            // The variables: a local's declaration, or a global's name.
-            let mut locals: HashMap<usize, String> = HashMap::new();
-            let mut globals: HashMap<String, String> = HashMap::new();
+            // The variables: a local's declaration, a global's name, or a field
+            // of one (`self.Functions = {}`), by `var_path`.
+            let mut vars: HashMap<String, String> = HashMap::new();
             for st in self.root.descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT)) {
                 let Some(class) = class_tag(self.text, &st) else { continue };
                 match st.kind() {
                     LOCAL_STAT => {
                         let Some(t) = st.children().find(|c| c.kind() == LOCAL_NAME).and_then(|n| n.first_token()) else { continue };
                         let Some(d) = self.decl_at(t.text_range()) else { continue };
-                        locals.insert(d, class.clone());
+                        vars.insert(format!("#{d}"), class.clone());
                     }
                     _ => {
-                        let Some(v) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == NAME_EXPR) else { continue };
-                        let Some(t) = v.first_token() else { continue };
-                        match self.ref_at(t.text_range()).map(|r| r.target) {
-                            Some(Target::Decl(d)) => {
-                                locals.insert(d, class.clone());
-                            }
-                            _ => {
-                                globals.insert(t.text().to_string(), class.clone());
-                            }
-                        }
+                        let Some(v) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()) else { continue };
+                        let Some(path) = self.var_path(&v) else { continue };
+                        vars.insert(path, class.clone());
                     }
                 }
                 // `---@class A local m = { x = 1 }`.
@@ -9051,34 +9044,28 @@ impl<'a> Infer<'a> {
                     }
                 }
             }
-            if locals.is_empty() && globals.is_empty() {
+            if vars.is_empty() {
                 return out;
             }
-            let class_of = |t: &SyntaxToken| -> Option<String> {
-                match self.ref_at(t.text_range()).map(|r| r.target) {
-                    Some(Target::Decl(d)) => locals.get(&d).cloned(),
-                    Some(Target::Global) => globals.get(t.text()).cloned(),
-                    _ => None,
-                }
-            };
             for n in self.root.descendants() {
                 match n.kind() {
                     ASSIGN_STAT => {
-                        let vars: Vec<SyntaxNode> = n.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                        let targets: Vec<SyntaxNode> = n.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                         let values: Vec<SyntaxNode> = n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-                        for (i, var) in vars.iter().enumerate() {
-                            let (Some(object), Some(field)) = (var.first_child().filter(|o| o.kind() == NAME_EXPR), crate::lint::field_name(var)) else { continue };
-                            let Some(class) = object.first_token().and_then(|t| class_of(&t)) else { continue };
+                        for (i, var) in targets.iter().enumerate() {
+                            let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else { continue };
+                            let Some(class) = self.var_path(&object).and_then(|p| vars.get(&p)) else { continue };
                             let Some(v) = values.get(i) else { continue };
-                            out.entry(class).or_default().entry(field.text().to_string()).or_default().push(v.clone());
+                            out.entry(class.clone()).or_default().entry(field.text().to_string()).or_default().push(v.clone());
                         }
                     }
                     FUNC_NAME => {
                         let parts: Vec<SyntaxToken> = n.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).collect();
-                        if let [object, field] = parts.as_slice()
-                            && let Some(class) = class_of(object)
+                        if let [root, middle @ .., field] = parts.as_slice()
+                            && let Some(path) = self.root_path(root)
+                            && let Some(class) = vars.get(&middle.iter().fold(path, |p, m| format!("{p}.{}", m.text())))
                         {
-                            out.entry(class).or_default().entry(field.text().to_string()).or_default().push(n.clone());
+                            out.entry(class.clone()).or_default().entry(field.text().to_string()).or_default().push(n.clone());
                         }
                     }
                     _ => {}
@@ -9086,6 +9073,24 @@ impl<'a> Infer<'a> {
             }
             out
         })
+    }
+
+    /// A variable a `---@class` may be put on, as `class_members` keys it: a
+    /// local (`#<decl>`), a global's name, and `.field`s after either
+    /// (`self.Functions`).
+    fn var_path(&self, e: &SyntaxNode) -> Option<String> {
+        match e.kind() {
+            NAME_EXPR => self.root_path(&e.first_token()?),
+            INDEX_EXPR => Some(format!("{}.{}", self.var_path(&e.first_child()?)?, crate::lint::field_name(e)?.text())),
+            _ => None,
+        }
+    }
+
+    fn root_path(&self, t: &SyntaxToken) -> Option<String> {
+        match self.ref_at(t.text_range())?.target {
+            Target::Decl(d) => Some(format!("#{d}")),
+            Target::Global => Some(t.text().to_string()),
+        }
     }
 
     /// `obj.f` where `f` is a function written on the variable of `obj`'s class
@@ -9125,12 +9130,14 @@ impl<'a> Infer<'a> {
         if !ctor.is_empty() {
             return Some(union(ctor.iter().map(|v| self.expr_type(v)).collect()));
         }
+        // `---@class B` on the write (`self.Functions = {}`) types it as `B`.
         let typed: Vec<T> = values
             .iter()
             .filter_map(|v| {
                 let st = v.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
                 stat_tags(self.text, &st).into_iter().find_map(|t| match t {
                     Tag::Type { tys } => tys.into_iter().next(),
+                    Tag::Class { name: c, .. } => Some(name(&c)),
                     _ => None,
                 })
             })

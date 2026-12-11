@@ -2150,3 +2150,41 @@ end)
 ";
     assert_eq!(only(&run(text, &client_ox()), "ox/keybind"), ["IsControlJustPressed(0, 38)"]);
 }
+
+#[test]
+fn class_on_a_field_holds_its_functions() {
+    // `---@class` on a field (`self.Functions = {}`): functions written on that
+    // field are the class's members.
+    let src = "---@class Seat
+---@field n number
+
+function MakeRoom()
+    ---@class Room
+    local self = {}
+    ---@class RoomFns
+    self.Functions = {}
+    ---@param id number
+    ---@return Seat?
+    self.Functions.GetSeat = function(id) return { n = id } end
+    ---@param id number
+    ---@return string
+    self.Functions.GetName = function(id) return tostring(id) end
+    self.Functions.Use = function(id)
+        local a = self.Functions.GetSeat(id)
+        local b = self.Functions.GetName(id)
+        return a, b
+    end
+    ---@return integer
+    function self.Functions.Count() return 1 end
+    return self
+end
+local room = MakeRoom()
+local c = room.Functions.GetName(1)
+local d = room.Functions.Count()
+print(c, d)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+}
