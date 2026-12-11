@@ -113,6 +113,18 @@ impl Plugin for OxLib {
         (ctx.side == FileSide::Client).then_some("cache.ped")
     }
 
+    /// The values `resource/cache/client.lua` keeps with `cache:set(key, v)`:
+    /// a handle, or `false` when there is none.
+    fn global_field(&self, path: &str) -> Option<crate::luacats::DocType> {
+        use crate::luacats::DocType;
+        let int = || DocType::Name("integer".into());
+        match path {
+            "cache.ped" | "cache.playerId" | "cache.serverId" => Some(int()),
+            "cache.vehicle" | "cache.seat" | "cache.weapon" | "cache.mount" => Some(DocType::Union(vec![int(), DocType::Name("false".into())])),
+            _ => None,
+        }
+    }
+
     /// `ox/cache-ped` and `ox/cache-playerid` report these.
     fn covers_native(&self, name: &str) -> bool {
         matches!(name, "PlayerPedId" | "PlayerId")

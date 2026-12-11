@@ -210,6 +210,13 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// The type of a field of one of the system's globals that its code sets
+    /// under a computed key, so no assignment shows it (`cache:set('ped', ped)`
+    /// gives `cache.ped`): the field's path as written.
+    fn global_field(&self, _path: &str) -> Option<crate::luacats::DocType> {
+        None
+    }
+
     /// What a call gives from the first column of its query's first row
     /// (a database driver's): the callee's path as written, and the call.
     fn scalar(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Scalar> {

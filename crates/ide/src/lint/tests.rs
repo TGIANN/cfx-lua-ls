@@ -2222,6 +2222,17 @@ local outside = source\n";
 }
 
 #[test]
+fn ox_lib_cache_fields_have_their_types() {
+    // ox_lib sets these with `cache:set(key, value)`: a handle, or false.
+    let src = "local ped = cache.ped\nlocal veh = cache.vehicle\nif veh then SetVehicleEngineOn(veh, true, true, false) end\nprint(ped)\n";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..client_ox() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
 fn method_overload_naming_self_types_the_next_parameter() {
     // `---@overload fun(self: C, id: number)` on `function C:new(id)`: `id`
     // is a number, as LuaLS reads it.
