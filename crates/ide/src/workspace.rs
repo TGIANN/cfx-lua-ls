@@ -1813,7 +1813,11 @@ pub fn lint_file(
             file_globals.push(g.to_string());
         }
     }
-    let globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
+    let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
+    if !info.manifest {
+        let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
+        globals.extend(ws.ext_global_fields(path, &overlay, &reads));
+    }
     let classes = ws.visible_classes(path, text, &aliases, &calls, &globals);
     let ctx = Context {
         side: info.side,
@@ -2173,6 +2177,33 @@ Fields.number('z')
         );
         let cl = "local a = L.job()\nlocal n = a + 1\nprint(n)\n";
         assert_eq!(lint("app/cl.lua", cl), [pair("no-unknown", "n"), pair("type/bad-operand", "a")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn global_fields_other_files_set_to_literals() {
+        let root = std::env::temp_dir().join(format!("cfx-wsglobalfields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'config.lua'\nclient_script 'main.lua'\n");
+        write(
+            &root,
+            "app/config.lua",
+            "Cfg = LoadCfg()\nCfg.distance = 15.0\nCfg.count = 3\nCfg.mixed = 1\nCfg.mixed = 2.5\nCfg.text = { title = 'Shop', deep = { on = true } }\nCfg.dynamic = GetConvar('a', 'b')\nCfg.mine = 1\n",
+        );
+        // Literal fields, nested ones, a field another write gives a call's
+        // value, a field this file writes too, and one nobody sets.
+        let text = "local function f()\n    local a = Cfg.distance\n    local b = Cfg.count\n    local c = Cfg.mixed\n    local d = Cfg.text.title\n    local e = Cfg.text.deep.on\n    local g = Cfg.dynamic\n    local h = Cfg.mine\n    local i = Cfg.missing\n    return a + b + c, d .. '', e, g, h, i\nend\nCfg.mine = {}\nprint(f)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config);
+        let codes = lints.iter().map(|l| (l.code.to_string(), text[l.range].to_string())).collect::<Vec<_>>();
+        let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
+        // `h`: the file's own write (`Cfg.mine = {}`) types it, not the literal.
+        assert_eq!(codes, [pair("no-unknown", "g"), pair("no-unknown", "i")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

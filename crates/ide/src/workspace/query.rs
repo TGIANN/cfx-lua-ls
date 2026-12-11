@@ -1892,6 +1892,64 @@ impl Workspace {
         out
     }
 
+    /// `Config.text.title` where other files set that field only to literals
+    /// (`Config.text = { title = 'Shop' }`): the literals' types, keyed by the
+    /// path as the file writes it. A field any write gives another value (a
+    /// call, a parameter) or the file itself writes stays to the file's flow.
+    pub(crate) fn ext_global_fields(&self, path: &Path, overlay: &api::FileApi, reads: &[String]) -> Vec<(String, DocType)> {
+        let (k, cx) = self.query_cx(path);
+        let q = Q::new(self, Some((k.as_str(), overlay)));
+        let mut out = Vec::new();
+        'read: for read in reads {
+            q.budget.set(BUDGET);
+            let mut parts = read.split('.');
+            let Some(root) = parts.next() else { continue };
+            let r = parts.fold(Ref::Global(root.to_string()), |r, f| Ref::Field(Box::new(r), f.to_string()));
+            let mut vals = Vec::new();
+            q.resolve(&r, &cx, &mut vals);
+            let mut types: Vec<DocType> = Vec::new();
+            for v in &vals {
+                let Val::Anchor(a) = v else { continue 'read };
+                // Through each table the path passes (`Other.s.deep` in `Other = { s = { deep = true } }`).
+                let mut anchors = vec![a.clone()];
+                let mut i = 0;
+                while i < anchors.len() && anchors.len() < 16 {
+                    for alias in q.aliases(&anchors[i], true) {
+                        if !anchors.contains(&alias) {
+                            anchors.push(alias);
+                        }
+                    }
+                    i += 1;
+                }
+                for a in &anchors {
+                    for (d, dcx) in q.defs(a, false) {
+                        if dcx.file == k {
+                            continue 'read;
+                        }
+                        match &d.value {
+                            Ref::Doc(t @ DocType::Name(n)) if matches!(n.as_str(), "integer" | "number" | "string" | "boolean") => {
+                                if !types.contains(t) {
+                                    types.push(t.clone());
+                                }
+                            }
+                            _ => continue 'read,
+                        }
+                    }
+                }
+            }
+            // `integer` and `number` together read as `number`.
+            if types.iter().any(|t| matches!(t, DocType::Name(n) if n == "number")) {
+                types.retain(|t| !matches!(t, DocType::Name(n) if n == "integer"));
+            }
+            match types.len() {
+                0 => {}
+                1 => out.push((read.clone(), types.remove(0))),
+                _ => out.push((read.clone(), DocType::Union(types))),
+            }
+        }
+        out
+    }
+
     pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();

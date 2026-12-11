@@ -897,6 +897,17 @@ impl Builder<'_> {
                 }
                 Ref::Call(Box::new(self.reference(&callee, depth + 1)))
             }
+            // `Config.distance = 15.0`: what another file reads there.
+            LITERAL_EXPR => {
+                let name = match e.first_token().map(|t| (t.kind(), t)) {
+                    Some((NUMBER, t)) if t.text().parse::<i64>().is_ok() || t.text().starts_with("0x") || t.text().starts_with("0X") => "integer",
+                    Some((NUMBER, _)) => "number",
+                    Some((STRING, _)) => "string",
+                    Some((TRUE_KW | FALSE_KW, _)) => "boolean",
+                    _ => return Ref::Unknown,
+                };
+                Ref::Doc(crate::luacats::DocType::Name(name.into()))
+            }
             METHOD_CALL_EXPR => {
                 let (Some(object), Some(m)) = (e.first_child(), method_name(e)) else { return Ref::Unknown };
                 if let Some(res) = exports_resource(self.text, self.names, &object) {

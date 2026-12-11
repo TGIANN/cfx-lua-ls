@@ -4275,6 +4275,40 @@ fn setmetatable_index(inf: &Infer, call: &SyntaxNode) -> Option<SyntaxNode> {
 }
 
 /// The literal type of a literal expression (`3`, `'x'`, `true`).
+/// `Config.text.title` as written, when every key is a name and `Config` is
+/// a global.
+fn global_field_path(text: &str, names: &Names, e: &SyntaxNode) -> Option<String> {
+    let mut keys = Vec::new();
+    let mut n = e.clone();
+    while n.kind() == INDEX_EXPR {
+        keys.push(crate::lint::field_name(&n)?.text().to_string());
+        n = n.first_child()?;
+    }
+    if n.kind() != NAME_EXPR || keys.is_empty() || !crate::api::is_global(names, n.first_token()?.text_range()) {
+        return None;
+    }
+    keys.push(text[n.text_range()].to_string());
+    keys.reverse();
+    Some(keys.join("."))
+}
+
+/// The global field paths the file reads (`global_field_path`) whose global it
+/// uses without a declared type (`globals`), for `Workspace::ext_global_fields`.
+pub(crate) fn global_field_reads(parse: &Parse, text: &str, names: &Names, used: &[String], globals: &[(String, T)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for e in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
+        let Some(p) = global_field_path(text, names, &e) else { continue };
+        let root = p.split('.').next().unwrap_or_default();
+        if used.iter().any(|u| u == root) && !globals.iter().any(|(g, _)| g == root) && !out.contains(&p) {
+            out.push(p);
+            if out.len() >= 4096 {
+                break;
+            }
+        }
+    }
+    out
+}
+
 fn literal_type(e: &SyntaxNode) -> Option<T> {
     if e.kind() != LITERAL_EXPR {
         return None;
@@ -7219,6 +7253,12 @@ impl<'a> Infer<'a> {
                     && let Some(f) = crate::plugins::ALL.iter().find_map(|p| p.global_field(&format!("{}.{field}", &self.text[object.text_range()])))
                 {
                     return f;
+                }
+                // A field other files set to literals (`Workspace::ext_global_fields`).
+                if has_unknown(&t)
+                    && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
+                {
+                    return f.clone();
                 }
                 match self.field_guard(e) {
                     Some(f) if !has_unknown(&t) => self.apply_effect(t, f),
