@@ -8452,17 +8452,14 @@ impl<'a> Infer<'a> {
             if first.is_empty() || !fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first) {
                 return None;
             }
-            // A name this file cannot resolve (a `---@generic T`) is unknown.
-            Some(
-                first
-                    .iter()
-                    .map(|t| {
-                        let mut open = Vec::new();
-                        open_names(t, &mut open, self);
-                        if open.is_empty() { t.clone() } else { unknown() }
-                    })
-                    .collect(),
-            )
+            // A name this file cannot resolve (a `---@generic T` the arguments
+            // bind, which `pcall` does not pass on): not known, as for this
+            // file's own generic functions.
+            let mut open = Vec::new();
+            for t in &first {
+                open_names(t, &mut open, self);
+            }
+            open.is_empty().then_some(first)
         })
     }
 

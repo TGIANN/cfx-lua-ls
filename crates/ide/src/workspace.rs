@@ -2040,6 +2040,27 @@ Fields.number('z')
     }
 
     #[test]
+    fn returns_of_global_table_functions() {
+        let root = std::env::temp_dir().join(format!("cfx-wstabret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // Functions on a global table another file of the resource defines; a
+        // table whose constructor sets the field to a value not followed: what
+        // it returns is not known. A generic one through `pcall` gives `any`.
+        write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nclient_script 'main.lua'\n");
+        write(&root, "app/shared.lua", "Meter = {}\n---@return number\nfunction Meter.level() return 4 end\n---@param n number\n---@return number\nfunction Meter.twice(n) return n * 2 end\nGauge = { level = SomeFramework.Get }\n---@return number\nfunction Gauge.level() return 4 end\n---@generic T\n---@param cb fun(): T?\n---@return T\nfunction Meter.waitFor(cb) return cb() end\n");
+        let text = "local a = Meter.level()\nlocal b = Meter.twice(2)\nlocal c = Gauge.level()\nlocal ok, d = pcall(Meter.waitFor, function() return 1 end)\nprint(a, b, c, ok, d)\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig::default();
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["c"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn callback_result_functions() {
         let root = std::env::temp_dir().join(format!("cfx-cbresult-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

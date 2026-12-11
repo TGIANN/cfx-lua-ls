@@ -1034,28 +1034,33 @@ impl<'a> Q<'a> {
     fn val_complete(&self, v: &Val, seen: &mut HashSet<Anchor>) -> bool {
         match v {
             Val::Func { file, id, .. } => self.api(file).is_some_and(|a| a.funcs.get(*id as usize).is_some()),
-            Val::Anchor(a) => {
-                if !seen.insert(a.clone()) {
-                    return true;
-                }
-                if !self.step() {
-                    return false;
-                }
-                if let Base::Global { name, side, .. } = &a.base
-                    && name == "exports"
-                    && let [res, export] = a.path.as_slice()
-                {
-                    let vs = self.export_values(res, export, *side);
-                    return !vs.is_empty() && vs.iter().all(|(value, vcx)| self.funcs_complete(value, vcx, seen));
-                }
-                let defs = self.defs(a, false);
-                let aliases = self.aliases(a, false);
-                (!defs.is_empty() || !aliases.is_empty())
-                    && defs.iter().all(|(d, dcx)| self.funcs_complete(&d.value, dcx, seen))
-                    && aliases.into_iter().all(|al| self.val_complete(&Val::Anchor(al), seen))
-            }
+            Val::Anchor(a) => self.anchor_complete(a, true, seen),
             Val::Fun(..) => false,
         }
+    }
+
+    /// `value` false: another name of a slot already known (`Meter = {}`'s
+    /// `level` for `function Meter.level()`), complete with nothing set
+    /// through it.
+    fn anchor_complete(&self, a: &Anchor, value: bool, seen: &mut HashSet<Anchor>) -> bool {
+        if !seen.insert(a.clone()) {
+            return true;
+        }
+        if !self.step() {
+            return false;
+        }
+        if let Base::Global { name, side, .. } = &a.base
+            && name == "exports"
+            && let [res, export] = a.path.as_slice()
+        {
+            let vs = self.export_values(res, export, *side);
+            return !vs.is_empty() && vs.iter().all(|(value, vcx)| self.funcs_complete(value, vcx, seen));
+        }
+        let defs = self.defs(a, false);
+        let aliases = self.aliases(a, false);
+        (!value || !defs.is_empty() || !aliases.is_empty())
+            && defs.iter().all(|(d, dcx)| self.funcs_complete(&d.value, dcx, seen))
+            && aliases.iter().all(|al| self.anchor_complete(al, false, seen))
     }
 
     fn funcs_of_val(&self, v: &Val, out: &mut Vec<(&'a FuncDef, Cx)>, seen: &mut HashSet<Anchor>) {
