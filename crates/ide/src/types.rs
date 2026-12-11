@@ -5020,7 +5020,12 @@ impl<'a> Infer<'a> {
             },
             Effect::Never => unknown(),
             Effect::Then(xs) => xs.into_iter().fold(t, |t, x| self.apply_effect(t, x)),
-            Effect::Any(xs) => union(xs.into_iter().map(|x| self.apply_effect(t.clone(), x)).collect()),
+            Effect::Any(xs) => {
+                let all: Vec<T> = xs.into_iter().map(|x| self.apply_effect(t.clone(), x)).collect();
+                // A `local x` no branch set counts for nothing next to one a
+                // branch set, as `Also` leaves it out.
+                if all.iter().any(|t| !is(t, UNSET)) { union(all.into_iter().filter(|t| !is(t, UNSET)).collect()) } else { union(all) }
+            }
             Effect::Fill(v) => union(std::iter::once(non_nil(t)).chain(v).filter(|t| !is(t, UNSET)).collect()),
             // `x == 'a' or x == 'b'` on `'a'|'b'|'c'`: the literals tested; a
             // member that is no literal (`string`) stays as it is.
@@ -5814,6 +5819,48 @@ impl<'a> Infer<'a> {
         self.type_test(&call, lit, d)
     }
 
+    /// `if c then x = f(); if not x then return end else ... end` where no
+    /// condition tests `x`: what each branch that goes on past the `if` leaves
+    /// at its end (its statements' effects in order), together; a branch that
+    /// returns, breaks or raises adds nothing, a missing `else` the type before
+    /// the `if`. None when no branch does anything to `x`, or `x` is an upvalue.
+    fn branches_effect(&self, s: &SyntaxNode, d: usize) -> Option<Effect> {
+        // An upvalue's type on entry leaves out what its own function writes:
+        // only a local of the function the `if` is in.
+        let home = s.ancestors().find(|a| a.kind() == FUNC_BODY);
+        if crate::util::token_at(&self.root, self.names.decls[d].range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) != home {
+            return None;
+        }
+        let conds: Vec<SyntaxNode> = std::iter::once(s.first_child()?).chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE).filter_map(|c| c.first_child())).collect();
+        if conds.iter().any(|c| self.checks(c, d).is_some() || self.type_effect(c, d, true).is_some() || self.field_effect(c, d, true).is_some()) {
+            return None;
+        }
+        let blocks: Vec<SyntaxNode> = std::iter::once(s.children().find(|c| c.kind() == BLOCK)?)
+            .chain(s.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)).filter_map(|c| c.children().find(|b| b.kind() == BLOCK)))
+            .collect();
+        let has_else = s.children().any(|c| c.kind() == ELSE_CLAUSE);
+        let mut any = false;
+        let mut kept: Vec<Effect> = Vec::new();
+        for block in &blocks {
+            let stats: Vec<SyntaxNode> = block.children().collect();
+            let leaves = stats.last().is_some_and(|l| {
+                matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
+                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+            });
+            // Casts are left out: a cast in a branch may name a local of the
+            // branch that hides `x`.
+            let effects: Vec<Effect> = stats.iter().filter_map(|st| self.stat_effect(st, d)).collect();
+            any |= !effects.is_empty();
+            if !leaves {
+                kept.push(Effect::Then(effects));
+            }
+        }
+        if !has_else {
+            kept.push(Effect::Then(Vec::new()));
+        }
+        (any && !kept.is_empty()).then_some(Effect::Any(kept))
+    }
+
     /// What statement `s` does to local `d` (see [`Effect`]).
     fn stat_effect(&self, s: &SyntaxNode, d: usize) -> Option<Effect> {
         let r = s.text_range();
@@ -5954,6 +6001,9 @@ impl<'a> Infer<'a> {
                     && self.checks(&c, d).is_some();
                 if writes.is_empty() && nil_compare {
                     return Some(Effect::Split);
+                }
+                if let Some(f) = self.branches_effect(s, d) {
+                    return Some(f);
                 }
                 (!writes.is_empty()).then(|| Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()))
             }

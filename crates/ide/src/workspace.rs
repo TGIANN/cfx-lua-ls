@@ -2078,6 +2078,27 @@ Fields.number('z')
     }
 
     #[test]
+    fn narrowing_inside_every_branch_holds_after_the_if() {
+        let root = std::env::temp_dir().join(format!("cfx-wsbranches-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'main.lua'\n");
+        let head = "---@class Acc\nlocal Acc = {}\n---@return Acc?\nlocal function find() return nil end\n---@param a Acc\nlocal function use(a) return a end\n";
+        // Each branch that goes on rules nil out; one that returns or raises adds
+        // nothing. Without an `else` the value from before the `if` gets through.
+        let text = format!(
+            "{head}---@param login boolean\nlocal function setup(login)\n    local account\n    if login then\n        account = find()\n        if not account then return end\n    else\n        account = find()\n        if not account then error('no') end\n    end\n    use(account)\n    local other = find()\n    if login then\n        if not other then return end\n    else\n        return\n    end\n    use(other)\n    local open = find()\n    if login then\n        if not open then return end\n    end\n    use(open)\nend\nreturn setup, Acc\n"
+        );
+        write(&root, "app/main.lua", &text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(&text);
+        let n = crate::names(&p, &text);
+        let config = LintConfig { strict: true, weak_nil_check: Some(false), ..Default::default() };
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, &text, &n, &config);
+        assert_eq!(lints.iter().filter(|l| l.code == "param-type-mismatch").map(|l| &text[l.range]).collect::<Vec<_>>(), ["open"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn methods_of_other_files_classes_on_any_value() {
         let root = std::env::temp_dir().join(format!("cfx-wsmethods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
