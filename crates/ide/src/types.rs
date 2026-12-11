@@ -7583,6 +7583,11 @@ impl<'a> Infer<'a> {
     /// block does not set it before the read.
     fn global_read(&self, e: &SyntaxNode, g: &str) -> T {
         let mut t = self.global_type(g);
+        // The runtime sets `source` to a net event's sender (a number) while a
+        // handler runs; the library leaves it unknown.
+        if g == "source" && has_unknown(&t) && self.in_event_handler(e) {
+            t = name("integer");
+        }
         // The last `---@cast X ...` above the read, in its block or around it,
         // with no write to it after.
         if self.text.contains(&format!("@cast {g}")) {
@@ -7693,6 +7698,17 @@ impl<'a> Infer<'a> {
 
     /// The builtin a callee stands for: its own text, or what
     /// `runtime.special` maps it to (`xx.assert` -> `assert`).
+    /// Whether `e` is read in the body of a function given to
+    /// `RegisterNetEvent` / `AddEventHandler` / `RegisterServerEvent` (not in
+    /// a function nested in it).
+    fn in_event_handler(&self, e: &SyntaxNode) -> bool {
+        let Some(func) = e.ancestors().find(|a| a.kind() == FUNCTION_EXPR) else { return false };
+        let Some(call) = func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()).filter(|c| c.kind() == CALL_EXPR) else { return false };
+        let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR) else { return false };
+        matches!(&self.text[callee.text_range()], "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent")
+            && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+    }
+
     fn builtin(&self, callee: &SyntaxNode) -> std::borrow::Cow<'a, str> {
         let raw = &self.text[callee.text_range()];
         let special = self.special.borrow();

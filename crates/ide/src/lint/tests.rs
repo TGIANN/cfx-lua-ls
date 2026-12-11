@@ -2209,6 +2209,19 @@ f()
 }
 
 #[test]
+fn source_in_an_event_handler_is_the_sender() {
+    // In a handler `source` is the sender's id; outside one, and in a function
+    // nested in it, it stays unknown as in LuaLS.
+    let src = "RegisterNetEvent('a', function()\n    local src = source\n    CreateThread(function() local late = source end)\nend)\n\
+AddEventHandler('b', function() local other = source end)\n\
+local outside = source\n";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "no-unknown"), ["late", "outside"], "{f:?}");
+}
+
+#[test]
 fn natives_return_the_list_their_docs_describe() {
     // An object result the docs lay out is that list, not a bare table: its
     // loop variables and elements are known.
