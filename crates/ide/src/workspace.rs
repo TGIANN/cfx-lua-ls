@@ -1321,6 +1321,7 @@ impl Workspace {
         text: &str,
         aliases: &[(String, crate::luacats::DocType)],
         calls: &[(String, Vec<crate::luacats::FunType>)],
+        globals: &[(String, crate::luacats::DocType)],
     ) -> Vec<crate::api::ClassDef> {
         let k = key(path);
         let Some(r) = self.files.get(&k).and_then(|e| e.resource) else { return Vec::new() };
@@ -1337,6 +1338,9 @@ impl Workspace {
         let mut far: Vec<String> = Vec::new();
         for f in calls.iter().flat_map(|(_, fs)| fs) {
             type_names(&crate::luacats::DocType::Fun(Box::new(f.clone())), &mut far);
+        }
+        for (_, t) in globals {
+            type_names(t, &mut far);
         }
         let mut todo: Vec<(String, bool)> = todo.into_iter().map(|n| (n, false)).chain(far.into_iter().map(|n| (n, true))).collect();
         if todo.is_empty() {
@@ -1799,7 +1803,16 @@ pub fn lint_file(
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
     let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, &overlay, text, names, parse, config.strict) };
-    let classes = ws.visible_classes(path, text, &aliases, &calls);
+    // The globals the file uses that the Lua library and natives do not define.
+    let mut file_globals: Vec<String> = Vec::new();
+    for r in names.refs.iter().filter(|r| r.target == crate::names::Target::Global) {
+        let g = &text[r.range];
+        if !file_globals.iter().any(|u| u == g) && crate::library::library().get(g).is_empty() {
+            file_globals.push(g.to_string());
+        }
+    }
+    let globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
+    let classes = ws.visible_classes(path, text, &aliases, &calls, &globals);
     let ctx = Context {
         side: info.side,
         game: info.game,
@@ -1816,6 +1829,7 @@ pub fn lint_file(
         aliases: &aliases,
         classes: &classes,
         calls: &calls,
+        globals: &globals,
         config,
     };
     let mut lints = crate::lint::lint(parse, text, names, &ctx);
@@ -1830,7 +1844,7 @@ pub fn lint_file(
         }
         return lints;
     }
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
@@ -2057,6 +2071,54 @@ Fields.number('z')
         config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
         let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
         assert_eq!(found, ["c"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn declared_types_of_other_files_globals() {
+        let root = std::env::temp_dir().join(format!("cfx-wsglobals-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // Globals another file of the resource declares with `---@type`; one
+        // only the server sees; one only another resource declares.
+        write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nserver_scripts { 'server.lua', 'srv.lua' }\nclient_script 'main.lua'\n");
+        write(&root, "app/shared.lua", "---@class AppSettings\n---@field debug boolean\n\n---@type AppSettings\nSettings = LoadSettings()\n---@type table<string, boolean>\nSpeaking = {}\n");
+        write(&root, "app/server.lua", "---@type AppSettings\nServerOnly = LoadSettings()\n---@param s string\nfunction SetPicked(s) Picked = s end\nPicked = nil\n");
+        write(&root, "other/fxmanifest.lua", "client_script 'c.lua'\n");
+        write(&root, "other/c.lua", "---@type AppSettings\nForeign = LoadSettings()\n");
+        // A read, a misspelled field, a local of the same name, and a write
+        // after the read: the declared type stays the global's type.
+        let text = "local a = Settings.debug\nlocal b = Settings.debugg\nlocal c = Speaking['x']\nlocal d = ServerOnly.debugg\nlocal e = Foreign.debugg\nlocal function f()\n    local Settings = {}\n    return Settings.zz\nend\nSettings = Settings\nprint(a, b, c, d, e, f())\n";
+        write(&root, "app/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..Default::default() };
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let lints = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config);
+        let of = |code: &str| lints.iter().filter(|l| l.code == code).map(|l| &text[l.range]).collect::<Vec<_>>();
+        assert_eq!(of("undefined-field"), ["debugg"]);
+        assert_eq!(of("no-unknown"), ["b", "d", "e"]);
+        // A global given a documented value (`Picked = s`) and nil elsewhere:
+        // not declared, so not typed by that value.
+        let text = "local p = Picked\nprint(p)\n";
+        write(&root, "app/srv.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lints = lint_file(&ws, &root.join("app/srv.lua"), &p, text, &n, &config);
+        assert_eq!(lints.iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect::<Vec<_>>(), ["p"]);
+        // A resource with escrow files: its classes may hold anything.
+        write(&root, "locked/fxmanifest.lua", "shared_scripts { 'shared.lua', 'x.lua' }\nclient_script 'main.lua'\n");
+        write(&root, "locked/shared.lua", "---@class LockedCfg\n---@field debug boolean\n\n---@type LockedCfg\nLockedSettings = LoadSettings()\n");
+        write(&root, "locked/x.lua", "FXAP\u{1}\u{2}");
+        std::fs::write(root.join("locked/.fxap"), "x").unwrap();
+        let text = "print(LockedSettings.debugg)\n";
+        write(&root, "locked/main.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lints = lint_file(&ws, &root.join("locked/main.lua"), &p, text, &n, &config);
+        assert!(!lints.iter().any(|l| l.code == "undefined-field"), "{lints:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -214,6 +214,9 @@ struct Infer<'a> {
     /// writes it (`UiUtility.sendNui`, `Obj:m`): `---@overload`s first, the
     /// function itself last, shaped for that call (`self` added or dropped).
     ext_calls: HashMap<String, Vec<FunType>>,
+    /// The types other files declare for globals (`---@type Cfg` above
+    /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
+    ext_globals: HashMap<String, T>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
     aliases: HashMap<String, T>,
@@ -746,6 +749,12 @@ impl<'a> FileTypes<'a> {
         for (k, fs) in ext {
             self.inf.ext_calls.entry(k.clone()).or_insert_with(|| fs.clone());
         }
+        self
+    }
+
+    /// Types other files declare for globals (see `Infer::ext_globals`).
+    pub(crate) fn with_globals(mut self, ext: &[(String, T)]) -> FileTypes<'a> {
+        self.inf.ext_globals.extend(ext.iter().cloned());
         self
     }
 
@@ -4478,7 +4487,7 @@ impl<'a> Infer<'a> {
         }
         let (mut aliases, alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), sql_column: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), sql_column: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
@@ -6989,6 +6998,9 @@ impl<'a> Infer<'a> {
     }
 
     fn global_type_inner(&self, global: &str) -> T {
+        if let Some(t) = self.ext_globals.get(global) {
+            return t.clone();
+        }
         self.deeper(|| {
             let mut parts = Vec::new();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global) {

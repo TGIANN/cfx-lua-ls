@@ -1790,6 +1790,66 @@ impl Workspace {
     /// callee with more than one definition, or one in the file, is left out.
     /// `strict` (`cfx.strict`): a function without `---@return` returns what
     /// its own `return`s give (`FuncDef::inferred_ret`).
+    /// Whether a type that resource `theirs` writes names a class that means
+    /// another one in resource `home` (a class only theirs declares is read
+    /// from there, `visible_classes`).
+    fn names_unclear(&self, home: usize, theirs: usize, types: &[DocType]) -> bool {
+        let mut used = Vec::new();
+        for t in types {
+            super::type_names(t, &mut used);
+        }
+        used.iter().any(|n| match self.class_home(home, n) {
+            Some(h) => Some(h) != self.class_home(theirs, n),
+            // Theirs alone: only when no other resource declares it too.
+            None => self.class_home(theirs, n).is_some() && self.class_unique_home(n).is_none(),
+        })
+    }
+
+    /// The types other files declare for globals a file uses (`---@type Cfg`
+    /// above `Config = ...`), by name: every such write the file's state sees.
+    /// A global no other file declares is left out.
+    pub(crate) fn ext_globals(&self, path: &Path, overlay: &api::FileApi, globals: &[String]) -> Vec<(String, DocType)> {
+        let (k, cx) = self.query_cx(path);
+        let q = Q::new(self, Some((k.as_str(), overlay)));
+        let mut out = Vec::new();
+        for g in globals {
+            q.budget.set(BUDGET);
+            let mut vals = Vec::new();
+            q.resolve(&Ref::Global(g.clone()), &cx, &mut vals);
+            let mut types: Vec<DocType> = Vec::new();
+            for v in &vals {
+                let Val::Anchor(a) = v else { continue };
+                if !matches!(a.base, Base::Global { .. }) || !a.path.is_empty() {
+                    continue;
+                }
+                for (d, dcx) in q.defs(a, false) {
+                    // Its own `---@type`, not a documented value it is given
+                    // (`G = param`), which leaves out its other writes.
+                    let Ref::Doc(t) = &d.value else { continue };
+                    if !d.doc.lines().any(|l| l.trim_start().starts_with("@type")) {
+                        continue;
+                    }
+                    if dcx.file == k || types.contains(t) {
+                        continue;
+                    }
+                    if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&dcx.file).and_then(|e| e.resource))
+                        && home != theirs
+                        && self.names_unclear(home, theirs, std::slice::from_ref(t))
+                    {
+                        continue;
+                    }
+                    types.push(t.clone());
+                }
+            }
+            match types.len() {
+                0 => {}
+                1 => out.push((g.clone(), types.remove(0))),
+                _ => out.push((g.clone(), DocType::Union(types))),
+            }
+        }
+        out
+    }
+
     pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();
@@ -1934,16 +1994,8 @@ impl Workspace {
             if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&fcx.file).and_then(|e| e.resource))
                 && home != theirs
             {
-                let mut used = Vec::new();
-                for g in &funs {
-                    super::type_names(&DocType::Fun(Box::new(g.clone())), &mut used);
-                }
-                let unclear = |n: &String| match self.class_home(home, n) {
-                    Some(h) => Some(h) != self.class_home(theirs, n),
-                    // Theirs alone: only when no other resource declares it too.
-                    None => self.class_home(theirs, n).is_some() && self.class_unique_home(n).is_none(),
-                };
-                if used.iter().any(unclear) {
+                let types: Vec<DocType> = funs.iter().map(|g| DocType::Fun(Box::new(g.clone()))).collect();
+                if self.names_unclear(home, theirs, &types) {
                     continue;
                 }
             }
@@ -1999,6 +2051,7 @@ impl Workspace {
         overlay: &api::FileApi,
         config: &crate::lint::LintConfig,
         calls: &[(String, Vec<FunType>)],
+        globals: &[(String, DocType)],
     ) -> Vec<crate::lint::Lint> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
@@ -2315,16 +2368,17 @@ impl Workspace {
             push("undefined-field", *range, format!("Undefined field `{}`. Did you mean `{near}`?", &text[*range]), None);
         }
         // A file without docs may still hold a value of a class: what a
-        // documented function of another file returns (`calls`).
+        // documented function of another file returns (`calls`), a global
+        // another file declares (`globals`).
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
-        if text.contains("---@") || typed_calls {
+        if text.contains("---@") || typed_calls || !globals.is_empty() {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls) };
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, globals) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_sql(&sql_column);
+            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column);
             let found = types.undefined_fields(&parse.syntax());
             let injected = types.inject_fields();
             // Field names other files of the resource, or of the resources it
@@ -3284,7 +3338,7 @@ impl Workspace {
             // The wanted classes, which the sending file need not name.
             let root = call.ancestors().last()?;
             let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let ext = self.visible_classes(path, text, &named, &[]);
+            let ext = self.visible_classes(path, text, &named, &[], &[]);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
             let found: Vec<_> = wants.iter().map(|w| types.table_against(v, w)).collect::<Option<_>>()?;

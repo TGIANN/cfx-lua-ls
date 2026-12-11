@@ -403,6 +403,8 @@ pub struct Context<'a> {
     pub classes: &'a [crate::api::ClassDef],
     /// Signatures of the functions of other files the file calls.
     pub calls: &'a [(String, Vec<crate::luacats::FunType>)],
+    /// The types other files declare for the globals the file uses.
+    pub globals: &'a [(String, crate::luacats::DocType)],
     pub config: &'a LintConfig,
 }
 
@@ -428,6 +430,7 @@ impl Default for Context<'_> {
             aliases: &[],
             classes: &[],
             calls: &[],
+            globals: &[],
             config: CONFIG.get_or_init(LintConfig::default),
         }
     }
@@ -520,7 +523,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_sql(self.ctx.sql_column)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column)
         })
     }
 
