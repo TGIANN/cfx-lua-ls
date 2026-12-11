@@ -6654,6 +6654,15 @@ impl<'a> Infer<'a> {
 
     /// A table's key type and value types (`(all values, positional values)`).
     fn key_value_types(&self, e: &SyntaxNode) -> (T, (T, T)) {
+        // `x or {}`: the empty table adds no keys or values.
+        if e.kind() == BINARY_EXPR
+            && has_op(e, &[OR_KW])
+            && let [l, r] = e.children().collect::<Vec<_>>().as_slice()
+            && r.kind() == TABLE_EXPR
+            && r.children().next().is_none()
+        {
+            return self.key_value_types(l);
+        }
         let t = self.expr_type(e);
         match self.expand(&t) {
             T::Generic(n, args) if n == "table" && args.len() == 2 => return (args[0].clone(), (args[1].clone(), args[1].clone())),

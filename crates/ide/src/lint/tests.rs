@@ -2188,3 +2188,22 @@ print(c, d)
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+#[test]
+fn loops_over_a_table_or_an_empty_one() {
+    // `pairs(x or {})`: the empty table adds nothing, the loop variables are
+    // the table's keys and values.
+    let src = "---@param x table<string, number>?
+---@param y string[]?
+local function f(x, y)
+    for k, v in pairs(x or {}) do print(k, v) end
+    for i, s in ipairs(y or {}) do print(i, s) end
+    for k2, v2 in pairs(x) do print(k2, v2) end
+end
+f()
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+}
