@@ -1342,7 +1342,10 @@ impl Workspace {
         let Some(r) = self.files.get(&k).and_then(|e| e.resource) else { return Vec::new() };
         let resources: Vec<usize> = std::iter::once(r).chain(self.related(r)).collect();
         let mut todo: Vec<String> = Vec::new();
-        for line in text.lines().map(str::trim_start).filter(|l| l.starts_with("---")) {
+        // `.tlua` names types in the code itself: every word may be one (only
+        // names some file declares as a class are looked up).
+        let tlua = crate::is_tlua(path);
+        for line in text.lines().map(str::trim_start).filter(|l| tlua || l.starts_with("---")) {
             doc_words(line, &mut todo);
         }
         for (_, t) in aliases {
@@ -1923,6 +1926,52 @@ mod tests {
         // Opening the built file does not index it either.
         assert!(!ws.update(&root.join("app/shared.lua"), "Other = 1\n"));
         assert!(!ws.defined_elsewhere(&client, "Other"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tlua_inline_types_are_checked() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-tlua-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'types.lua', 'client.lua' }\n");
+        // An interface of another file of the resource.
+        write(&root, "app/types.tlua", "interface Item { name: string, price: number }\ntype Id = string | integer\n");
+        let code = [
+            "local function buy(item: string, amount: integer): boolean return #item > amount end",
+            "local n: string = buy('water', 1)",
+            "buy('bread', 'two')",
+            "RegisterNetEvent('shop:buy', function(item: Item, id: Id) print(item.nam, id) end)",
+            "table.sort({}, function(a: Item, b: Item): boolean return a.price end)",
+            "local function each(f: fun(i: Item)) f({ name = 'a', price = 1 }) end",
+            "each(function(i) print(i.cost) end)",
+            "local function price(item: Item): number if item.name == '' then return 'free' end end",
+            "print(n, price)",
+        ];
+        write(&root, "app/client.tlua", &(code.join("\n") + "\n"));
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let client = root.join("app/client.tlua");
+        let text = std::fs::read_to_string(&client).unwrap();
+        let p = crate::parse_file(&client, &text);
+        assert!(p.errors().is_empty(), "{:?}", p.errors());
+        let n = crate::names(&p, &text);
+        let lints = lint_file(&ws, &client, &p, &text, &n, &LintConfig::default());
+        let line = |l: &crate::lint::Lint| text[..usize::from(l.range.start())].matches('\n').count() + 1;
+        let mut found: Vec<(usize, &str)> = lints.iter().filter(|l| l.severity <= crate::lint::Severity::Warning).map(|l| (line(l), l.code)).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (2, "assign-type-mismatch"),
+                (3, "param-type-mismatch"),
+                (4, "undefined-field"),
+                (5, "return-type-mismatch"),
+                (7, "undefined-field"),
+                (8, "missing-return"),
+                (8, "return-type-mismatch"),
+            ],
+            "{:?}",
+            lints.iter().map(|l| (line(l), l.code, &l.message)).collect::<Vec<_>>()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
