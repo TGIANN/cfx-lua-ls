@@ -1440,5 +1440,10 @@ fn tlua_type_names_as_comment_ones() {
         let items = comp["items"].as_array().or(comp.as_array()).unwrap();
         assert!(items.iter().any(|i| i["label"] == name), "{comp}");
     }
+    // Where it is declared: nothing on `---@class Rec` (LuaLS), the class on
+    // `interface Rec2` (TypeScript).
+    let decl = |uri: &str| json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 11 } });
+    assert_eq!(c.request("textDocument/hover", decl(LUA)), Value::Null);
+    assert_eq!(c.request("textDocument/hover", decl(TLUA))["contents"]["value"], "```lua\n(class) Rec2\n```");
     c.shutdown(handle);
 }

@@ -102,6 +102,7 @@ fn main() {
     let (mut inlay_count, mut inlay_spent, mut inlay_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
     let (mut type_calls, mut type_spent, mut type_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
     let mut type_quick = (Duration::ZERO, String::new());
+    let mut unresolved = std::collections::BTreeSet::new();
     let read = |f: &Path| std::fs::read_to_string(f).ok();
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
@@ -284,8 +285,8 @@ fn main() {
             }
             let at = tok.text_range().start();
             let t = Instant::now();
-            let defs = ws.type_definition(path, &text, at, &read);
-            let h = ws.type_hover(path, &text, at, &read);
+            let defs = ws.type_definition(path, &p, &text, at, &read);
+            let h = ws.type_hover(path, &p, &text, at, &read);
             let e = t.elapsed();
             if e > type_quick.0 {
                 type_quick = (e, format!("{}:{}", path.display(), u32::from(at)));
@@ -297,12 +298,16 @@ fn main() {
             if e > type_slowest.0 {
                 type_slowest = (e, format!("{}:{}", path.display(), u32::from(at)));
             }
+            if defs.is_empty() {
+                unresolved.insert(tok.text().to_string());
+            }
             let outside = defs.iter().chain(refs.iter()).any(|(f, rs)| read(f).is_none_or(|ft| rs.iter().any(|r| r.end() > TextSize::of(&ft))));
             if outside || h.is_some_and(|(r, m)| !r.contains_inclusive(at) || m.is_empty()) {
                 bad.push(format!("{}: type name {} at {at:?}", path.display(), tok.text()));
             }
         }
     }
+    println!("type names declared in no file (the library's, or undefined): {unresolved:?}");
     println!(
         "type names: {type_calls} names in {type_spent:?}, slowest {:?} at {}; definition + hover slowest {:?} at {}",
         type_slowest.0, type_slowest.1, type_quick.0, type_quick.1

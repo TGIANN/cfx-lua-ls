@@ -498,7 +498,7 @@ impl Server<'_> {
             Some(h) => h,
             // A type name declared in another file.
             None => {
-                let (range, markdown) = self.ws.type_hover(path.as_deref()?, &doc.text, offset, &|f| self.text_of(f))?;
+                let (range, markdown) = self.ws.type_hover(path.as_deref()?, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f))?;
                 cfx_lua_ide::Hover { range, markdown }
             }
         };
@@ -774,7 +774,7 @@ impl Server<'_> {
         }
         let path = format::file_path(&p.text_document.uri)?;
         // A type name: its `---@class`, `interface` or `type`.
-        let found = self.ws.type_definition(&path, &doc.text, offset, &|f| self.text_of(f));
+        let found = self.ws.type_definition(&path, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f));
         if !found.is_empty() {
             return Some(lsp_types::GotoDefinitionResponse::Array(self.ranges_locations(found)));
         }

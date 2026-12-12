@@ -802,9 +802,10 @@ error ("invalid UTF-8 code").
     - Check: an LSP test gives a comment type name and an inline one the same
       hover, definition, references, rename and completion; the `gate`
       example asks definition, hover and references at each `.tlua` type
-      name (88 in the trial scripts and their libraries: none bad;
-      definition + hover at most 19 ms, references of `vector3` 247 ms, as
-      in a comment).
+      name (88 in the trial scripts and their libraries: none bad, every
+      name without a declaration a builtin, a generic or `vector3`;
+      definition + hover at most 3 ms, they read the editor's tree;
+      references of `vector3` 240 ms, as in a comment).
     - Check: `.lua` output of corpora A and D byte-identical; corpus D as
       typed `.tlua` gives the plain diagnostics but for what `any` silences;
       trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its

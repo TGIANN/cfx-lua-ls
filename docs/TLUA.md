@@ -288,12 +288,14 @@ the readers share, not at each reader.
   parameters of `fun`; the editor's grammar is Lua's. Definition and a hover
   from another file are new for comment type names too (LuaLS has both).
   Generics shadow a class of their name in the whole file, not only in their
-  declaration.
+  declaration. On the name an `interface` declares the hover shows the class
+  (TypeScript); on `---@class A` it shows nothing (LuaLS).
 - Off for `.tlua` until T6: formatting, `codestyle-check`, `check --fix`, the
   "add `---@param` / `---@class`" code actions.
 
-`.lua` is unchanged by T2: `check` gives byte-identical output on corpora A
-and D. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.
+`check` on `.lua` is unchanged by T2: byte-identical output on corpora A and
+D. In the editor `.lua` gains two things LuaLS has: definition on a comment's
+type name, and its hover when the type is declared in another file. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.
 
 Gate run after each step: every error-free `.lua` of corpus D copied as
 `.tlua` with `: any` on every local and parameter and `: ...` on every
