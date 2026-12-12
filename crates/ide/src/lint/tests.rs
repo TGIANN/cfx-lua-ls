@@ -26,6 +26,17 @@ fn client_ox() -> Context<'static> {
 }
 
 #[test]
+fn meta_file_declarations_keep_their_parameters() {
+    // LuaLS: in a `---@meta` file an empty function only declares a signature.
+    let f = codes("---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n");
+    assert_eq!(only(&f, "unused-local"), ["b"], "{f:?}");
+    assert!(only(&f, "unused-vararg").is_empty(), "{f:?}");
+    let f = codes("local function f(a, ...) end\nreturn f\n");
+    assert_eq!(only(&f, "unused-local"), ["a"], "{f:?}");
+    assert_eq!(only(&f, "unused-vararg"), ["..."], "{f:?}");
+}
+
+#[test]
 fn unused_locals_as_luals() {
     let f = codes("local a = 1\nlocal t = {}\nt.x = 1\nlocal u = get()\nu.x = 1\nlocal _ = 2\nlocal function f(p) end\nprint(xx)\n");
     assert_eq!(only(&f, "unused-local"), ["a", "t", "t", "f", "p"], "{f:?}");

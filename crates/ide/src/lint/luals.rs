@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 /// The rules that only need the name resolution.
 pub(super) fn names(l: &mut Linter) {
     let n = l.names;
+    let meta = l.text.starts_with("---@meta");
     // unused-local
     let mut reads = vec![(false, false); n.decls.len()]; // (strong, weak)
     for r in &n.refs {
@@ -46,6 +47,10 @@ pub(super) fn names(l: &mut Linter) {
         if strong || (weak && decl.value != Value::Table) || has_class_doc(l, decl.owner) {
             continue;
         }
+        // A `---@meta` file declares signatures with empty bodies.
+        if meta && decl.kind == DeclKind::Param && empty_body(l, decl.owner) {
+            continue;
+        }
         let msg = format!("Unused local `{}`.", decl.name);
         l.push_full("unused-local", decl.range, msg.clone(), Some(Tag::Unnecessary), None);
         for r in n.refs.iter().filter(|r| r.target == Target::Decl(d)) {
@@ -53,7 +58,7 @@ pub(super) fn names(l: &mut Linter) {
         }
     }
     for v in &n.varargs {
-        if !v.used {
+        if !v.used && !meta {
             l.push_full("unused-vararg", v.range, "Unused vararg.".into(), Some(Tag::Unnecessary), None);
         }
     }
@@ -211,6 +216,17 @@ fn env_has(l: &Linter, class: &str, value: Option<&str>, name: &str) -> bool {
 }
 
 /// A `---@class` in the comments of the statement that declares something.
+/// Whether the function whose parameter list is at `params` has nothing in its body.
+fn empty_body(l: &Linter, params: TextRange) -> bool {
+    l.root
+        .covering_element(params)
+        .ancestors()
+        .find(|a| a.kind() == PARAM_LIST && a.text_range() == params)
+        .and_then(|list| list.parent())
+        .and_then(|body| body.children().find(|c| c.kind() == BLOCK))
+        .is_some_and(|block| block.children().all(|s| s.kind() == EMPTY_STAT))
+}
+
 fn has_class_doc(l: &Linter, owner: TextRange) -> bool {
     let head = &l.text[owner];
     let code_start = head.lines().position(|line| !line.trim_start().starts_with("--")).unwrap_or(0);
