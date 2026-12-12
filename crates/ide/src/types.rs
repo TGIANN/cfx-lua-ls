@@ -8524,29 +8524,35 @@ impl<'a> Infer<'a> {
                     return crate::library::returns(item);
                 }
             }
-            // `exports.res:f()`: what the export's `---@return` says.
-            let Some(mut info) = info else { return self.ext_returns(call, &args).unwrap_or_else(|| vec![unknown()]) };
-            // `function C.new(self)` called as `C:new()`: `self` is the object, and
-            // a `---@generic T` / `---@param self T` binds to its type.
-            if callee.kind() == NAME_EXPR
-                && let Some(body) = self.file_functions().get(&format!("{}.{}", &self.text[callee.text_range()], m.text()))
+            // `exports.res:f()`: what the export's `---@return` says; `self`
+            // (the receiver, as `shift_self` names it) is the object.
+            let Some(mut info) = info else {
+                return self.ext_returns(call, &args).map_or_else(|| vec![unknown()], |rs| rs.into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect());
+            };
+            // `function C.new(class)` called as `C:new()` (or on a subclass):
+            // the object is the first argument, and a `---@generic T` its
+            // parameter names (`class: T | OxClass`) binds to its type.
+            if let Some(body) = self.method_body(&callee, m.text())
                 && body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|f| !f.children_with_tokens().any(|e| e.kind() == COLON))
-                && body
-                    .children()
-                    .find(|c| c.kind() == PARAM_LIST)
-                    .and_then(|l| l.children().find(|c| c.kind() == PARAM))
-                    .and_then(|p| p.first_token())
-                    .is_some_and(|t| t.text() == "self")
+                && body.children().find(|c| c.kind() == PARAM_LIST).and_then(|l| l.children().find(|c| c.kind() == PARAM)).and_then(|p| p.first_token()).is_some_and(|t| t.kind() == NAME)
                 && !info.params.is_empty()
             {
                 let first = info.params.remove(0);
-                if let Some(T::Name(g)) = first
-                    && info.generics.contains(&g)
-                {
-                    let map: HashMap<String, T> = [(g.clone(), object.clone())].into();
-                    let only = [g.clone()];
+                let mut map = HashMap::new();
+                if let Some(p) = &first {
+                    let mut tops = Vec::new();
+                    match p {
+                        T::Union(ms) => tops.extend(ms.iter().cloned()),
+                        t => tops.push(t.clone()),
+                    }
+                    for g in tops.iter().filter_map(|t| if let T::Name(g) = t { Some(g) } else { None }).filter(|g| info.generics.contains(g)) {
+                        map.insert(g.clone(), object.clone());
+                    }
+                }
+                if !map.is_empty() {
+                    let only: Vec<String> = map.keys().cloned().collect();
                     info.rets = info.rets.iter().map(|r| subst(r, &map, &only, true)).collect();
-                    info.generics.retain(|x| *x != g);
+                    info.generics.retain(|x| !map.contains_key(x));
                 }
             }
             // `b:getValue()` on a `Box<string>`: `---@return T` is `string`.
@@ -8755,11 +8761,27 @@ impl<'a> Infer<'a> {
     fn ext_returns(&self, call: &SyntaxNode, args: &[SyntaxNode]) -> Option<Vec<T>> {
         let fs = self.ext_funs(call)?;
         let (kept, _) = self.choose_overload(fs, Vec::new(), true, args, None)?;
-        let all: Vec<Vec<T>> = kept.iter().map(fun_rets).collect();
+        // Another file's `---@generic T` reaches here as `<T>`: the arguments
+        // bind it (`Ident(5)` is an integer).
+        let all: Vec<Vec<T>> = kept
+            .iter()
+            .map(|f| {
+                let mut gens = Vec::new();
+                open_generics(&T::Fun(Box::new(f.clone())), &mut gens);
+                if gens.is_empty() {
+                    return fun_rets(f);
+                }
+                let info = Callee { params: f.params.iter().map(|p| p.ty.clone()).collect(), rets: fun_rets(f), generics: gens, self_param: None };
+                self.apply(&info, args)
+            })
+            .collect();
         all.first().filter(|r| !r.is_empty())?;
+        // `self` of a `:` call is the receiver (the caller maps it).
+        let method = call.kind() == METHOD_CALL_EXPR;
         let resolved = |t: &T| {
             let mut open = Vec::new();
             open_names(t, &mut open, self);
+            open.retain(|n| !(method && n == "self"));
             if open.is_empty() { t.clone() } else { unknown() }
         };
         // Several signatures fit (`---@return true, T` and `---@overload fun():
@@ -8835,7 +8857,9 @@ impl<'a> Infer<'a> {
         }
         let m = crate::api::method_name(call)?;
         let T::Name(class) = non_nil(self.expr_type(object)) else { return None };
-        if !self.ext_classes.contains_key(&class) || self.classes.contains_key(&class) || self.method_body(object, m.text()).is_some() {
+        // A class of this file goes on to its parents of other files
+        // (`---@class Mgr : OxClass` and `Mgr:new()`).
+        if !(self.ext_classes.contains_key(&class) || self.classes.contains_key(&class)) || self.method_body(object, m.text()).is_some() {
             return None;
         }
         // The class's own method first, then its parents'.
@@ -8848,7 +8872,7 @@ impl<'a> Infer<'a> {
             if let Some(funs) = lookup(&c, m.text()) {
                 return Some(funs);
             }
-            if let Some(def) = self.ext_classes.get(&c) {
+            if let Some(def) = self.classes.get(&c).or_else(|| self.ext_classes.get(&c)) {
                 todo.extend(def.parents.iter().rev().cloned());
             }
         }

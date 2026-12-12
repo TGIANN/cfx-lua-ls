@@ -859,8 +859,28 @@ error ("invalid UTF-8 code").
       field type of the table's class (a subclass parameter gave false
       `undefined-field`); a parameter typed only by its context takes any
       value in plain `.lua` (no `cast-local-type`).
+    - Generics of another file (2026-12-12, LuaLS's behaviour, checked
+      with the reference binary): a `---@generic T` of another file's
+      function reaches the caller as `<T>` and binds from the arguments
+      (`Ident(5)` is an integer); a function written `C.new(class)` and
+      called `obj:new()` (ox_lib's `Class`), in this file or another, binds
+      the generic its first parameter names to the receiver; a class of
+      this file finds a method on a parent of another file. Corpora: A
+      unchanged, D 3 warnings more, all LuaLS's too (`tgiann-okey` passes
+      `"info"` where its own doc says `"primary"|"success"|"error"`); time
+      unchanged (D 16-18 s, before and after).
 
 ## Open gaps
+
+- The index resolves a call's value without telling `obj:m()` from
+  `obj.m()` and without the arguments (`Ref::Call`), so a global another
+  file sets to `Class:new()` stays untyped (`vehicleState` of
+  `tgiann-siren-control`); the inference types the same call in its own
+  file. Found 2026-12-12 in the T3 trial.
+- A class whose parent is declared in another file is never reported
+  against a basic type (`---@class Mgr : OxClass` assigned to an
+  `integer`): `class_extends` follows only this file's classes and is
+  unsure past them. LuaLS reports it. Found 2026-12-12.
 
 - A doc block above a function expression inside call arguments or a table
   field does not bind to it (`AddEventHandler('x',` newline `---@param b Foo`

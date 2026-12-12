@@ -4362,12 +4362,61 @@ fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
         match (method, method_call) {
             // `function A:m(x)` called as `A.m(obj, x)`.
             (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
-            // `function A.m(self, x)` called as `A:m(x)`.
+            // `function A.m(self, x)` called as `A:m(x)`. A generic the
+            // first parameter names is the receiver's type: `self` (ox_lib's
+            // `new(class: <T> | OxClass): <T>` gives the class `obj:new()` is
+            // called on).
             (false, true) if !g.params.is_empty() => {
-                g.params.remove(0);
+                let first = g.params.remove(0);
+                let mut gens = Vec::new();
+                if let Some(t) = &first.ty {
+                    generic_names(t, &mut gens);
+                }
+                if !gens.is_empty() {
+                    for p in &mut g.params {
+                        if let Some(t) = &mut p.ty {
+                            rename(t, &gens, "self");
+                        }
+                    }
+                    for r in &mut g.rets {
+                        rename(&mut r.ty, &gens, "self");
+                    }
+                }
             }
             _ => {}
         }
+    }
+}
+
+/// The `<T>` names (a `---@generic` of another file's function) a type holds
+/// at its top, or as a member of a top union.
+fn generic_names(t: &DocType, out: &mut Vec<String>) {
+    match t {
+        DocType::Name(n) if n.starts_with('<') && n.ends_with('>') => out.push(n.clone()),
+        DocType::Optional(i) => generic_names(i, out),
+        DocType::Union(ms) => ms.iter().for_each(|m| generic_names(m, out)),
+        _ => {}
+    }
+}
+
+/// Each name of `from` in `t` renamed `to`.
+fn rename(t: &mut DocType, from: &[String], to: &str) {
+    match t {
+        DocType::Name(n) if from.contains(n) => *n = to.to_string(),
+        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => items.iter_mut().for_each(|i| rename(i, from, to)),
+        DocType::Array(i) | DocType::Optional(i) => rename(i, from, to),
+        DocType::Table(fields) => fields.iter_mut().for_each(|f| rename(&mut f.ty, from, to)),
+        DocType::Fun(f) => {
+            for p in &mut f.params {
+                if let Some(t) = &mut p.ty {
+                    rename(t, from, to);
+                }
+            }
+            for r in &mut f.rets {
+                rename(&mut r.ty, from, to);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -6935,6 +6984,33 @@ print(o, q)
             .map(|l| &other[l.range])
             .collect();
         assert_eq!(found, ["label"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn generics_of_another_file() {
+        // `---@generic T` of another file's function binds from the
+        // arguments, and from the receiver of a `:` call on a function written
+        // `C.new(class)` (ox_lib's `Class`), as LuaLS does.
+        let root = std::env::temp_dir().join(format!("cfx-generic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'lib.lua', 'a.lua' }\n");
+        write(
+            &root,
+            "app/lib.lua",
+            "---@generic T\n---@param x T\n---@return T\nfunction Ident(x) return x end\n---@class Base\nlocal mixins = {}\n---@generic T\n---@param class T | Base\n---@return T\nfunction mixins.new(class, ...) return class end\n---@return Base\nfunction MakeBase() return mixins end\n",
+        );
+        let text = "---@type string\nlocal s = Ident(5)\n---@class Mgr : Base\n---@field size integer\nlocal Mgr = MakeBase()\nlocal o = Mgr:new()\n---@type string\nlocal t = o.size\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = crate::workspace::lint_file(&ws, &root.join("app/a.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| &text[l.range])
+            .collect();
+        assert_eq!(found, ["s", "t"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

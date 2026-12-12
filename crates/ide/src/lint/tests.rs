@@ -2403,3 +2403,22 @@ end)
     assert!(codes_of(&checked_as("a.lua", src, &base, FileSide::Shared), "cast-local-type").is_empty());
     assert_eq!(codes_of(&checked_as("a.tlua", src, &base, FileSide::Shared), "cast-local-type"), ["args"]);
 }
+
+#[test]
+fn receiver_binds_an_inherited_generic() {
+    // `function B.make(class)` called as `S:make()` on a subclass: `T` is `Sub`.
+    let src = r#"---@class Base
+local B = {}
+---@generic T
+---@param class T | Base
+---@return T
+function B.make(class) return class end
+---@class Sub : Base
+local S = {}
+---@type integer
+local r = S:make()
+---@type integer
+local q = B.make(S)
+"#;
+    assert_eq!(only(&codes(src), "assign-type-mismatch"), ["r", "q"]);
+}

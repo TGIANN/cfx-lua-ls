@@ -1296,6 +1296,21 @@ impl Builder<'_> {
         let params: Vec<(String, Option<u32>)> = self.param_decls(body_start);
         let mut types = vec![None; params.len()];
         let mut returns = Vec::new();
+        // `---@generic T`: the signature other files read names it `<T>`, which
+        // no class can be, so a caller binds it from its arguments.
+        let gens: Vec<String> = tags
+            .iter()
+            .filter_map(|t| match t {
+                Tag::Generic { names } => Some(names.iter().map(|(g, _)| g.clone())),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let open = |t: &DocType| {
+            let mut t = t.clone();
+            crate::luacats::open_generic_names(&mut t, &gens);
+            t
+        };
         for tag in tags {
             match tag {
                 Tag::Param { name, ty: Some(ty), optional, .. } => {
@@ -1311,10 +1326,14 @@ impl Builder<'_> {
                             self.api.defs.push(Def { owner: Owner::Local(d), path: Vec::new(), value: Ref::Doc(ty.clone()), offset, doc: String::new() });
                         }
                     }
-                    types[i] = Some(if *optional { DocType::Optional(Box::new(ty.clone())) } else { ty.clone() });
+                    types[i] = Some(if *optional { DocType::Optional(Box::new(open(ty))) } else { open(ty) });
                 }
-                Tag::Return { rets, .. } => returns.extend(rets.iter().map(|r| r.ty.clone())),
-                Tag::Overload(DocType::Fun(o)) => self.api.funcs[f as usize].overloads.push((**o).clone()),
+                Tag::Return { rets, .. } => returns.extend(rets.iter().map(|r| open(&r.ty))),
+                Tag::Overload(o @ DocType::Fun(_)) => {
+                    if let DocType::Fun(o) = open(o) {
+                        self.api.funcs[f as usize].overloads.push(*o);
+                    }
+                }
                 _ => {}
             }
         }

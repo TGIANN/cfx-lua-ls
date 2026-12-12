@@ -373,9 +373,11 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   contextual typing, 12 after, all `implicit-any`: 8 arguments from the other
   side (7 net event parameters, 1 `lib.callback.register` argument) and 2
   framework events (`esx:playerLoaded`, `QBCore:Server:PlayerLoaded`), all
-  T5 material; 2 from an inference gap (`VehicleStateManager:new()` of an
-  ox_lib `Class` in another file is untyped where LuaLS types it; the next
-  fix).
+  T5 material; 2 from an inference gap: `vehicleState`, a global another
+  file sets to `VehicleStateManager:new()`, is untyped where LuaLS types it.
+  The inference now types `Class:new()` (ROADMAP, "generics of another
+  file"); the global's value goes through the index, which does not tell a
+  `:` call from a `.` one yet (Open gaps).
 
 ### FiveM declarations (phase T5, draft)
 
