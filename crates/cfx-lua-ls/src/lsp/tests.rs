@@ -1408,3 +1408,37 @@ fn game_references_hover_and_completion() {
     c.shutdown(handle);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn tlua_type_names_as_comment_ones() {
+    // The same class named in a `---@` comment and in an inline type: the
+    // same answers.
+    const LUA: &str = "file:///c%3A/res/c.lua";
+    const TLUA: &str = "file:///c%3A/res2/t.tlua";
+    let (mut c, handle) = Client::start(json!({}));
+    let lua = "---@class Rec\n---@field a integer\nlocal Rec = {}\n\n---@param r Rec\n---@return Rec\nlocal function f(r) return r end\n---@param r Re\nlocal function g(r) end\nprint(f, g, Rec)\n";
+    let tlua = "interface Rec2 {\n  a: integer\n}\n\nlocal function f(r: Rec2): Rec2 return r end\nlocal function g(r: Re) end\nprint(f, g)\n";
+    for (uri, text) in [(LUA, lua), (TLUA, tlua)] {
+        c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": uri, "languageId": "lua", "version": 1, "text": text } }));
+        c.diagnostics();
+    }
+    for (uri, name, ch, cch) in [(LUA, "Rec", 13, 14), (TLUA, "Rec2", 21, 22)] {
+        let p = json!({ "textDocument": { "uri": uri }, "position": { "line": 4, "character": ch } });
+        let h = c.request("textDocument/hover", p.clone());
+        assert_eq!(h["contents"]["value"], format!("```lua\n(class) {name}\n```"), "{h}");
+        let d = c.request("textDocument/definition", p.clone());
+        assert_eq!(d[0]["range"]["start"], json!({ "line": 0, "character": 10 }), "{d}");
+        let mut r = p.clone();
+        r["context"] = json!({ "includeDeclaration": true });
+        assert_eq!(c.request("textDocument/references", r).as_array().map(Vec::len), Some(3));
+        let mut r = p.clone();
+        r["newName"] = json!("Row");
+        let edits = c.request("textDocument/rename", r);
+        assert_eq!(edits["changes"].as_object().unwrap().values().next().unwrap().as_array().map(Vec::len), Some(3), "{edits}");
+        let line = if uri == LUA { 7 } else { 5 };
+        let comp = c.request("textDocument/completion", json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": cch } }));
+        let items = comp["items"].as_array().or(comp.as_array()).unwrap();
+        assert!(items.iter().any(|i| i["label"] == name), "{comp}");
+    }
+    c.shutdown(handle);
+}

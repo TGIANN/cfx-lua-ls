@@ -305,6 +305,40 @@ pub(crate) fn type_name_uses(root: &SyntaxNode) -> Vec<(cfx_lua_syntax::TextRang
         .collect()
 }
 
+/// Every type name the file writes, as (range, name, declaration): the uses
+/// in inline types and the names `interface` and `type` declare. A name the
+/// file declares as a generic is left out: a scope by file, not by
+/// declaration as in TypeScript.
+pub(crate) fn type_name_sites(root: &SyntaxNode) -> Vec<(cfx_lua_syntax::TextRange, String, bool)> {
+    let generics = generic_names(root);
+    let mut out: Vec<_> = type_name_uses(root).into_iter().map(|(r, n, _)| (r, n, false)).collect();
+    for n in root.descendants().filter(|n| matches!(n.kind(), INTERFACE_STAT | TYPE_ALIAS_STAT)) {
+        if let Some(t) = tokens(&n).find(|t| t.kind() == NAME) {
+            out.push((t.text_range(), t.text().to_string(), true));
+        }
+    }
+    out.retain(|(_, n, _)| !generics.contains(n));
+    out.sort_by_key(|(r, ..)| r.start());
+    out
+}
+
+/// The key of each interface member named `name`, with its interface's name.
+pub(crate) fn interface_members(root: &SyntaxNode, name: &str) -> Vec<(SyntaxToken, String)> {
+    root.descendants()
+        .filter(|n| n.kind() == INTERFACE_STAT)
+        .filter_map(|i| Some((tokens(&i).find(|t| t.kind() == NAME)?.text().to_string(), i)))
+        .flat_map(|(owner, i)| {
+            i.children()
+                .filter(|c| c.kind() == TYPE_TABLE)
+                .flat_map(|b| b.children())
+                .filter(|f| matches!(field(f), Some((_, Key::Name(k), ..)) if k == name))
+                .filter_map(|f| tokens(&f).take_while(|t| !matches!(t.kind(), QUESTION | COLON | L_BRACK)).last())
+                .map(|k| (k, owner.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The generic names the file declares (`<T>` of a function, interface, type
 /// or `fun`).
 pub(crate) fn generic_names(root: &SyntaxNode) -> Vec<String> {

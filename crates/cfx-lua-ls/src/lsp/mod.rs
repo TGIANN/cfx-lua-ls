@@ -494,7 +494,14 @@ impl Server<'_> {
         // `Lua.hover.expandAlias` (on unless the client turns it off, as in LuaLS).
         let expand_alias = self.client_settings.as_ref().and_then(|s| s.get("hover")).and_then(|h| h.get("expandAlias")).and_then(|v| v.as_bool()).unwrap_or(true);
         let settings = cfx_lua_ide::TypeSettings { expand_alias, special: self.diagnostics.lint.special.clone(), ..Default::default() };
-        let h = cfx_lua_ide::hover_with(doc.parse.as_ref()?, doc.names()?, &doc.text, offset, cx, &settings)?;
+        let h = match cfx_lua_ide::hover_with(doc.parse.as_ref()?, doc.names()?, &doc.text, offset, cx, &settings) {
+            Some(h) => h,
+            // A type name declared in another file.
+            None => {
+                let (range, markdown) = self.ws.type_hover(path.as_deref()?, &doc.text, offset, &|f| self.text_of(f))?;
+                cfx_lua_ide::Hover { range, markdown }
+            }
+        };
         Some(lsp_types::Hover {
             contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
                 kind: lsp_types::MarkupKind::Markdown,
@@ -766,6 +773,11 @@ impl Server<'_> {
             return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&pick)));
         }
         let path = format::file_path(&p.text_document.uri)?;
+        // A type name: its `---@class`, `interface` or `type`.
+        let found = self.ws.type_definition(&path, &doc.text, offset, &|f| self.text_of(f));
+        if !found.is_empty() {
+            return Some(lsp_types::GotoDefinitionResponse::Array(self.ranges_locations(found)));
+        }
         // A NUI action or callback name: the page's listeners or requests.
         if let Some(n) = self.ws.nui_at(&path, doc.parse.as_ref()?, names, &doc.text, offset)
             && !n.sites.is_empty()

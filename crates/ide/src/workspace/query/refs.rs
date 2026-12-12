@@ -129,6 +129,10 @@ fn field_sites(scan: &Scan, name: &str) -> Vec<(TextRange, Holder)> {
             }
         }
     }
+    // An interface member (`.tlua`).
+    for (k, owner) in crate::tlua::interface_members(&root, name) {
+        out.push((k.text_range(), Holder::Class(owner)));
+    }
     out
 }
 
@@ -171,6 +175,10 @@ fn doc_name_sites(scan: &Scan, name: &str) -> Vec<(TextRange, bool)> {
                 out.push((r, false));
             }
         }
+    }
+    // Inline types, `interface` and `type` (`.tlua`).
+    if scan.parse.is_tlua() {
+        out.extend(crate::tlua::type_name_sites(&root).into_iter().filter(|(_, n, _)| n == name).map(|(r, _, d)| (r, d)));
     }
     out.sort_by_key(|(r, _)| r.start());
     out.dedup();
@@ -676,8 +684,14 @@ impl Workspace {
     pub fn type_target_at(&self, path: &Path, text: &str, offset: TextSize) -> Option<(TypeTarget, TextRange)> {
         let scan = Scan::new(path, text.to_string());
         let at = |r: &TextRange| r.contains_inclusive(offset);
-        // A doc name.
         let root = scan.parse.syntax();
+        // An inline type name, or the name an `interface` or `type` declares.
+        if scan.parse.is_tlua()
+            && let Some((r, name, _)) = crate::tlua::type_name_sites(&root).into_iter().find(|(r, ..)| at(r))
+        {
+            return (!builtin_type(&name)).then_some((TypeTarget::DocName(name), r));
+        }
+        // A doc name.
         if root.token_at_offset(offset).any(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT)) {
             for g in crate::lint::code_doc_groups(&root, text) {
                 let generic = |n: &str| {
@@ -732,6 +746,39 @@ impl Workspace {
         let cx = q.cx_of(&scan.key, FileSide::Unknown);
         let owner = q.site_owners(&scan, &cx, &holder, &name).into_iter().next()?;
         Some((TypeTarget::Field { owner, name }, range))
+    }
+
+    /// Where the class, alias or enum named at `offset` is declared (`---@class
+    /// A`, `interface A`, `type A`), in the files `path` sees it from.
+    pub fn type_definition(&self, path: &Path, text: &str, offset: TextSize, text_of: &dyn Fn(&Path) -> Option<String>) -> FileRanges {
+        let Some((TypeTarget::DocName(name), _)) = self.type_target_at(path, text, offset) else { return Vec::new() };
+        let q = Q::new(self, None);
+        let res = q.cx_of(&key(path), FileSide::Unknown).res;
+        let mut out = Vec::new();
+        for f in q.doc_name_files(&name, res) {
+            let Some(p) = self.files.get(f).map(|e| e.path.clone()) else { continue };
+            let Some(text) = (if key(&p) == key(path) { Some(text.to_string()) } else { text_of(&p) }) else { continue };
+            let ranges: Vec<TextRange> = doc_name_sites(&Scan::new(&p, text), &name).into_iter().filter(|(_, d)| *d).map(|(r, _)| r).collect();
+            if !ranges.is_empty() {
+                out.push((p, ranges));
+            }
+        }
+        out
+    }
+
+    /// The hover of the class, alias or enum named at `offset` (not where it
+    /// is declared), read from the file declaring it.
+    pub fn type_hover(&self, path: &Path, text: &str, offset: TextSize, text_of: &dyn Fn(&Path) -> Option<String>) -> Option<(TextRange, String)> {
+        let (TypeTarget::DocName(name), range) = self.type_target_at(path, text, offset)? else { return None };
+        if doc_name_sites(&Scan::new(path, text.to_string()), &name).iter().any(|(r, d)| *d && *r == range) {
+            return None;
+        }
+        let q = Q::new(self, None);
+        let res = q.cx_of(&key(path), FileSide::Unknown).res;
+        let f = q.doc_name_files(&name, res).into_iter().next()?;
+        let p = self.files.get(f)?.path.clone();
+        let scan = Scan::new(&p, if key(&p) == key(path) { text.to_string() } else { text_of(&p)? });
+        Some((range, crate::assist::type_name_markdown(&scan.parse.syntax(), &scan.text, &name)?))
     }
 
     /// Every place naming the target, in the files that see the same
@@ -1170,6 +1217,36 @@ print(Config.speed)
         if let Some(t) = ws.type_target(&c, &ctext, at(&c, "x)")) {
             assert!(ws.type_rename(&c, &t, "y", &read).is_err());
         }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn tlua_type_names_across_files() {
+        let root = std::env::temp_dir().join(format!("cfx-tlua-typenames-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "server_scripts { 'type.lua', 'use.lua', 'old.lua' }\n");
+        write(&root, "r/type.tlua", "interface Rec {\n    a: integer\n}\ntype Id = string\n");
+        write(&root, "r/use.tlua", "local function f(r: Rec, id: Id): Rec\n    print(r.a, id)\n    return r\nend\nreturn f\n");
+        write(&root, "r/old.lua", "---@param r Rec\nlocal function g(r) return r.a end\nreturn g\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (ty, us) = (root.join("r/type.tlua"), root.join("r/use.tlua"));
+        let use_text = read(&us).unwrap();
+        let rec = at(&us, "Rec,");
+        let pair = |f: &str, s: &str| (f.to_string(), s.to_string());
+        assert_eq!(found(&root, &ws.type_definition(&us, &use_text, rec, &read)), [pair("r/type.tlua", "Rec")]);
+        assert_eq!(ws.type_hover(&us, &use_text, rec, &read).unwrap().1, "```lua\n(class) Rec\n```");
+        assert_eq!(ws.type_hover(&us, &use_text, at(&us, "Id)"), &read).unwrap().1, "```lua\n(alias) Id Expand to string\n```");
+        // Where it is declared: no hover from the declaring file's copy.
+        assert_eq!(ws.type_hover(&ty, &read(&ty).unwrap(), at(&ty, "Rec"), &read), None);
+        let target = ws.type_target(&us, &use_text, rec).unwrap();
+        let all = [pair("r/old.lua", "Rec"), pair("r/type.tlua", "Rec"), pair("r/use.tlua", "Rec"), pair("r/use.tlua", "Rec")];
+        assert_eq!(found(&root, &ws.type_references(&us, &target, &read)), all);
+        assert_eq!(found(&root, &ws.type_rename(&us, &target, "Row", &read).unwrap()), all);
+        // An interface member is a class field.
+        let member = ws.type_target(&ty, &read(&ty).unwrap(), at(&ty, "a:")).unwrap();
+        assert_eq!(member, TypeTarget::Field { owner: "Rec".into(), name: "a".into() });
+        let all = [pair("r/old.lua", "a"), pair("r/type.tlua", "a"), pair("r/use.tlua", "a")];
+        assert_eq!(found(&root, &ws.type_rename(&ty, &member, "b", &read).unwrap()), all);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
