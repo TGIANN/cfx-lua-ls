@@ -2510,7 +2510,7 @@ impl Workspace {
         // which no file declares.
         if text.contains("---") || parse.is_tlua() {
             let hidden = self.doc_types_hidden(path);
-            let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay);
+            let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay, parse.is_tlua());
             // Every declared type name, for "did you mean" (`Playre`).
             let declared: Vec<&str> = if undefined.is_empty() || hidden {
                 Vec::new()
@@ -3175,7 +3175,7 @@ impl Workspace {
     /// or `---@enum` of the workspace or the library declares, that are not
     /// builtin and not a generic the file declares.
     /// The third value: the name is a class's parent (`undefined-doc-class`).
-    fn undefined_doc_names(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, overlay: &api::FileApi) -> Vec<(crate::TextRange, String, bool)> {
+    fn undefined_doc_names(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, overlay: &api::FileApi, tlua: bool) -> Vec<(crate::TextRange, String, bool)> {
         use crate::luacats::{DocType, Key, Tag};
         fn walk<'t>(t: &'t DocType, out: &mut Vec<&'t str>) {
             match t {
@@ -3268,8 +3268,8 @@ impl Workspace {
             }
         }
         // `.tlua`: the names its inline types use.
-        let inline = crate::tlua::type_name_uses(root);
-        let inline_generics = crate::tlua::generic_names(root);
+        let inline = if tlua { crate::tlua::type_name_uses(root) } else { Vec::new() };
+        let inline_generics = if tlua { crate::tlua::generic_names(root) } else { Vec::new() };
         for (range, n, parent) in inline {
             let n = n.as_str();
             if BUILTIN.contains(&n)

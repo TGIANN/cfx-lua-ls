@@ -448,6 +448,8 @@ impl Default for Context<'_> {
 /// The walk state the rules share.
 pub(crate) struct Linter<'a> {
     pub(crate) text: &'a str,
+    /// A `.tlua` file.
+    pub(crate) tlua: bool,
     pub(crate) root: SyntaxNode,
     pub(crate) names: &'a Names,
     pub(crate) ctx: &'a Context<'a>,
@@ -666,7 +668,7 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
 pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint> {
     let refs = names.refs.iter().map(|r| (r.range.start(), (r.target, r.access))).collect();
     let root = parse.syntax();
-    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
+    let mut l = Linter { text, tlua: parse.is_tlua(), root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);

@@ -49,7 +49,7 @@ const OPERATORS: &[&str] =
 
 pub(super) fn run(l: &mut Linter) {
     // `.tlua`: a function's own `): R` is checked as its `---@return` lines.
-    for body in l.root.descendants().filter(|n| n.kind() == FUNC_BODY).collect::<Vec<_>>() {
+    for body in l.root.descendants().filter(|n| l.tlua && n.kind() == FUNC_BODY).collect::<Vec<_>>() {
         if let Some(Tag::Return { rets, .. }) = crate::tlua::function_tags(&body).into_iter().find(|t| matches!(t, Tag::Return { .. })) {
             check_returns(l, &body, &rets, false);
         }

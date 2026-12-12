@@ -4135,7 +4135,7 @@ const OPAQUE_ENUM: &str = "<enum>";
 /// out (its type is not known).
 /// The `---@alias` and `---@enum` types a file declares, sorted by name.
 pub(crate) fn file_aliases(root: &SyntaxNode, text: &str) -> Vec<(String, T)> {
-    let own: Vec<(String, T)> = crate::tlua::type_aliases(root).into_iter().map(|(n, _, t)| (n, t)).collect();
+    let own: Vec<(String, T)> = if text.contains("type") { crate::tlua::type_aliases(root).into_iter().map(|(n, _, t)| (n, t)).collect() } else { Vec::new() };
     if own.is_empty() && !text.contains("@alias") && !text.contains("@enum") {
         return Vec::new();
     }
@@ -4537,7 +4537,8 @@ impl<'a> Infer<'a> {
     fn new(root: SyntaxNode, names: &'a Names, text: &'a str) -> Infer<'a> {
         // A class declared in several blocks of the file is one class.
         let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::new();
-        for c in crate::api::doc_classes(text).into_iter().chain(crate::tlua::interfaces(&root)) {
+        let interfaces = if text.contains("interface") { crate::tlua::interfaces(&root) } else { Vec::new() };
+        for c in crate::api::doc_classes(text).into_iter().chain(interfaces) {
             match classes.get_mut(&c.name) {
                 Some(have) => {
                     have.fields.extend(c.fields);
@@ -4554,7 +4555,7 @@ impl<'a> Infer<'a> {
         }
         let (mut aliases, mut alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        for (n, gens, t) in crate::tlua::type_aliases(&root) {
+        for (n, gens, t) in if text.contains("type") { crate::tlua::type_aliases(&root) } else { Vec::new() } {
             if !gens.is_empty() {
                 alias_generics.insert(n.clone(), gens);
             }
