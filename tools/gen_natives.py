@@ -59,6 +59,19 @@ RESULTS = {
 }
 
 
+# The `fun(...)` a native's function argument is called with (docs.fivem.net),
+# where the data only says `func`: (Lua name, argument) -> type.
+CALLBACKS = {
+    ("AddConvarChangeListener", "handler"): "fun(conVarName: string, reserved: any)",
+    ("AddStateBagChangeHandler", "handler"): "fun(bagName: string, key: string, value: any, reserved: integer, replicated: boolean)",
+    ("RegisterCommand", "handler"): "fun(source: integer, args: string[], rawCommand: string)",
+    ("RegisterConsoleListener", "listener"): "fun(channel: string, message: string)",
+    ("RegisterNuiCallback", "callback"): "fun(data: any, cb: fun(result: any))",
+    ("RegisterRawNuiCallback", "callback"): "fun(request: table, cb: fun(response: table))",
+    ("SetHttpHandler", "handler"): "fun(request: table, response: table)",
+}
+
+
 def load(folder, name):
     if folder:
         return json.loads((Path(folder) / name).read_text(encoding="utf-8"))
@@ -134,7 +147,8 @@ def render(n, ns, apiset):
     for p in args:
         # The single pointer is passed in as its start value (`_ii(x) --[[ may be optional ]]`).
         opt = "?" if single and p is args[-1] else ""
-        out.append(f"---@param {arg_name(p['name'])}{opt} {lua_type(p['type'], True, p['name'])}")
+        ty = CALLBACKS.get((name, arg_name(p['name'])), lua_type(p['type'], True, p['name']))
+        out.append(f"---@param {arg_name(p['name'])}{opt} {ty}")
     if rets:
         out.append("---@return " + ", ".join(rets))
     out.append(f"function {name}({', '.join(arg_name(p['name']) for p in args)}) end")

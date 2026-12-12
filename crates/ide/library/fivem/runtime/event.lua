@@ -16,6 +16,36 @@ exports = {}
 ---@param eventName string the name of the event.
 ---@param eventRoutine function the coroutine to trigger.
 ---@return EventHandler
+--- The events FiveM itself sends, with the arguments its documentation gives:
+---@overload fun(eventName: 'onResourceStart', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onResourceStarting', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onResourceStop', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onClientResourceStart', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onClientResourceStop', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onServerResourceStart', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'onServerResourceStop', eventRoutine: fun(resourceName: string)): EventHandler
+---@overload fun(eventName: 'gameEventTriggered', eventRoutine: fun(name: string, args: any[])): EventHandler
+---@overload fun(eventName: 'populationPedCreating', eventRoutine: fun(x: number, y: number, z: number, model: integer, overrideCalls: table)): EventHandler
+---@overload fun(eventName: 'mumbleConnected', eventRoutine: fun(address: string, isReconnecting: boolean)): EventHandler
+---@overload fun(eventName: 'mumbleDisconnected', eventRoutine: fun(address: string)): EventHandler
+---@overload fun(eventName: 'entityDamaged', eventRoutine: fun(victim: integer, culprit: integer, weapon: integer, baseDamage: number)): EventHandler
+---@overload fun(eventName: 'playerConnecting', eventRoutine: fun(name: string, setKickReason: fun(reason: string), deferrals: table)): EventHandler
+---@overload fun(eventName: 'playerDropped', eventRoutine: fun(reason: string, resourceName: string, clientDropReason: integer)): EventHandler
+---@overload fun(eventName: 'entityCreated', eventRoutine: fun(entity: integer)): EventHandler
+---@overload fun(eventName: 'entityCreating', eventRoutine: fun(entity: integer)): EventHandler
+---@overload fun(eventName: 'entityRemoved', eventRoutine: fun(entity: integer)): EventHandler
+---@overload fun(eventName: 'weaponDamageEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'explosionEvent', eventRoutine: fun(sender: integer, ev: table)): EventHandler
+---@overload fun(eventName: 'startProjectileEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'ptFxEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'giveWeaponEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'removeWeaponEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'removeAllWeaponsEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'clearPedTasksEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'fireEvent', eventRoutine: fun(sender: integer, data: table)): EventHandler
+---@overload fun(eventName: 'playerEnteredScope', eventRoutine: fun(data: table)): EventHandler
+---@overload fun(eventName: 'playerLeftScope', eventRoutine: fun(data: table)): EventHandler
+---@overload fun(eventName: 'rconCommand', eventRoutine: fun(commandName: string, args: string[])): EventHandler
 function AddEventHandler(eventName, eventRoutine) end
 
 ---@param eventData EventHandler the return value of AddEventHandler.

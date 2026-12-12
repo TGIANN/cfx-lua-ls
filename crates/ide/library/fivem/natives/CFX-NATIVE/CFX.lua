@@ -95,7 +95,7 @@ function AddBlipForRadius(posX, posY, posZ, radius) end
 ---*   **conVarName**: The ConVar that changed.
 ---*   **reserved**: Currently unused.
 ---@param conVarFilter string
----@param handler function
+---@param handler fun(conVarName: string, reserved: any)
 ---@return integer
 function AddConvarChangeListener(conVarFilter, handler) end
 
@@ -203,7 +203,7 @@ function AddReplaceTexture(origTxd, origTxn, newTxd, newTxn) end
 ---If bagName refers to a player, use [GET_PLAYER_FROM_STATE_BAG_NAME](#\_0xA56135E0) to get the player handle
 ---@param keyFilter string
 ---@param bagFilter string
----@param handler function
+---@param handler fun(bagName: string, key: string, value: any, reserved: integer, replicated: boolean)
 ---@return integer
 function AddStateBagChangeHandler(keyFilter, bagFilter, handler) end
 
@@ -5581,14 +5581,14 @@ function RegisterArchetypes(factory) end
 ---
 ---![](https://i.imgur.com/TaCnG09.png)
 ---@param commandName string
----@param handler function
+---@param handler fun(source: integer, args: string[], rawCommand: string)
 ---@param restricted boolean
 function RegisterCommand(commandName, handler, restricted) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x281B5448)  
 ---Registers a listener for console output messages.
----@param listener function
+---@param listener fun(channel: string, message: string)
 function RegisterConsoleListener(listener) end
 
 ---**`CFX` `client`**  
@@ -5622,7 +5622,7 @@ function RegisterKeyMapping(commandString, description, defaultMapper, defaultPa
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC59B980C)  
 ---This native does not have an official description.
 ---@param callbackType string
----@param callback function
+---@param callback fun(data: any, cb: fun(result: any))
 function RegisterNuiCallback(callbackType, callback) end
 
 ---**`CFX` `client`**  
@@ -5635,7 +5635,7 @@ function RegisterNuiCallbackType(callbackType) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA8AE9C2F)  
 ---This native does not have an official description.
 ---@param callbackType string
----@param callback function
+---@param callback fun(request: table, cb: fun(response: table))
 function RegisterRawNuiCallback(callbackType, callback) end
 
 ---**`CFX` `shared`**  
@@ -6658,7 +6658,7 @@ function SetHealthConfigWritheFromBulletThreshold(configName, newValue) end
 ---    *   **writeHead**: Sets the status code & headers of the response. Can be only called once and won't work if called after running other response functions.
 ---    *   **write**: Writes to the response body without sending it. Can be called multiple times.
 ---    *   **send**: Writes to the response body and then sends it along with the status code & headers, finishing the request.
----@param handler function
+---@param handler fun(request: table, response: table)
 function SetHttpHandler(handler) end
 
 ---**`CFX` `client`**  
