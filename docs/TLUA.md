@@ -57,8 +57,12 @@ local function buy(src: integer, item: Item, amount: integer): boolean
 end
 ```
 
+`shop.lua`, as built: the comment stays, the interface leaves lines 2-6 empty,
+and the marker line (see "Build") follows the last line. This pair is a test
+(`tlua_tests.rs`, `spec_example`).
+
 ```lua
--- shop.lua, as built (lines 2-6 are empty)
+-- shop.tlua
 
 
 
@@ -175,7 +179,15 @@ phase T1.
   parentheses:** `cb: (fun(): A, B)`. Without them `fun(): A, b: B` in a
   parameter list, or `local f: fun(): A, g = ...`, would read the next name as
   a second return. A function head has no such limit:
-  `function f(): A, B?`.
+  `function f(): A, B?`. `local f: fun(): A, B = g` therefore declares two
+  locals, `f` and `B`; LuaCATS writers write exactly this, so T3 reports a
+  local whose name looks like a type there, and `migrate` (T5) writes the
+  parentheses.
+- **Members need no separator.** In a table type and an interface body, `,`
+  and `;` between members are optional, one member per line as in a TypeScript
+  interface. A keyword names a member only right before its `:` (`end:
+  number`). A token that starts no member ends the body, so an unclosed `{`
+  reports once.
 - **Backticks.** In a type, the CfxLua hash string `` `T` `` (`HASH_STRING`) is
   read as the LuaCATS generic capture `` `T` ``.
 - **A return type ends** at the first token that cannot continue a type. A `(`
@@ -210,12 +222,20 @@ phase T1 proves the rest.
 - A file with a syntax error, or under the strict profile a type error, is not
   written: the old `.lua` stays and the build exits non-zero.
 - Type-only statements (`type`, `interface`, later `declare`) become empty
-  lines. Doc comments are kept.
+  lines. Comments are kept, those directly above such a statement too (a
+  licence header is never lost); comments inside a type go with it.
+- `build` re-parses what it wrote as CfxLua and writes nothing if that fails,
+  so a fault of the build never reaches FiveM.
+- `build` reads the file as Lua 5.4 by default; `--lua 5.5` for GTA V Enhanced.
+  From T2 the editor's `runtime.version` setting is the one source, and
+  `build` reads it too.
 - A marker comment `-- built from x.tlua by cfx-lua-ls` is appended after the
   last line (no line moves). `build` refuses to overwrite an `x.lua` that lacks
-  it, so a hand-written file next to a new `.tlua` is never lost. The
+  it, so a hand-written file next to a new `.tlua` is never lost. From T2 the
   workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
-  not counted twice.
+  not counted twice (in T1 `check` still reads the built file).
+- `watch` polls the modification times of the `.tlua` files under its paths
+  every 300 ms; point it at a resource, not a whole server.
 - Phase T5: a `---@meta` file next to the build output, so plain `.lua`
   resources see the types of a `.tlua` resource's exports and globals (the
   `.d.ts` of `.tlua`).

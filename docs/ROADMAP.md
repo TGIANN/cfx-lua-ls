@@ -790,9 +790,11 @@ error ("invalid UTF-8 code").
     build` / `watch` (2026-12-12).
     - Check: superset, every `.lua` of corpora A-E (15,873 files) read as
       `.tlua` gives the same tree and errors and builds to itself: 0
-      differences. Erasure fixtures (`tlua_tests.rs`) compare the built file's
-      tree with the source's minus the type nodes, line of every token
-      included.
+      differences. The build at scale: `: any` after every local name,
+      parameter and parameter list of the 15,690 files without errors
+      (377,226 annotations) builds back to each file: 0 differences. Erasure
+      fixtures (`tlua_tests.rs`) compare the built file's tree with the
+      source's minus the type nodes, line of every token included.
 
 ## Open gaps
 
