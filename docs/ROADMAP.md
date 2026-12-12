@@ -829,7 +829,13 @@ error ("invalid UTF-8 code").
       large file exhausted the shared one: ox_inventory lost 16
       `inject-field`). Corpora A-E against the build before: 7 more
       warnings, all of them LuaLS's too (`ox_target` x6, `npc-life`
-      `noGain`); time +3 % on A, +6 % on D.
+      `noGain`); time +3 % on A, +6 % on D, +10 % on `ox_inventory`.
+      With `--strict`: 34 more over A-E, none removed: the strict union
+      rule (a field some members lack, `menuv` `Menu|string` narrowed by its
+      own `Typeof`), `any?` into a class field of another file, and
+      declared types the code does not keep (`tgiann-nails` `NailsZone?`
+      into `NailsZone`, `ox_lib` a function into `__index: table`): what
+      files without a computed write got before.
 
 ## Open gaps
 
@@ -842,6 +848,13 @@ error ("invalid UTF-8 code").
   silent on it too. Found 2026-12-12 while specifying `.tlua`. `.tlua` does
   not have it (a function's own annotations type it); `.lua` keeps it, to be
   fixed at the end.
+
+- In a large file `undefined-field` stops where the flow budget runs out
+  (`FLOW_BUDGET`, shared by the file's field reads): a typo on a documented
+  class at the top of `ox_inventory/modules/inventory/server.lua` (2,764
+  lines) is reported, the same at its end is not. LuaLS has no budget. A
+  budget per read (or per function) instead of per file would check the
+  whole file; measure the corpora's time first. Found 2026-12-12.
 
 - `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
   true`, with `Conv` not declaring `noGain`, gives nothing; LuaLS gives

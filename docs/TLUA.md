@@ -290,10 +290,10 @@ and D. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.
 Gate run after each step: every error-free `.lua` of corpus D copied as
 `.tlua` with `: any` on every local and parameter and `: ...` on every
 function gives the plain copy's diagnostics except what `any` silences
-(6,569 against 6,537: 34 type diagnostics gone, 2 added by an engine bug in
-field-write narrowing that a `---@param x any` in `.lua` shows too). The
-editor features over the same copy (`gate` example, 9,981 files): no panic,
-no bad range.
+(4,786 files; 6,570 against 6,538: 34 type diagnostics gone, 2 added by an
+engine bug in field-write narrowing that a `---@param x any` in `.lua` shows
+too). The editor features over the same copy (`gate` example, 9,981 files):
+no panic, no bad range.
 
 ### Strict profile (phase T3)
 
