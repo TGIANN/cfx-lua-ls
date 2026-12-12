@@ -355,6 +355,24 @@ fn formatting_the_whole_document() {
 }
 
 #[test]
+fn tlua_documents() {
+    const TLUA: &str = "file:///c%3A/res/client.tlua";
+    let (mut c, handle) = Client::start(json!({}));
+    let text = "local function buy(item: string, n: integer): boolean return #item > n end\nlocal ok: boolean = buy('a', 'two')\n";
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": TLUA, "languageId": "tlua", "version": 1, "text": text } }));
+    let d = c.diagnostics();
+    let codes: Vec<&str> = d["diagnostics"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    // No syntax error; the inline types are checked.
+    assert!(codes.contains(&"param-type-mismatch") && codes.iter().all(|c| !c.starts_with("miss") && !c.starts_with("unexpect")), "{d}");
+    let h = c.request("textDocument/hover", json!({ "textDocument": { "uri": TLUA }, "position": { "line": 1, "character": 22 } }));
+    assert!(h.to_string().contains("item: string"), "{h}");
+    // The formatter does not know inline types: it stays off.
+    let res = c.request("textDocument/formatting", json!({ "textDocument": { "uri": TLUA }, "options": OPTIONS() }));
+    assert_eq!(res, Value::Null);
+    c.shutdown(handle);
+}
+
+#[test]
 fn formatting_a_range() {
     let (mut c, handle) = Client::start(json!({}));
     open(&c, URI, "local  a=1\nlocal  b=2\nlocal  c=3");

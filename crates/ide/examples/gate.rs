@@ -23,7 +23,7 @@
 
 use cfx_lua_ide::{
     DeclKind, DocumentSymbol, Target, TextRange, TextSize, complete, document_symbols, field_references, folding_ranges, hover, is_escrow,
-    names, parse, selection_ranges, semantic_tokens, signature_help, FileCtx,
+    names, selection_ranges, semantic_tokens, signature_help, FileCtx,
 };
 use cfx_lua_ide::library::Game;
 use cfx_lua_ide::manifest::FileSide;
@@ -38,7 +38,7 @@ fn collect(path: &Path, out: &mut Vec<PathBuf>) {
             if !matches!(entry.file_name().to_str(), Some("node_modules" | ".git" | "stream")) {
                 collect(&p, out);
             }
-        } else if p.extension().is_some_and(|e| e == "lua") {
+        } else if p.extension().is_some_and(|e| e == "lua" || e == "tlua") {
             out.push(p);
         }
     }
@@ -104,7 +104,7 @@ fn main() {
             continue;
         }
         checked += 1;
-        let p = parse(&text);
+        let p = cfx_lua_ide::parse_file(path, &text);
         let t = Instant::now();
         let syms = document_symbols(&p, &text);
         spent += t.elapsed();
@@ -273,7 +273,7 @@ fn main() {
     let mut warm = (Duration::ZERO, String::new());
     for (_, path, i) in &ws_top {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
-        let p = parse(&text);
+        let p = cfx_lua_ide::parse_file(path, &text);
         let n = names(&p, &text);
         let info = ws.info(path);
         let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
