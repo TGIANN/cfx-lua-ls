@@ -2249,6 +2249,22 @@ Fields.number('z')
     }
 
     #[test]
+    fn a_module_the_resource_loads_has_its_shared_imports() {
+        let root = std::env::temp_dir().join(format!("cfx-wsmodimport-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { '@ox_lib/init.lua' }\nclient_script 'client/main.lua'\nfiles { 'client/api.lua' }\n");
+        write(&root, "app/client/main.lua", "local api = lib.load('client.api')\nprint(api)\n");
+        let text = "if Zones then print(Zones[1]) end\nreturn {}\n";
+        write(&root, "app/client/api.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lints = lint_file(&ws, &root.join("app/client/api.lua"), &p, text, &n, &LintConfig::default());
+        assert!(!lints.iter().any(|l| l.code == "undefined-global"), "{lints:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn global_fields_other_files_set_to_literals() {
         let root = std::env::temp_dir().join(format!("cfx-wsglobalfields-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

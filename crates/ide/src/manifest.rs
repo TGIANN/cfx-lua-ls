@@ -228,7 +228,10 @@ impl Manifest {
             FileSide::Client => shared || has(&self.client),
             FileSide::Server => shared || has(&self.server),
             FileSide::Shared => shared || (has(&self.client) && has(&self.server)),
-            FileSide::Unknown => false,
+            // A module the resource loads itself (`files`, then `lib.load` /
+            // `require`) runs in a Lua state of the resource: every one has
+            // what the shared list imports.
+            FileSide::Unknown => shared,
         }
     }
 }
