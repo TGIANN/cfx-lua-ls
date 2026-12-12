@@ -776,6 +776,12 @@ impl Builder<'_> {
             nui: Vec::new(),
         });
         self.funcs.insert(body.text_range().start(), i);
+        // `.tlua`: a function's own annotations type it wherever it is (an
+        // export, a handler, a table field); a doc block read later adds to them.
+        let inline = crate::tlua::function_tags(body);
+        if !inline.is_empty() {
+            self.func_tags(i, &inline);
+        }
         i
     }
 
@@ -1128,7 +1134,7 @@ impl Builder<'_> {
                     && let Some(body) = v.children().find(|c| c.kind() == FUNC_BODY)
                 {
                     let f = self.func(&body, false, v.text_range().start());
-                    let tags = self.stat_tags(n);
+                    let tags = crate::tlua::with_body(self.stat_tags(n), &body);
                     self.func_tags(f, &tags);
                 }
             }
@@ -1982,8 +1988,12 @@ fn finish(mut b: Builder) -> FileApi {
     b.api.classes = doc_classes(b.text);
     b.api.doc_names = doc_type_names(b.text);
     // `.tlua`: `interface` and `type`.
-    b.api.classes.extend(crate::tlua::interfaces(&b.root));
-    b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
+    if b.text.contains("interface") {
+        b.api.classes.extend(crate::tlua::interfaces(&b.root));
+    }
+    if b.text.contains("type") {
+        b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
+    }
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
     b.api.funcs.shrink_to_fit();
     let mut inner: Vec<(u32, Ref)> = b.inner.drain().collect();
