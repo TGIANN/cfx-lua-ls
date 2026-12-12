@@ -2398,9 +2398,11 @@ reg(function(source, args)
     args = table.concat(args, ' ')
 end)
 "#;
-    // LuaLS: the parameter takes any value; strict (and `.tlua`) holds it to `string[]`.
+    // LuaLS: the parameter takes any value, with `cfx.strict` too; `.tlua` holds it to `string[]`.
     let base = LintConfig::default();
     assert!(codes_of(&checked_as("a.lua", src, &base, FileSide::Shared), "cast-local-type").is_empty());
+    let strict = LintConfig { strict: true, ..Default::default() };
+    assert!(codes_of(&checked_as("a.lua", src, &strict, FileSide::Shared), "cast-local-type").is_empty());
     assert_eq!(codes_of(&checked_as("a.tlua", src, &base, FileSide::Shared), "cast-local-type"), ["args"]);
 }
 

@@ -282,6 +282,8 @@ struct Infer<'a> {
     unchecked_index: Cell<bool>,
     /// `cfx.strict`: see `LintConfig::strict`.
     ts_strict: Cell<bool>,
+    /// The `.tlua` strict profile (`LintConfig::tlua_profile`).
+    tlua: Cell<bool>,
     /// The file's side, for a plugin's callback types (`with_side`).
     side: Cell<crate::manifest::FileSide>,
     /// Locals whose unseen writes are being worked out: a write reading the
@@ -751,6 +753,7 @@ impl<'a> FileTypes<'a> {
         self.inf.table_shape.set(c.check_table_shape);
         self.inf.unchecked_index.set(c.unchecked_index);
         self.inf.ts_strict.set(c.strict);
+        self.inf.tlua.set(c.tlua_profile);
         *self.inf.special.borrow_mut() = c.special.clone();
         self
     }
@@ -3573,12 +3576,13 @@ impl<'a> FileTypes<'a> {
                         }
                     } else if decl.kind != DeclKind::Param {
                         continue;
-                    } else if !inf.ts_strict.get()
+                    } else if !inf.tlua.get()
                         && inf.root.covering_element(decl.range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
                     {
                         // LuaLS: a parameter typed only by the `fun(...)` its
                         // function is passed as takes any value (`args =
-                        // table.concat(args)`); strict holds it to that type (TS).
+                        // table.concat(args)`, a common Lua idiom, so with
+                        // `cfx.strict` too); `.tlua` holds it to that type (TS).
                         continue;
                     }
                     let want = inf.decl_type(d);
@@ -4616,6 +4620,7 @@ impl<'a> Infer<'a> {
             table_shape: Cell::new(false),
             unchecked_index: Cell::new(false),
             ts_strict: Cell::new(false),
+            tlua: Cell::new(false),
             side: Cell::new(crate::manifest::FileSide::Unknown),
             widening: RefCell::new(Vec::new()),
             decls: RefCell::default(),

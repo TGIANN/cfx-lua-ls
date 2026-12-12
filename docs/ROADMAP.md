@@ -858,7 +858,7 @@ error ("invalid UTF-8 code").
       binary: `---@param` above a function in a table field wins over the
       field type of the table's class (a subclass parameter gave false
       `undefined-field`); a parameter typed only by its context takes any
-      value in plain `.lua` (no `cast-local-type`).
+      value in plain `.lua` (no `cast-local-type`), with `cfx.strict` too.
     - Generics of another file (2026-12-12, LuaLS's behaviour, checked
       with the reference binary): a `---@generic T` of another file's
       function reaches the caller as `<T>` and binds from the arguments
@@ -869,6 +869,23 @@ error ("invalid UTF-8 code").
       unchanged, D 3 warnings more, all LuaLS's too (`tgiann-okey` passes
       `"info"` where its own doc says `"primary"|"success"|"error"`); time
       unchanged (D 16-18 s, before and after).
+    - With `cfx.strict`, against the build before T3, over A-E: 337
+      `no-unknown` gone (locals a callback's context now types), 25 added:
+      12 `assign-type-mismatch` / `param-type-mismatch` of strict nil
+      (`nil|integer` into `integer`, a value now typed from its callback),
+      6 `undefined-field` of the strict union rule (`menuv`'s `t: Menu|string`
+      now bound from the field's own `---@param`), the rest as in default
+      mode. Default mode: 6 more over A-E, each LuaLS's (`tgiann-okey` x3,
+      `tgiann-supplyruns`) or LuaLS's rule (`tgiann-core` writes `'info'`
+      into a parameter its doc types `"primary"|"success"|"error"`; an old
+      `tgiann-ped-scale` passes a `RegisterCommand` argument, a string,
+      where a number is documented).
+    - The FiveM event overloads and native callback types were checked
+      against docs.fivem.net (event pages, `natives_cfx.json` descriptions
+      and examples); events and natives the docs do not give were left
+      out (`explosionEvent` and four other OneSync events,
+      `RegisterConsoleListener`, `RegisterRawNuiCallback`), and the
+      deprecated `rconCommand`.
 
 ## Open gaps
 

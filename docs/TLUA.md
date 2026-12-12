@@ -340,14 +340,15 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   `fun(...)` (optional or in a union with non-functions too: `hud?:
   fun(st)`, `__index: table|fun(t, k)`); a library function's `---@param`, or
   the `---@overload` its arguments pick, so `AddEventHandler` has one
-  overload per FiveM event (`onResourceStop`, `playerDropped`,
-  `entityRemoved`, `gameEventTriggered`, ...) and other names keep the plain
-  signature; a library generic, bound by the other arguments
+  overload per event of docs.fivem.net's event list (`onResourceStop`,
+  `playerDropped`, `entityRemoved`, `gameEventTriggered`, ...; checked
+  against the docs, events the docs do not list left out) and other names
+  keep the plain signature; a library generic, bound by the other arguments
   (`table.sort(list, function(a, b))` with `list: Foo[]`); the callbacks of
-  natives the generator types (`CALLBACKS` in `tools/gen_natives.py`:
-  `RegisterCommand`, `AddStateBagChangeHandler`, `RegisterNuiCallback`,
-  `AddConvarChangeListener`, `RegisterConsoleListener`, `SetHttpHandler`,
-  `RegisterRawNuiCallback`); and a plugin's (`Plugin::callback_type`: ox_lib's
+  natives the generator types (`CALLBACKS` in `tools/gen_natives.py`, each
+  from the native's description or example: `RegisterCommand`,
+  `AddStateBagChangeHandler`, `RegisterNuiCallback`,
+  `AddConvarChangeListener`, `SetHttpHandler`); and a plugin's (`Plugin::callback_type`: ox_lib's
   `lib.callback.register`, whose handler takes `source: integer` on the
   server, and `lib.onCache`). A `fun(t, k)` that names parameters without
   types gives them `any`; an untyped `...` gives nothing, so the arguments of
@@ -356,8 +357,10 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   `declare event`).
 - A parameter typed only by its context and then written another type
   (`args = table.concat(args, ' ')` in a `RegisterCommand` handler) is a
-  `cast-local-type` error under the profile (and with `cfx.strict`), as in
-  TypeScript; plain `.lua` is silent there, as LuaLS is.
+  `cast-local-type` error under the profile, as in TypeScript; plain `.lua`
+  is silent there, as LuaLS is, with `cfx.strict` too (a common Lua idiom:
+  15 such writes over corpora A-E, ox_lib's `response = json.decode(response)`
+  among them).
 - Hover and inlay hints do not know a file's side yet: there a server
   `lib.callback.register` handler's `source` shows untyped (less, not
   wrong).

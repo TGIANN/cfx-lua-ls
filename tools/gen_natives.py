@@ -59,15 +59,15 @@ RESULTS = {
 }
 
 
-# The `fun(...)` a native's function argument is called with (docs.fivem.net),
-# where the data only says `func`: (Lua name, argument) -> type.
+# The `fun(...)` a native's function argument is called with, where the data
+# only says `func`: (Lua name, argument) -> type. Each from the native's own
+# description or example in natives_cfx.json, or the NUI callbacks guide of
+# docs.fivem.net (RegisterNuiCallback).
 CALLBACKS = {
     ("AddConvarChangeListener", "handler"): "fun(conVarName: string, reserved: any)",
     ("AddStateBagChangeHandler", "handler"): "fun(bagName: string, key: string, value: any, reserved: integer, replicated: boolean)",
     ("RegisterCommand", "handler"): "fun(source: integer, args: string[], rawCommand: string)",
-    ("RegisterConsoleListener", "listener"): "fun(channel: string, message: string)",
     ("RegisterNuiCallback", "callback"): "fun(data: any, cb: fun(result: any))",
-    ("RegisterRawNuiCallback", "callback"): "fun(request: table, cb: fun(response: table))",
     ("SetHttpHandler", "handler"): "fun(request: table, response: table)",
 }
 

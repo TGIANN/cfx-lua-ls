@@ -5588,7 +5588,7 @@ function RegisterCommand(commandName, handler, restricted) end
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x281B5448)  
 ---Registers a listener for console output messages.
----@param listener fun(channel: string, message: string)
+---@param listener function
 function RegisterConsoleListener(listener) end
 
 ---**`CFX` `client`**  
@@ -5635,7 +5635,7 @@ function RegisterNuiCallbackType(callbackType) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA8AE9C2F)  
 ---This native does not have an official description.
 ---@param callbackType string
----@param callback fun(request: table, cb: fun(response: table))
+---@param callback function
 function RegisterRawNuiCallback(callbackType, callback) end
 
 ---**`CFX` `shared`**  
