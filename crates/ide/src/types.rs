@@ -175,6 +175,16 @@ fn union(parts: Vec<T>) -> T {
             p => add(&mut out, p),
         }
     }
+    // `true|false` is `boolean` (as LuaLS shows it).
+    if let Some(t) = out.iter().position(|p| matches!(p, T::Bool(true)))
+        && let Some(f) = out.iter().position(|p| matches!(p, T::Bool(false)))
+    {
+        out[t.min(f)] = name("boolean");
+        out.remove(t.max(f));
+        if out.iter().filter(|p| is(p, "boolean")).count() > 1 {
+            out.remove(out.iter().rposition(|p| is(p, "boolean")).unwrap_or_default());
+        }
+    }
     if optional && out.len() == 2 && let Some(i) = out.iter().position(|t| is(t, "nil")) {
         out.remove(i);
         return T::Optional(Box::new(out.remove(0)));
@@ -5921,11 +5931,9 @@ impl<'a> Infer<'a> {
             let e = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent())?;
             let t = self.assigned_value(&e)?;
             // `x = false` leaves `false`, not `boolean`: `if x then` after it
-            // does not run (as in LuaLS).
-            if is(&t, "boolean")
-                && let Some(b @ T::Bool(_)) = self.write_value(&e).as_ref().and_then(literal_type)
-            {
-                return Some(b);
+            // does not run (as in LuaLS, which still shows `x = true` as `boolean`).
+            if is(&t, "boolean") && self.write_value(&e).as_ref().and_then(literal_type) == Some(T::Bool(false)) {
+                return Some(T::Bool(false));
             }
             Some(t)
         };
