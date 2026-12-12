@@ -74,6 +74,9 @@ cargo run -p cfx-lua-syntax --example dump -- file.lua
 cargo run --release -p cfx-lua-syntax --example tlua_superset -- <corpus A> <corpus B> ...
 # `.tlua` build (docs/TLUA.md)
 target/release/cfx-lua-ls build <folder>
+# `.tlua` engine gate: `check` a copy of corpus D, run this on it, `check` again; the diagnostics
+# match (line and code) but for what `any` silences. `.lua` output of A and D must stay byte-identical.
+cargo run --release -p cfx-lua-syntax --example tlua_typed_copy -- <copy of corpus D>
 # formatter against LuaLS's own; LuaLS is not idempotent, so each side's second run is compared too
 cargo run --release -p cfx-lua-fmt --example corpus -- list <tmp>/list.txt <corpus A>
 ref/luals-bin/bin/lua-language-server.exe tools/luals_format.lua <tmp>/list.txt <tmp>/luals
