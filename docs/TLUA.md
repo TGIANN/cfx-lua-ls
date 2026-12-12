@@ -322,21 +322,22 @@ syntax is decided in T4.
 | T4 | `declare event` / `state` / `export` | rule tests, trial set run |
 | T5 | `---@meta` emit, `migrate`, VS Code grammar, formatter | migration check, formatter corpus check |
 
+## Decisions (owner, 2026-12-12)
+
+- **Interfaces work as in TypeScript.** `interface` is exact; a method is
+  declared in the interface and its definition (`function Shop:buy`) is
+  checked against it. A method the interface lacks is an error.
+- **Untyped Lua is usable.** A value from Lua code with no `---@` type
+  (framework code, other resources, plain `.lua` files) is `any` under the
+  strict profile: it can be passed and assigned anywhere, as TypeScript treats
+  untyped JavaScript. Without this a `.tlua` file could not work with the plain
+  Lua around it.
+- **Strict can be turned off** per project (configuration) and per file.
+- **`---@diagnostic` silences strict errors**, as it silences any other
+  diagnostic.
+
 ## Open decisions (owner)
 
-- **Exact interfaces cost writing.** With `interface` exact, every method is
-  written twice: once in the interface, once as `function Shop:buy`. Today's
-  `---@class` above `local Shop = {}` learns its methods from their
-  definitions (2,241 classes in the pack). Choices: exact only (TypeScript's
-  way, strictest); or a `class` form whose methods are read from the
-  definitions that follow (less writing, a typo in a method name is then a new
-  method, not an error).
-- **A gradual path.** The strict profile turns an untyped file renamed to
-  `.tlua` into build errors. To decide: a per-file or per-project switch to
-  turn strict off; whether `---@diagnostic disable` silences strict errors;
-  and whether values from undocumented Lua (framework code with no `---@`) are
-  assignable to anything, as TypeScript treats untyped JavaScript as `any`.
-  Without that, every call into undocumented framework code is an error.
 - Do tgiann scripts ship `.tlua` sources? Files customers edit (`config.lua`,
   `editable.lua`) stay `.lua` either way.
 - Escrow: `.tlua` sources excluded from the Portal upload, or listed in
