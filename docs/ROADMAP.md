@@ -850,12 +850,14 @@ error ("invalid UTF-8 code").
     `---@diagnostic expect-error` with `unused-expect-error`, run on all of a
     file's diagnostics (`expect_errors` in `lint_file`); `build` / `watch`
     stop on strict errors, checked against the path's server
-    (`server.cfg`) or `--root`, and print the silenced count; `runtime.version`
-    read by `build`. Next: interface rules (methods checked against the
+    (`server.cfg`) or `--root` with the settings of the nearest
+    `.luarc.json`, and print the silenced count; `runtime.version` read by
+    `build`; `watch` builds every `.tlua` again on any change under its
+    paths (`.lua` too). Next: interface rules (methods checked against the
     interface, excess properties on interface values).
     - Check: `expect_error_silences_the_next_line` (used, other code, stale),
       `strict_errors_stop_the_build` (server root, `@dep` file, silenced
-      count, `nostrict`); a trial copy built against esx_test gives the
+      count, `nostrict`), `watch_rebuilds_what_another_file_breaks_and_mends`; a trial copy built against esx_test gives the
       2 findings of the full-server check, in 2.4 s.
     - Check: rule tests with negative cases (`tlua_strict_profile`,
       `tlua_implicit_any`, `tlua_context_types_callbacks`); trial run 31 to
@@ -885,8 +887,9 @@ error ("invalid UTF-8 code").
       mode. Default mode: 6 more over A-E, each LuaLS's (`tgiann-okey` x3,
       `tgiann-supplyruns`) or LuaLS's rule (`tgiann-core` writes `'info'`
       into a parameter its doc types `"primary"|"success"|"error"`; an old
-      `tgiann-ped-scale` passes a `RegisterCommand` argument, a string,
-      where a number is documented).
+      `tgiann-ped-scale` passes `playerJoining`'s first argument, a string
+      on docs.fivem.net, where its doc takes a number; the new version
+      silences that line).
     - The FiveM event overloads and native callback types were checked
       against docs.fivem.net (event pages, `natives_cfx.json` descriptions
       and examples); events and natives the docs do not give were left

@@ -230,10 +230,12 @@ phase T1 proves the rest.
   `resources` folder next to the nearest `server.cfg` above it, so
   `@ox_lib/init.lua` and other resources' files resolve. `--root <folder>`
   (repeatable) names it instead; a path outside every root is read as a root
-  of its own. The build prints how many strict errors each file's
-  `---@diagnostic` lines silence. `watch` loads the index once and updates it
-  with every file it builds; a change to another resource's `.lua` while it
-  runs is seen after a restart.
+  of its own. The settings are those of the nearest `.luarc.json` above the
+  first path, as the editor reads them. The build prints how many strict
+  errors each file's `---@diagnostic` lines silence. `watch` keeps the index:
+  on any change under its paths (a `.tlua`, or a `.lua` that is no build) it
+  updates it and builds every `.tlua` again, as one file's types can break or
+  mend another's; a change in another resource is seen after a restart.
 - Type-only statements (`type`, `interface`, later `declare`) become empty
   lines. Comments are kept, those directly above such a statement too (a
   licence header is never lost); comments inside a type go with it.
@@ -246,7 +248,7 @@ phase T1 proves the rest.
   it, so a hand-written file next to a new `.tlua` is never lost. From T2 the
   workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
   not counted twice (in T1 `check` still reads the built file).
-- `watch` polls the modification times of the `.tlua` files under its paths
+- `watch` polls the modification times of the `.tlua` and `.lua` files under its paths
   every 300 ms; point it at a resource, not a whole server.
 - Phase T6: a `---@meta` file next to the build output, so plain `.lua`
   resources see the types of a `.tlua` resource's exports and globals (the
