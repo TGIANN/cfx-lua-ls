@@ -813,9 +813,10 @@ error ("invalid UTF-8 code").
       `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and 9.8 s
       after, with a spread of 2 s on a busy machine: to measure again on a
       quiet one.
-    - For T3: `undefined-field` misses a typo on a value from `pairs` over a
-      `table<K, Interface>` and on a parameter narrowed by `type(a) ~=
-      'table'`; the same code with `---@class` in `.lua` misses it too.
+    - Trials: `tgiann-exit-sleeping` too (branch `tlua-trial`, not pushed):
+      the same code built, no diagnostics; of 7 injected errors the `.tlua`
+      and the `---@` `.lua` catch the same 4. The 3 missed are two open
+      gaps below (computed writes, field writes).
 
 ## Open gaps
 
@@ -828,6 +829,21 @@ error ("invalid UTF-8 code").
   silent on it too. Found 2026-12-12 while specifying `.tlua`. `.tlua` does
   not have it (a function's own annotations type it); `.lua` keeps it, to be
   fixed at the end.
+
+- One computed write anywhere in a file (`t[k] = v`, any table) turns off
+  `undefined-field` on class and shape types for the whole file
+  (`types.rs` `undefined_fields`, `if computed { continue; }`): `---@param
+  rec Rec` then `rec.ceil` is silent once the file has `local t = {} t[1] =
+  {}`. LuaLS reports it (checked with the reference binary). Most FiveM
+  files have such a write: the `heigth` / `wieght` typos of the
+  `tgiann-ped-scale` trial were missed for this reason, and 2 of the 3
+  missed in `tgiann-exit-sleeping`. A computed write should hide a field
+  only on values it may write to; the flow-budget guard (only doc-typed
+  values when there is one) can stay. Found 2026-12-12.
+
+- A field write is not checked against its declared type: `rec.gen = 'new'`
+  with `gen: integer` (`---@field` or an interface member) gives nothing;
+  LuaLS gives `assign-type-mismatch`. Found 2026-12-12.
 
 - A field written in one branch keeps that value's type after another branch
   writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
