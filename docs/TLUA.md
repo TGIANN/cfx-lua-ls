@@ -1,7 +1,10 @@
 # Typed CfxLua (`.tlua`)
 
-Status: T0 (this spec) reviewed and T1 (parser, `build`, `watch`) built,
-2026-12-12. The language server does not read `.tlua` yet (T2).
+Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) built and T2
+checking built, 2026-12-12: `check` and the language server read `.tlua` and
+check its inline types as they check `---@` comments. Open in T2: editor
+features on the type names of annotations (hover, references, rename,
+completion, colours). Next: T3.
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -259,16 +262,36 @@ checking that was considered and rejected:
   argument case). That is exactly where event handlers and callbacks are
   typed.
 
-So phase T2 adds a seam: a per-file source of doc tags. For `.lua` it is
-today's comment scan; for `.tlua` it is the comment scan plus the lowered
-tags. The call sites above move to it one by one, each with its tests green.
+What T2 built (`crates/ide/src/tlua.rs`): the seam sits at the few producers
+the readers share, not at each reader.
 
-T2 also owns the parameters of function expressions. Today they get a type
-only from context: passed for a `---@param cb fun(p: Bar)`, `p` hovers as
-`Bar`, but `undefined-field` stays silent on `p.y`, where it fires for a
-documented `local function`. The lowered tags give such parameters a declared
-type; the rules that read parameter types must then see it. Fixing the
-comment binding for `.lua` comes out of the same work.
+- A type node lowers to the `DocType` the same type in a `---@type` comment
+  gives (tested type by type against the comment parser).
+- A statement's tags (`types::stat_tags`, the index's `Builder::stat_tags`)
+  are its comment tags with its inline ones; an inline type wins over a
+  comment's for the same local, parameter or return list, and the comment's
+  description stays.
+- A function's own annotations type it wherever it is: a callback in a call
+  is checked, which `---@param` comments above a call cannot do (see the
+  ROADMAP's open gaps).
+- `interface` is a class `---@class (exact)` declares, `type` an alias; other
+  files see them as they see comment classes. Inline return types get the
+  `---@return` checks (`return-type-mismatch`, `missing-return`, ...), type
+  names `undefined-doc-name` with "did you mean", `x as T` is a `T`.
+- `local a, b: T`: `---@type` lists locals in order, so the lowered tag takes
+  the typed locals up to the first one without a type; a typed local after
+  an untyped one is not typed yet (T3 reports it).
+- Off for `.tlua` until T6: formatting, `codestyle-check`, `check --fix`, the
+  "add `---@param` / `---@class`" code actions; editors colour it as Lua.
+
+`.lua` is unchanged by T2: `check` gives byte-identical output on corpora A
+and D. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.
+
+Gate run after each step: every error-free `.lua` of corpus D copied as
+`.tlua` with `: any` on every local and parameter gives the plain copy's
+diagnostics except what `any` silences (6,569 against 6,538: 33 type
+diagnostics gone, 2 added by an engine bug in field-write narrowing that a
+`---@param x any` in `.lua` shows too).
 
 ### Strict profile (phase T3)
 

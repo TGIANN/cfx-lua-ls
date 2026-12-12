@@ -795,6 +795,17 @@ error ("invalid UTF-8 code").
       (377,226 annotations) builds back to each file: 0 differences. Erasure
       fixtures (`tlua_tests.rs`) compare the built file's tree with the
       source's minus the type nodes, line of every token included.
+  - [~] T2: `check` and the language server read `.tlua` (`x.tlua` takes the
+    manifest entry of `x.lua`, the built `.lua` is not indexed); inline types
+    lower to the tags `---@` comments give (2026-12-12). Left: hover,
+    references, rename, completion and colours on annotation type names.
+    - Check: `.lua` output of corpora A and D byte-identical; corpus D as
+      typed `.tlua` gives the plain diagnostics but for what `any` silences;
+      trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its
+      repo, not pushed) checks clean and builds to the same code.
+    - For T3: `undefined-field` misses a typo on a value from `pairs` over a
+      `table<K, Interface>` and on a parameter narrowed by `type(a) ~=
+      'table'`; the same code with `---@class` in `.lua` misses it too.
 
 ## Open gaps
 
@@ -804,8 +815,15 @@ error ("invalid UTF-8 code").
   above a `local function` does; hover shows only the fields the body reads).
   LuaLS binds the call argument case. A parameter typed from context
   (`---@param cb fun(p: Bar)`) hovers as `Bar` but `undefined-field` stays
-  silent on it too. Found 2026-12-12 while specifying `.tlua`; its phase T2
-  needs declared types on these parameters and fixes both (`docs/TLUA.md`).
+  silent on it too. Found 2026-12-12 while specifying `.tlua`. `.tlua` does
+  not have it (a function's own annotations type it); `.lua` keeps it, to be
+  fixed at the end.
+
+- A field written in one branch keeps that value's type after another branch
+  writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
+  tonumber(d.v) f(d.v) end` with `---@param d any` reports `true|number`
+  passed where `integer?` is wanted (`param-type-mismatch`). Found
+  2026-12-12 by the `.tlua` gate (`tgiann-policealert`, `personalList.lua`).
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),
