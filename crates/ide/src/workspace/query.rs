@@ -871,32 +871,29 @@ impl<'a> Q<'a> {
         }
         let mut todo = vec![name.to_string()];
         let mut seen = HashSet::new();
+        let mut sides = Vec::new();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 32 {
                 continue;
             }
             for (def, file) in self.class_defs(&c, res) {
                 let fcx = file.map_or_else(|| cx.clone(), |f| self.cx_of(f, cx.side));
+                if !def.fields.is_empty() {
+                    sides.push(fcx.side);
+                }
                 out.extend(def.fields.iter().filter(|f| f.name == field).map(|f| (f.ty.clone(), fcx.clone())));
                 todo.extend(def.parents.iter().cloned());
             }
         }
-        // A field a server file and a client file both declare (a library whose
-        // `getJob` takes the player on the server only): the side asking.
-        let other = match cx.side {
-            FileSide::Server => FileSide::Client,
-            FileSide::Client => FileSide::Server,
-            _ => return out,
-        };
-        if out.iter().any(|(_, c)| c.side == cx.side) {
+        if let Some(other) = split_side(cx.side, sides.into_iter()) {
             out.retain(|(_, c)| c.side != other);
         }
         out
     }
 
     /// `---@field name fun(...)` of the classes bound to the anchor's table.
-    /// Through other names for the table too: a script's `tgiLib = exports.lib:getCore()`
-    /// reaches the lib's own `tgiLib` and its class.
+    /// Through other names for the table too: a script's `Api = exports.lib:get()`
+    /// reaches the library's own table and its class.
     /// `side`: where the call is, which picks a server or client declaration.
     fn class_field_funs(&self, a: &Anchor, side: FileSide) -> Vec<Val> {
         let mut out = Vec::new();
@@ -1146,6 +1143,22 @@ impl<'a> Q<'a> {
     }
 
     fn members(&self, a: &Anchor, out: &mut Vec<Member>, seen: &mut HashSet<Anchor>) {
+        self.members_on(a, None, out, seen);
+    }
+
+    /// `members`, for the side the walk started on: a class reached through a
+    /// table (`---@class` above `t = {}` in a shared file) takes that side.
+    fn members_on(&self, a: &Anchor, asking: Option<FileSide>, out: &mut Vec<Member>, seen: &mut HashSet<Anchor>) {
+        let asking = asking.or(match &a.base {
+            Base::Global { side: s @ (FileSide::Client | FileSide::Server), .. } | Base::Class { side: s @ (FileSide::Client | FileSide::Server), .. } => Some(*s),
+            _ => None,
+        });
+        let a = &match (&a.base, asking) {
+            (Base::Class { name, res, side: FileSide::Shared | FileSide::Unknown }, Some(s)) => {
+                Anchor { base: Base::Class { name: name.clone(), res: *res, side: s }, path: a.path.clone() }
+            }
+            _ => a.clone(),
+        };
         if !seen.insert(a.clone()) || !self.step() || out.len() >= MAX_MEMBERS {
             return;
         }
@@ -1184,11 +1197,22 @@ impl<'a> Q<'a> {
         if let Base::Class { name, res, side } = &a.base
             && a.path.is_empty()
         {
-            for (def, file) in self.class_defs(name, *res) {
-                let cx = match file {
+            let defs = self.class_defs(name, *res);
+            let cxs: Vec<Cx> = defs
+                .iter()
+                .map(|(_, file)| match file {
                     Some(f) => self.cx_of(f, *side),
                     None => Cx { file: String::new(), res: *res, side: *side },
-                };
+                })
+                .collect();
+            // A class whose fields server files and client files declare apart
+            // (a library's functions per side): only the asking side's.
+            let other = split_side(*side, defs.iter().zip(&cxs).filter(|((d, _), _)| !d.fields.is_empty()).map(|(_, c)| c.side));
+            for ((def, file), cx) in defs.iter().zip(&cxs) {
+                let file = *file;
+                if other == Some(cx.side) {
+                    continue;
+                }
                 for f in &def.fields {
                     let value = (Ref::Doc(f.ty.clone()), cx.clone());
                     match out.iter_mut().find(|m| m.name == f.name) {
@@ -1208,7 +1232,7 @@ impl<'a> Q<'a> {
                 }
                 for p in &def.parents {
                     let parent = Anchor { base: Base::Class { name: p.clone(), res: *res, side: *side }, path: Vec::new() };
-                    self.members(&parent, out, seen);
+                    self.members_on(&parent, asking, out, seen);
                 }
             }
         }
@@ -1235,7 +1259,7 @@ impl<'a> Q<'a> {
             }
         }
         for alias in self.aliases(a, true) {
-            self.members(&alias, out, seen);
+            self.members_on(&alias, asking, out, seen);
         }
         // What a system takes from its global's members.
         if let Base::Global { name, res, side } = &a.base
@@ -1310,11 +1334,20 @@ impl<'a> Q<'a> {
             Base::Class { .. } => return Rc::default(),
         };
         let a = Anchor { base: base.clone(), path: Vec::new() };
+        // A global read on one side keeps that side (see `defs_at`).
+        let asking = match base {
+            Base::Global { side: s @ (FileSide::Client | FileSide::Server), .. } => Some(*s),
+            _ => None,
+        };
         let mut out = Vec::new();
         for (file, cx) in self.anchor_files(&a) {
             let Some(api) = self.api(file) else { continue };
+            let side = match (asking, cx.side) {
+                (Some(s), FileSide::Shared | FileSide::Unknown) => s,
+                _ => cx.side,
+            };
             for (_, c) in api.class_binds.iter().filter(|(o, _)| *o == owner) {
-                out.push(Base::Class { name: c.clone(), res: cx.res, side: cx.side });
+                out.push(Base::Class { name: c.clone(), res: cx.res, side });
             }
         }
         let v = Rc::new(out);
@@ -4250,6 +4283,18 @@ impl Workspace {
 
 /// A signature written as `function A:m(x)` (`method`) shaped for a call
 /// with `:` (`method_call`) or `.`: `self` added or dropped.
+/// The side whose fields a class hides from `side`: the other one, when server
+/// files and client files both declare fields of it.
+fn split_side(side: FileSide, declared: impl Iterator<Item = FileSide>) -> Option<FileSide> {
+    let other = match side {
+        FileSide::Server => FileSide::Client,
+        FileSide::Client => FileSide::Server,
+        _ => return None,
+    };
+    let declared: Vec<FileSide> = declared.collect();
+    (declared.contains(&side) && declared.contains(&other)).then_some(other)
+}
+
 /// The `---@type` above a write (`---@type 'day'|'night'|false` on a table field).
 fn declared_type(d: &Def) -> Option<DocType> {
     if !d.doc.contains("@type") {

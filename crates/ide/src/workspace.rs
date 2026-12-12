@@ -2194,6 +2194,27 @@ Fields.number('z')
         );
         let cl = "local a = L.job()\nlocal n = a + 1\nprint(n)\n";
         assert_eq!(lint("app/cl.lua", cl), [pair("no-unknown", "n"), pair("type/bad-operand", "a")]);
+        // Completion on each side: that side's fields and the shared ones.
+        write(&root, "lib/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n---@field pay fun(player: integer)\n");
+        write(&root, "lib/cl.lua", "---@class Api\n---@field job fun(): boolean\n---@field hud fun()\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let complete = |file: &str| {
+            let mut items: Vec<(String, String)> = ws
+                .members_of_expression(&root.join(file), "", "L")
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| (i.name, i.params.unwrap_or_default().join(",")))
+                .collect();
+            items.sort();
+            items
+        };
+        let names = |items: &[(String, String)]| items.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
+        let sv = complete("app/sv.lua");
+        assert_eq!(names(&sv), ["job", "label", "obj", "pay"], "{sv:?}");
+        assert!(sv[0].1.contains("player"), "{sv:?}");
+        let cl = complete("app/cl.lua");
+        assert_eq!(names(&cl), ["hud", "job", "label", "obj"], "{cl:?}");
+        assert!(!cl[1].1.contains("player"), "{cl:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
