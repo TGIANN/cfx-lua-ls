@@ -7,7 +7,8 @@
 //! - back-tick hashes `` `adder` `` (a literal)
 
 use crate::SyntaxKind::{self, *};
-use crate::parser::{CompletedMarker, Parser};
+use crate::parser::{CompletedMarker, Parser, Word};
+use crate::tlua_grammar as tlua;
 
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
@@ -92,6 +93,16 @@ fn statement(p: &mut Parser) {
         // Lua 5.5 reads `global` as a declaration only before these (`LUA_COMPAT_GLOBAL`
         // in lparser.c); none of them can follow a name that starts a 5.4 statement.
         NAME if p.at_global_word() && matches!(p.nth(1), LT | NAME | STAR | FUNCTION_KW) => global_stat(p),
+        // `.tlua`: `type Name =` / `type Name<`, `interface Name {` / `<` / `extends`.
+        // A name followed by a name starts no Lua statement.
+        NAME if p.tlua() && p.at_word(Word::Type) && p.nth(1) == NAME && matches!(p.nth(2), EQ | LT) => tlua::type_alias_stat(p),
+        NAME if p.tlua()
+            && p.at_word(Word::Interface)
+            && p.nth(1) == NAME
+            && (matches!(p.nth(2), L_CURLY | LT) || p.nth_word(2, Word::Extends)) =>
+        {
+            tlua::interface_stat(p)
+        }
         COLON2 => {
             let m = p.start();
             p.bump();
@@ -283,6 +294,9 @@ fn local_stat(p: &mut Parser) {
                 eq_taken = attrib(p);
             }
         }
+        if !eq_taken && p.tlua() && p.at(COLON) {
+            tlua::type_annot(p);
+        }
         n.complete(p, LOCAL_NAME);
         first = false;
         if eq_taken || !p.eat(COMMA) {
@@ -416,6 +430,10 @@ fn expr_list(p: &mut Parser) {
 
 fn func_body(p: &mut Parser) {
     let m = p.start();
+    // `.tlua`: `function f<T>(...)`. A `<` after a function name is not Lua.
+    if p.tlua() && p.at(LT) {
+        tlua::generic_params(p);
+    }
     if p.at(L_PAREN) {
         let l = p.start();
         p.bump();
@@ -425,6 +443,7 @@ fn func_body(p: &mut Parser) {
                     NAME => {
                         let a = p.start();
                         p.bump();
+                        param_type(p);
                         a.complete(p, PARAM);
                     }
                     DOT3 => {
@@ -435,12 +454,14 @@ fn func_body(p: &mut Parser) {
                             p.lua55_syntax("UNSUPPORT_NAMED_VARARG", "named varargs (`...name`) are Lua 5.5", at, at + 1);
                             p.bump();
                         }
+                        param_type(p);
                         a.complete(p, PARAM);
                         break;
                     }
                     TRUE_KW | FALSE_KW | NIL_KW | AND_KW | OR_KW | NOT_KW => {
                         let a = p.start();
                         p.expect_name();
+                        param_type(p);
                         a.complete(p, PARAM);
                     }
                     _ => {
@@ -455,6 +476,10 @@ fn func_body(p: &mut Parser) {
         }
         p.expect(R_PAREN);
         l.complete(p, PARAM_LIST);
+        // `.tlua`: `function f(): R1, R2`. No statement starts with `:`.
+        if p.tlua() && p.at(COLON) {
+            tlua::return_annot(p);
+        }
     } else {
         p.error("MISS_SYMBOL", "expected '('");
     }
@@ -464,7 +489,15 @@ fn func_body(p: &mut Parser) {
 }
 
 pub(crate) fn expr(p: &mut Parser) -> Option<CompletedMarker> {
-    sub_expr(p, 0)
+    let e = sub_expr(p, 0);
+    if p.tlua() { tlua::casts(p, e) } else { e }
+}
+
+/// `.tlua`: the `: T` / `?: T` after a parameter name.
+fn param_type(p: &mut Parser) {
+    if p.tlua() && (p.at(COLON) || (p.at(QUESTION) && p.nth(1) == COLON)) {
+        tlua::type_annot(p);
+    }
 }
 
 fn unary_op(kind: SyntaxKind) -> bool {

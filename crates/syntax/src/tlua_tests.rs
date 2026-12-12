@@ -1,0 +1,185 @@
+//! `.tlua` syntax and the build (`docs/TLUA.md`).
+
+use crate::SyntaxKind::{self, *};
+use crate::{SyntaxNode, erase, parse, parse_tlua};
+
+/// Parses as `.tlua` without errors, losslessly, and checks the build: the output
+/// parses as CfxLua without errors, keeps the line of every token it keeps, and
+/// its tree is the source's without the type nodes. Returns the output.
+fn build(src: &str) -> String {
+    let p = parse_tlua(src);
+    assert!(p.errors().is_empty(), "unexpected errors for {src:?}: {:?}\n{}", p.errors(), p.debug_tree());
+    assert_eq!(p.syntax().text().to_string(), src, "tree is not lossless");
+    let out = erase(&p);
+    let q = parse(&out);
+    assert!(q.errors().is_empty(), "the build of {src:?} is not CfxLua: {:?}\n{out}", q.errors());
+    let (a, b) = (shape(&p.syntax(), src, true), shape(&q.syntax(), &out, false));
+    assert_eq!(a, b, "the build of {src:?} parses differently:\n{out}");
+    out
+}
+
+/// The tree as (depth-first) node kinds and (kind, text, line) tokens, trivia and
+/// `;` statements left out. With `strip`, the type nodes are skipped and a cast
+/// is replaced by its expression.
+fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip_until = None;
+    for e in root.preorder_with_tokens() {
+        let rowan::WalkEvent::Enter(e) = e else { continue };
+        let range = e.text_range();
+        if let Some(end) = skip_until {
+            if range.start() < end {
+                continue;
+            }
+            skip_until = None;
+        }
+        let kind = e.kind();
+        if kind == EMPTY_STAT || (strip && kind.is_erased()) {
+            skip_until = Some(range.end());
+            continue;
+        }
+        if kind.is_trivia() || (strip && kind == CAST_EXPR) {
+            continue;
+        }
+        match e {
+            rowan::NodeOrToken::Node(_) => out.push(format!("{kind:?}")),
+            rowan::NodeOrToken::Token(t) => {
+                let line = text[..usize::from(range.start())].matches('\n').count();
+                out.push(format!("{kind:?} {:?} @{line}", t.text()));
+            }
+        }
+    }
+    out
+}
+
+fn err(src: &str) {
+    let p = parse_tlua(src);
+    assert!(!p.errors().is_empty(), "expected an error for {src:?}\n{}", p.debug_tree());
+    assert_eq!(p.syntax().text().to_string(), src, "tree is not lossless");
+}
+
+fn kinds(src: &str) -> Vec<SyntaxKind> {
+    parse_tlua(src).syntax().descendants().map(|n| n.kind()).collect()
+}
+
+#[test]
+fn locals_and_parameters() {
+    assert_eq!(build("local x: number = 1"), "local x = 1");
+    assert_eq!(build("local a: A, b: B? = f()"), "local a, b = f()");
+    assert_eq!(build("local x <const>: string = 'a'"), "local x <const> = 'a'");
+    let p = parse_tlua("local <const> x: string = 'a'");
+    assert!(p.errors_in(crate::LuaVersion::Lua55).is_empty());
+    assert_eq!(erase(&p), "local <const> x = 'a'");
+    assert_eq!(build("local t: { a: integer }"), "local t");
+    assert_eq!(build("local function f(a: T, b?: U, ...: V) end"), "local function f(a, b, ...) end");
+    assert_eq!(build("function M.x:y(a: string): boolean return true end"), "function M.x:y(a) return true end");
+    assert_eq!(build("local f = function(a: T): R, S? return a end"), "local f = function(a) return a end");
+    assert_eq!(build("local function f<T, K: Base>(x: T): K end"), "local function f(x) end");
+    assert_eq!(build("function f<T>(x: T) end"), "function f(x) end");
+    assert_eq!(build("local g = function<T>(x: T) end"), "local g = function(x) end");
+}
+
+#[test]
+fn type_expressions() {
+    build("local a: A.B.C, b: string[][], c: 'x' | 'y' | 1 | -1 | true | nil");
+    build("local a: table<string, list<integer>>, b: { [string]: number, x?: T, 'k': V, [1]: W }");
+    build("local a: [string, number], b: (A | B)[], c: fun(a: T, b?: U, ...: V): R");
+    build("local a: async fun(): R, b: fun<T>(x: T): T, c: (fun(): A, B), d: `T`, e: ...");
+    build("local a: | 'x' | 'y', b: A?, c: fun(cb: fun(): A, b: B)");
+    // `fun(): A, b: B` in a list: `b` is the next parameter, not a second return.
+    let k = kinds("local c: fun(cb: fun(): A, b: B)");
+    assert_eq!(k.iter().filter(|&&k| k == TYPE_FUN_PARAM).count(), 2);
+    assert_eq!(k.iter().filter(|&&k| k == TYPE_RETURNS).count(), 1);
+}
+
+#[test]
+fn closing_angles_split() {
+    // `>>`, `>=`, `>>=` are one lexer token: the generic list takes the `>`.
+    assert_eq!(build("local m: Map<T>= v"), "local m= v");
+    assert_eq!(build("local m: A<B<T>>= v"), "local m= v");
+    assert_eq!(build("local m: A<B<C<T>>> = v"), "local m = v");
+    assert_eq!(build("local function f<K: A<B>>(x: K) end"), "local function f(x) end");
+    // A shift elsewhere stays a shift.
+    assert_eq!(build("local x: A<B> = 1 >> 2"), "local x = 1 >> 2");
+}
+
+#[test]
+fn type_statements() {
+    assert_eq!(build("type Side = 'client' | 'server'\nprint(1)"), "\nprint(1)");
+    assert_eq!(build("type Map<V> = table<string, V>"), "");
+    let src = "interface Item {\n    name: string,\n    price: number\n    count?: integer;\n    [string]: any\n}\nprint(1)";
+    assert_eq!(build(src), "\n\n\n\n\n\nprint(1)");
+    let src = "interface Shop<T> extends Base, Other<T> {\n    private items: table<string, T>,\n    buy: fun(self: Shop, name: string): boolean,\n    protected: boolean,\n}";
+    assert_eq!(build(src), "\n\n\n\n");
+    // Comments inside or directly above a type statement go with it.
+    assert_eq!(build("---@deprecated\ntype A = B -- note\nprint(1)"), "\n -- note\nprint(1)");
+}
+
+#[test]
+fn casts() {
+    assert_eq!(build("local x = y as string"), "local x = y");
+    assert_eq!(build("local x = a + b as number"), "local x = a + b");
+    assert_eq!(build("f(x as T, (y as U).z)"), "f(x, (y).z)");
+    assert_eq!(build("local x = y as A as B"), "local x = y");
+    assert!(kinds("local x = a + b as number").contains(&CAST_EXPR));
+    // `as` on the next line, or not followed by a type, is a name, as in Lua.
+    assert!(!kinds("local x = y\nas(z)").contains(&CAST_EXPR));
+    assert!(!kinds("local as = 1; as = as + 1").contains(&CAST_EXPR));
+}
+
+#[test]
+fn newline_call_is_kept_apart() {
+    // Lua reads `v` newline `(g)(x)` as one call: a `;` keeps the statements apart.
+    assert_eq!(build("local x = v as T\n(g)(x)"), "local x = v;\n(g)(x)");
+    assert_eq!(build("x = y\ntype A = B\n(g)(x)"), "x = y\n;\n(g)(x)");
+    assert_eq!(build("x = y\ninterface A { a: B }\n(g)(x)"), "x = y\n;\n(g)(x)");
+    // A return type ends at the `(`: the body starts there.
+    assert_eq!(build("function f(): T\n(g)(x) end"), "function f()\n(g)(x) end");
+    // No `;` where nothing follows that could continue the expression.
+    assert_eq!(build("local x = v as T\nprint(x)"), "local x = v\nprint(x)");
+}
+
+#[test]
+fn lines_and_spaces() {
+    let src = "local function f(\n    a: {\n        x: T,\n    },\n    b: U\n): R\nend";
+    assert_eq!(build(src), "local function f(\n    a\n\n,\n    b\n)\nend");
+    assert_eq!(build("local x = (y as T)or z"), "local x = (y)or z");
+    assert_eq!(build("local x: T--c\n= 1"), "local x--c\n= 1");
+    // CRLF input keeps its line breaks.
+    assert_eq!(build("type A = {\r\n  a: B\r\n}\r\nprint(1)"), "\r\n\r\n\r\nprint(1)");
+}
+
+#[test]
+fn lua_stays_lua() {
+    // Every `.lua` reads the same as `.tlua`: no word of `.tlua` is reserved.
+    for src in [
+        "local type = type(x); type = 1; local interface, extends, as, fun = 1, 2, 3, 4",
+        "print(type, interface)",
+        "x = type\ninterface = 1",
+        "local x = y\nas(z)",
+        "f(as, fun)",
+        "local t = { type = 1, as = 2 }",
+        "return as",
+        "local a = b < c and d > e",
+        "local x = a >> 2 >= b",
+        "x = t?.a?[b]",
+    ] {
+        let (l, t) = (parse(src), parse_tlua(src));
+        assert_eq!(l.green(), t.green(), "{src:?} parses differently as .tlua");
+        assert_eq!(l.errors(), t.errors(), "{src:?}");
+        assert_eq!(erase(&t), src);
+    }
+}
+
+#[test]
+fn errors() {
+    err("local x: = 1");
+    err("local x: A<B = 1");
+    err("type = 1 type A");
+    // Without parentheses a `fun` returns one value: `B` is a second local here.
+    assert_eq!(kinds("local f: fun(): A, B = g").iter().filter(|&&k| k == LOCAL_NAME).count(), 2);
+    err("local function f(a: ) end");
+    err("interface A extends B");
+    // Types are `.tlua` only.
+    assert!(!parse("local x: number = 1").errors().is_empty());
+}

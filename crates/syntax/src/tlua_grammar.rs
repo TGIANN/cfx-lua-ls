@@ -1,0 +1,350 @@
+//! `.tlua` syntax (`docs/TLUA.md`): types written inline in CfxLua. The type
+//! expressions are LuaCATS's (`luacats.rs` in the ide crate): names, `A.B`,
+//! `T[]`, `A | B`, `T?`, `table<K, V>`, `{ a: T }`, `[A, B]`, `fun(a: T): R`,
+//! literals. Every node here that `SyntaxKind::is_erased` names is deleted by
+//! the build; the rest of the file is CfxLua.
+
+use crate::SyntaxKind::{self, *};
+use crate::parser::{CompletedMarker, Parser, Word};
+
+/// `: T`, or `?: T` for an optional parameter.
+pub(crate) fn type_annot(p: &mut Parser) {
+    let m = p.start();
+    p.eat(QUESTION);
+    p.expect(COLON);
+    ty(p);
+    m.complete(p, TYPE_ANNOT);
+}
+
+/// `: R1, R2?` after a parameter list. A function body never starts with `,`.
+pub(crate) fn return_annot(p: &mut Parser) {
+    let m = p.start();
+    p.bump();
+    ty(p);
+    while p.eat(COMMA) {
+        ty(p);
+    }
+    m.complete(p, TYPE_ANNOT);
+}
+
+/// `<T, K: Base>`.
+pub(crate) fn generic_params(p: &mut Parser) {
+    let m = p.start();
+    p.bump();
+    loop {
+        let g = p.start();
+        p.expect_name();
+        if p.eat(COLON) {
+            union(p, false);
+        }
+        g.complete(p, GENERIC_PARAM);
+        if !p.eat(COMMA) {
+            break;
+        }
+    }
+    close_angle(p);
+    m.complete(p, GENERIC_PARAMS);
+}
+
+/// `type Name<T> = T`.
+pub(crate) fn type_alias_stat(p: &mut Parser) {
+    let m = p.start();
+    p.bump_as(TYPE_KW);
+    p.expect_name();
+    if p.at(LT) {
+        generic_params(p);
+    }
+    p.expect(EQ);
+    ty(p);
+    m.complete(p, TYPE_ALIAS_STAT);
+}
+
+/// `interface Name<T> extends A, B { members }`.
+pub(crate) fn interface_stat(p: &mut Parser) {
+    let m = p.start();
+    p.bump_as(INTERFACE_KW);
+    p.expect_name();
+    if p.at(LT) {
+        generic_params(p);
+    }
+    if p.at_word(Word::Extends) {
+        let e = p.start();
+        p.bump_as(EXTENDS_KW);
+        union(p, false);
+        while p.eat(COMMA) {
+            union(p, false);
+        }
+        e.complete(p, INTERFACE_EXTENDS);
+    }
+    if p.at(L_CURLY) {
+        table_type(p, true);
+    } else {
+        p.expect(L_CURLY);
+    }
+    m.complete(p, INTERFACE_STAT);
+}
+
+/// `expr as T`, any number of times. The cast binds looser than any operator and
+/// is read only when `as` is on the line the expression ends on and a type
+/// follows it: `x` / newline / `as(y)` stays a call of `as`, as in Lua.
+pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<CompletedMarker> {
+    while let Some(lhs) = e
+        && p.at_word(Word::As)
+        && !p.newline_before()
+        && starts_type(p.nth(1))
+    {
+        let m = lhs.precede(p);
+        let a = p.start();
+        p.bump_as(AS_KW);
+        ty(p);
+        a.complete(p, AS_TYPE);
+        e = Some(m.complete(p, CAST_EXPR));
+    }
+    e
+}
+
+fn starts_type(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        NAME | NIL_KW
+            | FUNCTION_KW
+            | STRING
+            | NUMBER
+            | MINUS
+            | HASH_STRING
+            | TRUE_KW
+            | FALSE_KW
+            | DOT3
+            | L_CURLY
+            | L_BRACK
+            | L_PAREN
+            | PIPE
+    )
+}
+
+/// A whole type: the entry from CfxLua positions.
+fn ty(p: &mut Parser) {
+    union(p, false);
+}
+
+/// `A | B | C?` (a leading `|` is allowed). `multi_return`: the type is the
+/// content of `( ... )`, where a `fun` may return several values.
+fn union(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
+    if !p.enter() {
+        return None;
+    }
+    let r = union_inner(p, multi_return);
+    p.leave();
+    r
+}
+
+fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
+    let mut t = if p.at(PIPE) {
+        let m = p.start();
+        p.bump();
+        unit(p, false);
+        while p.eat(PIPE) {
+            unit(p, false);
+        }
+        m.complete(p, TYPE_UNION)
+    } else {
+        let first = unit(p, multi_return)?;
+        if p.at(PIPE) {
+            let m = first.precede(p);
+            while p.eat(PIPE) {
+                unit(p, false);
+            }
+            m.complete(p, TYPE_UNION)
+        } else {
+            first
+        }
+    };
+    if p.at(QUESTION) && !matches!(p.nth(1), DOT | L_BRACK) {
+        let m = t.precede(p);
+        p.bump();
+        t = m.complete(p, TYPE_OPTIONAL);
+    }
+    Some(t)
+}
+
+fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
+    let m = p.start();
+    let kind = match p.current() {
+        NAME if p.at_word(Word::Fun) && matches!(p.nth(1), L_PAREN | LT) => {
+            p.bump();
+            fun_rest(p, multi_return);
+            TYPE_FUN
+        }
+        NAME if p.at_word(Word::Async) && p.nth_word(1, Word::Fun) && matches!(p.nth(2), L_PAREN | LT) => {
+            p.bump();
+            p.bump();
+            fun_rest(p, multi_return);
+            TYPE_FUN
+        }
+        NAME | NIL_KW | FUNCTION_KW => {
+            p.bump();
+            while p.at(DOT) && p.nth(1) == NAME {
+                p.bump();
+                p.bump();
+            }
+            if p.at(LT) {
+                type_args(p);
+            }
+            TYPE_NAME
+        }
+        STRING | NUMBER | HASH_STRING | TRUE_KW | FALSE_KW | DOT3 => {
+            p.bump();
+            TYPE_LITERAL
+        }
+        MINUS if p.nth(1) == NUMBER => {
+            p.bump();
+            p.bump();
+            TYPE_LITERAL
+        }
+        L_CURLY => {
+            m.abandon(p);
+            let t = table_type(p, false);
+            return Some(array_suffix(p, t));
+        }
+        L_BRACK => {
+            p.bump();
+            if !p.at(R_BRACK) {
+                union(p, false);
+                while p.eat(COMMA) {
+                    union(p, false);
+                }
+            }
+            p.expect(R_BRACK);
+            TYPE_TUPLE
+        }
+        L_PAREN => {
+            p.bump();
+            union(p, true);
+            p.expect(R_PAREN);
+            TYPE_PAREN
+        }
+        _ => {
+            m.abandon(p);
+            p.error("MISS_TYPE", "expected a type");
+            return None;
+        }
+    };
+    let t = m.complete(p, kind);
+    Some(array_suffix(p, t))
+}
+
+/// `T[]`, `T[][]`.
+fn array_suffix(p: &mut Parser, mut t: CompletedMarker) -> CompletedMarker {
+    while p.at(L_BRACK) && p.nth(1) == R_BRACK {
+        let m = t.precede(p);
+        p.bump();
+        p.bump();
+        t = m.complete(p, TYPE_ARRAY);
+    }
+    t
+}
+
+/// `<A, B>` after a type name.
+fn type_args(p: &mut Parser) {
+    let m = p.start();
+    p.bump();
+    union(p, false);
+    while p.eat(COMMA) {
+        union(p, false);
+    }
+    close_angle(p);
+    m.complete(p, TYPE_ARGS);
+}
+
+/// The `>` closing a generic list. `>>`, `>=` and `>>=` are one token to the
+/// lexer (`table<K, list<V>>`, `local m: Map<T>= v`): the `>` is cut off them.
+fn close_angle(p: &mut Parser) {
+    if matches!(p.current(), SHR | GTEQ | SHR_EQ) {
+        p.split_current();
+    }
+    p.expect(GT);
+}
+
+/// After `fun`: `<T>(a: T, b?: U, ...: V): R`. Without `multi_return` the `fun`
+/// returns one value, so `fun(): A, b: B` in a list does not read `b` as a
+/// second return; `(fun(): A, B)` returns two.
+fn fun_rest(p: &mut Parser, multi_return: bool) {
+    if p.at(LT) {
+        generic_params(p);
+    }
+    if !p.expect(L_PAREN) {
+        return;
+    }
+    if !p.at(R_PAREN) {
+        loop {
+            let a = p.start();
+            if p.at(NAME) || p.at(DOT3) || p.current().is_keyword() {
+                p.bump();
+            } else {
+                a.abandon(p);
+                p.error("MISS_NAME", "expected a parameter name");
+                break;
+            }
+            p.eat(QUESTION);
+            if p.eat(COLON) {
+                union(p, false);
+            }
+            a.complete(p, TYPE_FUN_PARAM);
+            if !p.eat(COMMA) {
+                break;
+            }
+        }
+    }
+    p.expect(R_PAREN);
+    if p.at(COLON) {
+        let r = p.start();
+        p.bump();
+        union(p, false);
+        while multi_return && p.eat(COMMA) {
+            union(p, false);
+        }
+        r.complete(p, TYPE_RETURNS);
+    }
+}
+
+/// `{ a: T, b?: U, [K]: V, 'key': W }`; `,` or `;` between fields, or nothing (one
+/// per line, as in a TypeScript interface). In an interface body a field may
+/// start with `private`, `protected` or `package`.
+fn table_type(p: &mut Parser, interface: bool) -> CompletedMarker {
+    let m = p.start();
+    p.bump();
+    while !p.at(R_CURLY) && !p.at(EOF) {
+        let before = p.token_pos();
+        type_field(p, interface);
+        if !(p.eat(COMMA) || p.eat(SEMICOLON)) && p.token_pos() == before {
+            break;
+        }
+    }
+    p.expect(R_CURLY);
+    m.complete(p, TYPE_TABLE)
+}
+
+fn type_field(p: &mut Parser, interface: bool) {
+    let m = p.start();
+    if interface && p.at_word(Word::Visibility) && !matches!(p.nth(1), COLON | QUESTION) {
+        p.bump();
+    }
+    match p.current() {
+        NAME | STRING | NUMBER => p.bump(),
+        kind if kind.is_keyword() => p.bump(),
+        L_BRACK => {
+            p.bump();
+            union(p, false);
+            p.expect(R_BRACK);
+        }
+        _ => {
+            m.abandon(p);
+            p.err_and_bump("MISS_NAME", "expected a field name");
+            return;
+        }
+    }
+    p.eat(QUESTION);
+    p.expect(COLON);
+    union(p, false);
+    m.complete(p, TYPE_FIELD);
+}
