@@ -50,6 +50,8 @@ pub struct Parse {
     errors55: Vec<SyntaxError>,
     /// Deeper than `DEEP_TREE`: dropped iteratively (see `Drop`).
     deep: bool,
+    /// Read as `.tlua` (`parse_tlua`).
+    tlua: bool,
 }
 
 /// rowan frees a green tree recursively, one stack frame per level. Long
@@ -93,6 +95,12 @@ impl Parse {
         }
     }
 
+    /// Read as `.tlua`: a text derived from the file (a probe, a copy with a
+    /// line added) is parsed in the same dialect with `parse_dialect`.
+    pub fn is_tlua(&self) -> bool {
+        self.tlua
+    }
+
     /// Indented tree dump, used by tests.
     pub fn debug_tree(&self) -> String {
         format!("{:#?}", self.syntax())
@@ -107,6 +115,11 @@ pub fn parse(text: &str) -> Parse {
 /// Parse a `.tlua` file: CfxLua with inline types (`docs/TLUA.md`).
 pub fn parse_tlua(text: &str) -> Parse {
     parse_as(text, true)
+}
+
+/// `parse_tlua` when `tlua`, else `parse`.
+pub fn parse_dialect(text: &str, tlua: bool) -> Parse {
+    parse_as(text, tlua)
 }
 
 fn parse_as(text: &str, tlua: bool) -> Parse {
@@ -149,7 +162,7 @@ fn parse_as(text: &str, tlua: bool) -> Parse {
     errors.sort_by_key(|e| e.range.start());
     let errors55 = errors.iter().filter(|e| e.only != Only::Lua54).cloned().collect();
     errors.retain(|e| e.only != Only::Lua55);
-    Parse { green, errors, errors55, deep: depth > DEEP_TREE }
+    Parse { green, errors, errors55, deep: depth > DEEP_TREE, tlua }
 }
 
 /// The lexer's tokens with the ones the parser split (`>>` closing two generic
