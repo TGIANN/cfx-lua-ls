@@ -1905,7 +1905,7 @@ pub fn lint_file(
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
     }
-    lints
+    crate::lint::expect_errors(text, parse, lints, config)
 }
 
 #[cfg(test)]
@@ -1916,6 +1916,39 @@ mod tests {
         let p = dir.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
+    }
+
+    #[test]
+    fn expect_error_silences_the_next_line() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-expect-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.tlua'\n");
+        let text = "---@diagnostic expect-error\nlocal a: integer = 'x'\n---@diagnostic expect-error: undefined-global\nlocal b: integer = 'y'\n---@diagnostic expect-error\nlocal c: integer = 1\nprint(a, b, c)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str, crate::lint::Severity)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "unused-expect-error"))
+            .map(|l| (l.code, &text[l.range], l.severity))
+            .collect();
+        // The first is silenced; the second names another code, so its line
+        // keeps the error and the directive has nothing to do; the third's line
+        // is fine.
+        let e = crate::lint::Severity::Error;
+        assert_eq!(
+            found,
+            [
+                ("unused-expect-error", "---@diagnostic expect-error: undefined-global", e),
+                ("assign-type-mismatch", "b: integer", e),
+                ("unused-expect-error", "---@diagnostic expect-error", e)
+            ]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

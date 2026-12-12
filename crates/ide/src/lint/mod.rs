@@ -106,6 +106,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("doc-field-no-class", Some(Severity::Warning)),
     ("unknown-cast-variable", Some(Severity::Warning)),
     ("unknown-diag-code", Some(Severity::Warning)),
+    ("unused-expect-error", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),
@@ -385,6 +386,7 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "undefined-field",
     "undefined-global",
     "unknown-cast-variable",
+    "unused-expect-error",
 ];
 
 /// `---@tlua nostrict` on the first line: the file is checked as a `.lua` file.
@@ -869,6 +871,59 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
         })
         .filter(|d| first.insert((d.code, d.range.start())))
         .collect()
+}
+
+/// `---@diagnostic expect-error` (`: a, b` for some codes only), TypeScript's
+/// `@ts-expect-error`: it silences the next line, and is reported
+/// (`unused-expect-error`) when that line has no error or warning to silence,
+/// so a suppression the code has outgrown shows. Run on everything a file
+/// gets (`lint_file`), the index's diagnostics included.
+pub(crate) fn expect_errors(text: &str, parse: &Parse, lints: Vec<Lint>, config: &LintConfig) -> Vec<Lint> {
+    let line_starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let line_of = |o: TextSize| line_starts.partition_point(|&s| s <= u32::from(o) as usize) - 1;
+    // (line, codes, comment, used)
+    let mut marks: Vec<(usize, Option<Vec<String>>, TextRange, bool)> = Vec::new();
+    for t in parse.syntax().descendants_with_tokens().filter_map(|e| e.into_token()) {
+        if t.kind() != COMMENT {
+            continue;
+        }
+        let Some(rest) = t.text().strip_prefix("---@diagnostic") else { continue };
+        let rest = rest.split(" --").next().unwrap_or_default().trim();
+        let (action, codes) = match rest.split_once(':') {
+            Some((a, c)) => (a.trim(), Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>())),
+            None => (rest.split_whitespace().next().unwrap_or_default(), None),
+        };
+        if action == "expect-error" {
+            marks.push((line_of(t.text_range().start()), codes, t.text_range(), false));
+        }
+    }
+    if marks.is_empty() {
+        return lints;
+    }
+    let mut out: Vec<Lint> = lints
+        .into_iter()
+        .filter(|d| {
+            let line = line_of(d.range.start());
+            let Some(m) = marks.iter_mut().find(|(l, codes, ..)| *l + 1 == line && codes.as_ref().is_none_or(|c| c.iter().any(|x| x == d.code))) else {
+                return true;
+            };
+            if matches!(d.severity, Severity::Error | Severity::Warning) {
+                m.3 = true;
+            }
+            false
+        })
+        .collect();
+    for (_, codes, range, used) in marks {
+        if used {
+            continue;
+        }
+        let what = codes.map_or_else(|| "no error or warning".to_string(), |c| format!("no `{}`", c.join("`, `")));
+        if let Some(l) = make("unused-expect-error", range, format!("Unused `---@diagnostic expect-error`: the next line has {what} to silence."), None, config) {
+            out.push(l);
+        }
+    }
+    out.sort_by_key(|d| (d.range.start(), d.range.end()));
+    out
 }
 
 #[cfg(test)]

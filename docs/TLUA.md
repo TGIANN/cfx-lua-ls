@@ -3,9 +3,10 @@
 Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) and T2 built,
 2026-12-12: `check` and the language server read `.tlua`, check its inline
 types as they check `---@` comments, and give the editor features of a
-comment's type names on inline ones. T3 under way: the strict profile and
-contextual typing are built (see "Strict profile"); the interface rules,
-`expect-error` and the build stopping on strict errors are next.
+comment's type names on inline ones. T3 under way: the strict profile,
+contextual typing, `expect-error` and the build stopping on strict errors are
+built (2026-12-13, see "Strict profile" and "Build"); the interface rules are
+next.
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -224,15 +225,22 @@ phase T1 proves the rest.
   `cfx-lua-ls watch <paths>` rebuilds on save. `fxmanifest.lua` lists the
   `.lua` files, as today.
 - A file with a syntax error, or under the strict profile a type error, is not
-  written: the old `.lua` stays and the build exits non-zero.
+  written: the old `.lua` stays and the build exits non-zero. Types are
+  checked as the editor checks them, against the server the path is in: the
+  `resources` folder next to the nearest `server.cfg` above it, so
+  `@ox_lib/init.lua` and other resources' files resolve. `--root <folder>`
+  (repeatable) names it instead; a path outside every root is read as a root
+  of its own. The build prints how many strict errors each file's
+  `---@diagnostic` lines silence. `watch` loads the index once and updates it
+  with every file it builds; a change to another resource's `.lua` while it
+  runs is seen after a restart.
 - Type-only statements (`type`, `interface`, later `declare`) become empty
   lines. Comments are kept, those directly above such a statement too (a
   licence header is never lost); comments inside a type go with it.
 - `build` re-parses what it wrote as CfxLua and writes nothing if that fails,
   so a fault of the build never reaches FiveM.
-- `build` reads the file as Lua 5.4 by default; `--lua 5.5` for GTA V Enhanced.
-  From T2 the editor's `runtime.version` setting is the one source, and
-  `build` reads it too.
+- `build` reads the file as the settings' `runtime.version` says (Lua 5.4
+  when unset); `--lua 5.4|5.5` overrides it.
 - A marker comment `-- built from x.tlua by cfx-lua-ls` is appended after the
   last line (no line moves). `build` refuses to overwrite an `x.lua` that lacks
   it, so a hand-written file next to a new `.tlua` is never lost. From T2 the

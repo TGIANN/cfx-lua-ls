@@ -93,6 +93,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `undefined-doc-param` | a `---@param` naming no parameter of the function the block sits on (`self` counts for `function t:m()`), or a block on a statement without a function | W | |
 | `doc-field-no-class` | a `---@field` in a doc block without a `---@class` above it | W | |
 | `unknown-cast-variable` | `---@cast x` where no local `x` is visible and no global `x` is known | W | |
+| `unused-expect-error` | `---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included. | W | |
 | `unknown-diag-code` | a code in `---@diagnostic` that neither LuaLS nor this server has and that is one or two letters from one of theirs (a typo); unlike LuaLS other codes are left alone, servers run other linters too (Qbox's `unused-argument`); `cfx.lualsCompat` reports every unknown code | W | |
 | `unknown-operator` | a `---@operator` name LuaLS does not know | W | |
 | `duplicate-doc-alias` | a `---@alias` declared twice in the file, or named like a `---@class` of the file | W | |

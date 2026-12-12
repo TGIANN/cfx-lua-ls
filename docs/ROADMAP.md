@@ -846,10 +846,17 @@ error ("invalid UTF-8 code").
   - [ ] T3: strict profile and contextual typing built (2026-12-12): the
     profile per `.tlua` file (`for_file`), `implicit-any`, callback parameter
     types from library overloads and generics, native callbacks, plugins
-    (`callback_type`) and optional / union `fun` fields. Next: interface
-    rules (methods checked against the interface, excess properties on
-    interface values), `---@diagnostic expect-error`, the build stopping on
-    strict errors, the OxClass `:new()` gap.
+    (`callback_type`) and optional / union `fun` fields. 2026-12-13:
+    `---@diagnostic expect-error` with `unused-expect-error`, run on all of a
+    file's diagnostics (`expect_errors` in `lint_file`); `build` / `watch`
+    stop on strict errors, checked against the path's server
+    (`server.cfg`) or `--root`, and print the silenced count; `runtime.version`
+    read by `build`. Next: interface rules (methods checked against the
+    interface, excess properties on interface values).
+    - Check: `expect_error_silences_the_next_line` (used, other code, stale),
+      `strict_errors_stop_the_build` (server root, `@dep` file, silenced
+      count, `nostrict`); a trial copy built against esx_test gives the
+      2 findings of the full-server check, in 2.4 s.
     - Check: rule tests with negative cases (`tlua_strict_profile`,
       `tlua_implicit_any`, `tlua_context_types_callbacks`); trial run 31 to
       12 findings, every one read (TLUA.md); corpora A and D as `.lua`

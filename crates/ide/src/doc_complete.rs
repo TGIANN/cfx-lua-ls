@@ -86,7 +86,7 @@ const DOC_TAGS: &[&str] = &[
     "diagnostic", "module", "async", "nodiscard", "cast", "operator", "source", "enum", "package", "private", "protected",
 ];
 
-const DIAGNOSTIC_MODES: &[&str] = &["disable-next-line", "disable-line", "disable", "enable"];
+const DIAGNOSTIC_MODES: &[&str] = &["disable-next-line", "disable-line", "disable", "enable", "expect-error"];
 
 const OPERATORS: &[&str] = &[
     "unm", "bnot", "len", "add", "sub", "mul", "div", "mod", "pow", "idiv", "band", "bor", "bxor", "shl", "shr", "concat", "call",
