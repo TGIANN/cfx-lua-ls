@@ -23,7 +23,7 @@ use crate::library::Game;
 use crate::lint::{Context, LintConfig};
 use crate::manifest::{FileSide, Manifest};
 use crate::names::{Access, Names, Target};
-use crate::{Parse, is_escrow};
+use crate::{Parse, TextRange, is_escrow};
 use cfx_lua_assets::AssetType;
 use cfx_lua_syntax::SyntaxKind::*;
 use rayon::prelude::*;
@@ -126,6 +126,8 @@ struct FileEntry {
     /// it reads the code from by name (`LoadResourceFile('res', ...)`), empty when
     /// it may be its own (`require`, a non-literal resource, no file read).
     runs_from: Option<Vec<String>>,
+    /// A `.tlua` module's exports.
+    module: Vec<crate::tlua_modules::ModuleExport>,
 }
 
 #[derive(Debug)]
@@ -607,6 +609,7 @@ struct Summary {
     facts: crate::plugin::PluginFacts,
     items: items::Facts,
     load: load_order::Facts,
+    module: Vec<crate::tlua_modules::ModuleExport>,
 }
 
 /// The resources `LoadResourceFile('res', ...)` calls name, lowercased; empty when
@@ -635,6 +638,7 @@ fn summarize(path: &Path, text: &str) -> Summary {
             facts: crate::plugin::PluginFacts::default(),
             items: items::Facts::default(),
             load: load_order::Facts::default(),
+            module: Vec::new(),
         };
     }
     let parse = crate::parse_file(path, text);
@@ -654,6 +658,7 @@ fn summarize(path: &Path, text: &str) -> Summary {
     let facts = crate::plugin::PluginFacts::read(text, &parse.syntax());
     let items = items::Facts::read(text, &parse.syntax());
     let load = load_order::Facts::read(&parse.syntax(), text, &names);
+    let module = if parse.is_tlua() && text.contains("export") { module_exports(&parse, &names, text) } else { Vec::new() };
     Summary {
         globals: global_writes(&parse, text, &names).into_iter().collect(),
         uses,
@@ -664,7 +669,21 @@ fn summarize(path: &Path, text: &str) -> Summary {
         facts,
         items,
         load,
+        module,
     }
+}
+
+/// A `.tlua` module's exports with their types, as importers see them.
+fn module_exports(parse: &crate::Parse, names: &crate::names::Names, text: &str) -> Vec<crate::tlua_modules::ModuleExport> {
+    let exports = crate::tlua_modules::exports(parse, names);
+    let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).export_types(&exports);
+    exports
+        .into_iter()
+        .map(|e| {
+            let ty = types.iter().find(|(n, _)| *n == e.name).map_or_else(|| crate::luacats::DocType::Name("any".to_string()), |(_, t)| t.clone());
+            crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty }
+        })
+        .collect()
 }
 
 impl Workspace {
@@ -881,6 +900,48 @@ impl Workspace {
         self.resources[id].root.ancestors().skip(1).any(|d| self.by_root.contains_key(&key(d)))
     }
 
+    /// A `.tlua` file's key in the `__tlua` registry (its resource's name and
+    /// its path there, without the extension: two resources loading one file
+    /// through `@res/file` keep it apart) and the modules its imports name;
+    /// `None` for an import no `.tlua` file of the resource answers. A module
+    /// is read as the editor has it (`update`).
+    pub fn tlua_imports(&self, path: &Path, imports: &[crate::tlua_modules::Import]) -> (Option<String>, Vec<Option<crate::tlua_modules::Module>>) {
+        let Some((id, rel)) = self.resource_of(path) else { return (None, vec![None; imports.len()]) };
+        let r = &self.resources[id];
+        let modules = imports
+            .iter()
+            .map(|imp| {
+                let k = crate::tlua_modules::resolve(&rel, &imp.path)?;
+                let file = r.root.join(format!("{k}.tlua"));
+                let entry = self.files.get(&key(&file))?;
+                Some(crate::tlua_modules::Module { key: format!("{}/{k}", r.name), file, exports: entry.module.clone() })
+            })
+            .collect();
+        (Some(format!("{}/{}", r.name, crate::tlua_modules::key_of(&rel))), modules)
+    }
+
+    /// The imports of a `.tlua` file whose module does not run before it on a
+    /// side it runs on: not loaded there, or loaded later (an import cycle is
+    /// one): (the import's path, message).
+    pub fn tlua_order_problems(&self, path: &Path, imports: &[crate::tlua_modules::Import], modules: &[Option<crate::tlua_modules::Module>]) -> Vec<(TextRange, String)> {
+        let mut out = Vec::new();
+        for (imp, m) in imports.iter().zip(modules) {
+            let Some(m) = m else { continue };
+            for (side, name) in [(FileSide::Client, "client"), (FileSide::Server, "server")] {
+                let Some(here) = self.load_position(path, side) else { continue };
+                match self.load_position(&m.file, side) {
+                    None => out.push((imp.path_range, format!("`{}` is not loaded on the {name} side, where this file runs: list it in fxmanifest.lua.", imp.path))),
+                    Some(there) if there >= here => out.push((
+                        imp.path_range,
+                        format!("`{}` loads after this file on the {name} side (or imports it back): list it before this file in fxmanifest.lua.", imp.path),
+                    )),
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
     fn resource_of(&self, path: &Path) -> Option<(usize, String)> {
         let mut dir = path.parent();
         while let Some(d) = dir {
@@ -894,7 +955,7 @@ impl Workspace {
     }
 
     fn insert(&mut self, path: &Path, s: Summary) {
-        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load } = s;
+        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load, module } = s;
         self.load_order = Default::default();
         let k = key(path);
         let old = self.files.remove(&k);
@@ -966,7 +1027,7 @@ impl Workspace {
             side = r.manifest.side(&rel);
         }
         self.files
-            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load, runs_from });
+            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load, runs_from, module });
     }
 
     /// A deleted file; `true` when other files' diagnostics may change. A deleted
@@ -1204,6 +1265,7 @@ impl Workspace {
                     || e.facts != s.facts
                     || e.items != s.items
                     || !e.load.same_shape(&s.load)
+                    || e.module != s.module
             });
         self.insert(path, s);
         // A Lua item list a JSON plugin names, as the editor has it.
@@ -1867,6 +1929,43 @@ pub fn lint_file(
         globals.extend(ws.ext_global_fields(path, &overlay, &reads));
     }
     let classes = ws.visible_classes(path, text, &aliases, &calls, &globals);
+    // `.tlua` modules: the imported locals' types, and the problems of the
+    // file's imports and exports.
+    let tlua_imports = if parse.is_tlua() { crate::tlua_modules::imports(parse, names) } else { Vec::new() };
+    let (_, modules) = if tlua_imports.is_empty() { (None, Vec::new()) } else { ws.tlua_imports(path, &tlua_imports) };
+    let mut import_types = Vec::new();
+    // Types imported by name: used in type positions only, never unused.
+    let mut type_imports = Vec::new();
+    for (imp, m) in tlua_imports.iter().zip(&modules) {
+        let Some(m) = m else { continue };
+        for item in &imp.items {
+            let Some(d) = item.decl else { continue };
+            let at = names.decls[d].range.start();
+            if m.exports.iter().any(|e| e.name == item.name && e.is_type) {
+                type_imports.push(names.decls[d].range);
+            }
+            if imp.all {
+                let fields = m
+                    .exports
+                    .iter()
+                    .filter(|e| !e.is_type)
+                    .map(|e| crate::luacats::TableField { key: crate::luacats::Key::Name(e.name.clone()), ty: e.ty.clone(), optional: false })
+                    .collect();
+                import_types.push((at, crate::luacats::DocType::Table(fields)));
+            } else if let Some(e) = m.exports.iter().find(|e| e.name == item.name && !e.is_type) {
+                import_types.push((at, e.ty.clone()));
+            }
+        }
+    }
+    let mut module_problems = Vec::new();
+    if parse.is_tlua() {
+        module_problems = crate::tlua_modules::problems(parse, names, &tlua_imports, &modules);
+        module_problems.extend(ws.tlua_order_problems(path, &tlua_imports, &modules).into_iter().map(|(r, m)| (r, "import-order", m)));
+        let locals = crate::tlua_modules::main_chunk_locals(parse, names);
+        if locals > 200 {
+            module_problems.push((TextRange::empty(0.into()), "too-many-locals", format!("The main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`.")));
+        }
+    }
     let ctx = Context {
         side: info.side,
         game: info.game,
@@ -1885,6 +1984,7 @@ pub fn lint_file(
         classes: &classes,
         calls: &calls,
         globals: &globals,
+        imports: &import_types,
         config,
     };
     let mut lints = crate::lint::lint(parse, text, names, &ctx);
@@ -1899,8 +1999,10 @@ pub fn lint_file(
         }
         return lints;
     }
+    lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
     let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
+    extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
@@ -1916,6 +2018,61 @@ mod tests {
         let p = dir.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
+    }
+
+    #[test]
+    fn method_call_global_takes_the_class_new_gives() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-g1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "shared_script 'class.lua'\n");
+        write(
+            &root,
+            "lib/class.lua",
+            "---@class OxClass\nlocal mixins = {}\n---@generic T\n---@param class T | OxClass\n---@return T\nfunction mixins.new(class, ...) return class end\n---@return OxClass\nfunction Class(name) return mixins end\n",
+        );
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'state.lua', 'main.lua' }\n");
+        write(
+            &root,
+            "app/state.tlua",
+            "---@class Mgr : OxClass\nlocal Mgr = Class('Mgr')\nfunction Mgr:track(key: string, cb: fun(veh: number, value: any)) end\nmgr = Mgr:new()\n",
+        );
+        let text = "mgr:track('k', function(veh, value) end)\n";
+        write(&root, "app/main.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/main.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "implicit-any").map(|l| &text[l.range]).collect();
+        assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn tlua_imports_carry_their_types() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-imports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'utils.lua'\nshared_script 'shop.lua'\n");
+        write(&root, "app/utils.tlua", "export function double(n: integer): integer return n * 2 end\nexport local NAME = 'shop'\nexport interface Item { name: string }\n");
+        let text = "import { double, NAME, missing, Item } from './utils'\nlocal s: string = double(2)\nlocal n: integer = NAME\ndouble = nil\nlocal it: Item = { name = 'a' }\nprint(s, n, it)\n";
+        write(&root, "app/shop.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/shop.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "import-not-found" | "readonly-import" | "undefined-global" | "unused-local" | "import-order"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(
+            found,
+            [("unused-local", "missing"), ("import-not-found", "missing"), ("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "n: integer"), ("readonly-import", "double")]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

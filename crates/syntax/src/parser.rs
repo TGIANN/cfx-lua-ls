@@ -25,6 +25,9 @@ pub(crate) enum Word {
     Interface,
     Extends,
     As,
+    Import,
+    Export,
+    From,
     Fun,
     Async,
     /// `private`, `protected`, `package`.
@@ -40,6 +43,9 @@ impl Word {
             "interface" => Word::Interface,
             "extends" => Word::Extends,
             "as" => Word::As,
+            "import" => Word::Import,
+            "export" => Word::Export,
+            "from" => Word::From,
             "fun" => Word::Fun,
             "async" => Word::Async,
             "private" | "protected" | "package" => Word::Visibility,
@@ -116,7 +122,12 @@ impl Parser {
 
     /// A line break comes before the current token (`.tlua` only).
     pub(crate) fn newline_before(&self) -> bool {
-        self.newline_before.get(self.pos).copied().unwrap_or(false)
+        self.nth_newline(0)
+    }
+
+    /// A line break comes before the `n`th token from here (`.tlua` only).
+    pub(crate) fn nth_newline(&self, n: usize) -> bool {
+        self.newline_before.get(self.pos + n).copied().unwrap_or(false)
     }
 
     /// Cut the current token after its first character: `>>` into `>` `>`, `>=`

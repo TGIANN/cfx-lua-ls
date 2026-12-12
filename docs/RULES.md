@@ -93,6 +93,11 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `undefined-doc-param` | a `---@param` naming no parameter of the function the block sits on (`self` counts for `function t:m()`), or a block on a statement without a function | W | |
 | `doc-field-no-class` | a `---@field` in a doc block without a `---@class` above it | W | |
 | `unknown-cast-variable` | `---@cast x` where no local `x` is visible and no global `x` is known | W | |
+| `import-not-found` | A `.tlua` `import` whose path names no `.tlua` file of the resource (relative to the importing file: `./x`, `../shared/x`), or a name the module does not export. ([TLUA.md](TLUA.md), "Modules") | E | |
+| `readonly-import` | A `.tlua` imported name assigned: an import is read-only, as in TypeScript; the module may export a function that sets it. | E | |
+| `misplaced-export` | A `.tlua` `export` or `import` inside a function or block, or `export function` on a field or method (`export function M.f`): only a plain name at the top of a module. | E | |
+| `import-order` | A `.tlua` import of a module that does not run before the importing file on a side the file runs on: not listed for that side, or listed after it (two modules importing each other is one). Modules load in fxmanifest.lua order. | E | |
+| `too-many-locals` | A `.tlua` file whose main chunk declares more than Lua's 200 locals, imports counted: `import * as m` takes one for a whole module. | E | |
 | `unused-expect-error` | `---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included. | W | |
 | `unknown-diag-code` | a code in `---@diagnostic` that neither LuaLS nor this server has and that is one or two letters from one of theirs (a typo); unlike LuaLS other codes are left alone, servers run other linters too (Qbox's `unused-argument`); `cfx.lualsCompat` reports every unknown code | W | |
 | `unknown-operator` | a `---@operator` name LuaLS does not know | W | |

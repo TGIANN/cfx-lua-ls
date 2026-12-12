@@ -96,6 +96,25 @@ fn statement(p: &mut Parser) {
         // `.tlua`: `type Name =` / `type Name<`, `interface Name {` / `<` / `extends`.
         // A name followed by a name starts no Lua statement.
         NAME if p.tlua() && p.at_word(Word::Type) && p.nth(1) == NAME && matches!(p.nth(2), EQ | LT) => tlua::type_alias_stat(p),
+        // `export function` / `export local` / `export type` / `export interface`:
+        // a name before `function` or `local` starts no Lua statement.
+        NAME if p.tlua() && p.at_word(Word::Export) && matches!(p.nth(1), FUNCTION_KW | LOCAL_KW) => {
+            if p.nth(1) == FUNCTION_KW {
+                function_stat(p)
+            } else {
+                local_stat(p)
+            }
+        }
+        NAME if p.tlua() && p.at_word(Word::Export) && p.nth_word(1, Word::Type) && p.nth(2) == NAME && matches!(p.nth(3), EQ | LT) => tlua::type_alias_stat(p),
+        NAME if p.tlua()
+            && p.at_word(Word::Export)
+            && p.nth_word(1, Word::Interface)
+            && p.nth(2) == NAME
+            && (matches!(p.nth(3), L_CURLY | LT) || p.nth_word(3, Word::Extends)) =>
+        {
+            tlua::interface_stat(p)
+        }
+        NAME if p.tlua() && p.at_word(Word::Import) && tlua::at_import(p) => tlua::import_stat(p),
         NAME if p.tlua()
             && p.at_word(Word::Interface)
             && p.nth(1) == NAME
@@ -180,6 +199,7 @@ fn for_stat(p: &mut Parser) {
 
 fn function_stat(p: &mut Parser) {
     let m = p.start();
+    tlua::export_prefix(p);
     p.bump();
     let n = p.start();
     p.expect_name();
@@ -252,6 +272,7 @@ fn global_stat(p: &mut Parser) {
 
 fn local_stat(p: &mut Parser) {
     let m = p.start();
+    tlua::export_prefix(p);
     p.bump();
     if p.eat(FUNCTION_KW) {
         p.expect_name();

@@ -13,6 +13,7 @@
 
 use crate::Parse;
 use crate::SyntaxKind::{self, *};
+use rowan::{TextRange, TextSize};
 use rowan::{GreenNodeData, GreenTokenData, NodeOrToken};
 
 struct Piece<'a> {
@@ -26,11 +27,34 @@ struct Piece<'a> {
 /// The CfxLua a `.tlua` parse builds to. Only meaningful for a parse without
 /// errors.
 pub fn erase(parse: &Parse) -> String {
+    erase_with(parse, &[])
+}
+
+/// `erase` with the module rewrites of phase T4 (`docs/TLUA.md`, "T4
+/// decisions"): each `(range, text)` puts `text` in place of the source
+/// range, which starts and ends on token boundaries of text the build keeps;
+/// an empty range inserts there (at the end of the source too). Edits are
+/// given in source order and do not overlap.
+pub fn erase_with(parse: &Parse, edits: &[(TextRange, String)]) -> String {
     let pieces = flatten(parse.green());
     let mut out = String::with_capacity(pieces.iter().map(|p| p.text.len()).sum());
     let mut deleted = false;
     let mut erasing = false;
+    let mut at = TextSize::from(0);
+    let mut next = 0;
+    // Source up to here is replaced (inside a non-empty edit).
+    let mut skip_to = TextSize::from(0);
     for (i, piece) in pieces.iter().enumerate() {
+        let start = at;
+        at += TextSize::of(piece.text);
+        while let Some((range, text)) = edits.get(next).filter(|(r, _)| r.start() == start) {
+            out.push_str(text);
+            skip_to = skip_to.max(range.end());
+            next += 1;
+        }
+        if start < skip_to {
+            continue;
+        }
         if piece.erased {
             if !erasing {
                 // Only whitespace tokens end in spaces: this trims the one before the span.
@@ -54,6 +78,9 @@ pub fn erase(parse: &Parse) -> String {
             }
         }
         out.push_str(piece.text);
+    }
+    for (_, text) in &edits[next..] {
+        out.push_str(text);
     }
     out
 }

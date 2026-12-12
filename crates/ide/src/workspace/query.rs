@@ -621,6 +621,12 @@ impl<'a> Q<'a> {
                     self.resolve_doc(ty, cx, out);
                 }
             }
+            Ref::Method(object, m) => {
+                self.resolve_inner(&Ref::Call(Box::new(Ref::Field(object.clone(), m.clone()))), cx, out);
+                if self.returns_object(object, m, cx) {
+                    self.resolve(object, cx, out);
+                }
+            }
             Ref::Doc(t) => self.resolve_doc(t, cx, out),
             Ref::Require(module) => {
                 if let Some(file) = self.module(module, cx)
@@ -921,6 +927,64 @@ impl<'a> Q<'a> {
     }
 
     /// Function types a callee has from doc comments.
+    /// `obj:m()` gives `obj` itself: `m`, a documented function on the
+    /// object's table or on a class of it (parents included), returns the
+    /// type its first parameter takes (`---@generic T`, `---@param class T`,
+    /// `---@return T`: ox_lib's `Class:new()`).
+    fn returns_object(&self, object: &Ref, m: &str, cx: &Cx) -> bool {
+        let same = |p: Option<&DocType>, r: Option<&DocType>| match (p, r) {
+            (Some(p), Some(DocType::Name(r))) => match p {
+                DocType::Name(n) => n == r,
+                DocType::Union(us) => us.iter().any(|u| matches!(u, DocType::Name(n) if n == r)),
+                _ => false,
+            },
+            _ => false,
+        };
+        let callee = Ref::Field(Box::new(object.clone()), m.to_string());
+        if self.doc_funs(&callee, cx).iter().any(|(f, _)| same(f.params.first().and_then(|p| p.ty.as_ref()), f.rets.first().map(|r| &r.ty))) {
+            return true;
+        }
+        let gives = |funcs: &[(&FuncDef, Cx)]| funcs.iter().any(|(f, _)| !f.method && same(f.param_types.first().and_then(|t| t.as_ref()), f.returns.first()));
+        let mut funcs = Vec::new();
+        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::new());
+        if gives(&funcs) {
+            return true;
+        }
+        let mut vals = Vec::new();
+        self.resolve(object, cx, &mut vals);
+        let mut todo: Vec<(String, Option<usize>, FileSide)> = Vec::new();
+        for v in vals {
+            let Val::Anchor(a) = v else { continue };
+            if !a.path.is_empty() {
+                continue;
+            }
+            if let Base::Class { name, res, side } = &a.base {
+                todo.push((name.clone(), *res, *side));
+            }
+            for b in self.bound_classes(&a.base).iter() {
+                if let Base::Class { name, res, side } = b {
+                    todo.push((name.clone(), *res, *side));
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        while let Some((c, res, side)) = todo.pop() {
+            if !seen.insert(c.clone()) || seen.len() > 16 {
+                continue;
+            }
+            let anchor = Anchor { base: Base::Class { name: c.clone(), res, side }, path: vec![m.to_string()] };
+            let mut funcs = Vec::new();
+            self.funcs_of_val(&Val::Anchor(anchor), &mut funcs, &mut HashSet::new());
+            if gives(&funcs) {
+                return true;
+            }
+            for (def, _) in self.class_defs(&c, res) {
+                todo.extend(def.parents.iter().map(|p| (p.clone(), res, side)));
+            }
+        }
+        false
+    }
+
     fn doc_funs(&self, r: &Ref, cx: &Cx) -> Vec<(Rc<FunType>, Cx)> {
         let mut vals = Vec::new();
         self.resolve(r, cx, &mut vals);
@@ -2837,7 +2901,7 @@ impl Workspace {
         fn walk(r: &Ref, out: &mut Vec<String>) {
             match r {
                 Ref::Require(m) => out.push(m.clone()),
-                Ref::Field(b, _) | Ref::Call(b) => walk(b, out),
+                Ref::Field(b, _) | Ref::Call(b) | Ref::Method(b, _) => walk(b, out),
                 _ => {}
             }
         }

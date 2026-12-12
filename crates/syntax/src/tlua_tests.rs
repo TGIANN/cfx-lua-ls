@@ -174,12 +174,55 @@ fn lua_stays_lua() {
         "local a = b < c and d > e",
         "local x = a >> 2 >= b",
         "x = t?.a?[b]",
+        // `import {a}` / `from 'x'` on two lines are two calls, as in Lua.
+        "import {a}\nfrom 'x'",
+        "import(x) from(y)",
+        "local import, export, from = 1, 2, 3\nexport = import",
+        "from 'x'",
     ] {
         let (l, t) = (parse(src), parse_tlua(src));
         assert_eq!(l.green(), t.green(), "{src:?} parses differently as .tlua");
         assert_eq!(l.errors(), t.errors(), "{src:?}");
         assert_eq!(erase(&t), src);
     }
+}
+
+#[test]
+fn modules() {
+    let k = kinds("import { a, b as c } from './x'");
+    assert_eq!((k.iter().filter(|&&k| k == IMPORT_STAT).count(), k.iter().filter(|&&k| k == IMPORT_ITEM).count()), (1, 2));
+    let k = kinds("import * as m from '../shared/x'");
+    assert!(k.contains(&IMPORT_STAT) && k.contains(&IMPORT_ITEM));
+    // `export` is a token inside the statement it exports.
+    for (src, stat) in [
+        ("export function f(a: integer): integer return a end", FUNCTION_STAT),
+        ("export local x: integer, y = 1, 2", LOCAL_STAT),
+        ("export type A = string", TYPE_ALIAS_STAT),
+        ("export interface I { a: string }", INTERFACE_STAT),
+    ] {
+        let p = parse_tlua(src);
+        assert!(p.errors().is_empty(), "{src:?}: {:?}", p.errors());
+        let node = p.syntax().descendants().find(|n| n.kind() == stat).unwrap_or_else(|| panic!("{src:?}\n{}", p.debug_tree()));
+        assert_eq!(node.first_token().map(|t| t.kind()), Some(EXPORT_KW), "{src:?}");
+    }
+    // Exported types are erased whole.
+    assert_eq!(build("export type A = string\nexport interface I { a: A }\nprint(1)"), "\n\nprint(1)");
+    err("import { a } from x");
+    err("import * as from './x'");
+}
+
+#[test]
+fn edits_keep_lines() {
+    let src = "export local x = 1\nprint(x)\n";
+    let p = parse_tlua(src);
+    let kw = p.syntax().descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == EXPORT_KW).unwrap();
+    let end = kw.text_range().end() + rowan::TextSize::from(1);
+    let edits = vec![
+        (rowan::TextRange::empty(0.into()), "local m = {} ".to_string()),
+        (rowan::TextRange::new(kw.text_range().start(), end), String::new()),
+        (rowan::TextRange::empty(rowan::TextSize::from(18)), " m.x = x;".to_string()),
+    ];
+    assert_eq!(crate::erase_with(&p, &edits), "local m = {} local x = 1 m.x = x;\nprint(x)\n");
 }
 
 #[test]

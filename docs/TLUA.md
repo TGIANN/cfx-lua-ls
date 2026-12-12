@@ -485,12 +485,14 @@ import * as utils from '../shared/utils'
   file (`./x`, `../shared/utils`), without extension, and names a `.tlua` file
   of the same resource.
 - **What the build writes.** The registry is the global table `__tlua`, one
-  per Lua state, so private to the resource and side; a module's key is its
-  path in the resource without extension (`shared/utils`).
+  per Lua state; a module's key is its resource's name and its path there
+  without extension (`shop/shared/utils`), so a resource that also loads
+  another one's file through an `@res/file` entry keeps the two apart.
   - A module's line 1 starts with `local __tlua_m = {} __tlua = __tlua or {}
-    __tlua['shared/utils'] = __tlua_m ` (line 1's columns move, no line does).
-  - `export function f` builds to `local function f`; `export local` to
-    `local`. After the statement that declares an export, and after every
+    __tlua['shop/shared/utils'] = __tlua_m ` (line 1's columns move, no line
+    does).
+  - `export function f` builds to `local function f`; `export local` and
+    `export local function` drop the word. After the statement that declares an export, and after every
     statement that assigns it again (found by name resolution, so a shadowing
     local is left alone), the build appends ` __tlua_m.f = f` on the same
     line. A module table therefore always holds the current value: live
@@ -498,8 +500,24 @@ import * as utils from '../shared/utils'
   - `import { a, b as c } from 'x'` builds to `local a, c =
     __tlua['x'].a, __tlua['x'].b` on its line; an imported export that its
     module assigns again is read through the table at each use (`a` builds to
-    `__tlua['x'].a`). `import * as m` builds to `local m = __tlua['x']`.
+    `__tlua['x'].a`), and so is not in the `local`. `import * as m` builds to
+    `local m = __tlua['x']`. An import written over several lines keeps them
+    (the `local` stands on the first, the rest stay empty), and a type named in
+    an import takes no local.
   - An imported name is read-only: writing it is an error, as in TypeScript.
+- **What the editor and the build report** (all errors, `docs/RULES.md`):
+  `import-not-found` (no such module, no such export, a type read as a
+  value), `readonly-import`, `misplaced-export` (`export` or `import` inside a
+  function or block, `export function M.f`), `import-order` (a module not
+  loaded on a side the file runs on, or loaded after it; an import cycle is
+  one) and `too-many-locals` (Lua's 200 in the main chunk). The editor reads a
+  module as it has it open and checks every importer again when a module's
+  exports change; the build refuses the file on any of them, whatever
+  `---@diagnostic` says, as its output would not run.
+- **Imported types.** An imported value has the type its module gives it: a
+  function its signature, a local its type. A type import needs no `import`
+  at all (types are resource-wide), and one used only in type positions is
+  not an unused local.
 - **Erasure invariant, restated for T4.** Every token that stays keeps its
   line; the output's tree is the input's minus the type nodes, with these
   rewrites only: `export` deleted (or `function` given `local` in its place),

@@ -46,9 +46,71 @@ pub(crate) fn generic_params(p: &mut Parser) {
     m.complete(p, GENERIC_PARAMS);
 }
 
+/// `export` before a statement the statement dispatch found exported: the
+/// `EXPORT_KW` goes inside that statement's node, so every reader of a
+/// `FUNCTION_STAT` or `LOCAL_STAT` still finds it as one.
+pub(crate) fn export_prefix(p: &mut Parser) {
+    if p.at_word(Word::Export) {
+        p.bump_as(EXPORT_KW);
+    }
+}
+
+/// `import { a, b as c } from 'x'` or `import * as m from 'x'` ahead, with
+/// `from` and the string on the line the list ends. Otherwise the words are
+/// Lua: `import {a}` and `from 'x'` are two calls.
+pub(crate) fn at_import(p: &Parser) -> bool {
+    let tail = |i: usize| p.nth_word(i, Word::From) && !p.nth_newline(i) && p.nth(i + 1) == STRING && !p.nth_newline(i + 1);
+    match p.nth(1) {
+        STAR => p.nth_word(2, Word::As) && p.nth(3) == NAME && tail(4),
+        L_CURLY => {
+            let mut i = 2;
+            loop {
+                match p.nth(i) {
+                    NAME | COMMA => i += 1,
+                    R_CURLY => return tail(i + 1),
+                    _ => return false,
+                }
+            }
+        }
+        _ => false,
+    }
+}
+
+/// `import { a, b as c } from 'x'` / `import * as m from 'x'` (`at_import`).
+pub(crate) fn import_stat(p: &mut Parser) {
+    let m = p.start();
+    p.bump_as(IMPORT_KW);
+    if p.at(STAR) {
+        let item = p.start();
+        p.bump();
+        p.bump_as(AS_KW);
+        p.expect_name();
+        item.complete(p, IMPORT_ITEM);
+    } else {
+        p.expect(L_CURLY);
+        while p.at(NAME) {
+            let item = p.start();
+            p.bump();
+            if p.at_word(Word::As) {
+                p.bump_as(AS_KW);
+                p.expect_name();
+            }
+            item.complete(p, IMPORT_ITEM);
+            if !p.eat(COMMA) {
+                break;
+            }
+        }
+        p.expect(R_CURLY);
+    }
+    p.bump_as(FROM_KW);
+    p.expect(STRING);
+    m.complete(p, IMPORT_STAT);
+}
+
 /// `type Name<T> = T`.
 pub(crate) fn type_alias_stat(p: &mut Parser) {
     let m = p.start();
+    export_prefix(p);
     p.bump_as(TYPE_KW);
     p.expect_name();
     if p.at(LT) {
@@ -62,6 +124,7 @@ pub(crate) fn type_alias_stat(p: &mut Parser) {
 /// `interface Name<T> extends A, B { members }`.
 pub(crate) fn interface_stat(p: &mut Parser) {
     let m = p.start();
+    export_prefix(p);
     p.bump_as(INTERFACE_KW);
     p.expect_name();
     if p.at(LT) {

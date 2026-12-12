@@ -5,12 +5,16 @@
 //! `x.lua` without that line was not built from `x.tlua` and is never
 //! overwritten.
 
+use cfx_lua_ide::TextRange;
 use cfx_lua_ide::lint::{Lint, Severity};
 use cfx_lua_ide::workspace::{Workspace, lint_file};
 use cfx_lua_syntax::LuaVersion;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+
+/// Text replacements in a file, or problems with it: (range, text).
+type Edits = Vec<(TextRange, String)>;
 
 const SKIP_DIRS: &[&str] = &["node_modules", ".git", "stream"];
 
@@ -121,7 +125,12 @@ impl Checker {
                 return None;
             }
             let names = cfx_lua_ide::names(&parse, text);
-            Some(lint_file(&self.ws, path, &parse, text, &names, &self.config.lint).into_iter().filter(|l| l.severity == Severity::Error).collect())
+            Some(
+                lint_file(&self.ws, path, &parse, text, &names, &self.config.lint)
+                    .into_iter()
+                    .filter(|l| l.severity == Severity::Error && !matches!(l.code, "import-not-found" | "readonly-import" | "misplaced-export" | "import-order" | "too-many-locals"))
+                    .collect(),
+            )
         };
         let Some(shown) = errors(text) else { return (Vec::new(), 0) };
         // The same text with its directives off (same length: no range moves).
@@ -133,6 +142,35 @@ impl Checker {
             errors(&open).map_or(0, |all| all.iter().filter(|e| !shown.iter().any(|s| same(s, e))).count())
         };
         (shown, silenced)
+    }
+
+    /// The edits a module's build makes (`docs/TLUA.md`, "T4 decisions"),
+    /// or the problems that stop it: the editor's `import-not-found`,
+    /// `readonly-import`, `misplaced-export`, `import-order` and
+    /// `too-many-locals`, which no `---@diagnostic` silences here: the
+    /// output would not run.
+    fn modules(&self, path: &Path, parse: &cfx_lua_ide::Parse, names: &cfx_lua_ide::Names) -> Result<Edits, Edits> {
+        use cfx_lua_ide::tlua_modules as tm;
+        let imports = tm::imports(parse, names);
+        let exports = tm::exports(parse, names);
+        if imports.is_empty() && exports.is_empty() && tm::main_chunk_locals(parse, names) <= 200 {
+            return Ok(Vec::new());
+        }
+        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let (key, modules) = self.ws.tlua_imports(&abs, &imports);
+        let mut errs: Vec<(TextRange, String)> = tm::problems(parse, names, &imports, &modules).into_iter().map(|(r, _, m)| (r, m)).collect();
+        errs.extend(self.ws.tlua_order_problems(&abs, &imports, &modules));
+        let locals = tm::main_chunk_locals(parse, names);
+        if locals > 200 {
+            errs.push((TextRange::empty(0.into()), format!("the main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`")));
+        }
+        let Some(key) = key.filter(|_| errs.is_empty()) else {
+            if errs.is_empty() {
+                errs.push((TextRange::empty(0.into()), "modules need a resource: no fxmanifest.lua above this file".to_string()));
+            }
+            return Err(errs);
+        };
+        Ok(tm::build_edits(parse, names, &key, &imports, &modules))
     }
 
     fn version(&self, o: &Options) -> LuaVersion {
@@ -227,7 +265,18 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
         }
         return Outcome::Failed;
     }
-    let mut out = cfx_lua_syntax::erase(&parse);
+    let names = cfx_lua_ide::names(&parse, &text);
+    let edits = match checker.modules(path, &parse, &names) {
+        Ok(edits) => edits,
+        Err(problems) => {
+            for (r, msg) in problems {
+                let (line, col) = line_col(&text, usize::from(r.start()));
+                eprintln!("{}:{line}:{col}: error [module] {msg}", path.display());
+            }
+            return Outcome::Failed;
+        }
+    };
+    let mut out = cfx_lua_syntax::erase_with(&parse, &edits);
     // The build must be CfxLua: a fault of `erase` never reaches FiveM.
     if let Some(e) = cfx_lua_syntax::parse(&out).errors_in(version).first() {
         let (line, col) = line_col(&out, usize::from(e.range.start()));
@@ -386,6 +435,92 @@ mod tests {
         let off = format!("---@tlua nostrict\n{bad}");
         write(&app, "a.tlua", &off);
         assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Built);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn modules_build_to_a_registry_table() {
+        let root = std::env::temp_dir().join(format!("cfx-build-modules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n");
+        let app = root.join("app");
+        write(
+            &app,
+            "shared/utils.tlua",
+            "export interface Item { name: string, price: number }\nexport function getPrice(item: Item): number return item.price end\nexport local TAX, RATE = 0.18, 2\nexport local count = 0\nexport function bump() count = count + 1 end\nexport local function half(n: number): number return n / 2 end\n",
+        );
+        write(
+            &app,
+            "client/shop.tlua",
+            "import {\n    getPrice, TAX,\n    count, Item, half\n} from '../shared/utils'\nimport * as u from '../shared/utils'\nlocal it: Item = { name = 'a', price = 2 }\nprint(getPrice(it) * (1 + TAX), count, half(4), u.RATE)\n",
+        );
+        let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+        let mut checker = Checker::new(&o);
+        for f in ["shared/utils.tlua", "client/shop.tlua"] {
+            assert!(build_file(&app.join(f), LuaVersion::Lua54, &mut checker) == Outcome::Built, "{f}");
+        }
+        let utils = std::fs::read_to_string(app.join("shared/utils.lua")).unwrap();
+        let shop = std::fs::read_to_string(app.join("client/shop.lua")).unwrap();
+        let lines: Vec<&str> = utils.lines().collect();
+        // The six lines and the build note.
+        assert_eq!(lines.len(), 7, "{utils:?}");
+        assert_eq!(lines[0].trim_end(), "local __tlua_m = {} __tlua = __tlua or {} __tlua['app/shared/utils'] = __tlua_m");
+        assert!(lines[1].starts_with("local function getPrice(item)") && lines[1].ends_with(" __tlua_m.getPrice = getPrice;"), "{utils}");
+        assert_eq!(lines[2], "local TAX, RATE = 0.18, 2 __tlua_m.TAX = TAX; __tlua_m.RATE = RATE;");
+        assert_eq!(lines[3], "local count = 0 __tlua_m.count = count;");
+        // `count` is assigned again: the table follows it.
+        assert!(lines[4].contains("count = count + 1 __tlua_m.count = count;"), "{utils}");
+        assert!(lines[5].starts_with("local function half(n)") && lines[5].ends_with(" __tlua_m.half = half;"), "{utils}");
+        let lines: Vec<&str> = shop.lines().collect();
+        // The import keeps its four lines.
+        assert_eq!(lines.len(), 8, "{shop:?}");
+        assert_eq!(lines[0], "local getPrice, TAX, half = __tlua['app/shared/utils'].getPrice, __tlua['app/shared/utils'].TAX, __tlua['app/shared/utils'].half");
+        assert_eq!(lines[4], "local u = __tlua['app/shared/utils']");
+        assert_eq!(lines[6], "print(getPrice(it) * (1 + TAX), __tlua['app/shared/utils'].count, half(4), u.RATE)");
+        // The output runs: the module's table holds the exports.
+        let check = |path: &Path| {
+            let text = std::fs::read_to_string(path).unwrap();
+            let p = cfx_lua_syntax::parse(&text);
+            assert!(p.errors().is_empty(), "{}: {:?}", path.display(), p.errors());
+        };
+        check(&app.join("shared/utils.lua"));
+        check(&app.join("client/shop.lua"));
+
+        let errors = |manifest: &str, shop: &str| -> Vec<String> {
+            write(&root, "app/fxmanifest.lua", manifest);
+            write(&app, "client/shop.tlua", shop);
+            let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+            let checker = Checker::new(&o);
+            let path = app.join("client/shop.tlua");
+            let parse = cfx_lua_syntax::parse_tlua(shop);
+            let names = cfx_lua_ide::names(&parse, shop);
+            checker.modules(&path, &parse, &names).err().unwrap_or_default().into_iter().map(|(_, m)| m).collect()
+        };
+        // An unknown name and a write to an import.
+        let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice, nope } from '../shared/utils'\ngetPrice = nil\n");
+        assert!(msgs.iter().any(|m| m.contains("exports no `nope`")), "{msgs:?}");
+        assert!(msgs.iter().any(|m| m.contains("cannot be assigned")), "{msgs:?}");
+        // Shared scripts load first on each side: listed after, still before.
+        let msgs = errors("client_script 'client/shop.lua'\nshared_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\n");
+        assert!(msgs.is_empty(), "{msgs:?}");
+        // The module listed after the file on its side.
+        let msgs = errors("client_script 'client/shop.lua'\nclient_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\n");
+        assert!(msgs.iter().any(|m| m.contains("loads after this file on the client side")), "{msgs:?}");
+        // Not loaded on the file's side.
+        let msgs = errors("server_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice } from '../shared/utils'\n");
+        assert!(msgs.iter().any(|m| m.contains("not loaded on the client side")), "{msgs:?}");
+        // Two modules importing each other: one of them loads second.
+        write(&app, "shared/utils.tlua", "import { s } from '../client/shop'\nexport function getPrice(): number return 1 end\n");
+        let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice } from '../shared/utils'\nexport local s = 1\n");
+        assert!(msgs.is_empty(), "{msgs:?}");
+        let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+        let checker = Checker::new(&o);
+        let path = app.join("shared/utils.tlua");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let parse = cfx_lua_syntax::parse_tlua(&text);
+        let names = cfx_lua_ide::names(&parse, &text);
+        let msgs: Vec<String> = checker.modules(&path, &parse, &names).unwrap_err().into_iter().map(|(_, m)| m).collect();
+        assert!(msgs.iter().any(|m| m.contains("loads after this file on the client side")), "{msgs:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

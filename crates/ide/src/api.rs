@@ -30,6 +30,11 @@ pub enum Ref {
     Field(Box<Ref>, String),
     /// The first value a call returns.
     Call(Box<Ref>),
+    /// The first value a method call returns (`obj:m()`): as `Call` of
+    /// `Field(obj, m)`, and a documented method returning the type its first
+    /// parameter takes (`---@generic T`, `---@param class T`, `---@return T`,
+    /// ox_lib's `Class:new()`) gives the object.
+    Method(Box<Ref>, String),
     /// `require 'a.b'` / `require '@res.a.b'` (ox_lib's module loader).
     Require(String),
     /// `exports.res:Name` / `exports['res']:Name`: the exported function.
@@ -417,7 +422,7 @@ pub fn doc_classes(text: &str) -> Vec<ClassDef> {
 fn mentions(r: &Ref, d: u32) -> bool {
     match r {
         Ref::Local(x) => *x == d,
-        Ref::Field(inner, _) | Ref::Call(inner) => mentions(inner, d),
+        Ref::Field(inner, _) | Ref::Call(inner) | Ref::Method(inner, _) => mentions(inner, d),
         _ => false,
     }
 }
@@ -425,7 +430,7 @@ fn mentions(r: &Ref, d: u32) -> bool {
 /// How deeply a `Ref` nests.
 fn ref_depth(r: &Ref) -> usize {
     match r {
-        Ref::Field(inner, _) | Ref::Call(inner) => 1 + ref_depth(inner),
+        Ref::Field(inner, _) | Ref::Call(inner) | Ref::Method(inner, _) => 1 + ref_depth(inner),
         _ => 0,
     }
 }
@@ -919,7 +924,7 @@ impl Builder<'_> {
                 if let Some(res) = exports_resource(self.text, self.names, &object) {
                     return Ref::Call(Box::new(Ref::Export(res, m.text().to_string())));
                 }
-                Ref::Call(Box::new(Ref::Field(Box::new(self.reference(&object, depth + 1)), m.text().to_string())))
+                Ref::Method(Box::new(self.reference(&object, depth + 1)), m.text().to_string())
             }
             _ => Ref::Unknown,
         }

@@ -15,7 +15,7 @@ mod parser;
 mod tlua_grammar;
 mod validate;
 
-pub use erase::erase;
+pub use erase::{erase, erase_with};
 pub use kind::{CfxLua, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 pub use parser::Only;
 pub use rowan::{GreenNode, TextRange, TextSize};

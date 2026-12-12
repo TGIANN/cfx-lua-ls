@@ -385,6 +385,14 @@ impl Walk<'_> {
                 }
                 self.names.refs.push(NameRef { range, target, access });
             }
+            // `.tlua` `import { a, b as c }`, `import * as m`: the last name of
+            // an item is the local it declares.
+            IMPORT_ITEM => {
+                if parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).last().as_ref() == Some(t) {
+                    let owner = parent.parent().map_or(parent.text_range(), |s| s.text_range());
+                    self.declare(text, range, DeclKind::Local, None, Value::None, owner);
+                }
+            }
             GLOBAL_NAME => {
                 self.names.declared_globals.push(range);
                 self.names.refs.push(NameRef { range, target: Target::Global, access: Access::Write });
@@ -399,6 +407,11 @@ impl Walk<'_> {
                 }
                 let single = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).count() == 1;
                 let access = if single { Access::Write } else { Access::FieldSet };
+                // `.tlua` `export function f`: a local function of the module.
+                if single && let Some(stat) = parent.parent().filter(|stat| child_token(stat, EXPORT_KW).is_some()) {
+                    self.declare(text, range, DeclKind::LocalFunction, None, Value::Function, stat.text_range());
+                    return;
+                }
                 if parent.parent().is_some_and(|stat| child_token(&stat, GLOBAL_KW).is_some()) {
                     // `global function f`: a declaration, in scope for its own body.
                     self.names.declared_globals.push(range);

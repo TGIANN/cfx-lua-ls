@@ -912,8 +912,10 @@ error ("invalid UTF-8 code").
 Everything left, in order; each line is done only with the check it names.
 
 - T3 leftovers:
-  - [ ] Rerun A-E default / `--strict`, the `t2gate` and the trial count after
-    `signature_mismatch` and the cross-file `(exact)` `inject-field`.
+  - [x] Rerun A-E default / `--strict`, the `t2gate` and the trial count after
+    `signature_mismatch` and the cross-file `(exact)` `inject-field`: A-E 0
+    differences both ways (C's paths aside), `t2gate` as before (A and D
+    unchanged, typed 6,538, strict profile +103), 2026-12-13.
   - [ ] Inline-typed callbacks in call arguments: `table.sort(xs,
     function(a: Foo, b: Foo): boolean ...)`, a multi-letter `---@generic`,
     another file's generic; an argument's mismatch reported as
@@ -925,11 +927,18 @@ Everything left, in order; each line is done only with the check it names.
   - [ ] `local f: fun(): A, B = g`: report a local whose name looks like a
     type there (Grammar notes).
   - [ ] A visible notice when the flow budget runs out (with G4).
-- [ ] T4 `import` / `export`: parser (`from` and the string on the line, as
-  `as`), collision count and superset check over A-E again, the build's
-  rewrites with the erasure invariant restated, checker types of imports,
-  build checks (load order, cycles, sides, 200 locals), a trial script split
-  into modules run in game on esx_test.
+- [x] T4 `import` / `export` (2026-12-13): parser (`from` and the string on
+  the line, as `as`); superset check over A-E 15,873 files, 0 differences
+  (no `.lua` reads otherwise, so no collision); the build's rewrites with
+  the erasure invariant (`edits_keep_lines`, `modules_build_to_a_registry_table`:
+  lines kept, live exports, a multi-line import, `export local function`);
+  imported values typed from the module (`tlua_imports_carry_their_types`);
+  load order, sides, cycles and 200 locals in the editor and the build; A-E
+  default / `--strict` 0 differences. In game on esx_test:
+  `tgiann-exit-sleeping`'s `SleepDb` exported from `server/database.tlua`
+  and imported in `server/main.tlua`: the resource started, a logout wrote
+  the sleeping row through it and logging back in deleted it, no script
+  error on the server or the client.
 - [ ] T5 `declare event` / `state` / `export`: rule tests, trial set run.
 - [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
   migration check, formatter corpus check.
@@ -937,11 +946,6 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- G1. The index resolves a call's value without telling `obj:m()` from
-  `obj.m()` and without the arguments (`Ref::Call`), so a global another
-  file sets to `Class:new()` stays untyped (`vehicleState` of
-  `tgiann-siren-control`); the inference types the same call in its own
-  file. Found 2026-12-12 in the T3 trial.
 - G2. A class whose parent is declared in another file is never reported
   against a basic type (`---@class Mgr : OxClass` assigned to an
   `integer`): `class_extends` follows only this file's classes and is
@@ -989,6 +993,15 @@ Everything left, in order; each line is done only with the check it names.
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
 These describe finished checks and what they leave out on purpose.
+
+- G1 (fixed 2026-12-13). A global another file sets to `Class:new()` stayed
+  untyped (`vehicleState` of `tgiann-siren-control`): the index did not tell
+  `obj:m()` from `obj.m()`. A method call is now `Ref::Method`, and a
+  documented method on the object's table or class (parents included) that
+  returns the type its first parameter takes (ox_lib's `---@generic T`,
+  `---@param class T`, `---@return T`) gives the object. Test
+  `method_call_global_takes_the_class_new_gives`; the trial's `lightbar.tlua`
+  callback takes `fun(veh: number, value: any)` from it.
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),

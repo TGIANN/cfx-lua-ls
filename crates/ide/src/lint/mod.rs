@@ -107,6 +107,11 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("unknown-cast-variable", Some(Severity::Warning)),
     ("unknown-diag-code", Some(Severity::Warning)),
     ("unused-expect-error", Some(Severity::Warning)),
+    ("import-not-found", Some(Severity::Error)),
+    ("readonly-import", Some(Severity::Error)),
+    ("misplaced-export", Some(Severity::Error)),
+    ("import-order", Some(Severity::Error)),
+    ("too-many-locals", Some(Severity::Error)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),
@@ -482,6 +487,8 @@ pub struct Context<'a> {
     pub calls: &'a [(String, Vec<crate::luacats::FunType>)],
     /// The types other files declare for the globals the file uses.
     pub globals: &'a [(String, crate::luacats::DocType)],
+    /// `.tlua` imports: each imported local's type, by the start of its name.
+    pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
     pub config: &'a LintConfig,
 }
 
@@ -510,6 +517,7 @@ impl Default for Context<'_> {
             classes: &[],
             calls: &[],
             globals: &[],
+            imports: &[],
             config: CONFIG.get_or_init(LintConfig::default),
         }
     }
@@ -604,7 +612,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_imports(self.ctx.imports).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 

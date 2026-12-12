@@ -230,6 +230,9 @@ struct Infer<'a> {
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
+    /// `.tlua` imports: the type of each imported local, by the start of its
+    /// name, from the module that exports it (`with_imports`).
+    ext_imports: HashMap<TextSize, T>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
     /// The methods other files write on a class of `ext_classes`, for a value
@@ -791,6 +794,33 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn with_globals(mut self, ext: &[(String, T)]) -> FileTypes<'a> {
         self.inf.ext_globals.extend(ext.iter().cloned());
         self
+    }
+
+    /// The types of a `.tlua` file's imported locals, by the start of each
+    /// name (see `Infer::ext_imports`).
+    pub(crate) fn with_imports(mut self, ext: &[(TextSize, T)]) -> FileTypes<'a> {
+        self.inf.ext_imports.extend(ext.iter().cloned());
+        self
+    }
+
+    /// The type each value export of a module has, by name: a function's
+    /// signature from its own types, a local's type.
+    pub(crate) fn export_types(&self, exports: &[crate::tlua_modules::Export]) -> Vec<(String, T)> {
+        let inf = &self.inf;
+        let mut out = Vec::new();
+        for e in exports.iter().filter(|e| !e.is_type) {
+            let Some(d) = e.decl else { continue };
+            let t = match inf.names.decls[d].kind {
+                DeclKind::LocalFunction => crate::util::token_at(&inf.root, e.range.start())
+                    .and_then(|tok| tok.parent_ancestors().find(|a| a.kind() == FUNCTION_STAT))
+                    .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
+                    .and_then(|body| self.documented_signature(&body))
+                    .map_or_else(|| name("function"), |f| T::Fun(Box::new(f))),
+                _ => inf.decl_type(d),
+            };
+            out.push((e.name.clone(), t));
+        }
+        out
     }
 
     /// Classes declared in other files (see `Infer::ext_classes`); the file's
@@ -4672,7 +4702,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
@@ -4942,6 +4972,9 @@ impl<'a> Infer<'a> {
 
     fn decl_type_inner(&self, d: usize) -> T {
         let decl = &self.names.decls[d];
+        if let Some(t) = self.ext_imports.get(&decl.range.start()) {
+            return t.clone();
+        }
         let Some(tok) = crate::util::token_at(&self.root, decl.range.start()) else { return unknown() };
         match decl.kind {
             DeclKind::LocalFunction => name("function"),
@@ -6052,6 +6085,10 @@ impl<'a> Infer<'a> {
             })
             .collect();
         let declares = self.names.decls[d].range;
+        // `.tlua` `import { x }`: the type the module exports.
+        if s.kind() == IMPORT_STAT && r.contains_range(declares) {
+            return Some(Effect::Set(self.decl_type(d)));
+        }
         if s.kind() == LOCAL_STAT && r.contains_range(declares) {
             // `local x` with no value and no type: nothing is known yet.
             if s.children().all(|c| c.kind() != EXPR_LIST) && !stat_tags(self.text, s).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
@@ -9125,6 +9162,10 @@ impl<'a> Infer<'a> {
             return false;
         }
         let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        // A `.tlua` import: the type its module declares, never assigned here.
+        if self.ext_imports.contains_key(&self.names.decls[d].range.start()) {
+            return true;
+        }
         let written = self.written_decls();
         self.names.decls[d].kind == DeclKind::Local
             && !written.contains(&d)

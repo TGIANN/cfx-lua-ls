@@ -57,6 +57,10 @@ pub enum SyntaxKind {
     INTERFACE_KW,
     EXTENDS_KW,
     AS_KW,
+    /// `.tlua` modules (phase T4): `import { a } from 'x'`, `export function f`.
+    IMPORT_KW,
+    EXPORT_KW,
+    FROM_KW,
 
     // ---- punctuation ----
     PLUS,      // +
@@ -185,6 +189,13 @@ pub enum SyntaxKind {
     /// `interface Name<T> extends A, B { ... }`; the body is a `TYPE_TABLE`.
     INTERFACE_STAT,
     INTERFACE_EXTENDS,
+    /// `import { a, b as c } from 'x'` / `import * as m from 'x'`: `IMPORT_KW`,
+    /// the `IMPORT_ITEM`s, `FROM_KW`, the path `STRING`. The build replaces it
+    /// with a `local` (`docs/TLUA.md`, "Modules"). `export` is an `EXPORT_KW`
+    /// at the start of the statement it exports.
+    IMPORT_STAT,
+    /// `a`, `b as c`, `* as m`: the last `NAME` is the local it declares.
+    IMPORT_ITEM,
     /// `expr as T`: the expression, then an `AS_TYPE`.
     CAST_EXPR,
     AS_TYPE,
@@ -225,7 +236,7 @@ impl SyntaxKind {
     }
 
     pub fn is_keyword(self) -> bool {
-        (AND_KW as u16..=AS_KW as u16).contains(&(self as u16))
+        (AND_KW as u16..=FROM_KW as u16).contains(&(self as u16))
     }
 
     pub fn is_compound_assign(self) -> bool {
@@ -261,6 +272,7 @@ impl SyntaxKind {
                 | FIELD_SET
                 | TYPE_ALIAS_STAT
                 | INTERFACE_STAT
+                | IMPORT_STAT
                 | TYPE_FIELD
         )
     }
@@ -332,6 +344,9 @@ impl SyntaxKind {
             INTERFACE_KW => "'interface'",
             EXTENDS_KW => "'extends'",
             AS_KW => "'as'",
+            IMPORT_KW => "'import'",
+            EXPORT_KW => "'export'",
+            FROM_KW => "'from'",
             COLON => "':'",
             EQ => "'='",
             L_PAREN => "'('",
