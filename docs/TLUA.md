@@ -170,9 +170,11 @@ phase T1.
 - **Closing a generic list.** The lexer reads `>>`, `>=` and `>>=` as one
   token (`SHR`, `GTEQ`, `SHR_EQ`). In `table<string, list<T>>` and
   `local m: Map<T>= v` the parser splits the token where a generic list closes.
-- **A `fun` type with several returns inside a list** (parameters, generic
-  arguments, table fields) is wrapped in parentheses: `(cb: (fun(): A, B))`.
-  Without them `fun(): A, b: B` would read `b` as a second return.
+- **A `fun` type returns one value unless the whole type is in
+  parentheses:** `cb: (fun(): A, B)`. Without them `fun(): A, b: B` in a
+  parameter list, or `local f: fun(): A, g = ...`, would read the next name as
+  a second return. A function head has no such limit:
+  `function f(): A, B?`.
 - **Backticks.** In a type, the CfxLua hash string `` `T` `` (`HASH_STRING`) is
   read as the LuaCATS generic capture `` `T` ``.
 - **A return type ends** at the first token that cannot continue a type. A `(`
@@ -335,12 +337,23 @@ syntax is decided in T4.
 - **Strict can be turned off** per project (configuration) and per file.
 - **`---@diagnostic` silences strict errors**, as it silences any other
   diagnostic.
-
-## Open decisions (owner)
-
-- Do tgiann scripts ship `.tlua` sources? Files customers edit (`config.lua`,
-  `editable.lua`) stay `.lua` either way.
-- Escrow: `.tlua` sources excluded from the Portal upload, or listed in
-  `escrow_ignore`.
+- **Turning strict off.** Per project: `"tlua.strict": false` in
+  `.luarc.json`. Per file: `---@tlua nostrict` on the first line. A `.tlua`
+  file with strict off is checked as a `.lua` file is today (warnings), and
+  its build stops on syntax errors only.
+- **Expected errors.** Besides `---@diagnostic`, `---@diagnostic expect-error`
+  (TypeScript's `@ts-expect-error`) silences the next line and is itself an
+  error when that line has nothing to silence, so a stale suppression shows.
+  The build prints how many strict errors each file silences.
+- **Less double writing.** Quick fixes in T5: "add this method to the
+  interface" on a method the interface lacks, and "add the missing members" on
+  a value cast to an interface.
+- **Distribution.** `.tlua` sources never go into an escrow upload: FiveM
+  cannot encrypt them, and shipping them would hand out the source escrow
+  exists to protect. Escrow uploads carry the built `.lua` only. Open-source
+  copies carry both. Every tgiann script with `.tlua` files has a
+  `.vscode/extensions.json` that recommends the cfx-lua-ls extension. (Portal
+  Push has to filter `.tlua` out of escrow uploads; that change belongs to
+  Portal Push, not this repo.)
 - Run-time sugar (`??`, default parameters, interpolation) is out of v1; it
   breaks "erasable only" and needs its own design if wanted later.
