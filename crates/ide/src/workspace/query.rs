@@ -2508,7 +2508,7 @@ impl Workspace {
         // outside the workspace, may declare any class: then only a misspelt
         // builtin (`booleanab`) or another language's name (`int`) is reported,
         // which no file declares.
-        if text.contains("---") {
+        if text.contains("---") || parse.is_tlua() {
             let hidden = self.doc_types_hidden(path);
             let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay);
             // Every declared type name, for "did you mean" (`Playre`).
@@ -3266,6 +3266,23 @@ impl Workspace {
                     out.push((range, n.to_string(), parent));
                 }
             }
+        }
+        // `.tlua`: the names its inline types use.
+        let inline = crate::tlua::type_name_uses(root);
+        let inline_generics = crate::tlua::generic_names(root);
+        for (range, n, parent) in inline {
+            let n = n.as_str();
+            if BUILTIN.contains(&n)
+                || generics.contains(n)
+                || inline_generics.iter().any(|g| g == n)
+                || own.contains(n)
+                || self.classes.contains_key(n)
+                || self.doc_names.contains_key(n)
+                || lib.contains(n)
+            {
+                continue;
+            }
+            out.push((range, n.to_string(), parent));
         }
         out
     }

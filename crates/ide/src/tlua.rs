@@ -291,6 +291,26 @@ fn member_doc(f: &SyntaxNode) -> String {
         .join("\n")
 }
 
+/// Every type name the inline types use, with its range, and whether it is an
+/// interface's parent (`extends A`).
+pub(crate) fn type_name_uses(root: &SyntaxNode) -> Vec<(cfx_lua_syntax::TextRange, String, bool)> {
+    root.descendants()
+        .filter(|n| n.kind() == TYPE_NAME)
+        .filter_map(|n| {
+            let toks: Vec<SyntaxToken> = tokens(&n).collect();
+            let range = toks.first()?.text_range().cover(toks.last()?.text_range());
+            let name: String = toks.iter().map(|t| t.text()).collect();
+            Some((range, name, n.parent().is_some_and(|p| p.kind() == INTERFACE_EXTENDS)))
+        })
+        .collect()
+}
+
+/// The generic names the file declares (`<T>` of a function, interface, type
+/// or `fun`).
+pub(crate) fn generic_names(root: &SyntaxNode) -> Vec<String> {
+    root.descendants().filter(|n| n.kind() == GENERIC_PARAMS).flat_map(|g| generics(&g)).map(|(n, _)| n).collect()
+}
+
 /// The `type` aliases of a file: name, generics and type.
 pub(crate) fn type_aliases(root: &SyntaxNode) -> Vec<(String, Vec<String>, DocType)> {
     root.descendants()

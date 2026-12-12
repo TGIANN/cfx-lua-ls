@@ -1946,6 +1946,9 @@ mod tests {
             "each(function(i) print(i.cost) end)",
             "local function price(item: Item): number if item.name == '' then return 'free' end end",
             "print(n, price)",
+            "local it = json.decode('{}') as Item",
+            "local bad: Iten = it",
+            "print(it.nmae, bad)",
         ];
         write(&root, "app/client.tlua", &(code.join("\n") + "\n"));
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1968,6 +1971,8 @@ mod tests {
                 (7, "undefined-field"),
                 (8, "missing-return"),
                 (8, "return-type-mismatch"),
+                (11, "undefined-doc-name"),
+                (12, "undefined-field"),
             ],
             "{:?}",
             lints.iter().map(|l| (line(l), l.code, &l.message)).collect::<Vec<_>>()
