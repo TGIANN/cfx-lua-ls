@@ -14,6 +14,8 @@ fn go(dir: &Path, n: &mut usize) {
         if p.is_dir() { go(&p, n); continue; }
         let name = e.file_name().to_string_lossy().to_lowercase();
         if !name.ends_with(".lua") || name == "fxmanifest.lua" || name == "__resource.lua" { continue; }
+        // Built from a `.tlua` already: that one stays.
+        if p.with_extension("tlua").exists() { continue; }
         let Ok(b) = std::fs::read(&p) else { continue };
         if b.starts_with(b"FXAP") { continue; }
         let Ok(text) = String::from_utf8(b) else { continue };

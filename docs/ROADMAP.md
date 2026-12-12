@@ -813,10 +813,23 @@ error ("invalid UTF-8 code").
       `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and 9.8 s
       after, with a spread of 2 s on a busy machine: to measure again on a
       quiet one.
-    - Trials: `tgiann-exit-sleeping` too (branch `tlua-trial`, not pushed):
-      the same code built, no diagnostics; of 7 injected errors the `.tlua`
-      and the `---@` `.lua` catch the same 4. The 3 missed are two open
-      gaps below (computed writes, field writes).
+    - Trials: `tgiann-exit-sleeping` and `tgiann-siren-control` too
+      (branch `tlua-trial` of each, not pushed): the same code built, the
+      same diagnostics. Injected errors: 7 of 7 and 4 of 5 caught, the same
+      in `.tlua` and in the `---@` `.lua` (the fifth reads `config`, which
+      no doc types), after the field fixes below.
+    - Field fixes (2026-12-12), found by the trials, LuaLS's behaviour each
+      (checked with the reference binary): a computed write (`t[k] = v`)
+      hides a field only on values of the type it writes on, not in the
+      whole file; a union none of whose classes has the field is reported
+      without `cfx.strict`; a field write is checked against a class of
+      any file (`assign-type-mismatch`); `self.x = v` in a method of
+      another file makes `x` known on the object. `inject-field` and
+      `invisible` get their own flow budget (typing every field read of a
+      large file exhausted the shared one: ox_inventory lost 16
+      `inject-field`). Corpora A-E against the build before: 7 more
+      warnings, all of them LuaLS's too (`ox_target` x6, `npc-life`
+      `noGain`); time +3 % on A, +6 % on D.
 
 ## Open gaps
 
@@ -830,20 +843,10 @@ error ("invalid UTF-8 code").
   not have it (a function's own annotations type it); `.lua` keeps it, to be
   fixed at the end.
 
-- One computed write anywhere in a file (`t[k] = v`, any table) turns off
-  `undefined-field` on class and shape types for the whole file
-  (`types.rs` `undefined_fields`, `if computed { continue; }`): `---@param
-  rec Rec` then `rec.ceil` is silent once the file has `local t = {} t[1] =
-  {}`. LuaLS reports it (checked with the reference binary). Most FiveM
-  files have such a write: the `heigth` / `wieght` typos of the
-  `tgiann-ped-scale` trial were missed for this reason, and 2 of the 3
-  missed in `tgiann-exit-sleeping`. A computed write should hide a field
-  only on values it may write to; the flow-budget guard (only doc-typed
-  values when there is one) can stay. Found 2026-12-12.
-
-- A field write is not checked against its declared type: `rec.gen = 'new'`
-  with `gen: integer` (`---@field` or an interface member) gives nothing;
-  LuaLS gives `assign-type-mismatch`. Found 2026-12-12.
+- `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
+  true`, with `Conv` not declaring `noGain`, gives nothing; LuaLS gives
+  `inject-field` there (and `undefined-field` where it is read, which we
+  give). Found 2026-12-12.
 
 - A field written in one branch keeps that value's type after another branch
   writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
