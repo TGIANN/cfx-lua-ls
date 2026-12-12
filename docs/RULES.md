@@ -52,6 +52,18 @@ capital first letter) and a `---@field` for each field, typed from its value
   unless the resource loads modules itself (`require`, `load`, `lib.load`) or
   another manifest imports them.
 - Escrow files and files with syntax errors get no lint and are never fixed.
+- A field of a global that other files of the resource (or the resources its
+  manifest names) set (`Config.distance = 5.0` in `config.lua`, read in
+  `client.lua`) has the type of those writes: a `---@type` above a write wins,
+  then literals and calls of Lua or FiveM functions with one documented result
+  (`GetConvar`, `vector3`); `integer` and `number` together read as `number`.
+  A write of any other value (a parameter, a table, a function's result)
+  leaves it unknown, as does a key no file writes. A table such a field holds
+  is not iterated: `pairs(Config.list)` still gives unknown keys and values.
+- A `---@class` whose `---@field`s server files and client files declare apart
+  (a library whose functions differ per side) shows, in completion, hover and
+  type checks, only the fields of the side the asking file runs on; a shared
+  file sees both.
 
 ## LuaLS rules
 
