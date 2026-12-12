@@ -55,6 +55,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push(code, range, msg);
             }
         }
+        FUNCTION_STAT | FUNCTION_EXPR => {
+            if let Some((range, got, want)) = l.types().signature_mismatch(n) {
+                l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
+            }
+        }
         ARG_LIST => {
             if let Some(call) = n.parent().filter(|c| c.kind() == METHOD_CALL_EXPR)
                 && let Some((range, got, want)) = l.types().self_mismatch(&call)

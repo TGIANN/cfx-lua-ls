@@ -5,8 +5,8 @@ Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) and T2 built,
 types as they check `---@` comments, and give the editor features of a
 comment's type names on inline ones. T3 under way: the strict profile,
 contextual typing, `expect-error` and the build stopping on strict errors are
-built (2026-12-13, see "Strict profile" and "Build"); the interface rules are
-next.
+built (2026-12-13, see "Strict profile" and "Build"), and the interface
+rules (see "Interfaces and class tables").
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -158,9 +158,15 @@ end
 
 `as` is needed where the table is built in steps: `local Shop: Shop = { items
 = {} }` would be `missing-fields` (no `buy` yet), as in TypeScript. A method
-defined on the value that its interface does not declare is `inject-field`, as
-TypeScript requires methods to be declared. `---@class`
-above `local Shop = {}` keeps working for code that prefers it.
+whose own types do not fit its member (`function Shop:buy(name: integer)`, a
+`string` return) is `assign-type-mismatch`, as is any function written to a
+`fun` its place gives (a typed local, `Shop.buy = function`, a table field, an
+argument); `self` is left out for a `:` method, fewer parameters, wider ones
+and a target ending in `...` fit. A method defined on the value that its
+interface does not declare is `inject-field`, as TypeScript requires methods
+to be declared, and so is any field the interface lacks: an interface is
+closed in every file of the resource, not only its own. `---@class` above
+`local Shop = {}` keeps working for code that prefers it.
 
 ## Grammar notes
 

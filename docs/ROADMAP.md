@@ -853,8 +853,18 @@ error ("invalid UTF-8 code").
     (`server.cfg`) or `--root` with the settings of the nearest
     `.luarc.json`, and print the silenced count; `runtime.version` read by
     `build`; `watch` builds every `.tlua` again on any change under its
-    paths (`.lua` too). Next: interface rules (methods checked against the
-    interface, excess properties on interface values).
+    paths (`.lua` too). Interface rules: a function's own signature against
+    the `fun` its place gives (`signature_mismatch`: a method against its
+    member, a value against its local / field / table field / argument;
+    `.tlua` and `cfx.strict`), `X.f = function` typed by the field as LuaLS
+    does, `inject-field` on an `(exact)` class or interface of another file
+    (LuaLS too) with a `.tlua` wording.
+    - Check: `function_signature_against_its_target` (6 positives, 6 fitting
+      shapes, `.lua` silent, `cfx.strict` `x?: T` against `T?`),
+      `field_written_with_a_function_types_its_parameters`; A-E default and
+      `--strict` unchanged before the cross-file `(exact)` change (the first
+      draft gave 2 on Qbox locale methods, `x?: T` not taking nil: fixed);
+      rerun after it on the closing list.
     - Check: `expect_error_silences_the_next_line` (used, other code, stale),
       `strict_errors_stop_the_build` (server root, `@dep` file, silenced
       count, `nostrict`), `watch_rebuilds_what_another_file_breaks_and_mends`; a trial copy built against esx_test gives the
@@ -897,19 +907,47 @@ error ("invalid UTF-8 code").
       `RegisterConsoleListener`, `RegisterRawNuiCallback`), and the
       deprecated `rconCommand`.
 
+## Closing list (2026-12-13)
+
+Everything left, in order; each line is done only with the check it names.
+
+- T3 leftovers:
+  - [ ] Rerun A-E default / `--strict`, the `t2gate` and the trial count after
+    `signature_mismatch` and the cross-file `(exact)` `inject-field`.
+  - [ ] Inline-typed callbacks in call arguments: `table.sort(xs,
+    function(a: Foo, b: Foo): boolean ...)`, a multi-letter `---@generic`,
+    another file's generic; an argument's mismatch reported as
+    `param-type-mismatch`, as for a named function.
+  - [ ] Workspace test: `inject-field` on another file's `(exact)` class and
+    `.tlua` interface, with the `.tlua` wording.
+  - [ ] `local a, b: T`: a type after an untyped name (`---@type` lists the
+    typed ones up to the first untyped).
+  - [ ] `local f: fun(): A, B = g`: report a local whose name looks like a
+    type there (Grammar notes).
+  - [ ] A visible notice when the flow budget runs out (with G4).
+- [ ] T4 `import` / `export`: parser (`from` and the string on the line, as
+  `as`), collision count and superset check over A-E again, the build's
+  rewrites with the erasure invariant restated, checker types of imports,
+  build checks (load order, cycles, sides, 200 locals), a trial script split
+  into modules run in game on esx_test.
+- [ ] T5 `declare event` / `state` / `export`: rule tests, trial set run.
+- [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
+  migration check, formatter corpus check.
+- [ ] Open gaps G1-G8 below, each with its probe.
+
 ## Open gaps
 
-- The index resolves a call's value without telling `obj:m()` from
+- G1. The index resolves a call's value without telling `obj:m()` from
   `obj.m()` and without the arguments (`Ref::Call`), so a global another
   file sets to `Class:new()` stays untyped (`vehicleState` of
   `tgiann-siren-control`); the inference types the same call in its own
   file. Found 2026-12-12 in the T3 trial.
-- A class whose parent is declared in another file is never reported
+- G2. A class whose parent is declared in another file is never reported
   against a basic type (`---@class Mgr : OxClass` assigned to an
   `integer`): `class_extends` follows only this file's classes and is
   unsure past them. LuaLS reports it. Found 2026-12-12.
 
-- A doc block above a function expression inside call arguments or a table
+- G3. A doc block above a function expression inside call arguments or a table
   field does not bind to it (`AddEventHandler('x',` newline `---@param b Foo`
   newline `function(b) print(b.y) end)` gives no `undefined-field`; the same
   above a `local function` does; hover shows only the fields the body reads).
@@ -921,32 +959,36 @@ error ("invalid UTF-8 code").
   T3 (`field_param_doc_wins_over_the_class`); the call argument case is
   open.
 
-- In a large file `undefined-field` stops where the flow budget runs out
+- G4. In a large file `undefined-field` stops where the flow budget runs out
   (`FLOW_BUDGET`, shared by the file's field reads): a typo on a documented
   class at the top of `ox_inventory/modules/inventory/server.lua` (2,764
   lines) is reported, the same at its end is not. LuaLS has no budget. A
   budget per read (or per function) instead of per file would check the
   whole file; measure the corpora's time first. Found 2026-12-12.
 
-- `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
+- G5. `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
   a line parses `as` as a name, so no type names are offered until one is
   typed. Found 2026-12-12.
 
-- `selection::token_at` gives no token next to an empty node (`function
+- G6. `selection::token_at` gives no token next to an empty node (`function
   f(): end`, the empty block after the `:`), and rowan's `prev_token` stops
   there too; `doc_complete::inline_type` walks back by offset. Other callers
   of `token_at` may miss a position there. Found 2026-12-12.
 
-- `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
+- G7. `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
   true`, with `Conv` not declaring `noGain`, gives nothing; LuaLS gives
   `inject-field` there (and `undefined-field` where it is read, which we
   give). Found 2026-12-12.
 
-- A field written in one branch keeps that value's type after another branch
+- G8. A field written in one branch keeps that value's type after another branch
   writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
   tonumber(d.v) f(d.v) end` with `---@param d any` reports `true|number`
   passed where `integer?` is wanted (`param-type-mismatch`). Found
   2026-12-12 by the `.tlua` gate (`tgiann-policealert`, `personalList.lua`).
+
+## Done notes (moved out of the open gaps, 2026-12-13)
+
+These describe finished checks and what they leave out on purpose.
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),

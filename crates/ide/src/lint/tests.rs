@@ -2391,6 +2391,66 @@ local h = {
 }
 
 #[test]
+fn function_signature_against_its_target() {
+    let src = r#"interface Shop { buy: fun(self: Shop, name: string): boolean }
+local Shop = {} as Shop
+function Shop:buy(name: integer): boolean return name > 0 end
+function Shop.buy(self, name: string): string return name end
+Shop.buy = function(self, n: integer): boolean return n > 0 end
+local a: Shop = { buy = function(self, n: string): string return n end }
+local f: fun(a: string): boolean = function(a: integer): boolean return a > 0 end
+local k: fun(a: string) = function(a: string, b: integer) print(a, b) end
+function Shop:buy(name: string): boolean return name ~= '' end
+function Shop:buy(name: string | integer): boolean return name ~= '' end
+function Shop:buy(): boolean return true end
+function Shop:buy(name?: string): boolean return name ~= nil end
+local g: fun(a: string, ...: any) = function(a: string, b: integer) print(a, b) end
+local h: fun(a: string) = function(a: string, b?: integer) print(a, b) end
+print(a, f, k, g, h)
+"#;
+    let base = LintConfig::default();
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    // Wrong parameter, wrong return, a parameter the target never passes;
+    // fewer parameters, a wider or optional one, `...` in the target are fine.
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Shop:buy", "Shop.buy", "function", "function", "function", "function"], "{f:?}");
+    // `.lua`: LuaLS checks none of them; with `cfx.strict` they are checked,
+    // `x?: T` taking the `T?` its field passes.
+    let lua = r#"---@class Lang
+---@field t fun(self: Lang, key: string, subs: table<string, any>?): string
+local Lang = {}
+---@param key integer
+---@param subs? table<string, any>
+---@return string
+function Lang:t(key, subs) return tostring(key) .. tostring(subs) end
+---@param key string
+---@param subs? table<string, any>
+---@return string
+function Lang:t(key, subs) return key .. tostring(subs) end
+"#;
+    assert!(codes_of(&checked_as("a.lua", lua, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let strict = LintConfig { strict: true, ..Default::default() };
+    assert_eq!(codes_of(&checked_as("a.lua", lua, &strict, FileSide::Shared), "assign-type-mismatch"), ["Lang:t"]);
+}
+
+#[test]
+fn field_written_with_a_function_types_its_parameters() {
+    // LuaLS types `n` and `self` from the field's `fun`.
+    let src = r#"---@class Shop3
+---@field buy fun(self: Shop3, name: string): boolean
+local Shop3 = {}
+Shop3.buy = function(self, n)
+    ---@type integer
+    local x = n
+    ---@type integer
+    local y = self
+    return x > 0 and y > 0
+end
+"#;
+    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["x", "y"], "{f:?}");
+}
+
+#[test]
 fn context_typed_parameter_reassigned() {
     let src = r#"---@param handler fun(source: integer, args: string[])
 local function reg(handler) end

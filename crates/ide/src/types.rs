@@ -2172,15 +2172,17 @@ impl<'a> FileTypes<'a> {
     /// code of the file defines on the class's own variable; with `(exact)`
     /// also writes on that variable and its constructor's fields. (The
     /// field's range, the class chain, the message, whether it is an excess
-    /// constructor field of `cfx.strict`.) The caller checks no other file
-    /// declares the chain; for an excess field, that the files declaring it
-    /// can be read, as for undefined-field.
+    /// constructor field of `cfx.strict` or a write on an `(exact)` class or
+    /// `interface`.) The caller checks no other file declares the chain; for
+    /// those two kinds, that the files declaring it can be read, as for
+    /// undefined-field.
     pub(crate) fn inject_fields(&self) -> Vec<(TextRange, Vec<String>, String, bool)> {
         let inf = &self.inf;
         let mut out = Vec::new();
         let tables = inf.text.contains("---@type {") || inf.text.contains("---@type{");
-        // Excess constructor fields: another file's classes too.
-        if inf.classes.is_empty() && !tables && !(inf.ts_strict.get() && !inf.ext_classes.is_empty()) {
+        // Excess constructor fields, and writes on an `(exact)` class or
+        // `interface`: another file's classes too.
+        if inf.classes.is_empty() && !tables && !(inf.ts_strict.get() && !inf.ext_classes.is_empty()) && !inf.ext_classes.values().any(|d| d.exact) {
             return out;
         }
         let globals = self.global_classes();
@@ -2291,8 +2293,18 @@ impl<'a> FileTypes<'a> {
                     if own.is_none() && chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(f.text()))) {
                         continue;
                     }
-                    let fix = if own.is_none() { format!("To do so, use `---@class` for `{}`.", o.text()) } else { String::new() };
-                    out.push((f.text_range(), chain, message(&class, f.text(), fix), false));
+                    // An `interface` (or `(exact)` class) is a closed shape, of
+                    // whatever file: checked against its declaration
+                    // wherever that is, and in `.tlua` told so.
+                    let exact = chain.iter().any(|c| inf.declared_class(c).is_some_and(|d| d.exact));
+                    let msg = if exact && inf.tlua.get() {
+                        format!("`{class}` has no field `{}`: declare it in `{class}`.", f.text())
+                    } else if own.is_none() {
+                        message(&class, f.text(), format!("To do so, use `---@class` for `{}`.", o.text()))
+                    } else {
+                        message(&class, f.text(), String::new())
+                    };
+                    out.push((f.text_range(), chain, msg, exact));
                 }
                 T::Table(shape) if own.is_none() => {
                     // Only a shape a doc comment gives: a constructor's shape takes any field.
@@ -4007,7 +4019,9 @@ impl<'a> FileTypes<'a> {
     /// without a `---@param` or `---@return`.
     fn documented_signature(&self, body: &SyntaxNode) -> Option<FunType> {
         let inf = &self.inf;
-        let tags = stat_tags(inf.text, &inf.doc_stat_of(body)?);
+        // A `.tlua` function's inline types, also where no statement binds it
+        // (`{ f = function(x: integer) end }`).
+        let tags = crate::tlua::with_body(inf.doc_stat_of(body).map(|s| stat_tags(inf.text, &s)).unwrap_or_default(), body);
         if !tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })) {
             return None;
         }
@@ -4039,11 +4053,17 @@ impl<'a> FileTypes<'a> {
     /// a parameter not taking what `want` passes there, a parameter it
     /// requires that `want` never passes, or a return `want` cannot use.
     fn callback_mismatch(&self, want: &FunType, got: &FunType) -> bool {
-        let inf = &self.inf;
-        let known = |t: &T| !has_unknown(t) && !mentions_any(t) && !matches!(t, T::Name(n) if n.len() == 1);
         if got.params.first().is_some_and(|p| p.name == "self") || want.params.first().is_some_and(|p| p.name == "self") {
             return false;
         }
+        self.fun_mismatch(want, got)
+    }
+
+    /// `callback_mismatch` without its `self` guard: the parameters in the
+    /// order given.
+    fn fun_mismatch(&self, want: &FunType, got: &FunType) -> bool {
+        let inf = &self.inf;
+        let known = |t: &T| !has_unknown(t) && !mentions_any(t) && !matches!(t, T::Name(n) if n.len() == 1);
         let open = want.params.iter().any(|p| p.name == "...");
         for (i, gp) in got.params.iter().enumerate() {
             if gp.name == "..." {
@@ -4055,9 +4075,12 @@ impl<'a> FileTypes<'a> {
                     if let (Some(e), Some(p)) = (&wp.ty, &gp.ty)
                         && known(e)
                         && known(p)
-                        && inf.cast(e, p, 0) == Some(false)
                     {
-                        return true;
+                        // `x?: T` takes nil too.
+                        let p = if gp.optional && !maybe_nil(p) { T::Optional(Box::new(p.clone())) } else { p.clone() };
+                        if inf.cast(e, &p, 0) == Some(false) {
+                            return true;
+                        }
                     }
                 }
                 // A parameter `want` never passes: nil there, which its type
@@ -4075,6 +4098,57 @@ impl<'a> FileTypes<'a> {
             }
         }
         want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && inf.cast(&g.ty, &w.ty, 0) == Some(false))
+    }
+
+    /// A function whose own types (`: T`, `---@param`, `---@return`) do not
+    /// fit the `fun(...)` its place gives, TypeScript's check of a function
+    /// value against its target: `function A:m(x: integer)` against the
+    /// `---@field` / interface member `m: fun(self: A, x: string)` (of `A` or
+    /// a parent), a `function` value against the `fun` of the local, field,
+    /// table field or parameter it is written to. A parameter not taking
+    /// what the target passes, one it requires that the target never passes,
+    /// a return the target cannot use (`callback_mismatch`). Under the
+    /// `.tlua` strict profile and `cfx.strict` (LuaLS checks none of them).
+    /// (where, the function's type, the target's), `self` left out of both
+    /// for a `:` method.
+    pub(crate) fn signature_mismatch(&self, n: &SyntaxNode) -> Option<(TextRange, String, String)> {
+        let inf = &self.inf;
+        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() {
+            return None;
+        }
+        let body = n.children().find(|c| c.kind() == FUNC_BODY)?;
+        let mut got = self.documented_signature(&body)?;
+        let (want, colon, range) = match n.kind() {
+            FUNCTION_EXPR => (inf.expected_type(n).map(non_nil).and_then(one_fun)?, false, n.first_token()?.text_range()),
+            FUNCTION_STAT => {
+                let fname = n.children().find(|c| c.kind() == FUNC_NAME)?;
+                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                let [object, method] = parts.as_slice() else { return None };
+                let class = match inf.ref_at(object.text_range()).map(|r| r.target) {
+                    Some(Target::Decl(d)) => non_nil(inf.decl_type(d)),
+                    _ => name(object.text()),
+                };
+                let T::Name(_) = class else { return None };
+                let want = inf.member_of_type(&class, &Key::Name(method.text().to_string())).map(non_nil).and_then(one_fun)?;
+                (want, fname.children_with_tokens().any(|e| e.kind() == COLON), fname.text_range())
+            }
+            _ => return None,
+        };
+        let mut want = *want;
+        let is_self = |f: &FunType| f.params.first().is_some_and(|p| p.name == "self");
+        if colon {
+            // `obj:m(x)` passes `obj` first: a member without `self` is
+            // another shape.
+            if !is_self(&want) {
+                return None;
+            }
+            want.params.remove(0);
+        } else if is_self(&want) && is_self(&got) {
+            want.params.remove(0);
+            got.params.remove(0);
+        }
+        self.fun_mismatch(&want, &got)
+            .then(|| (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
     }
 
     /// `C(x)` on a local `---@class C` with `---@overload fun(x: T): C`: an
@@ -6538,13 +6612,26 @@ impl<'a> Infer<'a> {
                         .nth(i)
                         .map(|r| r.ty);
                 }
-                if !matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT) || parent.first_child().as_ref() != Some(e) {
+                if !matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT) {
                     return None;
                 }
-                stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
-                    Tag::Type { tys } => tys.into_iter().next(),
-                    _ => None,
-                })
+                if parent.first_child().as_ref() == Some(e)
+                    && let Some(t) = stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
+                        Tag::Type { tys } => tys.into_iter().next(),
+                        _ => None,
+                    })
+                {
+                    return Some(t);
+                }
+                // `X.f = function(a) end`: the type of the field written, as
+                // LuaLS types `a` from `---@field f fun(a: string)`.
+                if stat.kind() != ASSIGN_STAT || e.kind() != FUNCTION_EXPR {
+                    return None;
+                }
+                let i = parent.children().position(|c| c == *e)?;
+                let var = stat.children().find(|c| c.kind() == VAR_LIST)?.children().nth(i).filter(|v| v.kind() == INDEX_EXPR)?;
+                let field = crate::lint::field_name(&var)?;
+                self.member_of_type(&self.expr_type(&var.first_child()?), &Key::Name(field.text().to_string()))
             }
             _ => None,
         }
