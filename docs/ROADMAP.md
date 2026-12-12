@@ -780,6 +780,12 @@ error ("invalid UTF-8 code").
     (every 3rd resource), 0 panics, 8.6 min; again with the coded kind
     decoded: the same counts, 0 panics, 8.3 min.
 
+- [ ] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
+  `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
+  strict profile (spec: `docs/TLUA.md`). Steps T0-T5 there.
+  - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
+    over corpora A, B, D, E, trial set (2026-12-12).
+
 ## Open gaps
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
