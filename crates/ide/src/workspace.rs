@@ -972,6 +972,18 @@ impl Workspace {
     /// A deleted file; `true` when other files' diagnostics may change. A deleted
     /// manifest rescans the workspace (resource ids would shift otherwise).
     pub fn remove(&mut self, path: &Path) -> bool {
+        let changed = self.remove_entry(path);
+        // A deleted `x.tlua`: the `x.lua` built from it stands for itself again.
+        if crate::is_tlua(path) {
+            let lua = path.with_extension("lua");
+            if let Ok(bytes) = std::fs::read(&lua) {
+                return self.update(&lua, &String::from_utf8_lossy(&bytes)) || changed;
+            }
+        }
+        changed
+    }
+
+    fn remove_entry(&mut self, path: &Path) -> bool {
         if is_manifest(path) {
             self.rescan();
             return true;
@@ -1175,6 +1187,11 @@ impl Workspace {
         if built_from_tlua(path) {
             return false;
         }
+        // A new `x.tlua` stands for the `x.lua` indexed so far.
+        let replaced = crate::is_tlua(path) && self.files.contains_key(&key(&path.with_extension("lua"))) && {
+            self.remove_entry(&path.with_extension("lua"));
+            true
+        };
         let s = summarize(path, text);
         let changed = self
             .files
@@ -1191,7 +1208,7 @@ impl Workspace {
         self.insert(path, s);
         // A Lua item list a JSON plugin names, as the editor has it.
         let list = !self.plugins.data.item_lists.is_empty() && self.update_item_text(path, Some(text));
-        changed || list
+        changed || list || replaced
     }
 
     /// Scans the folders again, keeping the plugins in force.
@@ -1926,6 +1943,18 @@ mod tests {
         // Opening the built file does not index it either.
         assert!(!ws.update(&root.join("app/shared.lua"), "Other = 1\n"));
         assert!(!ws.defined_elsewhere(&client, "Other"));
+        // A `.tlua` written next to an indexed `.lua` takes its place, and gives
+        // it back when deleted.
+        write(&root, "app/more.lua", "More = 1\n");
+        write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nclient_scripts { 'client.lua', 'more.lua' }\n");
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        assert!(ws.defined_elsewhere(&client, "More"));
+        write(&root, "app/more.tlua", "MoreTyped = 1\n");
+        assert!(ws.update(&root.join("app/more.tlua"), "MoreTyped = 1\n"));
+        assert!(!ws.defined_elsewhere(&client, "More") && ws.defined_elsewhere(&client, "MoreTyped"));
+        std::fs::remove_file(root.join("app/more.tlua")).unwrap();
+        assert!(ws.remove(&root.join("app/more.tlua")));
+        assert!(ws.defined_elsewhere(&client, "More") && !ws.defined_elsewhere(&client, "MoreTyped"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1977,6 +2006,39 @@ mod tests {
             "{:?}",
             lints.iter().map(|l| (line(l), l.code, &l.message)).collect::<Vec<_>>()
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tlua_functions_reach_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-tlua-xf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "a/fxmanifest.lua", "server_scripts { 'lib.lua', 'use.lua' }\n");
+        write(&root, "b/fxmanifest.lua", "server_script 'use.lua'\ndependency 'a'\n");
+        write(
+            &root,
+            "a/lib.tlua",
+            "function Price(item: string, n: integer): number return n end\nShop = { buy = function(item: string): boolean return true end }\nexports('GetPrice', function(item: string): number return 1 end)\n",
+        );
+        write(&root, "a/use.tlua", "local s: string = Price('x', 'y')\nprint(s, Shop.buy(5))\n");
+        write(&root, "b/use.tlua", "local q: string = exports.a:GetPrice(5)\nprint(q)\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let codes = |rel: &str| {
+            let path = root.join(rel);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let p = crate::parse_file(&path, &text);
+            let n = crate::names(&p, &text);
+            let mut found: Vec<(usize, &'static str)> = lint_file(&ws, &path, &p, &text, &n, &LintConfig::default())
+                .iter()
+                .filter(|l| l.severity <= crate::lint::Severity::Warning)
+                .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code))
+                .collect();
+            found.sort();
+            found
+        };
+        // A global function, a function in a table field, an export of another resource.
+        assert_eq!(codes("a/use.tlua"), [(1, "assign-type-mismatch"), (1, "param-type-mismatch"), (2, "param-type-mismatch")]);
+        assert_eq!(codes("b/use.tlua"), [(1, "assign-type-mismatch"), (1, "param-type-mismatch")]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
