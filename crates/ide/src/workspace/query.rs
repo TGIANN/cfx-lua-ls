@@ -4314,8 +4314,6 @@ fn declared_type(d: &Def) -> Option<DocType> {
 /// `joaat(...)`).
 fn written_type(d: &Def) -> Option<DocType> {
     match &d.value {
-        // A flag set to `false` here may be `true` elsewhere.
-        Ref::Doc(DocType::Bool(_)) => Some(DocType::Name("boolean".into())),
         Ref::Doc(t) => Some(t.clone()),
         Ref::Call(callee) => {
             let Ref::Global(g) = callee.as_ref() else { return None };

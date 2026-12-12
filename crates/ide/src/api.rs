@@ -903,8 +903,7 @@ impl Builder<'_> {
                     Some((NUMBER, t)) if t.text().parse::<i64>().is_ok() || t.text().starts_with("0x") || t.text().starts_with("0X") => "integer",
                     Some((NUMBER, _)) => "number",
                     Some((STRING, _)) => "string",
-                    Some((TRUE_KW, _)) => return Ref::Doc(crate::luacats::DocType::Bool(true)),
-                    Some((FALSE_KW, _)) => return Ref::Doc(crate::luacats::DocType::Bool(false)),
+                    Some((TRUE_KW | FALSE_KW, _)) => "boolean",
                     _ => return Ref::Unknown,
                 };
                 Ref::Doc(crate::luacats::DocType::Name(name.into()))
