@@ -788,6 +788,13 @@ error ("invalid UTF-8 code").
 
 ## Open gaps
 
+- A doc block above a function expression inside call arguments or a table
+  field does not bind to it (`AddEventHandler('x',` newline `---@param b Foo`
+  newline `function(b) print(b.y) end)` gives no `undefined-field`; the same
+  above a `local function` does). LuaLS binds the call argument case.
+  Found 2026-12-12 while specifying `.tlua`; `.tlua` lowering does not depend
+  on it.
+
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),
   `qb/missing-locale` (`Locale:new` / `Lang:extend` phrases, nested keys
