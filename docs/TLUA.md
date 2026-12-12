@@ -16,9 +16,10 @@ QBCore, tgiann-core) as they are.
 ## Principles
 
 - **Superset.** Every valid CfxLua file (5.4 and 5.5 syntax) is a valid `.tlua`
-  file with the same meaning, and builds to itself byte for byte. The only
-  syntax that could change meaning is `expr as T` (see "Contextual words"),
-  measured at zero cast-shaped uses in the corpora.
+  file with the same meaning, and builds to itself byte for byte apart from the
+  build marker (see "Build"). The only syntax that could change meaning is
+  `expr as T` (see "Contextual words"), measured at zero cast-shaped uses in
+  the corpora.
 - **Erasable only.** No syntax produces run-time code: no enums, default
   parameter values, `??`, ternaries, arrow functions or string interpolation.
   The build deletes type syntax and nothing else. (TypeScript 5.8 added
@@ -27,7 +28,13 @@ QBCore, tgiann-core) as they are.
   FiveM error `@res/client/main.lua:42:` points at line 42 of `main.tlua` and no
   source map is needed. Lua errors carry the line only, so columns are not kept:
   an erased span is deleted (one space kept where two tokens would otherwise
-  join), which keeps the output readable for open-source copies and customers.
+  join, every newline inside it kept), which keeps the output readable for
+  open-source copies and customers.
+- **Same parse.** The built file's syntax tree is the source's minus the type
+  nodes. Where deleting a span would let the next line continue an expression
+  (Lua's newline-call ambiguity: `local x = v as T` or a `type` statement,
+  followed by a line that starts with `(`), the build writes `;` in its place:
+  an empty statement, no run-time code.
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
 - **Only what `DocType` / `Tag` can hold.** No type form is added that the
@@ -67,7 +74,7 @@ end
 
 | position | `.tlua` | lowered to |
 |---|---|---|
-| local | `local x: T = v`, `local a: A, b: B = f()` | `Type` on each name |
+| local | `local x: T = v`, `local a: A, b: B = f()`, `local x: T` | `Type` on each name |
 | local with attribute | `local x <const>: T = v`, 5.5 `local <const> x: T = v` | `Type` |
 | parameter | `function f(a: T, b?: U, ...: V)` | `Param` (`b?` optional), `Vararg` |
 | return | `function f(): R`, `function f(): R1, R2?` | `Return` |
@@ -78,7 +85,7 @@ end
 | interface | `interface Shop<T> extends Base, Other { ... }` | `Class` + `Field`s |
 | interface member | `name: T`, `opt?: T`, `[K]: V`, `private x: T`, `protected x: T` | `Field` (visibility) |
 | method in an interface | `buy: fun(self: Shop, item: string): boolean` | `Field` with a `fun` type |
-| cast | `expr as T` | inline cast (as `--[[@as T]]`) |
+| cast | `expr as T`; the type ends at the first token that cannot continue it, and the cast binds looser than any operator (`a + b as T` casts `a + b`) | inline cast (as `--[[@as T]]`) |
 
 A type is any LuaCATS type expression: `string`, `A.B`, `T[]`, `A | B`, `T?`,
 `table<K, V>`, `{ a: T, [K]: V }`, `[A, B]`, `fun(a: T): R`, `async fun(...)`,
@@ -87,19 +94,24 @@ argument), `(T)` for grouping.
 
 ### Tags with no inline form
 
-They stay `---@` comments in `.tlua`. Measured on the tgiann script pack
-(every `---@` line of its `.lua` files):
+They stay `---@` comments in `.tlua`. Measured on the tgiann script pack: every
+`---@` line of its `.lua` files that starts with the tag (47,098 lines), plus
+`---@type` written after code on the same line (251):
 
 | tag | lines | in `.tlua` |
 |---|---|---|
 | `param` | 20,850 | inline |
-| `field` | 12,187 | inline (interface member) |
+| `field` | 12,187 | inline (interface member; 48 of them carry `private` / `protected`) |
 | `return` | 8,876 | inline |
 | `class` | 2,241 | inline (interface) |
-| `type` | 1,769 | inline (local) |
+| `type` above a `local` | 1,291 | inline |
+| `type` after a `local` on its line | 225 | inline |
+| `type` above a field or table-constructor field (`a.b = v`, `{ k = v }`) | 299 | comment (`a.b: T` would read as a method call) |
+| `type` above an assignment to a name (a global, or a local set again) | 165 | comment |
+| `type` above `return`, other, or after a non-`local` | 40 | comment |
 | `diagnostic` | 490 | comment |
+| `private` / `protected` / `package` above a function | 266 | comment |
 | `alias` | 255 | inline (`type`) |
-| `private` / `protected` / `package` | 266 | inline on interface members; comment elsewhere |
 | `overload` | 73 | comment |
 | `cast` | 40 | comment (`---@cast x T` retypes a variable; `as` casts one expression) |
 | `generic` | 19 | inline |
@@ -108,7 +120,9 @@ They stay `---@` comments in `.tlua`. Measured on the tgiann script pack
 | `deprecated`, `nodiscard`, `async`, `module`, other | few | comment |
 | `--[[@as T]]` | 470 | inline (`as`) |
 
-The inline forms cover about 99 % of the pack's doc lines.
+The inline forms cover about 97 % of the pack's leading doc lines (45,719 of
+47,098). What stays a comment is mostly typed fields, typed globals, method
+visibility and `diagnostic`.
 
 `---@alias` member lines (`---| 'a' # description`) have no inline form for
 their descriptions; an alias that needs them stays a comment.
@@ -178,11 +192,12 @@ everywhere). Following the way 5.5's `global` is read:
 - `as` is a cast when it follows a complete expression on the same line and a
   type follows it.
 
-Measured over corpora A, B, D and E (13,847 files, comments and strings removed):
+Measured over corpora A-E (15,873 files, comments and strings removed):
 `type` at a statement start followed by `Name =` / `Name <`: 0. `declare` and
-`interface` as names: 0. `as` as a name: 13, all in one obfuscated loader that
-declares it as a local (`local a, b, ..., as`), never after an expression. The
-superset check of phase T1 proves the rest.
+`interface` as names: 0. `as` as a name: 26, all in two minified files of one
+library, present in two corpora (a local, a parameter, an index, an operand,
+`return as`), never right after a complete expression. The superset check of
+phase T1 proves the rest.
 
 ## Build
 
@@ -194,8 +209,10 @@ superset check of phase T1 proves the rest.
 - Type-only statements (`type`, `interface`, later `declare`) become empty
   lines. Doc comments are kept.
 - A marker comment `-- built from x.tlua by cfx-lua-ls` is appended after the
-  last line (no line moves). The workspace ignores a `.lua` that has a `.tlua`
-  next to it, so definitions are not counted twice.
+  last line (no line moves). `build` refuses to overwrite an `x.lua` that lacks
+  it, so a hand-written file next to a new `.tlua` is never lost. The
+  workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
+  not counted twice.
 - Phase T5: a `---@meta` file next to the build output, so plain `.lua`
   resources see the types of a `.tlua` resource's exports and globals (the
   `.d.ts` of `.tlua`).
@@ -214,13 +231,21 @@ checking that was considered and rejected:
   and the library reads in `types.rs` only see the embedded library). A shadow file would need an offset map through every
   feature that reports a position.
 - The engine does not bind a doc block to a function expression inside call
-  arguments or a table field (measured 2026-12-12; LuaLS binds the call
+  arguments or a table field (2026-12-12: hover on such a parameter shows only
+  the fields the body reads, not the documented class; LuaLS binds the call
   argument case). That is exactly where event handlers and callbacks are
   typed.
 
 So phase T2 adds a seam: a per-file source of doc tags. For `.lua` it is
 today's comment scan; for `.tlua` it is the comment scan plus the lowered
 tags. The call sites above move to it one by one, each with its tests green.
+
+T2 also owns the parameters of function expressions. Today they get a type
+only from context: passed for a `---@param cb fun(p: Bar)`, `p` hovers as
+`Bar`, but `undefined-field` stays silent on `p.y`, where it fires for a
+documented `local function`. The lowered tags give such parameters a declared
+type; the rules that read parameter types must then see it. Fixing the
+comment binding for `.lua` comes out of the same work.
 
 ### Strict profile (phase T3)
 
@@ -267,10 +292,13 @@ syntax is decided in T4.
 ## Invariants and checks
 
 - **Superset (T1).** Every `.lua` of corpora A-E read as `.tlua` gets no syntax
-  error it did not have as `.lua` and builds to itself byte for byte.
+  error it did not have as `.lua` and builds to itself byte for byte, marker
+  aside. This is parse and erase only, with the checker off: an untyped file
+  fails the strict profile (see "Open decisions").
 - **Erasure (T1).** Hand-written fixtures: the output parses as CfxLua with no
-  errors; every surviving token keeps its line; the output's token stream is
-  the input's minus the type tokens.
+  errors; every surviving token keeps its line; the output's syntax tree is
+  the input's minus the type nodes (plus the `;` of "Same parse"), so a
+  newline-call cannot slip in.
 - **Equivalence (T2).** A `.tlua` fixture and the same code with `---@`
   comments give the same diagnostics, hovers and completions. Parameters of
   function expressions are excluded until the bind gap above is fixed.
@@ -296,6 +324,19 @@ syntax is decided in T4.
 
 ## Open decisions (owner)
 
+- **Exact interfaces cost writing.** With `interface` exact, every method is
+  written twice: once in the interface, once as `function Shop:buy`. Today's
+  `---@class` above `local Shop = {}` learns its methods from their
+  definitions (2,241 classes in the pack). Choices: exact only (TypeScript's
+  way, strictest); or a `class` form whose methods are read from the
+  definitions that follow (less writing, a typo in a method name is then a new
+  method, not an error).
+- **A gradual path.** The strict profile turns an untyped file renamed to
+  `.tlua` into build errors. To decide: a per-file or per-project switch to
+  turn strict off; whether `---@diagnostic disable` silences strict errors;
+  and whether values from undocumented Lua (framework code with no `---@`) are
+  assignable to anything, as TypeScript treats untyped JavaScript as `any`.
+  Without that, every call into undocumented framework code is an error.
 - Do tgiann scripts ship `.tlua` sources? Files customers edit (`config.lua`,
   `editable.lua`) stay `.lua` either way.
 - Escrow: `.tlua` sources excluded from the Portal upload, or listed in

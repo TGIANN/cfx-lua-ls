@@ -783,17 +783,19 @@ error ("invalid UTF-8 code").
 - [ ] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
   `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
   strict profile (spec: `docs/TLUA.md`). Steps T0-T5 there.
-  - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
-    over corpora A, B, D, E, trial set (2026-12-12).
+  - [ ] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
+    over corpora A-E, trial set. Written 2026-12-12; owner review pending.
 
 ## Open gaps
 
 - A doc block above a function expression inside call arguments or a table
   field does not bind to it (`AddEventHandler('x',` newline `---@param b Foo`
   newline `function(b) print(b.y) end)` gives no `undefined-field`; the same
-  above a `local function` does). LuaLS binds the call argument case.
-  Found 2026-12-12 while specifying `.tlua`; `.tlua` lowering does not depend
-  on it.
+  above a `local function` does; hover shows only the fields the body reads).
+  LuaLS binds the call argument case. A parameter typed from context
+  (`---@param cb fun(p: Bar)`) hovers as `Bar` but `undefined-field` stays
+  silent on it too. Found 2026-12-12 while specifying `.tlua`; its phase T2
+  needs declared types on these parameters and fixes both (`docs/TLUA.md`).
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),
