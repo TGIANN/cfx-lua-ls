@@ -470,6 +470,43 @@ import * as utils from '../shared/utils'
 - Plain `.lua` files export nothing; sharing through globals keeps working,
   and `lib.require` stays an ordinary function.
 
+### T4 decisions (2026-12-13)
+
+- **Types stay resource-wide.** An `interface` or `type` is seen by every file
+  of the resource, as a `---@class` is; `export interface` / `export type` are
+  accepted and mean the same, and a type named in an `import` is erased.
+  Gating types behind `export` would change what T2 and T3 check and buys
+  nothing a Lua resource needs.
+- **Syntax.** `import { a, b as c } from 'path'` and `import * as m from
+  'path'`: `from` and the string must be on the line the `}` or the name ends,
+  as `as` must; otherwise the words stay Lua (`import {a}` / `from 'x'` is two
+  calls in Lua). `export` stands before `function`, `local`, `interface` or
+  `type` at the start of a statement. The path is relative to the importing
+  file (`./x`, `../shared/utils`), without extension, and names a `.tlua` file
+  of the same resource.
+- **What the build writes.** The registry is the global table `__tlua`, one
+  per Lua state, so private to the resource and side; a module's key is its
+  path in the resource without extension (`shared/utils`).
+  - A module's line 1 starts with `local __tlua_m = {} __tlua = __tlua or {}
+    __tlua['shared/utils'] = __tlua_m ` (line 1's columns move, no line does).
+  - `export function f` builds to `local function f`; `export local` to
+    `local`. After the statement that declares an export, and after every
+    statement that assigns it again (found by name resolution, so a shadowing
+    local is left alone), the build appends ` __tlua_m.f = f` on the same
+    line. A module table therefore always holds the current value: live
+    exports need nothing more.
+  - `import { a, b as c } from 'x'` builds to `local a, c =
+    __tlua['x'].a, __tlua['x'].b` on its line; an imported export that its
+    module assigns again is read through the table at each use (`a` builds to
+    `__tlua['x'].a`). `import * as m` builds to `local m = __tlua['x']`.
+  - An imported name is read-only: writing it is an error, as in TypeScript.
+- **Erasure invariant, restated for T4.** Every token that stays keeps its
+  line; the output's tree is the input's minus the type nodes, with these
+  rewrites only: `export` deleted (or `function` given `local` in its place),
+  an import statement replaced by its `local`, the appended ` __tlua_m.x = x`
+  writes, line 1's prefix, and imported reads of live exports through the
+  table. Fixtures compare exactly that.
+
 ## Invariants and checks
 
 - **Superset (T1).** Every `.lua` of corpora A-E read as `.tlua` gets no syntax
