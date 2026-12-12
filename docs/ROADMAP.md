@@ -782,7 +782,7 @@ error ("invalid UTF-8 code").
 
 - [ ] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
   `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
-  strict profile (spec: `docs/TLUA.md`). Steps T0-T5 there.
+  strict profile (spec: `docs/TLUA.md`). Steps T0-T6 there.
   - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
     over corpora A-E, trial set; owner decisions recorded (2026-12-12).
   - [x] T1: `parse_tlua` (the same parser, types as syntax nodes; `>>` / `>=` /

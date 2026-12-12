@@ -181,7 +181,7 @@ phase T1.
   a second return. A function head has no such limit:
   `function f(): A, B?`. `local f: fun(): A, B = g` therefore declares two
   locals, `f` and `B`; LuaCATS writers write exactly this, so T3 reports a
-  local whose name looks like a type there, and `migrate` (T5) writes the
+  local whose name looks like a type there, and `migrate` (T6) writes the
   parentheses.
 - **Members need no separator.** In a table type and an interface body, `,`
   and `;` between members are optional, one member per line as in a TypeScript
@@ -203,7 +203,7 @@ everywhere). Following the way 5.5's `global` is read:
   and then `=` or `<`.
 - `interface` only at the start of a statement, followed by a name and then
   `{`, `<` or `extends`.
-- `declare` only at the start of a statement, followed by a name (phase T4).
+- `declare` only at the start of a statement, followed by a name (phase T5).
 - `as` is a cast when it follows a complete expression on the same line and a
   type follows it.
 
@@ -236,7 +236,7 @@ phase T1 proves the rest.
   not counted twice (in T1 `check` still reads the built file).
 - `watch` polls the modification times of the `.tlua` files under its paths
   every 300 ms; point it at a resource, not a whole server.
-- Phase T5: a `---@meta` file next to the build output, so plain `.lua`
+- Phase T6: a `---@meta` file next to the build output, so plain `.lua`
   resources see the types of a `.tlua` resource's exports and globals (the
   `.d.ts` of `.tlua`).
 
@@ -287,9 +287,9 @@ comment binding for `.lua` comes out of the same work.
 **Contextual typing.** A function expression passed where a `fun(...)` type is
 expected takes its parameter types from it, so callback parameters need no
 annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
-`fun` field of an interface and, after T4, for declared events.
+`fun` field of an interface and, after T5, for declared events.
 
-### FiveM declarations (phase T4, draft)
+### FiveM declarations (phase T5, draft)
 
 TypeScript knows nothing about events, exports or state bags. `.tlua` can
 declare them once, in a shared file; the declarations are type-only and are
@@ -310,7 +310,56 @@ With these:
 
 The existing rules `fivem/event-argument-*`, `fivem/unknown-state-key` and
 `fivem/unknown-export` read the declarations as one more source. The exact
-syntax is decided in T4.
+syntax is decided in T5.
+
+## Modules (phase T4)
+
+`import` / `export` as in TypeScript, resolved by the build: nothing is loaded
+at run time, so it works in escrow, which `require` (ox_lib,
+`cfxlua-require`) cannot: those read the module with `LoadResourceFile` and
+compile it with `load`, and escrowed files allow neither.
+
+```lua
+-- shared/utils.tlua
+export interface Item { name: string, price: number }
+export function getPrice(item: Item): number return item.price end
+export local TAX = 0.18
+
+-- client/shop.tlua
+import { getPrice, Item, TAX } from '../shared/utils'
+import * as utils from '../shared/utils'
+```
+
+- **Each module stays its own `.lua`**, listed in `fxmanifest.lua` as today, so
+  escrow encrypts it and FiveM loads it like any script. Bundling modules into
+  the files that import them was rejected: lines would move, and five
+  importers would get five copies with five states. A module runs once and is
+  shared, as in TypeScript.
+- **`export`** writes, at the end of the module's last line (no line moves), the
+  exported values into a table private to the resource (one Lua state per
+  resource and side, so a global table is private). Exported types are
+  erased.
+- **`import { a }`** becomes `local a = <module table>.a` on the same line. A
+  call through it is a call of a local, the fastest access in Lua; today's
+  sharing through globals (`Utils.f()`) costs a global and a field read per
+  call, `lib.require` a local and a field read. `import * as m` takes one local.
+- **Live exports.** A local copy keeps the value it had at import time. An
+  export the module assigns again after its first value (`count = count + 1`)
+  is read from the module table at every use instead, so importers see the new
+  value (TypeScript's live bindings). Changing a table's contents needs nothing:
+  tables are references.
+- **Checks by the build:**
+  - a module loads before every file that imports it, by the order of
+    `fxmanifest.lua` (`fivem/load-order` reads it already);
+  - no import cycle;
+  - a client file imports nothing that only the server loads, and the reverse;
+  - the 200-locals limit of a file's main chunk: past it, the build says so
+    and points at `import * as`.
+- **Other resources.** Each resource is its own Lua state, so a module cannot
+  be shared across resources; `import { f } from '@res'` compiles to
+  `exports['res']`, typed by `declare export` (T5).
+- Plain `.lua` files export nothing; sharing through globals keeps working,
+  and `lib.require` stays an ordinary function.
 
 ## Invariants and checks
 
@@ -325,7 +374,7 @@ syntax is decided in T4.
 - **Equivalence (T2).** A `.tlua` fixture and the same code with `---@`
   comments give the same diagnostics, hovers and completions. Parameters of
   function expressions are excluded until the bind gap above is fixed.
-- **Migration (T5).** `cfx-lua-ls migrate` turns `---@` comments into inline
+- **Migration (T6).** `cfx-lua-ls migrate` turns `---@` comments into inline
   types where a form exists; the built file's token stream equals the
   original's, comments ignored.
 - **Trial set.** Two scripts and a slice of a library (listed in
@@ -342,8 +391,9 @@ syntax is decided in T4.
 | T1 | parser (`.tlua` dialect of `cfx-lua-syntax`), erasing emitter, `build` / `watch` | superset and erasure checks, grammar-note tests |
 | T2 | lowering to `Tag` / `DocType`, the doc-tag seam, LSP on `.tlua` | equivalence check, gate on corpus A unchanged |
 | T3 | strict profile, contextual typing | rule tests with negative cases, trial set run, every finding read |
-| T4 | `declare event` / `state` / `export` | rule tests, trial set run |
-| T5 | `---@meta` emit, `migrate`, VS Code grammar, formatter | migration check, formatter corpus check |
+| T4 | `import` / `export` (see "Modules") | build tests: lines kept, load order, cycles, sides, live exports; a trial script split into modules runs in game |
+| T5 | `declare event` / `state` / `export` | rule tests, trial set run |
+| T6 | `---@meta` emit, `migrate`, VS Code grammar, formatter | migration check, formatter corpus check |
 
 ## Decisions (owner, 2026-12-12)
 
@@ -366,7 +416,7 @@ syntax is decided in T4.
   (TypeScript's `@ts-expect-error`) silences the next line and is itself an
   error when that line has nothing to silence, so a stale suppression shows.
   The build prints how many strict errors each file silences.
-- **Less double writing.** Quick fixes in T5: "add this method to the
+- **Less double writing.** Quick fixes in T6: "add this method to the
   interface" on a method the interface lacks, and "add the missing members" on
   a value cast to an interface.
 - **Distribution.** `.tlua` sources never go into an escrow upload: FiveM
