@@ -2219,6 +2219,36 @@ Fields.number('z')
     }
 
     #[test]
+    fn a_shared_file_calls_a_function_each_side_types_apart() {
+        let root = std::env::temp_dir().join(format!("cfx-wssplitsig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // The client defines the function; the server has only a `---@field`
+        // with another first parameter. The script imports the library's table
+        // under the library's own name.
+        write(&root, "lib/fxmanifest.lua", "shared_script 'shared.lua'\nserver_script 'classes/sv.lua'\nclient_scripts { 'classes/cl.lua', 'cl.lua' }\nfiles { 'init.lua' }\n");
+        write(&root, "lib/shared.lua", "---@class Api\nApi = {}\n---@return table?\nlocal function get() return next(Api) and Api or nil end\nexports('get', get)\n");
+        write(&root, "lib/classes/cl.lua", "---@class Api\n---@field job fun(): boolean\n");
+        write(&root, "lib/classes/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n---@field say fun(player: integer, msg: string, kind?: string)\n");
+        write(&root, "lib/cl.lua", "---@param msg string\n---@param kind? 'info'|'error'\n---@param ms? number\nApi.say = function(msg, kind, ms)\n    print(msg, kind, ms)\nend\n");
+        write(&root, "lib/init.lua", "Api = exports['lib']:get()\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { '@lib/init.lua', 'sh.lua' }\nclient_script 'cl.lua'\nserver_script 'sv.lua'\n");
+        let lint = |file: &str, text: &str| {
+            write(&root, file, text);
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            let config = LintConfig::default();
+            let lints = lint_file(&ws, &root.join(file), &p, text, &n, &config);
+            lints.iter().filter(|l| l.code == "param-type-mismatch").map(|l| text[l.range].to_string()).collect::<Vec<_>>()
+        };
+        // A shared file may run on either side: neither signature is checked.
+        assert_eq!(lint("app/sh.lua", "Api.say(1, 'a', 'error')\n"), Vec::<String>::new());
+        // The client's own.
+        assert_eq!(lint("app/cl.lua", "Api.say('a', 'error', 'x')\n"), ["'x'"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn global_fields_other_files_set_to_literals() {
         let root = std::env::temp_dir().join(format!("cfx-wsglobalfields-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

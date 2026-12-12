@@ -2114,6 +2114,18 @@ impl Workspace {
                 out.push((format!("{key} guard"), vec![FunType { params: vec![p], rets: Vec::new(), is_async: false }]));
             }
             let Some(mut funs) = self.signatures(&q, &k, &cx, &r, &defs, strict) else { continue };
+            // A `---@field` of the table's class is one more definition (a
+            // server-only signature beside a client function, read from a
+            // shared file): checked only when it agrees.
+            let mut found = Vec::new();
+            q.resolve(&r, &cx, &mut found);
+            let agree = found.into_iter().all(|v| match v {
+                Val::Anchor(a) => q.class_field_funs(&a, cx.side).iter().all(|g| matches!(g, Val::Fun(g, _) if funs.contains(g))),
+                _ => true,
+            });
+            if !agree {
+                continue;
+            }
             if no_args && funs.iter().all(|g| g.rets.is_empty()) {
                 // A later call with arguments may still need the parameters.
                 tried.remove(&key);
