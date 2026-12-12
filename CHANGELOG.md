@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.17.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.16.1...v1.17.0) (2026-12-12)
+
+
+### New Features
+
+* **lint:** report client state bag writes that sv_stateBagStrictMode drops ([0a0acfb](https://github.com/TGIANN/cfx-lua-ls/commit/0a0acfb6b9923e985651946fbe0c51c7a924eea8))
+
+
+### Bug Fixes
+
+* **library:** type the lists natives return where their docs lay them out ([6e79ebe](https://github.com/TGIANN/cfx-lua-ls/commit/6e79ebe6cb65246a0753bbe2b146f8cc92edc5b3))
+* **lint:** a shared file's call to a function one side defines and the other types as a class field is not checked against either ([d53f38d](https://github.com/TGIANN/cfx-lua-ls/commit/d53f38da543486f52935b1ad5c9850ff9b1a8e6f))
+* **lint:** ox/keybind skips a key read in a loop that runs every frame anyway ([d9705e6](https://github.com/TGIANN/cfx-lua-ls/commit/d9705e63c01c38c7eb2a1e9bb15605836682113e))
+* **lint:** parameters of an empty function in a ---[@meta](https://github.com/meta) file are not unused, as in LuaLS ([b6fa228](https://github.com/TGIANN/cfx-lua-ls/commit/b6fa2282d3d0893d37c82e1ecd8757cd9440d87c))
+* **lsp:** completion and hover of a class whose fields each side declares apart show the asking side's ([d2b5fbb](https://github.com/TGIANN/cfx-lua-ls/commit/d2b5fbbdf217c7acf4e5339a68d9721fe392a5d5))
+* **manifest:** a module a resource loads from files has the imports of its shared scripts ([e8cf4a5](https://github.com/TGIANN/cfx-lua-ls/commit/e8cf4a5029ef27e431f8be99bbc09e737b5d3e6a))
+* **ox_lib:** type the cache fields ox_lib sets with cache:set ([ccb83d5](https://github.com/TGIANN/cfx-lua-ls/commit/ccb83d5ef796127ac3aafffeaccdf2c9b315b81d))
+* **ox_lib:** Zones is a global ox_lib defines once lib.zones loads ([dd1179a](https://github.com/TGIANN/cfx-lua-ls/commit/dd1179a7962dad7ab3124c23fee04dc79024e89a))
+* **types:** a method a parent class's file writes types the call too ([144b4f4](https://github.com/TGIANN/cfx-lua-ls/commit/144b4f43f9c4701875849ac2ca44b4635038ede8))
+* **types:** a method other files write on a class types its call on any value of the class ([fcdd371](https://github.com/TGIANN/cfx-lua-ls/commit/fcdd371be1c5bda968af19e064c359fdf3f34f3b))
+* **types:** a method's overload that names self first types the next parameter ([134efd8](https://github.com/TGIANN/cfx-lua-ls/commit/134efd86796a494f17909c9389a32e702d6b959e))
+* **types:** calls to ---[@field](https://github.com/field) functions of a table filled at run time, by the calling side ([0c1e246](https://github.com/TGIANN/cfx-lua-ls/commit/0c1e2468eee3223e294b4ba4dc75775843f65725))
+* **types:** fields of globals other files set to literals ([7b2f070](https://github.com/TGIANN/cfx-lua-ls/commit/7b2f070ed1803b511bfa1a7e200d531c3b407fed))
+* **types:** global fields typed by their declared type or a library call, and a false written in a branch stays false ([a3d49ec](https://github.com/TGIANN/cfx-lua-ls/commit/a3d49ec4691d7b7412c6dbc8bdc1e650af0cb13b))
+* **types:** read members of a class put on a field (self.Functions = {}) ([baf299b](https://github.com/TGIANN/cfx-lua-ls/commit/baf299b7754252bef8fb170c9dbcaa7b39863e43))
+* **types:** read returns of functions on a global table another file defines ([631be33](https://github.com/TGIANN/cfx-lua-ls/commit/631be33d005caa3f36b98088caad6c6446e5e2e1))
+* **types:** source read in an event handler is the sender's integer id ([5ad498a](https://github.com/TGIANN/cfx-lua-ls/commit/5ad498a89fade9c545ceb20680c900899a5c7fc7))
+* **types:** true|false reads as boolean, and only a written false stays a literal ([844f56c](https://github.com/TGIANN/cfx-lua-ls/commit/844f56c41e7da30435efcab1da67b329829d3dc0))
+* **types:** type globals another file declares with ---[@type](https://github.com/type) ([2fc5e65](https://github.com/TGIANN/cfx-lua-ls/commit/2fc5e653c7ee36c79b55c14c799f4cb522e4a6c2))
+* **types:** type loop variables of an iterator a call's known returns give ([5880402](https://github.com/TGIANN/cfx-lua-ls/commit/5880402b95aa2a520dfc86d93cb85554e7ab112c))
+* **types:** type loop variables of pairs(x or {}) from x ([4d2ce44](https://github.com/TGIANN/cfx-lua-ls/commit/4d2ce44d2cc6aab5c27c53e2f2e07ec411297036))
+* **types:** what every branch of an if leaves holds after it ([f19aae7](https://github.com/TGIANN/cfx-lua-ls/commit/f19aae71bd50c084dec158d1cc46e66f30b9243c))
+
+
+### Code Refactoring
+
+* **types:** boolean literals of global fields stay boolean in the index ([28b415c](https://github.com/TGIANN/cfx-lua-ls/commit/28b415cdd36918403bcd059e37dbdf229d06c02b))
+
 ## [1.16.1](https://github.com/TGIANN/cfx-lua-ls/compare/v1.16.0...v1.16.1) (2026-12-09)
 
 
