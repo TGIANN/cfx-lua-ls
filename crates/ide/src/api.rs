@@ -1202,10 +1202,9 @@ impl Builder<'_> {
                 _ => break,
             }
         }
-        if lines.is_empty() {
-            return Vec::new();
-        }
-        crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
+        let tags = if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() };
+        // `.tlua`: the statement's inline types.
+        crate::tlua::merge(tags, n)
     }
 
     /// A local's `---@class` or `---@type`.
@@ -1982,6 +1981,9 @@ fn finish(mut b: Builder) -> FileApi {
     b.api.defs.shrink_to_fit();
     b.api.classes = doc_classes(b.text);
     b.api.doc_names = doc_type_names(b.text);
+    // `.tlua`: `interface` and `type`.
+    b.api.classes.extend(crate::tlua::interfaces(&b.root));
+    b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
     b.api.funcs.shrink_to_fit();
     let mut inner: Vec<(u32, Ref)> = b.inner.drain().collect();

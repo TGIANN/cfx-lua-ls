@@ -29,6 +29,7 @@ mod semantic;
 mod sql_schema;
 pub mod stream_audit;
 mod symbols;
+mod tlua;
 mod util;
 
 pub use cfx_lua_syntax::{LuaVersion, Parse, TextRange, TextSize, parse, parse_dialect};

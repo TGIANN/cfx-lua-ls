@@ -2569,7 +2569,7 @@ impl Workspace {
         // documented function of another file returns (`calls`), a global
         // another file declares (`globals`).
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
-        if text.contains("---@") || typed_calls || !globals.is_empty() {
+        if text.contains("---@") || parse.is_tlua() || typed_calls || !globals.is_empty() {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
@@ -2624,7 +2624,7 @@ impl Workspace {
         // only that file may use (`---@field package x`, a `---@package` above
         // `C.x = v`, or a name matching `doc.packageName`), as LuaLS's
         // `vm.isVisible` compares the files.
-        if text.contains("---@") {
+        if text.contains("---@") || parse.is_tlua() {
             let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config);
             for (range, class, field) in types.class_field_uses() {
                 if let Some(file) = self.package_field(&q, cx.res, k.as_str(), &class, &field, config) {

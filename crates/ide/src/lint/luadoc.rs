@@ -48,6 +48,12 @@ const OPERATORS: &[&str] =
     &["add", "band", "bnot", "bor", "bxor", "call", "concat", "div", "idiv", "len", "mod", "mul", "pow", "sar", "shl", "shr", "sub", "unm"];
 
 pub(super) fn run(l: &mut Linter) {
+    // `.tlua`: a function's own `): R` is checked as its `---@return` lines.
+    for body in l.root.descendants().filter(|n| n.kind() == FUNC_BODY).collect::<Vec<_>>() {
+        if let Some(Tag::Return { rets, .. }) = crate::tlua::function_tags(&body).into_iter().find(|t| matches!(t, Tag::Return { .. })) {
+            check_returns(l, &body, &rets, false);
+        }
+    }
     if !l.text.contains("---") {
         return;
     }
@@ -181,6 +187,17 @@ fn returns(l: &mut Linter, g: &DocGroup) {
         return;
     }
     let Some(body) = bound_function(l, g) else { return };
+    // An inline return type wins (checked in `run`).
+    if body.children().any(|c| c.kind() == TYPE_ANNOT) {
+        return;
+    }
+    // `---@overload`s may return other types.
+    let overloaded = g.tags.iter().any(|t| matches!(t.tag, Tag::Overload(..)));
+    check_returns(l, &body, &rets, overloaded);
+}
+
+/// The returns of a function body against the declared ones.
+fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunRet], overloaded: bool) {
     let Some(block) = body.children().find(|c| c.kind() == BLOCK) else { return };
     // An empty body declares the function (`---@meta` files, ox_lib's `cache`
     // stub filled in later); LuaLS skips these only in meta files.
@@ -213,12 +230,10 @@ fn returns(l: &mut Linter, g: &DocGroup) {
         // A call or `...` last returns an unknown number of values.
         let open = values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
         let count = values.len();
-        // `---@overload`s may return other types.
-        let overloaded = g.tags.iter().any(|t| matches!(t.tag, Tag::Overload(..)));
         // Literals and constructors, and names and fields a doc types where
         // none of their members fits (the flow inference may miss a narrowing:
         // `if type(v) ~= 'table' then return v end`).
-        let checked = values.iter().zip(&rets).filter(|(_, _)| !overloaded);
+        let checked = values.iter().zip(rets).filter(|(_, _)| !overloaded);
         for (v, r) in checked {
             let found = if matches!(v.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR) {
                 l.types().value_mismatch(v, &r.ty)

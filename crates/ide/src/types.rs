@@ -249,6 +249,8 @@ struct Infer<'a> {
     /// Fields written on the variable a `---@class` sits on, by class: the
     /// values (or the `FUNC_NAME` of `function V.f()`).
     class_members: std::cell::OnceCell<HashMap<String, HashMap<String, Vec<SyntaxNode>>>>,
+    /// `.tlua`: the file writes a type inline (`crate::tlua::has_types`).
+    inline_types: std::cell::OnceCell<bool>,
     /// `a.b.c = v` targets of the file by their path (`a.b.c`), in order.
     path_writes: std::cell::OnceCell<HashMap<String, Vec<SyntaxNode>>>,
     /// `class_var` of every class tagged on a statement, computed once.
@@ -1382,7 +1384,7 @@ impl<'a> FileTypes<'a> {
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });
-        let tags = stat.map(|s| stat_tags(inf.text, &s)).unwrap_or_default();
+        let tags = crate::tlua::with_body(stat.map(|s| stat_tags(inf.text, &s)).unwrap_or_default(), body);
         let mut params = Vec::new();
         for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
             let Some(tok) = p.first_token() else { continue };
@@ -1790,7 +1792,13 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let mut out = Vec::new();
         let enums = if inf.text.contains("@enum") { self.enum_fields() } else { Vec::new() };
-        if inf.classes.is_empty() && inf.ext_classes.is_empty() && enums.is_empty() && !inf.text.contains("@type") && !inf.text.contains("@param") {
+        if inf.classes.is_empty()
+            && inf.ext_classes.is_empty()
+            && enums.is_empty()
+            && !inf.text.contains("@type")
+            && !inf.text.contains("@param")
+            && !*inf.inline_types.get_or_init(|| crate::tlua::has_types(&inf.root))
+        {
             return out;
         }
         // A computed write somewhere: only fields of basic types are checked.
@@ -4126,10 +4134,11 @@ const OPAQUE_ENUM: &str = "<enum>";
 /// out (its type is not known).
 /// The `---@alias` and `---@enum` types a file declares, sorted by name.
 pub(crate) fn file_aliases(root: &SyntaxNode, text: &str) -> Vec<(String, T)> {
-    if !text.contains("@alias") && !text.contains("@enum") {
+    let own: Vec<(String, T)> = crate::tlua::type_aliases(root).into_iter().map(|(n, _, t)| (n, t)).collect();
+    if own.is_empty() && !text.contains("@alias") && !text.contains("@enum") {
         return Vec::new();
     }
-    let mut out: Vec<(String, T)> = doc_aliases(text).0.into_iter().chain(enum_aliases(root, text)).collect();
+    let mut out: Vec<(String, T)> = doc_aliases(text).0.into_iter().chain(enum_aliases(root, text)).chain(own).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -4483,7 +4492,8 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
         }
         out.push(t);
     }
-    out
+    // `.tlua`: the statement's inline types.
+    crate::tlua::merge(out, n)
 }
 
 /// The class a `---@class` tag of a statement declares.
@@ -4526,7 +4536,7 @@ impl<'a> Infer<'a> {
     fn new(root: SyntaxNode, names: &'a Names, text: &'a str) -> Infer<'a> {
         // A class declared in several blocks of the file is one class.
         let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::new();
-        for c in crate::api::doc_classes(text) {
+        for c in crate::api::doc_classes(text).into_iter().chain(crate::tlua::interfaces(&root)) {
             match classes.get_mut(&c.name) {
                 Some(have) => {
                     have.fields.extend(c.fields);
@@ -4541,12 +4551,19 @@ impl<'a> Infer<'a> {
                 }
             }
         }
-        let (mut aliases, alias_generics) = doc_aliases(text);
+        let (mut aliases, mut alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
+        for (n, gens, t) in crate::tlua::type_aliases(&root) {
+            if !gens.is_empty() {
+                alias_generics.insert(n.clone(), gens);
+            }
+            aliases.insert(n, t);
+        }
         Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
+            inline_types: std::cell::OnceCell::new(),
             path_writes: std::cell::OnceCell::new(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
@@ -6133,6 +6150,10 @@ impl<'a> Infer<'a> {
         if tok.kind() == NAME && tok.parent().is_some_and(|p| p.kind() == PARAM && p.first_token().is_some_and(|t| t.kind() == DOT3)) {
             return name("table");
         }
+        // `.tlua`: `x: T` on the parameter itself, in any function.
+        if let Some((t, optional)) = tok.parent().filter(|p| p.kind() == PARAM).and_then(|p| crate::tlua::annotation(&p)) {
+            return if optional { T::Optional(Box::new(t)) } else { t };
+        }
         let Some(body) = tok.parent_ancestors().find(|a| a.kind() == FUNC_BODY) else { return name("any") };
         let Some(holder) = body.parent() else { return name("any") };
         let stat = match holder.kind() {
@@ -6682,8 +6703,9 @@ impl<'a> Infer<'a> {
     /// `...` inside a function whose doc says `---@param ... T` (or
     /// `---@vararg T`): `T`.
     fn vararg_type(&self, e: &SyntaxNode) -> T {
-        let Some(stat) = e.ancestors().find(|a| a.kind() == FUNC_BODY).and_then(|b| self.doc_stat_of(&b)) else { return unknown() };
-        stat_tags(self.text, &stat)
+        let Some(body) = e.ancestors().find(|a| a.kind() == FUNC_BODY) else { return unknown() };
+        let tags = self.doc_stat_of(&body).map(|s| stat_tags(self.text, &s)).unwrap_or_default();
+        crate::tlua::with_body(tags, &body)
             .into_iter()
             .find_map(|t| match t {
                 Tag::Param { name, ty: Some(ty), .. } if name == "..." => Some(ty),
@@ -9431,7 +9453,7 @@ impl<'a> Infer<'a> {
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });
-        let tags = stat.as_ref().map(|s| stat_tags(self.text, s)).unwrap_or_default();
+        let tags = crate::tlua::with_body(stat.as_ref().map(|s| stat_tags(self.text, s)).unwrap_or_default(), body);
         let params: Vec<Option<T>> = body
             .children()
             .find(|c| c.kind() == PARAM_LIST)
