@@ -407,7 +407,7 @@ fn params(l: &mut Linter, g: &DocGroup) {
     let params: Vec<String> = body
         .as_ref()
         .and_then(|b| b.children().find(|c| c.kind() == PARAM_LIST))
-        .map(|p| l.src(p.text_range()).trim_matches(['(', ')']).split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect())
+        .map(|p| p.children().filter(|c| c.kind() == PARAM).map(|c| crate::util::param_name(&c)).collect())
         .unwrap_or_default();
     // `...` takes any name.
     if params.iter().any(|p| p == "...") {

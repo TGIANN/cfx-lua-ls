@@ -163,6 +163,12 @@ pub(crate) fn lua_string(lit: &str) -> String {
     }
 }
 
+/// A `PARAM`'s name as written (`x`, `...`, `...args`), without a `.tlua`
+/// annotation.
+pub(crate) fn param_name(param: &SyntaxNode) -> String {
+    tokens(param).filter(|t| !t.kind().is_trivia()).map(|t| t.text().to_string()).collect()
+}
+
 pub(crate) fn token(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
     tokens(node).find(|t| t.kind() == kind)
 }

@@ -4182,8 +4182,8 @@ impl Workspace {
             return None;
         }
         let text = format!("{file_text}\nlocal {NAME} = {expression}\n");
-        let p = crate::parse(&text);
-        if !p.errors().is_empty() && crate::parse(file_text).errors().len() != p.errors().len() {
+        let p = crate::parse_file(file, &text);
+        if !p.errors().is_empty() && crate::parse_file(file, file_text).errors().len() != p.errors().len() {
             return None;
         }
         let n = crate::names(&p, &text);

@@ -232,7 +232,7 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize)
         }
     }
     let probe = format!("{}{PROBE}{}", &text[..end], &text[end..]);
-    let parse = crate::parse(&probe);
+    let parse = crate::parse_dialect(&probe, parse.is_tlua());
     let tok = token_at(&parse.syntax(), offset).right_biased().filter(|t| t.kind() == NAME && t.text().ends_with(PROBE))?;
     let e = tok.parent().filter(|p| p.kind() == NAME_EXPR)?;
     let names = crate::names::names(&parse, &probe);

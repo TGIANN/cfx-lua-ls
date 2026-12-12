@@ -84,6 +84,10 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
 /// above it (`function f(a)`, `local function f(a)`, `M.f = function(a)`):
 /// `---@param` / `---@return` lines with the types the file shows.
 pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+    // `.tlua` types go inline, not in `---@param` lines.
+    if parse.is_tlua() {
+        return None;
+    }
     let root = parse.syntax();
     let tok = root.token_at_offset(offset).right_biased()?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
@@ -119,6 +123,9 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
 /// with its first letter in capitals) and a `---@field` for each field, typed
 /// from the values.
 pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+    if parse.is_tlua() {
+        return None;
+    }
     let root = parse.syntax();
     let tok = root.token_at_offset(offset).right_biased()?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;

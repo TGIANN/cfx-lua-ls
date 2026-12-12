@@ -538,6 +538,10 @@ fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &
             manifests.push(path.clone());
             lua.push(path);
         } else if name.to_ascii_lowercase().ends_with(".lua") {
+            if !built_from_tlua(&path) {
+                lua.push(path);
+            }
+        } else if crate::is_tlua(&path) {
             lua.push(path);
         } else if name.to_ascii_lowercase().ends_with(".sql") {
             // Items ESX resources insert.
@@ -566,6 +570,7 @@ pub fn stamp(folders: &[PathBuf]) -> Stamp {
                     go(&entry.path(), out);
                 }
             } else if name.to_ascii_lowercase().ends_with(".lua")
+                || name.to_ascii_lowercase().ends_with(".tlua")
                 || is_ts(&name)
                 || name.to_ascii_lowercase().ends_with(".sql")
                 || matches!(name.as_ref(), "items.json" | "weapons.json")
@@ -582,6 +587,12 @@ pub fn stamp(folders: &[PathBuf]) -> Stamp {
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
+}
+
+/// A `.lua` with a `.tlua` next to it: the build's output. The `.tlua` stands for
+/// it, so its definitions are not counted twice.
+fn built_from_tlua(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lua")) && path.with_extension("tlua").is_file()
 }
 
 struct Summary {
@@ -612,7 +623,7 @@ fn load_sources(text: &str) -> Vec<String> {
     out
 }
 
-fn summarize(text: &str) -> Summary {
+fn summarize(path: &Path, text: &str) -> Summary {
     if is_escrow(text) {
         return Summary {
             globals: HashSet::new(),
@@ -626,7 +637,7 @@ fn summarize(text: &str) -> Summary {
             load: load_order::Facts::default(),
         };
     }
-    let parse = crate::parse(text);
+    let parse = crate::parse_file(path, text);
     let names = crate::names(&parse, text);
     let uses = global_uses(text, &names);
     // `load` / `require`, or a plugin's loader (`Plugin::loads_code`).
@@ -749,7 +760,7 @@ impl Workspace {
             .par_iter()
             .filter_map(|p| {
                 let bytes = std::fs::read(p).ok()?;
-                Some((p.clone(), summarize(&String::from_utf8_lossy(&bytes))))
+                Some((p.clone(), summarize(p, &String::from_utf8_lossy(&bytes))))
             })
             .collect();
         for (path, s) in summaries {
@@ -939,7 +950,8 @@ impl Workspace {
         for n in &api.event_strings {
             *self.event_strings.entry(n.clone()).or_insert(0) += 1;
         }
-        let (resource, rel) = match self.resource_of(path) {
+        // `x.tlua` takes the manifest entry of the `x.lua` it builds to.
+        let (resource, rel) = match self.resource_of(&crate::manifest_name(path)) {
             Some((id, rel)) => (Some(id), rel),
             None => (None, String::new()),
         };
@@ -1157,10 +1169,13 @@ impl Workspace {
                     self.add(manifests, lua, sql);
                 }
             }
-            self.insert(path, summarize(text));
+            self.insert(path, summarize(path, text));
             return true;
         }
-        let s = summarize(text);
+        if built_from_tlua(path) {
+            return false;
+        }
+        let s = summarize(path, text);
         let changed = self
             .files
             .get(&key(path))
@@ -1507,7 +1522,7 @@ impl Workspace {
         }
         let rr = &self.resources[id];
         for path in crate::plugins::ALL.iter().flat_map(|p| p.init_runs(&rr.root)) {
-            if let Some(e) = self.files.get(&key(&rr.root.join(path))).filter(|e| !e.escrow) {
+            if let Some(e) = self.listed_file(&rr.root.join(path)).filter(|e| !e.escrow) {
                 out.extend(e.globals.iter().cloned());
             }
         }
@@ -1535,7 +1550,13 @@ impl Workspace {
             }
             return Some(all);
         }
-        self.files.get(&key(&rr.root.join(file))).filter(|e| !e.escrow).map(|e| e.globals.clone())
+        self.listed_file(&rr.root.join(file)).filter(|e| !e.escrow).map(|e| e.globals.clone())
+    }
+
+    /// The file a manifest path names: for `x.lua`, the `x.tlua` it is built
+    /// from when there is one.
+    fn listed_file(&self, path: &Path) -> Option<&FileEntry> {
+        self.files.get(&key(path)).or_else(|| self.files.get(&key(&path.with_extension("tlua"))))
     }
 
     /// Whether another file the file can see defines the global.
@@ -1698,7 +1719,13 @@ pub(crate) fn resource_files(root: &Path) -> Vec<String> {
                     go(&entry.path(), &r, out);
                 }
             } else {
-                out.push(r);
+                // `x.tlua` builds to `x.lua`: the manifest may list it before
+                // the first build.
+                let built = crate::is_tlua(Path::new(&name)) && !entry.path().with_extension("lua").exists();
+                out.push(r.clone());
+                if built {
+                    out.push(format!("{}lua", &r[..r.len() - 4]));
+                }
             }
         }
     }
@@ -1868,6 +1895,35 @@ mod tests {
         let p = dir.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
+    }
+
+    #[test]
+    fn tlua_files_stand_for_the_lua_they_build_to() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-tlua-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nclient_script 'client.lua'\n");
+        // shared.tlua is built (shared.lua next to it); client.tlua is not yet.
+        write(&root, "app/shared.tlua", "Shared = {}\nfunction Shared.price(item: string): number return 1 end\n");
+        write(&root, "app/shared.lua", "Shared = {}\nfunction Shared.price(item) return 1 end\n-- built from shared.tlua by cfx-lua-ls\n");
+        write(&root, "app/client.tlua", "local p: number = Shared.price('bread')\n");
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let files: Vec<String> = ws.lua_files().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        // The built shared.lua is not indexed: its definitions would count twice.
+        assert_eq!(files, ["client.tlua", "fxmanifest.lua", "shared.tlua"]);
+        let client = root.join("app/client.tlua");
+        let info = ws.info(&client);
+        assert!(info.loaded);
+        assert_eq!(info.side, FileSide::Client);
+        assert!(ws.defined_elsewhere(&client, "Shared"));
+        // The manifest's client.lua is there once client.tlua is built.
+        let manifest = root.join("app/fxmanifest.lua");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let lints = ws.manifest_lints(&manifest, &crate::parse(&text), &text, &LintConfig::default());
+        assert!(lints.iter().all(|l| l.code != "fivem/manifest-missing-file"), "{:?}", lints.iter().map(|l| &l.message).collect::<Vec<_>>());
+        // Opening the built file does not index it either.
+        assert!(!ws.update(&root.join("app/shared.lua"), "Other = 1\n"));
+        assert!(!ws.defined_elsewhere(&client, "Other"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

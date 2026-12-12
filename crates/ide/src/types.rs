@@ -321,7 +321,7 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
         let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
         let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
         let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
-        let parse2 = crate::parse(&copy);
+        let parse2 = crate::parse_dialect(&copy, parse.is_tlua());
         let names2 = crate::names(&parse2, &copy);
         let start2 = body_start + TextSize::from(doc.len() as u32);
         let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;

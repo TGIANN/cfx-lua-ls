@@ -43,7 +43,7 @@ struct Scan {
 
 impl Scan {
     fn new(path: &Path, text: String) -> Scan {
-        let parse = crate::parse(&text);
+        let parse = crate::parse_file(path, &text);
         let names = crate::names(&parse, &text);
         let api = api::file_api_full(&parse, &text, &names);
         Scan { key: key(path), path: path.to_path_buf(), text, parse, names, api }
@@ -546,8 +546,8 @@ fn escapes(scan: &Scan, d: u32) -> bool {
 }
 
 /// Whether the global `g` is handed on anywhere in the text (as `escapes`).
-fn global_escapes_in(text: &str, g: &str) -> bool {
-    let parse = crate::parse(text);
+fn global_escapes_in(path: &Path, text: &str, g: &str) -> bool {
+    let parse = crate::parse_file(path, text);
     let names = crate::names(&parse, text);
     let root = parse.syntax();
     names
@@ -860,7 +860,7 @@ impl Workspace {
         let mut texts = Vec::new();
         // For a field, every file's text: a global handed on anywhere in the
         // resources searched may be a value of the class.
-        let mut all: Vec<(String, Option<usize>)> = Vec::new();
+        let mut all: Vec<(PathBuf, String, Option<usize>)> = Vec::new();
         let field = matches!(target, TypeTarget::Field { .. });
         for p in paths {
             let Some(text) = text_of(&p) else { continue };
@@ -871,7 +871,7 @@ impl Workspace {
             }
             if !has_word(&text, word) || scope(res) != want {
                 if field {
-                    all.push((text, res));
+                    all.push((p, text, res));
                 }
                 continue;
             }
@@ -884,10 +884,9 @@ impl Workspace {
             }
             let e = all
                 .iter()
-                .map(|(t, r)| (t.as_str(), r))
-                .chain(texts.iter().map(|(_, t, r)| (t.as_str(), r)))
-                .filter(|(_, r)| naming.contains(r))
-                .any(|(t, _)| has_word(t, g) && global_escapes_in(t, g));
+                .chain(texts.iter())
+                .filter(|(_, _, r)| naming.contains(r))
+                .any(|(p, t, _)| has_word(t, g) && global_escapes_in(p, t, g));
             escaping.borrow_mut().insert(g.to_string(), e);
             e
         };

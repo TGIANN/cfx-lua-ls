@@ -46,7 +46,7 @@ pub(crate) fn diagnose(ws: &Workspace, path: &Path, text: &str, config: &crate::
     if cfx_lua_ide::is_escrow(text) {
         return Vec::new();
     }
-    let parse = cfx_lua_ide::parse(text);
+    let parse = cfx_lua_ide::parse_file(path, text);
     let index = LineIndex::new(text);
     let mut out: Vec<Found> = cfx_lua_ide::syntax_diagnostics(&parse, config.lint.lua_version)
         .into_iter()
@@ -148,8 +148,9 @@ pub(crate) fn fix_text(
     if !config.enable || cfx_lua_ide::is_escrow(text) {
         return None;
     }
-    let parse = cfx_lua_ide::parse(text);
-    if !parse.errors_in(config.lint.lua_version).is_empty() {
+    let parse = cfx_lua_ide::parse_file(path, text);
+    // `.tlua`: fixes are not checked against inline types yet (phase T6).
+    if parse.is_tlua() || !parse.errors_in(config.lint.lua_version).is_empty() {
         return None;
     }
     let names = cfx_lua_ide::names(&parse, text);
@@ -241,7 +242,7 @@ pub(crate) fn check_cmd(args: &[String]) {
         .par_iter()
         .map(|f| {
             let text = std::fs::read(f).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-            let locals = if coverage { typed_locals(&text) } else { 0 };
+            let locals = if coverage { typed_locals(f, &text) } else { 0 };
             (diagnose(&ws, f, &text, &config), locals)
         })
         .collect();
@@ -308,11 +309,11 @@ pub(crate) fn check_cmd(args: &[String]) {
 }
 
 /// The locals `no-unknown` looks at (not `_`): what the coverage counts.
-fn typed_locals(text: &str) -> usize {
+fn typed_locals(path: &Path, text: &str) -> usize {
     if cfx_lua_ide::is_escrow(text) {
         return 0;
     }
-    let parse = cfx_lua_ide::parse(text);
+    let parse = cfx_lua_ide::parse_file(path, text);
     let names = cfx_lua_ide::names(&parse, text);
     names.decls.iter().filter(|d| matches!(d.kind, cfx_lua_ide::DeclKind::Local | cfx_lua_ide::DeclKind::ForVar) && d.name != "_").count()
 }
@@ -491,7 +492,7 @@ mod tests {
     #[test]
     fn coverage_counts() {
         // Locals and loop variables, not `_`, parameters or local functions.
-        assert_eq!(typed_locals("local a, _ = 1, 2\nfor i = 1, 2 do end\nlocal function f(p) local b = p end\n"), 3);
+        assert_eq!(typed_locals(Path::new("a.lua"), "local a, _ = 1, 2\nfor i = 1, 2 do end\nlocal function f(p) local b = p end\n"), 3);
         let c = Coverage { locals: 8, unknown: 2, resources: Vec::new() };
         assert_eq!(c.percent(), 75.0);
         assert_eq!(Coverage { locals: 0, unknown: 0, resources: Vec::new() }.percent(), 100.0);

@@ -259,6 +259,10 @@ pub use spell::spell_suggest;
 /// the other rules.
 pub fn codestyle(parse: &Parse, text: &str, style: &cfx_lua_fmt::Style, config: &LintConfig) -> Vec<Lint> {
     let Some(severity) = config.severity_of("codestyle-check", None) else { return Vec::new() };
+    // The formatter does not know inline types (`docs/TLUA.md`, phase T6).
+    if parse.is_tlua() {
+        return Vec::new();
+    }
     let lints = cfx_lua_fmt::diagnose(text, style)
         .into_iter()
         .map(|d| Lint {

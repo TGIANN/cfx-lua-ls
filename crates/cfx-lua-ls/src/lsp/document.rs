@@ -1,7 +1,7 @@
 //! An open document: its text, version and tree. Escrow files keep no tree.
 
 use super::convert::{self, Encoding};
-use cfx_lua_ide::{Names, Parse, is_escrow, parse};
+use cfx_lua_ide::{Names, Parse, is_escrow, parse_dialect};
 use std::cell::OnceCell;
 use line_index::LineIndex;
 use lsp_types::TextDocumentContentChangeEvent;
@@ -15,13 +15,20 @@ pub(crate) struct Document {
     pub(crate) parse: Option<Parse>,
     /// Name resolution, made on the first request that needs it.
     names: OnceCell<Names>,
+    /// A `.tlua` file.
+    tlua: bool,
 }
 
 impl Document {
-    pub(crate) fn new(text: String, version: i32) -> Self {
+    pub(crate) fn new(text: String, version: i32, tlua: bool) -> Self {
         let index = LineIndex::new(&text);
-        let parse = (!is_escrow(&text)).then(|| parse(&text));
-        Document { text, version, index, parse, names: OnceCell::new() }
+        let parse = (!is_escrow(&text)).then(|| parse_dialect(&text, tlua));
+        Document { text, version, index, parse, names: OnceCell::new(), tlua }
+    }
+
+    /// A `.tlua` file: the formatter, which does not know inline types, stays off.
+    pub(crate) fn is_tlua(&self) -> bool {
+        self.tlua
     }
 
     /// `None` for an escrow file.
@@ -43,7 +50,7 @@ impl Document {
                 }
             }
         }
-        *self = Document::new(std::mem::take(&mut self.text), version);
+        *self = Document::new(std::mem::take(&mut self.text), version, self.tlua);
     }
 }
 
@@ -62,7 +69,7 @@ mod tests {
 
     #[test]
     fn batched_edits_apply_in_order() {
-        let mut doc = Document::new("local a😀 = 1\r\nprint(a)\r\n".into(), 1);
+        let mut doc = Document::new("local a😀 = 1\r\nprint(a)\r\n".into(), 1, false);
         doc.change(
             vec![
                 edit(0, 6, 0, 9, "b"),     // "a😀" -> "b" (UTF-16: a + 2 units)
@@ -79,7 +86,7 @@ mod tests {
 
     #[test]
     fn escrow_files_get_no_tree() {
-        let doc = Document::new("FXAP\u{1}\u{2}garbage".into(), 1);
+        let doc = Document::new("FXAP\u{1}\u{2}garbage".into(), 1, false);
         assert!(doc.parse.is_none());
     }
 }

@@ -910,7 +910,7 @@ impl Server<'_> {
     /// off (`Lua.format.enable`), or the file has syntax errors or is escrow.
     fn formatting(&self, p: &DocumentFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
-        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
+        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some() && !d.is_tlua())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
         let text = cfx_lua_fmt::format(&doc.text, &style)?;
         if text == doc.text {
@@ -924,7 +924,7 @@ impl Server<'_> {
     /// line to the start of the line after the last.
     fn range_formatting(&self, p: &DocumentRangeFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
-        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
+        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some() && !d.is_tlua())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
         let (start, end) = (p.range.start.line as usize, p.range.end.line as usize);
         let edit = cfx_lua_fmt::format_range(&doc.text, &style, start, end)?;
@@ -968,7 +968,8 @@ impl Server<'_> {
         match n.method.as_str() {
             DidOpenTextDocument::METHOD => {
                 let p: lsp_types::DidOpenTextDocumentParams = serde_json::from_value(n.params)?;
-                let doc = Document::new(p.text_document.text, p.text_document.version);
+                let tlua = p.text_document.uri.path().as_str().to_ascii_lowercase().ends_with(".tlua");
+                let doc = Document::new(p.text_document.text, p.text_document.version, tlua);
                 let changed = self.track(&p.text_document.uri, &doc.text);
                 self.docs.insert(p.text_document.uri.clone(), doc);
                 self.republish(changed, &p.text_document.uri)?;

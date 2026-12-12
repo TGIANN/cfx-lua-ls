@@ -411,7 +411,7 @@ impl Cx<'_> {
                 let params: Vec<String> = body
                     .children()
                     .find(|c| c.kind() == PARAM_LIST)
-                    .map(|l| l.children().filter(|p| p.kind() == PARAM).map(|p| p.text().to_string()).collect())
+                    .map(|l| l.children().filter(|p| p.kind() == PARAM).map(|p| crate::util::param_name(&p)).collect())
                     .unwrap_or_default();
                 let p = doc.iter().filter_map(|l| l.strip_prefix("---@param")).find_map(|r| {
                     let mut w = r.split_whitespace();
