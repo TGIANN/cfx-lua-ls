@@ -803,6 +803,16 @@ error ("invalid UTF-8 code").
       typed `.tlua` gives the plain diagnostics but for what `any` silences;
       trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its
       repo, not pushed) checks clean and builds to the same code.
+    - Speed, measured 2026-12-12 at one position of a 150 KB file
+      (`NativeUI.lua`, 3,942 lines) with every local and parameter `any` and
+      every function `...`: signature help 17 ms plain, 50 ms with the same
+      types as `---@` comments, 80 ms as inline types; hover 51 / 90 / 110
+      ms. Most of it is the typed path, which comments pay too; the 30 ms
+      `.tlua` adds on top is not explained yet (computing the inline tags
+      is not it: computed and dropped, the time is that of no tags). Plain
+      `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and 9.8 s
+      after, with a spread of 2 s on a busy machine: to measure again on a
+      quiet one.
     - For T3: `undefined-field` misses a typo on a value from `pairs` over a
       `table<K, Interface>` and on a parameter narrowed by `type(a) ~=
       'table'`; the same code with `---@class` in `.lua` misses it too.
