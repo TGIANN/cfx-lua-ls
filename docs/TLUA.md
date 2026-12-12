@@ -3,7 +3,9 @@
 Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) and T2 built,
 2026-12-12: `check` and the language server read `.tlua`, check its inline
 types as they check `---@` comments, and give the editor features of a
-comment's type names on inline ones. Next: T3.
+comment's type names on inline ones. T3 under way: the strict profile and
+contextual typing are built (see "Strict profile"); the interface rules,
+`expect-error` and the build stopping on strict errors are next.
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -323,6 +325,57 @@ no panic, no bad range.
 expected takes its parameter types from it, so callback parameters need no
 annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
 `fun` field of an interface and, after T5, for declared events.
+
+**Built (2026-12-12).**
+- The profile is a configuration `for_file` derives for each `.tlua` file:
+  `cfx.strict` plus `type.checkTableShape`, and the codes TypeScript stops on
+  (`TLUA_STRICT_CODES`: the type, nil, field, parameter and return checks,
+  `undefined-global`, `implicit-any`) raised to errors. A code the project
+  turns off or sets to `"None"` stays off. `---@tlua nostrict` on the first
+  line and `"tlua.strict": false` give the file the project's configuration
+  unchanged.
+- `implicit-any` reports a parameter nothing types. `_` and `...` are left
+  `any`, as a placeholder and a rest are in TypeScript.
+- Where a callback's parameters take their types: a documented function's
+  `fun(...)` (optional or in a union with non-functions too: `hud?:
+  fun(st)`, `__index: table|fun(t, k)`); a library function's `---@param`, or
+  the `---@overload` its arguments pick, so `AddEventHandler` has one
+  overload per FiveM event (`onResourceStop`, `playerDropped`,
+  `entityRemoved`, `gameEventTriggered`, ...) and other names keep the plain
+  signature; a library generic, bound by the other arguments
+  (`table.sort(list, function(a, b))` with `list: Foo[]`); the callbacks of
+  natives the generator types (`CALLBACKS` in `tools/gen_natives.py`:
+  `RegisterCommand`, `AddStateBagChangeHandler`, `RegisterNuiCallback`,
+  `AddConvarChangeListener`, `RegisterConsoleListener`, `SetHttpHandler`,
+  `RegisterRawNuiCallback`); and a plugin's (`Plugin::callback_type`: ox_lib's
+  `lib.callback.register`, whose handler takes `source: integer` on the
+  server, and `lib.onCache`). A `fun(t, k)` that names parameters without
+  types gives them `any`; an untyped `...` gives nothing, so the arguments of
+  a net event or a `lib.callback` stay errors until they are typed: they come
+  from the other side and are typed by hand (T5 types them from
+  `declare event`).
+- A parameter typed only by its context and then written another type
+  (`args = table.concat(args, ' ')` in a `RegisterCommand` handler) is a
+  `cast-local-type` error under the profile (and with `cfx.strict`), as in
+  TypeScript; plain `.lua` is silent there, as LuaLS is.
+- Hover and inlay hints do not know a file's side yet: there a server
+  `lib.callback.register` handler's `source` shows untyped (less, not
+  wrong).
+- Measured on corpus D as typed `.tlua` (every type `any`): the profile adds
+  103 diagnostics, none removed: 74 `need-check-nil` (a library call that may
+  give nil, `tonumber(s)`, used straight away: `strictNullChecks`), 21
+  `implicit-any`, all in the trial files, 6 `param-type-mismatch`, 1
+  `assign-type-mismatch`, 1 `cast-local-type`. Corpora A and D as `.lua`:
+  one diagnostic more on A (`tgiann-supplyruns`, a callback in an optional
+  `fun?` field now typed from it, as LuaLS does), D unchanged but its trial
+  files; `check` on D as fast as before (35-38 s both).
+- Trial run (the three trial scripts in `.tlua`, strict): 31 findings before
+  contextual typing, 12 after, all `implicit-any`: 8 arguments from the other
+  side (7 net event parameters, 1 `lib.callback.register` argument) and 2
+  framework events (`esx:playerLoaded`, `QBCore:Server:PlayerLoaded`), all
+  T5 material; 2 from an inference gap (`VehicleStateManager:new()` of an
+  ox_lib `Class` in another file is untyped where LuaLS types it; the next
+  fix).
 
 ### FiveM declarations (phase T5, draft)
 

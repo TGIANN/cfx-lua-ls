@@ -843,6 +843,22 @@ error ("invalid UTF-8 code").
       declared types the code does not keep (`tgiann-nails` `NailsZone?`
       into `NailsZone`, `ox_lib` a function into `__index: table`): what
       files without a computed write got before.
+  - [ ] T3: strict profile and contextual typing built (2026-12-12): the
+    profile per `.tlua` file (`for_file`), `implicit-any`, callback parameter
+    types from library overloads and generics, native callbacks, plugins
+    (`callback_type`) and optional / union `fun` fields. Next: interface
+    rules (methods checked against the interface, excess properties on
+    interface values), `---@diagnostic expect-error`, the build stopping on
+    strict errors, the OxClass `:new()` gap.
+    - Check: rule tests with negative cases (`tlua_strict_profile`,
+      `tlua_implicit_any`, `tlua_context_types_callbacks`); trial run 31 to
+      12 findings, every one read (TLUA.md); corpora A and D as `.lua`
+      unchanged but one LuaLS-confirmed warning on A.
+    - LuaLS parity fixes found on the way, each checked with the reference
+      binary: `---@param` above a function in a table field wins over the
+      field type of the table's class (a subclass parameter gave false
+      `undefined-field`); a parameter typed only by its context takes any
+      value in plain `.lua` (no `cast-local-type`).
 
 ## Open gaps
 
@@ -854,7 +870,9 @@ error ("invalid UTF-8 code").
   (`---@param cb fun(p: Bar)`) hovers as `Bar` but `undefined-field` stays
   silent on it too. Found 2026-12-12 while specifying `.tlua`. `.tlua` does
   not have it (a function's own annotations type it); `.lua` keeps it, to be
-  fixed at the end.
+  fixed at the end. The table field case binds the parameters' types since
+  T3 (`field_param_doc_wins_over_the_class`); the call argument case is
+  open.
 
 - In a large file `undefined-field` stops where the flow budget runs out
   (`FLOW_BUDGET`, shared by the file's field reads): a typo on a documented

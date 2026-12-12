@@ -13,6 +13,10 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     match n.kind() {
         BLOCK if n.parent().is_some_and(|p| matches!(p.kind(), FUNC_BODY | SOURCE_FILE)) => unreachable(l, n),
         RETURN_STAT => redundant_return(l, n),
+        PARAM if l.ctx.config.tlua_profile && l.enabled("implicit-any") && l.types().implicit_any(n) => {
+            let name = n.first_token().map(|t| t.text().to_string()).unwrap_or_default();
+            l.push("implicit-any", n.text_range(), format!("Parameter `{name}` has no type: write one (`{name}: any` to take anything)."));
+        }
         UNARY_EXPR => {
             for (range, msg) in l.types().bad_operands(n) {
                 l.push("type/bad-operand", range, msg);

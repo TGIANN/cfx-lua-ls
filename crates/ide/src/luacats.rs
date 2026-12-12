@@ -1103,6 +1103,15 @@ pub fn parse_block(text: &str, start: TextSize) -> (Vec<DocTag>, Vec<DocError>) 
 
 /// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
 /// `table<K, V>`, `{ a: T }`).
+/// A type written as in a `---@type` tag.
+pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
+    let (tags, _) = parse_block(&format!("---@type {ty}"), TextSize::from(0));
+    tags.into_iter().find_map(|t| match t.tag {
+        Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
+}
+
 pub fn view(t: &DocType) -> String {
     let mut s = String::new();
     write_view(t, &mut s, 0);

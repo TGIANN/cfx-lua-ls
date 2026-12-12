@@ -2290,3 +2290,116 @@ fn loops_over_a_library_iterator() {
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+/// A file named `a.tlua` (or `a.lua`), checked with the configuration
+/// `for_file` gives it.
+fn checked_as(file: &str, text: &str, base: &LintConfig, side: FileSide) -> Vec<(&'static str, String, Severity)> {
+    let p = crate::parse_file(std::path::Path::new(file), text);
+    let n = names(&p, text);
+    let config = base.for_file(&p, text);
+    let ctx = Context { side, config: &config, ..Context::default() };
+    lint(&p, text, &n, &ctx).into_iter().map(|d| (d.code, text[d.range].to_string(), d.severity)).collect()
+}
+
+fn codes_of(f: &[(&'static str, String, Severity)], code: &str) -> Vec<String> {
+    f.iter().filter(|(c, _, _)| *c == code).map(|(_, t, _)| t.clone()).collect()
+}
+
+#[test]
+fn tlua_strict_profile() {
+    let base = LintConfig::default();
+    let src = "local n: integer = tonumber('1')\n";
+    // `.tlua`: strict, the profile's codes are errors.
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert!(f.iter().any(|(c, _, s)| *c == "assign-type-mismatch" && *s == Severity::Error), "{f:?}");
+    // Off per file, per project, and never on `.lua`.
+    let off = format!("---@tlua nostrict\n{src}");
+    assert!(codes_of(&checked_as("a.tlua", &off, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let project = LintConfig { tlua_nostrict: true, ..Default::default() };
+    assert!(codes_of(&checked_as("a.tlua", src, &project, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let lua = "---@type integer\nlocal n = tonumber('1')\nlocal function f(x) return x end\n";
+    let f = checked_as("a.lua", lua, &base, FileSide::Shared);
+    assert!(codes_of(&f, "implicit-any").is_empty() && f.iter().all(|(_, _, s)| *s != Severity::Error), "{f:?}");
+    // A code the project turns off stays off.
+    let mut quiet = LintConfig::default();
+    quiet.disable.insert("assign-type-mismatch".into());
+    assert!(codes_of(&checked_as("a.tlua", src, &quiet, FileSide::Shared), "assign-type-mismatch").is_empty());
+}
+
+#[test]
+fn tlua_implicit_any() {
+    let base = LintConfig::default();
+    let src = r#"local function f(x, _, ...) return x end
+---@param y integer
+local function g(y) return y end
+local function h(z: any) return z end
+AddEventHandler('onResourceStop', function(res) end)
+AddEventHandler('my:event', function(a) end)
+RegisterNetEvent('my:net', function(b) end)
+RegisterNUICallback('ui', function(body, cb) end)
+local t = setmetatable({}, { __index = function(o, k) return rawget(o, k) end })
+"#;
+    let f = checked_as("a.tlua", src, &base, FileSide::Client);
+    // The event names no type: what arrives is typed by hand.
+    assert_eq!(codes_of(&f, "implicit-any"), ["x", "a", "b"], "{f:?}");
+}
+
+#[test]
+fn tlua_context_types_callbacks() {
+    let base = LintConfig::default();
+    let src = r#"interface Foo { n: integer }
+local xs: Foo[] = {}
+table.sort(xs, function(a, b)
+    local s: string = a.n
+    return a.n < b.n
+end)
+AddEventHandler('onResourceStop', function(res)
+    local n: integer = res
+end)
+lib.callback.register('cb', function(source, id: number)
+    local s: string = source
+end)
+"#;
+    let f = checked_as("a.tlua", src, &base, FileSide::Server);
+    // `a` is a `Foo`, `res` a string, `source` an integer.
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string", "n: integer", "s: string"], "{f:?}");
+    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
+    // On the client the handler takes only what the server sends.
+    let f = checked_as("a.tlua", "lib.callback.register('cb', function(v) end)\n", &base, FileSide::Client);
+    assert_eq!(codes_of(&f, "implicit-any"), ["v"], "{f:?}");
+}
+
+#[test]
+fn field_param_doc_wins_over_the_class() {
+    let src = r#"---@class Base
+---@class Sub : Base
+---@field extra integer
+---@class Handler
+---@field hud? fun(st: Base): string[]
+---@field go fun(st: Base)
+
+---@type Handler
+local h = {
+    ---@param st Sub
+    hud = function(st) return { tostring(st.extra) } end,
+    ---@param st Sub
+    go = function(st) return st.extra end,
+}
+"#;
+    let f = codes(src);
+    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
+fn context_typed_parameter_reassigned() {
+    let src = r#"---@param handler fun(source: integer, args: string[])
+local function reg(handler) end
+reg(function(source, args)
+    args = table.concat(args, ' ')
+end)
+"#;
+    // LuaLS: the parameter takes any value; strict (and `.tlua`) holds it to `string[]`.
+    let base = LintConfig::default();
+    assert!(codes_of(&checked_as("a.lua", src, &base, FileSide::Shared), "cast-local-type").is_empty());
+    assert_eq!(codes_of(&checked_as("a.tlua", src, &base, FileSide::Shared), "cast-local-type"), ["args"]);
+}

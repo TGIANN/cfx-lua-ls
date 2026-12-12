@@ -257,11 +257,11 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
                 d.lint.severity.entry(code.to_string()).or_insert(Some(level));
             }
         }
-        d.lint.weak_nil_check.get_or_insert(false);
-        d.lint.strict = true;
-        if get(v, "type", "checkTableShape").is_none() {
-            d.lint.check_table_shape = true;
-        }
+        d.lint.make_strict(get(v, "type", "checkTableShape").is_some());
+    }
+    // `tlua.strict: false`: `.tlua` files without the strict profile.
+    if let Some(b) = get(v, "tlua", "strict").and_then(Value::as_bool) {
+        d.lint.tlua_nostrict = !b;
     }
     // Groups, as LuaLS's `getSeverity` / `getStatus`: a group's value wins over a
     // code's own unless that ends in `!`; `"Fallback"` leaves the codes' own.
@@ -513,6 +513,10 @@ mod tests {
         assert!(d.lint.unchecked_index);
         assert_eq!(d.lint.severity["no-unknown"], Some(cfx_lua_ide::lint::Severity::Hint));
         assert!(d.lint.severity["incomplete-signature-doc"].is_some());
+        // `tlua.strict: false`: no strict profile for `.tlua` files.
+        assert!(!d.lint.tlua_nostrict);
+        apply(&mut d, &serde_json::json!({ "tlua": { "strict": false } }));
+        assert!(d.lint.tlua_nostrict);
     }
 
     #[test]

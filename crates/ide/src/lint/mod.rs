@@ -137,6 +137,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("missing-local-export-doc", None),
     ("global-element", None),
     ("no-unknown", None),
+    ("implicit-any", None),
     ("name-style-check", None),
     ("spell-check", None),
     ("codestyle-check", None),
@@ -333,6 +334,10 @@ pub struct LintConfig {
     /// fields, a field only some classes of a union have, fields of basic
     /// types on any value).
     pub strict: bool,
+    /// `tlua.strict: false`: `.tlua` files are checked as `.lua` files.
+    pub tlua_nostrict: bool,
+    /// The `.tlua` strict profile is on for this file (`for_file`).
+    pub tlua_profile: bool,
     /// `diagnostics.unusedLocalExclude`: globs of locals never unused.
     pub unused_local_exclude: Vec<String>,
     /// `runtime.special`: a name that behaves as a builtin (`xx.assert` as
@@ -357,7 +362,70 @@ impl LintConfig {
     }
 }
 
+/// The codes the `.tlua` strict profile makes errors: what TypeScript reports
+/// as type errors. A build stops on them; `---@diagnostic expect-error`
+/// counts them.
+pub const TLUA_STRICT_CODES: &[&str] = &[
+    "assign-type-mismatch",
+    "cast-local-type",
+    "cast-type-mismatch",
+    "implicit-any",
+    "inject-field",
+    "invisible",
+    "missing-fields",
+    "missing-parameter",
+    "missing-return",
+    "missing-return-value",
+    "need-check-nil",
+    "param-type-mismatch",
+    "redundant-parameter",
+    "redundant-return-value",
+    "return-type-mismatch",
+    "undefined-doc-name",
+    "undefined-field",
+    "undefined-global",
+    "unknown-cast-variable",
+];
+
+/// `---@tlua nostrict` on the first line: the file is checked as a `.lua` file.
+pub fn tlua_nostrict(text: &str) -> bool {
+    text.lines().next().is_some_and(|l| {
+        let rest = l.trim().strip_prefix("---@tlua").unwrap_or("");
+        rest.split_whitespace().next() == Some("nostrict")
+    })
+}
+
 impl LintConfig {
+    /// `cfx.strict`'s switches: nil checked against declared types, table
+    /// shapes field by field, the checks only TypeScript makes. A setting the
+    /// user gave stays.
+    pub fn make_strict(&mut self, table_shape_set: bool) {
+        self.weak_nil_check.get_or_insert(false);
+        self.strict = true;
+        if !table_shape_set {
+            self.check_table_shape = true;
+        }
+    }
+
+    /// The configuration a file is checked with: the `.tlua` strict profile
+    /// (`docs/TLUA.md`) for a `.tlua` file unless `tlua.strict: false` or
+    /// `---@tlua nostrict` turns it off, this one otherwise.
+    pub fn for_file(&self, parse: &Parse, text: &str) -> std::borrow::Cow<'_, LintConfig> {
+        if !parse.is_tlua() || self.tlua_nostrict || tlua_nostrict(text) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut c = self.clone();
+        c.make_strict(true);
+        c.check_table_shape = true;
+        c.tlua_profile = true;
+        for code in TLUA_STRICT_CODES {
+            if !c.disable.contains(*code) && c.severity.get(*code) != Some(&None) {
+                c.severity.insert(code.to_string(), Some(Severity::Error));
+            }
+        }
+        std::borrow::Cow::Owned(c)
+    }
+
     /// A configured severity also turns on a rule that is off by default.
     fn severity_of(&self, code: &'static str, default: Option<Severity>) -> Option<Severity> {
         if self.disable.contains(code) {
@@ -534,7 +602,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 

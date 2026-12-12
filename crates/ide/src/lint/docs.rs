@@ -156,6 +156,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Off by default, as in LuaLS. A local or loop variable whose type the inference cannot tell. Only locals: LuaLS also checks globals and fields.",
     ),
     (
+        "implicit-any",
+        "`.tlua` strict profile only (TypeScript's `noImplicitAny`): a parameter nothing types: no `: T` of its own, no `---@param`, no `---@type fun(...)` or `---@overload` on its function, no parent class method it overrides, and no `fun(...)` its function is passed as: a documented function's, a library function's (the `---@overload` the arguments pick: `AddEventHandler('onResourceStop', function(name) end)`; a `---@generic` bound by the other arguments: `table.sort(xs, function(a, b) end)`), a native's callback (`RegisterCommand`, `AddStateBagChangeHandler`), a plugin's (`lib.callback.register`, `lib.onCache`), or a field of the class a table is given as (`__index` of `setmetatable`). An untyped `...` gives nothing: a net event's arguments come from a client and are typed by hand. `_` and `...` are left `any`.",
+    ),
+    (
         "name-style-check",
         "Off by default, as in LuaLS. A local, parameter, function, global, table field, module, required module, `class(...)` result or `<const>` name that breaks its rule in `Lua.nameStyle.config` (EmmyLuaCodeStyle's keys: `local_name_style`, `function_name_style`, ...; `snake_case`, `upper_snake_case`, `camel_case`, `pascal_case`, `ignore` lists and `pattern` regexes with `$1` group rules). The defaults are EmmyLuaCodeStyle's: snake_case, globals and constants also UPPER_SNAKE, classes and required modules also PascalCase.",
     ),

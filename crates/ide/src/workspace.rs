@@ -1841,6 +1841,7 @@ pub fn lint_file(
     names: &Names,
     config: &LintConfig,
 ) -> Vec<crate::lint::Lint> {
+    let config = &*config.for_file(parse, text);
     let info = ws.info(path);
     let defined = |n: &str| ws.defined_elsewhere(path, n);
     let used = |n: &str| ws.used_elsewhere(path, n);
