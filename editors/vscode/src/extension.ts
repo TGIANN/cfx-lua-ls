@@ -103,6 +103,8 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
     documentSelector: [
       { scheme: "file", language: "lua" },
       { scheme: "untitled", language: "lua" },
+      // `.tlua`: Lua with inline types (docs/TLUA.md).
+      { scheme: "file", language: "tlua" },
     ],
     // LuaLS's own keys (`Lua.format.enable`, `Lua.format.defaultConfig`), sent as
     // `{ Lua: { format } }` on start and on every change.
@@ -114,7 +116,7 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
     // (`Lua.cfx.strict`), the `cfx.*` keys of `.luarc.json`.
     synchronize: {
       configurationSection: ["Lua.format", "Lua.diagnostics", "Lua.type", "Lua.doc", "Lua.hint", "Lua.hover", "Lua.runtime", "Lua.nameStyle", "Lua.spell", "Lua.workspace", "Lua.cfx"],
-      fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.lua,*.ts,*.tsx,*.mts,*.cts,*.js,*.jsx,*.vue,*.svelte,*.ydr,*.yft,*.ycd,*.sql,*.meta,items.json,weapons.json,.luarc.json,.luarc.jsonc,.editorconfig}"),
+      fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.lua,*.tlua,*.ts,*.tsx,*.mts,*.cts,*.js,*.jsx,*.vue,*.svelte,*.ydr,*.yft,*.ycd,*.sql,*.meta,items.json,weapons.json,.luarc.json,.luarc.jsonc,.editorconfig}"),
     },
     // This extension runs `cfxLuaLs.spell.addWord`, the spell-check quick fix.
     initializationOptions: { spellAddWord: true },

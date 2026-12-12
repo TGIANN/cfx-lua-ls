@@ -2,7 +2,8 @@
 # A language of its own, so the server runs without the Lua extension.
 name = "CfxLua"
 grammar = "lua"
-path_suffixes = ["lua"]
+# `.tlua` (docs/TLUA.md) is coloured as Lua; the server reads it by its extension.
+path_suffixes = ["lua", "tlua"]
 line_comments = ["-- ", "--- "]
 block_comment = ["--[", "]"]
 autoclose_before = ";:.,=}])>"

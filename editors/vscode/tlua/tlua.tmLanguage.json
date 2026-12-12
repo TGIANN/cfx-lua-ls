@@ -1,0 +1,5 @@
+{
+  "scopeName": "source.tlua",
+  "comment": ".tlua is Lua with inline types; until its own grammar (docs/TLUA.md, phase T6) it is coloured as Lua, and the server's semantic tokens do the rest.",
+  "patterns": [{ "include": "source.lua" }]
+}
