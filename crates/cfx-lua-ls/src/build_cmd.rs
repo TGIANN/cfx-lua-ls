@@ -120,6 +120,12 @@ fn build_file(path: &Path, version: LuaVersion) -> Outcome {
         return Outcome::Failed;
     }
     let mut out = cfx_lua_syntax::erase(&parse);
+    // The build must be CfxLua: a fault of `erase` never reaches FiveM.
+    if let Some(e) = cfx_lua_syntax::parse(&out).errors_in(version).first() {
+        let (line, col) = line_col(&out, usize::from(e.range.start()));
+        eprintln!("{}:{line}:{col}: the build is not valid CfxLua ([{}] {}); please report this file", path.display(), e.code, e.message);
+        return Outcome::Failed;
+    }
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if !(out.is_empty() || out.ends_with(['\n', '\r'])) {
         out.push_str(nl);
