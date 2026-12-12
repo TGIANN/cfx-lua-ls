@@ -2043,6 +2043,54 @@ mod tests {
     }
 
     #[test]
+    fn class_fields_across_files() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-fields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "server_scripts { 'type.lua', 'class.lua', 'use.lua', 'set.lua' }\n");
+        write(&root, "r/type.lua", "---@class Rec\n---@field gen integer\n---@class Other\n---@field gen integer\n");
+        write(&root, "r/class.lua", "---@class Game\nGame = {}\nfunction Game:leave()\n    self.emptySince = os.time()\nend\n");
+        write(
+            &root,
+            "r/use.lua",
+            "---@return Rec\nlocal function get() return { gen = 1 } end\n\
+             ---@param rec Rec\n---@param u Rec|Other\n---@param g Game\nlocal function f(rec, u, g)\n\
+             print(rec.ceil, u.stat, get().tone4, g.emptySince)\n\
+             rec.gen = 'new'\n\
+             local t = {}\nt[1] = {}\nend\nreturn f\n",
+        );
+        write(&root, "r/set.lua", "---@param rec Rec\nlocal function h(rec, k)\n    rec[k] = 1\n    print(rec.any)\nend\nreturn h\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |rel: &str| {
+            let path = root.join(rel);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let p = crate::parse_file(&path, &text);
+            let n = crate::names(&p, &text);
+            lint_file(&ws, &path, &p, &text, &n, &LintConfig::default())
+                .iter()
+                .filter(|l| matches!(l.code, "undefined-field" | "assign-type-mismatch"))
+                .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code, text[l.range].to_string()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(found("r/set.lua"), []);
+        let found = found("r/use.lua");
+        // A computed write on another table hides nothing; `rec[k] = v` may set
+        // any field of `Rec`. A union none of whose classes has the field, a
+        // documented call's result, a field of a class of another file written
+        // wrong, a field a method of another file writes on `self` (known).
+        assert_eq!(
+            found,
+            [
+                (7, "undefined-field", "ceil".to_string()),
+                (7, "undefined-field", "stat".to_string()),
+                (7, "undefined-field", "tone4".to_string()),
+                (8, "assign-type-mismatch", "rec.gen".to_string()),
+            ],
+            "{found:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn load_order_reports_globals_defined_later() {
         let root = std::env::temp_dir().join(format!("cfx-ws-order-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

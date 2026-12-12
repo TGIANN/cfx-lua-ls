@@ -1801,8 +1801,11 @@ impl<'a> FileTypes<'a> {
         {
             return out;
         }
-        // A computed write somewhere: only fields of basic types are checked.
+        // A computed write somewhere: a field a class or shape lacks stays
+        // unknown only when such a write may be on a value of that type
+        // (`computed_on`).
         let mut computed = false;
+        let mut computed_on: Vec<SyntaxNode> = Vec::new();
         // Every name the file writes as a field, anywhere, with what it is
         // written on: a write on a value of another class does not hide it.
         enum Writer {
@@ -1830,8 +1833,15 @@ impl<'a> FileTypes<'a> {
             // A computed write (`t[k] = v`, `rawset`) may set any name.
             if n.kind() == INDEX_EXPR && n.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&n).is_none() {
                 computed = true;
+                computed_on.extend(n.first_child());
             }
         }
+        // The types computed writes write on, asked once and only on a miss.
+        let computed_types: std::cell::OnceCell<Vec<T>> = std::cell::OnceCell::new();
+        let computed_types = || computed_types.get_or_init(|| computed_on.iter().map(|o| non_nil(inf.expr_type(o))).collect());
+        // `rec[k] = v` with `rec` a `Rec` may set any field of `Rec`; a write on
+        // another table (or on a value of no known type) does not (LuaLS).
+        let computed_hides_class = |names: &[String]| computed && computed_types().iter().any(|t| matches!(t, T::Name(c) if names.contains(c)));
         let globals = self.global_classes();
         let mut chains: HashMap<String, Option<ClassChain>> = HashMap::new();
         // Whether a write of the name may be on a value of these classes.
@@ -1876,13 +1886,8 @@ impl<'a> FileTypes<'a> {
                 }
                 continue;
             }
-            // With a computed write only basic types are checked, on values a doc
-            // types: typing every value of a large file would spend the flow
-            // budget the other checks share.
-            let doc_typed = (computed || !inf.ts_strict.get()).then(|| self.doc_typed_value(&object));
-            if computed && doc_typed == Some(false) {
-                continue;
-            }
+            // Without `cfx.strict` a basic type is checked only on values a doc types.
+            let doc_typed = (!inf.ts_strict.get()).then(|| self.doc_typed_value(&object));
             let ot = non_nil(inf.expr_type(&object));
             // `n:upper()` on a `number`, `s:nope()` on a `string`: a value a doc
             // types (any value with `cfx.strict`) that is only
@@ -1898,9 +1903,6 @@ impl<'a> FileTypes<'a> {
                 out.push((field.text_range(), Vec::new()));
                 continue;
             }
-            if computed {
-                continue;
-            }
             // `---@type { name: string }`, `item.nmae`: a value a doc types as a
             // shape (an alias of one, or a union of them) without `[K]` fields,
             // none of which has the field, and no code writes the name.
@@ -1908,18 +1910,21 @@ impl<'a> FileTypes<'a> {
             let parts: Vec<T> = parts.into_iter().flat_map(|m| members_of(&inf.expand(&m))).collect();
             if !parts.is_empty() && parts.iter().all(shape) {
                 let lacks = |m: &T| matches!(m, T::Table(fs) if !fs.iter().any(|f| matches!(&f.key, Key::Name(n) if n == field.text())));
-                if parts.iter().all(lacks) && !written.contains_key(field.text()) && doc_typed.unwrap_or_else(|| self.doc_typed_value(&object)) {
+                if parts.iter().all(lacks)
+                    && !written.contains_key(field.text())
+                    && doc_typed.unwrap_or_else(|| self.doc_typed_value(&object))
+                    && !(computed && computed_types().iter().any(|t| parts.contains(t) || *t == ot))
+                {
                     out.push((field.text_range(), Vec::new()));
                 }
                 continue;
             }
             // `---@param sh Circle|Square`, `sh.radius`: a field only some of
             // the classes have (`cfx.strict`; `sh.kind == 'circle'` narrows
-            // first).
+            // first), or none of them (always, as LuaLS).
             // A basic member has no fields but a string's library functions
             // (`Box|string`, `res.v` after `pcall` without testing `ok`).
             if let T::Union(ms) = &ot
-                && inf.ts_strict.get()
                 && let Some(rows) = inf.open_aliases(ms.clone()).iter().map(|m| match m {
                     T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c).map(|(chain, fields)| (chain, fields.contains(field.text()), false)),
                     m if basic(m) => {
@@ -1934,8 +1939,13 @@ impl<'a> FileTypes<'a> {
                 // a string or a number a field.
                 let lacking: Vec<&(Vec<String>, bool, bool)> = rows.iter().filter(|(_, has, _)| !has).collect();
                 let classes: Vec<String> = lacking.iter().filter(|r| !r.2).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
-                let open = !classes.is_empty() && hidden(field.text(), &classes);
-                if !lacking.is_empty() && lacking.len() < rows.len() && (!open || lacking.iter().any(|r| r.2)) {
+                let open = !classes.is_empty() && (hidden(field.text(), &classes) || computed_hides_class(&classes));
+                // None has it: a basic member alone (`string|Box`, no write gives a
+                // string a field) does not make it known.
+                let none = lacking.len() == rows.len() && !classes.is_empty() && !open;
+                if none {
+                    out.push((field.text_range(), classes));
+                } else if inf.ts_strict.get() && !lacking.is_empty() && lacking.len() < rows.len() && (!open || lacking.iter().any(|r| r.2)) {
                     let names: Vec<String> = lacking.iter().filter(|r| r.2 || !open).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
                     out.push((field.text_range(), names));
                 }
@@ -1969,7 +1979,7 @@ impl<'a> FileTypes<'a> {
                 }
                 names.extend(chain.0);
             }
-            if !known && !hidden(field.text(), &names) {
+            if !known && !hidden(field.text(), &names) && !computed_hides_class(&names) {
                 out.push((field.text_range(), names));
             }
         }
@@ -3466,8 +3476,8 @@ impl<'a> FileTypes<'a> {
 
     /// The writes of an assignment that surely do not fit: (target, code,
     /// message). A local keeps the type it was declared with (`cast-local-type`);
-    /// a field of a `---@class` of this file takes its `---@field` type
-    /// (`assign-type-mismatch`).
+    /// a field of a `---@class` (of any file, parents included) takes its
+    /// `---@field` type (`assign-type-mismatch`).
     pub(crate) fn assign_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, &'static str, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
@@ -3559,7 +3569,7 @@ impl<'a> FileTypes<'a> {
                 INDEX_EXPR => {
                     let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else { continue };
                     let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
-                    let declared = inf.classes.get(&class).and_then(|c| c.fields.iter().find(|f| f.name == field.text())).map(|f| f.ty.clone());
+                    let declared = self.class_field_type(&class, field.text());
                     let Some(want) = declared.or_else(|| self.typed_field(&class, field.text())).or_else(|| self.written_field(&class, field.text(), &object)) else { continue };
                     if has_unknown(&want) || mentions_any(&want) {
                         continue;

@@ -1097,6 +1097,11 @@ impl Builder<'_> {
                         let r = path[..path.len() - 1].iter().fold(object, |r, f| Ref::Field(Box::new(r), f.clone()));
                         self.api.passed.push(r);
                     }
+                    // `self.x = v` in a method: a field of the method's object.
+                    let owner = match &owner {
+                        Owner::Local(d) if !path.is_empty() => self.self_owner(*d).unwrap_or(owner),
+                        _ => owner,
+                    };
                     self.def(owner, path, value, offset, n);
                 }
             }
@@ -1245,6 +1250,19 @@ impl Builder<'_> {
             return r.clone();
         }
         Ref::Local(d)
+    }
+
+    /// The owner `self.x = v` in `function obj:m()` writes on: `obj` (LuaLS
+    /// gives the class of `obj` the field).
+    fn self_owner(&self, d: u32) -> Option<Owner> {
+        let decl = self.names.decls.get(d as usize).filter(|x| x.kind == DeclKind::SelfParam)?;
+        match decl.self_of? {
+            Target::Decl(o) => Some(Owner::Local(o as u32)),
+            Target::Global => {
+                let r = self.names.refs.iter().rev().find(|r| r.range.end() <= decl.range.start())?;
+                Some(Owner::Global(self.text[r.range].to_string()))
+            }
+        }
     }
 
     /// The object of `function obj:m()` that local `d`, its `self`, stands for.

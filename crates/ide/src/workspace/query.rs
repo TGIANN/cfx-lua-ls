@@ -2578,9 +2578,12 @@ impl Workspace {
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
+            let file_types = || crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
+            let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
-            let injected = types.inject_fields();
+            // Each its own flow budget: typing every field read of a large file
+            // must not leave the writes unchecked.
+            let injected = file_types().inject_fields();
             // Field names other files of the resource, or of the resources it
             // names, write (`AdminPanel.schema = x`).
             let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
@@ -2614,7 +2617,7 @@ impl Workspace {
                     push("inject-field", range, message, None);
                 }
             }
-            for (range, owner, message) in types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
+            for (range, owner, message) in file_types().invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
                 if q.class_files(&owner, cx.res).iter().all(|f| *f == k.as_str()) {
                     push("invisible", range, message, None);
                 }
