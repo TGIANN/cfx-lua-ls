@@ -1,10 +1,9 @@
 # Typed CfxLua (`.tlua`)
 
-Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) built and T2
-checking built, 2026-12-12: `check` and the language server read `.tlua` and
-check its inline types as they check `---@` comments. Open in T2: editor
-features on the type names of annotations (hover, references, rename,
-completion, colours). Next: T3.
+Status: T0 (this spec) reviewed, T1 (parser, `build`, `watch`) and T2 built,
+2026-12-12: `check` and the language server read `.tlua`, check its inline
+types as they check `---@` comments, and give the editor features of a
+comment's type names on inline ones. Next: T3.
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -281,8 +280,17 @@ the readers share, not at each reader.
 - `local a, b: T`: `---@type` lists locals in order, so the lowered tag takes
   the typed locals up to the first one without a type; a typed local after
   an untyped one is not typed yet (T3 reports it).
+- A type name gives what it gives in a comment, in the same functions
+  (`workspace/query/refs.rs`, `assist.rs`, `doc_complete.rs`): hover,
+  definition, references, rename (an interface member is a class field),
+  completion after `:`, `|`, `<`, `,`, `extends` and in a name. Colours:
+  semantic tokens for type names, interfaces, generics, members and the
+  parameters of `fun`; the editor's grammar is Lua's. Definition and a hover
+  from another file are new for comment type names too (LuaLS has both).
+  Generics shadow a class of their name in the whole file, not only in their
+  declaration.
 - Off for `.tlua` until T6: formatting, `codestyle-check`, `check --fix`, the
-  "add `---@param` / `---@class`" code actions; editors colour it as Lua.
+  "add `---@param` / `---@class`" code actions.
 
 `.lua` is unchanged by T2: `check` gives byte-identical output on corpora A
 and D. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.

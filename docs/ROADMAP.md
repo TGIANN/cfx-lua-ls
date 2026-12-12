@@ -795,10 +795,16 @@ error ("invalid UTF-8 code").
       (377,226 annotations) builds back to each file: 0 differences. Erasure
       fixtures (`tlua_tests.rs`) compare the built file's tree with the
       source's minus the type nodes, line of every token included.
-  - [~] T2: `check` and the language server read `.tlua` (`x.tlua` takes the
+  - [x] T2: `check` and the language server read `.tlua` (`x.tlua` takes the
     manifest entry of `x.lua`, the built `.lua` is not indexed); inline types
-    lower to the tags `---@` comments give (2026-12-12). Left: hover,
-    references, rename, completion and colours on annotation type names.
+    lower to the tags `---@` comments give; type names get hover, definition,
+    references, rename, completion and colours as comment ones do (2026-12-12).
+    - Check: an LSP test gives a comment type name and an inline one the same
+      hover, definition, references, rename and completion; the `gate`
+      example asks definition, hover and references at each `.tlua` type
+      name (88 in the trial scripts and their libraries: none bad;
+      definition + hover at most 19 ms, references of `vector3` 247 ms, as
+      in a comment).
     - Check: `.lua` output of corpora A and D byte-identical; corpus D as
       typed `.tlua` gives the plain diagnostics but for what `any` silences;
       trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its
@@ -855,6 +861,15 @@ error ("invalid UTF-8 code").
   lines) is reported, the same at its end is not. LuaLS has no budget. A
   budget per read (or per function) instead of per file would check the
   whole file; measure the corpora's time first. Found 2026-12-12.
+
+- `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
+  a line parses `as` as a name, so no type names are offered until one is
+  typed. Found 2026-12-12.
+
+- `selection::token_at` gives no token next to an empty node (`function
+  f(): end`, the empty block after the `:`), and rowan's `prev_token` stops
+  there too; `doc_complete::inline_type` walks back by offset. Other callers
+  of `token_at` may miss a position there. Found 2026-12-12.
 
 - `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
   true`, with `Conv` not declaring `noGain`, gives nothing; LuaLS gives
