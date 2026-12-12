@@ -1,6 +1,7 @@
 # Typed CfxLua (`.tlua`)
 
-Status: draft, phase 9.T0 (2026-12-12). Nothing here is built yet.
+Status: T0 (this spec) reviewed and T1 (parser, `build`, `watch`) built,
+2026-12-12. The language server does not read `.tlua` yet (T2).
 
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
@@ -27,9 +28,9 @@ QBCore, tgiann-core) as they are.
 - **Lines preserved.** Every token that survives the build keeps its line, so a
   FiveM error `@res/client/main.lua:42:` points at line 42 of `main.tlua` and no
   source map is needed. Lua errors carry the line only, so columns are not kept:
-  an erased span is deleted (one space kept where two tokens would otherwise
-  join, every newline inside it kept), which keeps the output readable for
-  open-source copies and customers.
+  an erased span is deleted with the spaces before it (one space put back
+  where two tokens would otherwise join, every newline inside it kept), which
+  keeps the output readable for open-source copies and customers.
 - **Same parse.** The built file's syntax tree is the source's minus the type
   nodes. Where deleting a span would let the next line continue an expression
   (Lua's newline-call ambiguity: `local x = v as T` or a `type` statement,

@@ -70,6 +70,10 @@ ref/luals-bin/bin/lua-language-server.exe tools/extract_luals_document_symbol.lu
 cargo run --release -p cfx-lua-ide --example gate -- <corpus A>
 # a file's syntax tree
 cargo run -p cfx-lua-syntax --example dump -- file.lua
+# `.tlua` stays a superset: every .lua reads the same as .tlua and builds to itself (0 differences)
+cargo run --release -p cfx-lua-syntax --example tlua_superset -- <corpus A> <corpus B> ...
+# `.tlua` build (docs/TLUA.md)
+target/release/cfx-lua-ls build <folder>
 # formatter against LuaLS's own; LuaLS is not idempotent, so each side's second run is compared too
 cargo run --release -p cfx-lua-fmt --example corpus -- list <tmp>/list.txt <corpus A>
 ref/luals-bin/bin/lua-language-server.exe tools/luals_format.lua <tmp>/list.txt <tmp>/luals
