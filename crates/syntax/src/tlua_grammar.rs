@@ -159,7 +159,7 @@ fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
             first
         }
     };
-    if p.at(QUESTION) && !matches!(p.nth(1), DOT | L_BRACK) {
+    if p.at(QUESTION) {
         let m = t.precede(p);
         p.bump();
         t = m.complete(p, TYPE_OPTIONAL);
@@ -314,37 +314,46 @@ fn table_type(p: &mut Parser, interface: bool) -> CompletedMarker {
     let m = p.start();
     p.bump();
     while !p.at(R_CURLY) && !p.at(EOF) {
-        let before = p.token_pos();
-        type_field(p, interface);
-        if !(p.eat(COMMA) || p.eat(SEMICOLON)) && p.token_pos() == before {
+        // A token that starts no field ends the body (an unclosed `{` reports once).
+        if !type_field(p, interface) {
             break;
+        }
+        if !p.eat(COMMA) {
+            p.eat(SEMICOLON);
         }
     }
     p.expect(R_CURLY);
     m.complete(p, TYPE_TABLE)
 }
 
-fn type_field(p: &mut Parser, interface: bool) {
+/// One member; false (nothing read) when the current token starts none.
+fn type_field(p: &mut Parser, interface: bool) -> bool {
+    let key_follows = |p: &Parser, n: usize| matches!(p.nth(n), COLON | QUESTION);
     let m = p.start();
-    if interface && p.at_word(Word::Visibility) && !matches!(p.nth(1), COLON | QUESTION) {
+    let visibility = interface && p.at_word(Word::Visibility) && !key_follows(p, 1);
+    let at = usize::from(visibility);
+    let key = match p.nth(at) {
+        NAME | STRING | NUMBER | L_BRACK => true,
+        // A keyword names a field only right before its `:` (`end: number`).
+        kind => kind.is_keyword() && key_follows(p, at + 1),
+    };
+    if !key {
+        // The caller's `expect('}')` reports it.
+        m.abandon(p);
+        return false;
+    }
+    if visibility {
         p.bump();
     }
-    match p.current() {
-        NAME | STRING | NUMBER => p.bump(),
-        kind if kind.is_keyword() => p.bump(),
-        L_BRACK => {
-            p.bump();
-            union(p, false);
-            p.expect(R_BRACK);
-        }
-        _ => {
-            m.abandon(p);
-            p.err_and_bump("MISS_NAME", "expected a field name");
-            return;
-        }
+    if p.eat(L_BRACK) {
+        union(p, false);
+        p.expect(R_BRACK);
+    } else {
+        p.bump();
     }
     p.eat(QUESTION);
     p.expect(COLON);
     union(p, false);
     m.complete(p, TYPE_FIELD);
+    true
 }

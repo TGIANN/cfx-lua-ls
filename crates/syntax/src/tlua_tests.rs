@@ -111,8 +111,11 @@ fn type_statements() {
     assert_eq!(build(src), "\n\n\n\n\n\nprint(1)");
     let src = "interface Shop<T> extends Base, Other<T> {\n    private items: table<string, T>,\n    buy: fun(self: Shop, name: string): boolean,\n    protected: boolean,\n}";
     assert_eq!(build(src), "\n\n\n\n");
-    // Comments inside or directly above a type statement go with it.
-    assert_eq!(build("---@deprecated\ntype A = B -- note\nprint(1)"), "\n -- note\nprint(1)");
+    // Comments above a type statement stay; comments inside it go with it.
+    assert_eq!(build("-- licence\n---@deprecated\ntype A = B -- note\nprint(1)"), "-- licence\n---@deprecated\n -- note\nprint(1)");
+    assert_eq!(build("interface A {\n    -- inside\n    a: T\n}"), "\n\n\n");
+    // Members need no separator; an optional type may come before an index member.
+    build("interface A {\n    a: T?\n    [string]: V\n    b?: fun(): R\n    end: number\n}");
 }
 
 #[test]
@@ -149,6 +152,14 @@ fn lines_and_spaces() {
     assert_eq!(build("type A = {\r\n  a: B\r\n}\r\nprint(1)"), "\r\n\r\n\r\nprint(1)");
 }
 
+/// The example of `docs/TLUA.md`, input and output verbatim.
+#[test]
+fn spec_example() {
+    let src = "-- shop.tlua\ninterface Item {\n    name: string,\n    price: number,\n    count?: integer,\n}\n\nlocal function buy(src: integer, item: Item, amount: integer): boolean\n    local money <const>: number = GetMoney(src)\n    return money >= item.price * amount\nend\n";
+    let out = "-- shop.tlua\n\n\n\n\n\n\nlocal function buy(src, item, amount)\n    local money <const> = GetMoney(src)\n    return money >= item.price * amount\nend\n";
+    assert_eq!(build(src), out);
+}
+
 #[test]
 fn lua_stays_lua() {
     // Every `.lua` reads the same as `.tlua`: no word of `.tlua` is reserved.
@@ -180,6 +191,10 @@ fn errors() {
     assert_eq!(kinds("local f: fun(): A, B = g").iter().filter(|&&k| k == LOCAL_NAME).count(), 2);
     err("local function f(a: ) end");
     err("interface A extends B");
+    // An unclosed body reports once and the statements after it still parse.
+    let p = parse_tlua("interface A {\n    a: T\nlocal x = 1\nprint(x)");
+    assert_eq!(p.errors().len(), 1, "{:?}", p.errors());
+    assert!(p.syntax().descendants().any(|n| n.kind() == LOCAL_STAT));
     // Types are `.tlua` only.
     assert!(!parse("local x: number = 1").errors().is_empty());
 }

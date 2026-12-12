@@ -1,7 +1,8 @@
 //! The `.tlua` build: the source with its type syntax deleted (`docs/TLUA.md`).
 //!
-//! - Every node `SyntaxKind::is_erased` names goes, comments inside it too: a
-//!   `---@` line left behind would describe the next statement.
+//! - Every node `SyntaxKind::is_erased` names goes, comments inside it too. The
+//!   comments directly above a `type` / `interface` statement (inside its node)
+//!   stay, as every other comment does: a licence header is not lost.
 //! - Each line break inside a deleted span is kept, so every token that stays
 //!   keeps its line and a FiveM error points at the same line of the `.tlua`.
 //! - The spaces before a deleted span go with it (`y as T` builds to `y`); a
@@ -86,7 +87,17 @@ fn flatten(root: &GreenNodeData) -> Vec<Piece<'_>> {
             Some(NodeOrToken::Node(node)) => {
                 let kind = kind_of(node.kind());
                 let starts = !erased && kind.is_erased();
-                stack.push((node.children(), erased || starts, starts.then_some(kind)));
+                let mut children = node.children();
+                if starts && kind.attaches_comments() {
+                    // The trivia before the statement's first token stays.
+                    while let Some(NodeOrToken::Token(t)) = children.clone().next()
+                        && kind_of(t.kind()).is_trivia()
+                    {
+                        out.push(piece(t, false));
+                        children.next();
+                    }
+                }
+                stack.push((children, erased || starts, starts.then_some(kind)));
             }
             Some(NodeOrToken::Token(token)) => out.push(piece(token, erased)),
             None => {
