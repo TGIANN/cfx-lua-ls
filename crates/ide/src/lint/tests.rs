@@ -618,6 +618,14 @@ f(); g()
     let src = "---@param a? table\n---@param b? table\nlocal function f(a, b)\n    local ok = a ~= nil\n    local okb = b ~= nil\n    for _ = 1, 2 do\n        if ok then print(a.x) end\n        a = nil\n        if okb then print(b.x) end\n    end\nend\nf()\n";
     let f = codes(src);
     assert_eq!(only(&f, "need-check-nil"), ["a"], "{f:?}");
+    // `x.f = v` as LuaLS: not checked (`t[x] = v` and `x.a.b = v` are);
+    // `cfx.strict` checks it.
+    let src = "---@param a? table\n---@param b? table\n---@param c? table\nlocal function f(a, b, c)\n    a.x = 1\n    local t = {}\n    t[b] = 1\n    c.y.z = 1\nend\nf()\n";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["b", "c"], "{f:?}");
+    let strict = LintConfig { strict: true, ..Default::default() };
+    let f = checked_as("a.lua", src, &strict, FileSide::Shared);
+    assert_eq!(codes_of(&f, "need-check-nil"), ["a", "b", "c"], "{f:?}");
 }
 
 #[test]
@@ -2388,6 +2396,26 @@ local h = {
 "#;
     let f = codes(src);
     assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
+fn typed_callback_argument_against_its_parameter() {
+    let src = r#"interface Foo { n: integer }
+local xs: Foo[] = {}
+table.sort(xs, function(a: string, b: string): boolean return a < b end)
+table.sort(xs, function(a: Foo, b: Foo): boolean return a.n < b.n end)
+---@generic Item
+---@param list Item[]
+---@param each fun(item: Item): boolean
+local function every(list, each) for _, v in ipairs(list) do if not each(v) then return false end end return true end
+every(xs, function(item: Foo): boolean return item.n > 0 end)
+every(xs, function(item: string): boolean return item ~= '' end)
+"#;
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    // An inline callback that takes what the call passes is fine; one that does
+    // not is a wrong argument, as a named function there is.
+    assert_eq!(codes_of(&f, "param-type-mismatch"), ["function", "function"], "{f:?}");
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
 }
 
 #[test]

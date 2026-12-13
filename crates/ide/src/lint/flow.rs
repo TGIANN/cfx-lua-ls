@@ -57,7 +57,12 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         }
         FUNCTION_STAT | FUNCTION_EXPR => {
             if let Some((range, got, want)) = l.types().signature_mismatch(n) {
-                l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
+                // A callback written in the call: a wrong argument, as a named one is.
+                if n.parent().is_some_and(|p| p.kind() == ARG_LIST) {
+                    l.push("param-type-mismatch", range, format!("Cannot assign `{got}` to parameter `{want}`."));
+                } else {
+                    l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
+                }
             }
         }
         ARG_LIST => {

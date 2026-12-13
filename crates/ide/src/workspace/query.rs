@@ -2675,9 +2675,56 @@ impl Workspace {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
+            // An `(exact)` class gets fields only from its declarations and
+            // writes on its own table (a `---@class` value), as in LuaLS: a
+            // write through another file's typed value is an injection too.
+            let ours = |e: &FileEntry| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r));
+            // A global a `---@class` names (`Framework.Player = {}` under
+            // `---@class Player`): a write on it in any file defines the field.
+            let class_globals: Vec<(String, Vec<String>, String)> = if injected.is_empty() {
+                Vec::new()
+            } else {
+                self.files
+                    .iter()
+                    .filter(|(_, e)| ours(e))
+                    .filter_map(|(f, _)| q.api(f))
+                    .flat_map(|a| {
+                        let bound = a.class_binds.iter().filter_map(|(o, c)| match o {
+                            Owner::Global(g) => Some((g.clone(), Vec::new(), c.clone())),
+                            _ => None,
+                        });
+                        let placed = a.defs.iter().filter(|d| !d.path.is_empty() && d.doc.contains("@class")).filter_map(|d| {
+                            let Owner::Global(g) = &d.owner else { return None };
+                            let class = d.doc.lines().find_map(|l| l.trim().strip_prefix("@class"))?.trim_start();
+                            let class = if class.starts_with('(') { class.split_once(')')?.1.trim_start() } else { class };
+                            let class = class.split(|c: char| c.is_whitespace() || c == ':').next().filter(|c| !c.is_empty())?;
+                            Some((g.clone(), d.path.clone(), class.to_string()))
+                        });
+                        bound.chain(placed).collect::<Vec<_>>()
+                    })
+                    .collect()
+            };
+            let written_on_class = |name: &str, chain: &[String]| {
+                let on_global = |g: &str, path: &[String]| {
+                    let owner = Owner::Global(g.to_string());
+                    self.files
+                        .iter()
+                        .filter(|(_, e)| ours(e))
+                        .filter_map(|(f, _)| q.api(f))
+                        .any(|a| a.defs_of(&owner).iter().any(|d| d.path.len() == path.len() + 1 && d.path[..path.len()] == *path && d.path[path.len()] == name))
+                };
+                class_globals.iter().any(|(g, path, c)| chain.contains(c) && on_global(g, path))
+                    || self
+                        .files
+                        .iter()
+                        .filter(|(f, e)| ours(e) && f.as_str() != k.as_str())
+                        .filter_map(|(f, _)| q.api(f))
+                        .any(|a| a.class_binds.iter().filter(|(_, c)| chain.contains(c)).any(|(o, _)| a.defs_of(o).iter().any(|d| d.path.len() == 1 && d.path[0] == name)))
+            };
             for (range, chain, message, excess) in injected {
                 let own = |c: &String| q.class_files(c, cx.res).iter().all(|f| *f == k.as_str());
-                if !elsewhere.contains(&text[range]) && chain.iter().all(|c| if excess { checked(c) } else { own(c) }) {
+                let defined = written_on_class(&text[range], &chain) || (!excess && elsewhere.contains(&text[range]) && chain.iter().all(own));
+                if !defined && chain.iter().all(checked) {
                     push("inject-field", range, message, None);
                 }
             }
@@ -4422,8 +4469,11 @@ fn written_type(d: &Def) -> Option<DocType> {
 }
 
 fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
-    for g in funs {
-        match (method, method_call) {
+    // `signatures` gives the `---@overload`s first, the function last: an
+    // overload is a plain `fun(self: A, x)`, only the function itself is `A:m`.
+    let last = funs.len().saturating_sub(1);
+    for (i, g) in funs.iter_mut().enumerate() {
+        match (method && i == last, method_call) {
             // `function A:m(x)` called as `A.m(obj, x)`.
             (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
             // `function A.m(self, x)` called as `A:m(x)`. A generic the

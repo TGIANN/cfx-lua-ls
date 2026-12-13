@@ -2021,6 +2021,36 @@ mod tests {
     }
 
     #[test]
+    fn exact_class_of_another_file_takes_no_new_field() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-exact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'types.lua', 'shop.lua', 'old.lua' }\n");
+        write(&root, "app/types.tlua", "interface Shop { name: string }\n---@class (exact) Cart\n---@field n integer\nlocal Cart = {}\nCart.flag = false\n");
+        // `flag` is written on the class's own table: declared.
+        let tlua = "local s: Shop = { name = 'a' }\ns.price = 1\nlocal c: Cart = { n = 1 }\nc.extra = true\nc.flag = true\n";
+        write(&root, "app/shop.tlua", tlua);
+        let lua = "---@type Cart\nlocal c = { n = 1 }\nc.extra = true\n";
+        write(&root, "app/old.lua", lua);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |rel: &str, text: &str| -> Vec<(String, String)> {
+            let path = root.join(rel);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let config = LintConfig::default();
+            let config = config.for_file(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "inject-field").map(|l| (text[l.range].to_string(), l.message)).collect()
+        };
+        let t = found("app/shop.tlua", tlua);
+        assert_eq!(t.iter().map(|(r, _)| r.as_str()).collect::<Vec<_>>(), ["price", "extra"], "{t:?}");
+        assert!(t[0].1.contains("`Shop` has no field `price`: declare it in `Shop`"), "{t:?}");
+        // `.lua` keeps LuaLS's wording.
+        let l = found("app/old.lua", lua);
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert!(!l[0].1.contains("declare it in"), "{l:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn method_call_global_takes_the_class_new_gives() {
         let root = std::env::temp_dir().join(format!("cfx-ws-g1-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -2046,6 +2076,82 @@ mod tests {
         let config = config.for_file(&p, text);
         let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "implicit-any").map(|l| &text[l.range]).collect();
         assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn method_overload_of_another_file_takes_the_receiver_as_self() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ovl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'reg.lua', 'use.lua' }\n");
+        write(
+            &root,
+            "app/reg.lua",
+            "---@alias InvId number|string\n---@class Inv\n---@field invId InvId\n---@class ClotheInv : Inv\n---@field invId number\n\n---@class Registry\nlocal Registry = {}\nRegistry.__index = Registry\n---@overload fun(self: Registry, id: InvId, kind: \"clothe\"): ClotheInv?\n---@param id InvId\n---@param kind? string\n---@return Inv?\nfunction Registry:get(id, kind) return nil end\n---@return Registry\nfunction Registry:new() return setmetatable({}, self) end\nInvs = Registry:new()\n",
+        );
+        // `Invs:get(1, 'clothe')` picks the overload (its `self` is the
+        // receiver), as LuaLS does; `Invs:get(1)` the function itself.
+        let text = "---@param src number\nlocal function sync(src) print(src) end\nlocal a = Invs:get(1, 'clothe')\nif a then sync(a.invId) end\nlocal b = Invs:get(1)\nif b then sync(b.invId) end\n";
+        write(&root, "app/use.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/use.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lines: Vec<usize> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect();
+        assert_eq!(lines, [6], "{lines:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn field_written_on_a_class_global_elsewhere_is_no_injection() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-clsglobal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'player.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n");
+        write(&root, "app/player.lua", "Framework = {}\n---@class Player\nFramework.Player = { Name = '' }\n");
+        write(&root, "app/client.lua", "Framework.Player.Identifier = 'x'\n");
+        // `Identifier` is written on `Framework.Player` (the class's own table)
+        // in another file: defined, as LuaLS says; `source` is not.
+        let text = "---@param p Player\nlocal function fill(p)\n    p.Identifier = 'y'\n    p.source = 1\nend\nreturn fill\n";
+        write(&root, "app/server.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/server.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["source"], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn inline_callback_against_another_files_generic() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-cbgen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'lib.lua', 'a.lua' }\n");
+        write(
+            &root,
+            "app/lib.lua",
+            "---@generic Item\n---@param list Item[]\n---@param each fun(item: Item): boolean\n---@return boolean\nfunction Every(list, each) for _, v in ipairs(list) do if not each(v) then return false end end return true end\n",
+        );
+        // `Item` bound by the list: a callback taking `Foo` fits, one taking
+        // `string` is a wrong argument.
+        let text = "interface Foo { n: integer }\nlocal xs: Foo[] = {}\nEvery(xs, function(item: Foo): boolean return item.n > 0 end)\nEvery(xs, function(item: string): boolean return item ~= '' end)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let lines: Vec<usize> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect();
+        assert_eq!(lines, [4], "{lines:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -2875,9 +2981,10 @@ Fields.number('z')
         let line = |l: &crate::lint::Lint| text[..usize::from(l.range.start())].matches('\n').count() + 1;
         let found: Vec<(usize, &str)> = all.iter().filter(|l| !matches!(l.code, "unused-local" | "lowercase-global")).map(|l| (line(l), l.code)).collect();
         // The resource's own `Opts` wins over lib's; lib's `Theme` is known too;
-        // `a.later` (written here) is not undefined nor injected; `a.method`,
-        // which no declaration of `Opts` has and no file writes, is undefined.
-        assert_eq!(found, [(4, "missing-fields"), (6, "assign-type-mismatch"), (10, "assign-type-mismatch"), (12, "missing-fields"), (14, "undefined-field")], "{found:?}");
+        // `a.later` (written here) is not undefined, but injected into `Opts`
+        // (LuaLS says so too: `a` is a reference, not the class's own table);
+        // `a.method`, which no declaration of `Opts` has and no file writes, is undefined.
+        assert_eq!(found, [(4, "missing-fields"), (6, "assign-type-mismatch"), (10, "assign-type-mismatch"), (12, "missing-fields"), (13, "inject-field"), (14, "undefined-field")], "{found:?}");
         let b = all.iter().find(|l| line(l) == 4).map(|l| l.message.as_str()).unwrap_or_default();
         assert!(b.contains("`name`") && b.contains("`inner`") && !b.contains("`other`"), "{b}");
         // A field of a class another file declares: undefined unless a file of

@@ -2212,7 +2212,7 @@ impl<'a> FileTypes<'a> {
         let tables = inf.text.contains("---@type {") || inf.text.contains("---@type{");
         // Excess constructor fields, and writes on an `(exact)` class or
         // `interface`: another file's classes too.
-        if inf.classes.is_empty() && !tables && !(inf.ts_strict.get() && !inf.ext_classes.is_empty()) && !inf.ext_classes.values().any(|d| d.exact) {
+        if inf.classes.is_empty() && !tables && inf.ext_classes.is_empty() {
             return out;
         }
         let globals = self.global_classes();
@@ -2763,6 +2763,8 @@ impl<'a> FileTypes<'a> {
         // `x?.f`, `x?:m()`, `x?.()`: checked by the operator.
         let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
         let used = match parent.kind() {
+            // `x.f = v` is not checked by LuaLS; `cfx.strict` checks it (TypeScript does).
+            INDEX_EXPR if parent.first_child().as_ref() == Some(e) && parent.parent().is_some_and(|p| p.kind() == VAR_LIST) => !safe && inf.ts_strict.get(),
             INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR if parent.first_child().as_ref() == Some(e) => !safe,
             INDEX_EXPR => parent.parent().is_some_and(|p| p.kind() == VAR_LIST),
             // `cfx.strict`: an operand nil makes fail (`n + 1`, `'x' .. s`, `n < 3`, `#t`).
@@ -6531,10 +6533,32 @@ impl<'a> Infer<'a> {
         {
             return Some(t);
         }
-        // A function of another file: the overload the arguments pick.
+        // A function of another file: the overload the arguments pick; its
+        // `---@generic` names (`<T>` here) bound by the other arguments, as
+        // for this file's own.
         if let Some(fs) = self.ext_funs(&call) {
             let (kept, _) = self.choose_overload(fs, Vec::new(), true, &args, None)?;
-            return agreed(kept.iter().map(|f| f.params.get(i).and_then(fun_param_type)));
+            return agreed(kept.iter().map(|f| {
+                let want = f.params.get(i).and_then(fun_param_type)?;
+                let mut gens = Vec::new();
+                open_generics(&T::Fun(Box::new(f.clone())), &mut gens);
+                if gens.is_empty() || !matches!(e.kind(), FUNCTION_EXPR | NAME_EXPR) {
+                    return Some(want);
+                }
+                let mut map = HashMap::new();
+                for (j, a) in args.iter().enumerate() {
+                    if j != i
+                        && a.kind() != FUNCTION_EXPR
+                        && let Some(p) = f.params.get(j).and_then(|p| p.ty.as_ref())
+                    {
+                        bind(p, &self.expr_type(a), &gens, &mut map);
+                    }
+                }
+                for g in &gens {
+                    map.entry(g.clone()).or_insert_with(unknown);
+                }
+                Some(subst(&want, &map, &gens, true))
+            }));
         }
         let info = if call.kind() == METHOD_CALL_EXPR {
             let m = crate::api::method_name(&call)?;

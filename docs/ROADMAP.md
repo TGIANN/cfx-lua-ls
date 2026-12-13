@@ -916,12 +916,15 @@ Everything left, in order; each line is done only with the check it names.
     `signature_mismatch` and the cross-file `(exact)` `inject-field`: A-E 0
     differences both ways (C's paths aside), `t2gate` as before (A and D
     unchanged, typed 6,538, strict profile +103), 2026-12-13.
-  - [ ] Inline-typed callbacks in call arguments: `table.sort(xs,
-    function(a: Foo, b: Foo): boolean ...)`, a multi-letter `---@generic`,
-    another file's generic; an argument's mismatch reported as
-    `param-type-mismatch`, as for a named function.
-  - [ ] Workspace test: `inject-field` on another file's `(exact)` class and
-    `.tlua` interface, with the `.tlua` wording.
+  - [x] Inline-typed callbacks in call arguments (2026-12-13): a callback
+    written in the call is reported as `param-type-mismatch`
+    (`typed_callback_argument_against_its_parameter`: `table.sort`, a
+    multi-letter `---@generic`); another file's `---@generic` is bound by
+    the other arguments as this file's is
+    (`inline_callback_against_another_files_generic`).
+  - [x] Workspace test (2026-12-13): `exact_class_of_another_file_takes_no_new_field`
+    (`(exact)` class and `.tlua` interface of another file, the `.tlua`
+    wording, a `.lua` file without it).
   - [ ] `local a, b: T`: a type after an untyped name (`---@type` lists the
     typed ones up to the first untyped).
   - [ ] `local f: fun(): A, B = g`: report a local whose name looks like a
@@ -942,7 +945,7 @@ Everything left, in order; each line is done only with the check it names.
 - [ ] T5 `declare event` / `state` / `export`: rule tests, trial set run.
 - [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
   migration check, formatter corpus check.
-- [ ] Open gaps G1-G8 below, each with its probe.
+- [ ] Open gaps G2-G9 below, each with its probe.
 
 ## Open gaps
 
@@ -979,20 +982,41 @@ Everything left, in order; each line is done only with the check it names.
   there too; `doc_complete::inline_type` walks back by offset. Other callers
   of `token_at` may miss a position there. Found 2026-12-12.
 
-- G7. `inject-field` on a value of a class: `---@param c Conv` then `c.noGain =
-  true`, with `Conv` not declaring `noGain`, gives nothing; LuaLS gives
-  `inject-field` there (and `undefined-field` where it is read, which we
-  give). Found 2026-12-12.
-
 - G8. A field written in one branch keeps that value's type after another branch
   writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
   tonumber(d.v) f(d.v) end` with `---@param d any` reports `true|number`
   passed where `integer?` is wanted (`param-type-mismatch`). Found
   2026-12-12 by the `.tlua` gate (`tgiann-policealert`, `personalList.lua`).
 
+- G9. `inject-field` on a table shape a doc gives through a call: `---@return
+  { id: string }[]` of another file's function, read through `pcall` and
+  `ipairs`, then `org.circles = x` gives nothing; LuaLS gives it
+  (`tgiann-npc-life` `server/shady.lua:85`). The shape check reads only a
+  `---@type` on the local, since a constructor's shape takes any field.
+  Found 2026-12-13.
+
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
 These describe finished checks and what they leave out on purpose.
+
+- G7 (fixed 2026-12-13). `inject-field` on a value of another file's class
+  (`---@param c Conv` then `c.noGain = true`) gave nothing. Every class is
+  now checked where it is written through, as LuaLS does; a field counts as
+  defined when the class declares it or a file of the resource (or of one it
+  names) writes it on the class's own table: a `---@class` local, or a global
+  path such as `Framework.Player` (`field_written_on_a_class_global_elsewhere_is_no_injection`).
+  On the corpora, per resource against LuaLS with the resources it names:
+  every new line of B and E, and of D's `tgiann-npc-life`, `tgiann-event` and
+  `tgiann-motel`, is one LuaLS gives. D's `tgiann-phone-apps` adds 38 that
+  LuaLS cannot give: the values come from `exports['tgiann-phone-lib']`,
+  which only we type (as with the export calls of 2026-12-08). Found on the
+  way and fixed: a `---@overload fun(self: C, ...)` of a `function C:m()`
+  in another file was dropped for `obj:m(...)` (its `self` was not taken
+  by the receiver, `method_overload_of_another_file_takes_the_receiver_as_self`);
+  `need-check-nil` on `x.f = v` (LuaLS checks reads and calls only; still
+  checked under `cfx.strict`). One LuaLS line of D's per-resource runs is
+  right to miss: `tgiann-event`'s `constructor`, which ox_lib's `OxClass`
+  declares (LuaLS ran without ox_lib there); `org.circles` is G9.
 
 - G1 (fixed 2026-12-13). A global another file sets to `Class:new()` stayed
   untyped (`vehicleState` of `tgiann-siren-control`): the index did not tell
