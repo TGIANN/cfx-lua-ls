@@ -1026,7 +1026,7 @@ Everything left, in order; each line is done only with the check it names.
   (without the library the callback is `implicit-any`). A test server's `[tgiann]`:
   670 findings → 78; the 50 a whole-server check gives for those files are
   all among them, the other 28 (`fivem/unknown-export`) were there before;
-  12.80 s against 8.74 s, the time of a whole-server check (12.5 s).
+  11.7 s against 8.74 s, about the time of a whole-server check (12.5 s); `stream` reads only the paths it is given.
 
 ## Open gaps
 
