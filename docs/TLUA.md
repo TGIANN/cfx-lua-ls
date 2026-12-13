@@ -688,10 +688,12 @@ import * as utils from '../shared/utils'
   per Lua state; a module's key is its resource's name and its path there
   without extension (`shop/shared/utils`), so a resource that also loads
   another one's file through an `@res/file` entry keeps the two apart.
-  - A module's first code starts with `local __tlua_m = {} __tlua = __tlua or
-    {} __tlua['shop/shared/utils'] = __tlua_m; ` (that line's columns move, no
-    line does). It goes after a BOM and a `#!` line, which Lua reads only at
-    the very start; a `'` or `\` in the key is escaped.
+  - A module's line 1 starts with `local __tlua_m = {} __tlua = __tlua or {}
+    __tlua['shop/shared/utils'] = __tlua_m; ` (line 1's columns move, no line
+    does). It goes after a BOM and a `#!` line, which Lua reads only at the
+    very start, and before any comment there: a `---@` block keeps describing
+    the code under it (LuaLS binds a doc comment after code on its line to
+    the next statement, probed). A `'` or `\` in the key is escaped.
   - `export function f` builds to `local function f`; `export local` and
     `export local function` drop the word. After the statement that declares an export, and after every
     statement that assigns it again (found by name resolution, so a shadowing

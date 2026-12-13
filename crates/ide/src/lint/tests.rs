@@ -2150,12 +2150,22 @@ local function g6(a)
     while not name do name, key = f(a) end
     print(key:upper())
 end
-print(g1, g3, g4, g6)
+local function g7(a)
+    local name, key = f(a)
+    while not name do
+        if a then goto out end
+        name, key = f(a)
+    end
+    ::out::
+    print(key:lower())
+end
+print(g1, g3, g4, g6, g7)
 ";
     for strict in [false, true] {
         let config = crate::lint::LintConfig { strict, ..Default::default() };
         let f = run(src, &Context { config: &config, ..Context::default() });
-        assert_eq!(only(&f, "need-check-nil"), vec!["key".to_string()], "strict {strict}: {f:?}");
+        // `g4`'s `key:len()` and `g7`'s `key:lower()` (the `goto` leaves the loop with `name` nil).
+        assert_eq!(only(&f, "need-check-nil"), vec!["key".to_string(), "key".to_string()], "strict {strict}: {f:?}");
     }
 }
 

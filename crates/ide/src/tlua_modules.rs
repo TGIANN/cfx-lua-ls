@@ -253,10 +253,15 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
     let at = |o: TextSize| TextRange::empty(o);
     let values: Vec<&Export> = own.iter().filter(|e| !e.is_type).collect();
     if !values.is_empty() {
-        // Before the first code: after a BOM and a `#!` line, which Lua
-        // reads only at the very start.
-        let first = root.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia());
-        let start = first.map_or(root.text_range().end(), |t| t.text_range().start());
+        // At the start of the first line, after a BOM and a `#!` line (Lua
+        // reads those only at the very start of the file). Not before the
+        // first code: a `---@` block above it would then describe the
+        // module line (a doc comment after code on its line still belongs
+        // to the next statement, as in LuaLS).
+        let text = root.text().to_string();
+        let bom = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+        let start = if text[bom..].starts_with('#') { text[bom..].find('\n').map_or(text.len(), |i| bom + i + 1) } else { bom };
+        let start = TextSize::try_from(start).unwrap_or_default();
         edits.push((at(start), format!("local {OWN} = {{}} {REGISTRY} = {REGISTRY} or {{}} {REGISTRY}[{}] = {OWN}; ", quoted(key))));
     }
     let write = |name: &str| format!(" {OWN}.{name} = {name};");

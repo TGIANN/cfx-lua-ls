@@ -1073,7 +1073,18 @@ These describe finished checks and what they leave out on purpose.
     the default mode reports only the use the code leaves open (`if name
     then ... end` then `key:len()`); LuaLS, which pairs no siblings,
     reports all six uses. An `error()` branch now narrows the tested local
-    as LuaLS does (`if type(x) ~= 'number' then error() end`).
+    as LuaLS does (`if type(x) ~= 'number' then error() end`). A loop left
+    by `goto` is not such a loop (`name` may still be nil after it).
+  - A follow-up review found the module line inserted before the first code
+    took over a `---@` block above it; it now starts line 1 (after a BOM
+    and a `#!` line).
+  - The reported LSP hang (full CPU after 6-9k `.tlua` files in one session)
+    does not reproduce: the reviewer's 8,972-file session ran to the end
+    (734 s, every request answered, memory flat at 84 MB). Its two slowest
+    requests (22 s) fell while a game client was starting on the same
+    machine; the same 501 files again, on an idle machine, took 31 s with
+    no request over 2 s. The reviewer's own script then ran the whole set
+    again: every file, 0 errors, no request over its 60 s limit.
   - Corpora A to E against the binary before these fixes: default mode no
     line changes; strict only 2 `no-unknown` gone in E (`ox_inventory`, the
     `error()` narrowing above).

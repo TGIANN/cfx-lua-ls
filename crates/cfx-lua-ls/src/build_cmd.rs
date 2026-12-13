@@ -535,7 +535,7 @@ mod tests {
     fn built_modules_keep_statements_apart() {
         let root = std::env::temp_dir().join(format!("cfx-build-apart-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "it's/fxmanifest.lua", "shared_script 'u.lua'\nshared_script 'm.lua'\n");
+        write(&root, "it's/fxmanifest.lua", "shared_script 'u.lua'\nshared_script 'm.lua'\nshared_script 'd.lua'\n");
         let app = root.join("it's");
         // A BOM and a `#!` line come first; `+=` makes `n` live.
         write(&app, "u.tlua", "\u{feff}#!/bin/lua\n(print)('start')\nexport local A = 1\nexport type T = number\nexport local n = 0\nexport function bump() n += 1 end\n");
@@ -544,12 +544,14 @@ mod tests {
             "m.tlua",
             "import { A } from './u'\n(print)(A)\nlocal g = print\nimport { T } from './u'\n(print)('x')\ndeclare event 'shop:buy'(item: string)\n(print)('y')\nimport { n } from './u'\nprint(n)\n",
         );
+        // A doc block above the first code stays with that code.
+        write(&app, "d.tlua", "-- doubles\n---@deprecated\nexport function twice(x: integer): integer return x * 2 end\n");
         // A copy in a tool's dot folder is neither built nor migrated.
         write(&app, ".claude/worktrees/w/u.tlua", "export local A = 1\n");
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
-        assert_eq!(files(&o).len(), 2, "{:?}", files(&o));
+        assert_eq!(files(&o).len(), 3, "{:?}", files(&o));
         let mut checker = Checker::new(&o);
-        for f in ["u.tlua", "m.tlua"] {
+        for f in ["u.tlua", "m.tlua", "d.tlua"] {
             assert!(build_file(&app.join(f), LuaVersion::Lua54, &mut checker) == Outcome::Built, "{f}");
         }
         let u = std::fs::read_to_string(app.join("u.lua")).unwrap();
@@ -564,6 +566,10 @@ mod tests {
         assert_eq!(lines[5], ";", "{m:?}");
         // `n` is read through the module's table: it follows `bump`.
         assert_eq!(lines[8], "print(__tlua['it\\'s/u'].n)", "{m:?}");
+        let d = std::fs::read_to_string(app.join("d.lua")).unwrap();
+        let lines: Vec<&str> = d.lines().collect();
+        assert_eq!(lines[0], "local __tlua_m = {} __tlua = __tlua or {} __tlua['it\\'s/d'] = __tlua_m; -- doubles", "{d:?}");
+        assert_eq!(lines[1], "---@deprecated", "{d:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

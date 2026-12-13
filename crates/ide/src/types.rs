@@ -6475,7 +6475,7 @@ impl<'a> Infer<'a> {
             // f()`: the loop only runs the declaration's call again, so when it
             // ends the pairing holds as after the declaration.
             WHILE_STAT
-                if !s.descendants().any(|n| n.kind() == BREAK_STAT)
+                if !s.descendants().any(|n| matches!(n.kind(), BREAK_STAT | GOTO_STAT))
                     && !writes.is_empty()
                     && self.reruns_declaration(s, d, &writes)
                     && let Some(f) = s.first_child().and_then(|c| self.type_effect(&c, d, false)) =>
