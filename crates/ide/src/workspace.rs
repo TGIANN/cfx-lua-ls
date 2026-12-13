@@ -529,6 +529,13 @@ fn is_ts_or_page(name: &str) -> bool {
     is_ts(&n) || [".js", ".jsx", ".vue", ".svelte"].iter().any(|e| n.ends_with(e))
 }
 
+/// A folder no scan enters: packages, streamed assets, and dot folders (`.git`,
+/// `.vscode`, `.claude`: tools, not resources; LuaLS reads them unless the
+/// root's `.gitignore` names them).
+pub(crate) fn skipped_dir(name: &str) -> bool {
+    matches!(name, "node_modules" | "stream") || name.starts_with('.')
+}
+
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -536,7 +543,7 @@ fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            if !matches!(name.as_ref(), "node_modules" | ".git" | "stream" | ".vscode") {
+            if !skipped_dir(&name) {
                 walk(&path, manifests, lua, sql);
             }
         } else if name.eq_ignore_ascii_case("fxmanifest.lua") || name.eq_ignore_ascii_case("__resource.lua") {
@@ -571,7 +578,7 @@ pub fn stamp(folders: &[PathBuf]) -> Stamp {
             let name = name.to_string_lossy();
             let Ok(t) = entry.file_type() else { continue };
             if t.is_dir() {
-                if !matches!(name.as_ref(), "node_modules" | ".git" | "stream" | ".vscode") {
+                if !skipped_dir(&name) {
                     go(&entry.path(), out);
                 }
             } else if name.to_ascii_lowercase().ends_with(".lua")

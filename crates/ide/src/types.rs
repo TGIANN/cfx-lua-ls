@@ -85,8 +85,10 @@ fn truthy(t: T) -> T {
             if kept.is_empty() { unknown() } else { union(kept) }
         }
         t if is(&t, "boolean") => T::Bool(true),
-        // `local x = false`, `x and x.y`: no value gets there (LuaLS reports nothing).
+        // `local x = false` / `local x = nil`, `x and x.y`: no value gets
+        // there (LuaLS reports nothing).
         T::Bool(false) => unknown(),
+        t if is(&t, "nil") => unknown(),
         t => t,
     }
 }
@@ -208,6 +210,14 @@ fn numeric(t: &T) -> Option<bool> {
         T::Int(_) => Some(true),
         _ => None,
     }
+}
+
+/// `numeric` over the members (LuaLS's `hasType`): an integer member makes
+/// it integer, else a number member makes it number (`integer|number`,
+/// `integer?` count).
+fn numeric_member(t: &T) -> Option<bool> {
+    let ms: Vec<Option<bool>> = members_of(t).iter().map(numeric).collect();
+    if ms.contains(&Some(true)) { Some(true) } else if ms.contains(&Some(false)) { Some(false) } else { None }
 }
 
 /// The type of a column of a table (lower case), given the table and column.
@@ -5318,7 +5328,15 @@ impl<'a> Infer<'a> {
                             (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => effects.push(Effect::Narrow(t)),
                             // `type(x) ~= 'table' or #x`.
                             (Some(OR_KW), _) if let Some(f) = self.type_effect(&l, d, false).filter(|f| matches!(f, Effect::Narrow(_))) => effects.push(f),
-                            (Some(AND_KW), Some(true)) | (Some(OR_KW), Some(false)) => effects.push(self.guard(&l, d)),
+                            // `not ok or not res or res.x` (`cfx.strict`): what the test
+                            // says beyond nil too (`ok` of `pcall` leaves no error text).
+                            (Some(AND_KW), Some(true)) | (Some(OR_KW), Some(false)) => {
+                                let g = self.guard(&l, d);
+                                match self.type_effect(&l, d, op == Some(AND_KW)).filter(|_| self.ts_strict.get()) {
+                                    Some(f) => effects.push(Effect::Then(vec![g, f])),
+                                    None => effects.push(g),
+                                }
+                            }
                             // `not x and x`, `x or x`.
                             (Some(AND_KW), _) if let Some(f) = self.falsy_when(&l, d, true) => effects.push(f),
                             (Some(OR_KW), _) if let Some(f) = self.falsy_when(&l, d, false) => effects.push(f),
@@ -5393,6 +5411,8 @@ impl<'a> Infer<'a> {
     /// Local type `t` after effect `x` (see [`Effect`]).
     fn apply_effect(&self, t: T, x: Effect) -> T {
         match x {
+            // `x ~= nil` on a bare nil: no value gets there, as `truthy`.
+            Effect::NonNil if is(&t, "nil") => unknown(),
             Effect::NonNil => non_nil(t),
             Effect::Truthy => truthy(t),
             Effect::Falsy => falsy(t, false),
@@ -8171,12 +8191,12 @@ impl<'a> Infer<'a> {
                 let ok = |t: &T| is(t, "string") || numeric(t).is_some();
                 if ok(&self.expr_type(&l)) && ok(&self.expr_type(&r)) { name("string") } else { unknown() }
             }
-            PLUS | MINUS | STAR | PERCENT | SLASH2 => match (numeric(&self.expr_type(&l)), numeric(&self.expr_type(&r))) {
+            PLUS | MINUS | STAR | PERCENT | SLASH2 => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
                 (Some(true), Some(true)) => name("integer"),
                 (Some(_), Some(_)) => name("number"),
                 _ => unknown(),
             },
-            SLASH | CARET => match (numeric(&self.expr_type(&l)), numeric(&self.expr_type(&r))) {
+            SLASH | CARET => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
                 (Some(_), Some(_)) => name("number"),
                 _ => unknown(),
             },
@@ -8607,10 +8627,10 @@ impl<'a> Infer<'a> {
         if rows.is_empty() {
             return None;
         }
-        // The end, when it may be reached, returns nothing; whether it is
-        // reached is not always known.
+        // The end, when it may be reached, returns nothing: no value set. A
+        // row for an end never reached only makes the answer more careful.
         if !body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| self.block_ends(&b)) {
-            rows.push((None, None, false));
+            rows.push((Some(false), Some(false), false));
         }
         Some(rows)
     }

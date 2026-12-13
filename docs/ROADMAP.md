@@ -1020,6 +1020,27 @@ None (2026-12-13).
 
 These describe finished checks and what they leave out on purpose.
 
+- Strict pass over the tgiann scripts (2026-12-13). Strict false reports
+  in `tgiann-lib` and a gap met on the way, each fixed at its root with a test:
+  a local that is only nil, tested (`if x`, `x ~= nil`, `if not x then return
+  end`), kept `nil` past the test, so `use(x)` was "nil to table" (`truthy`
+  and `NonNil` now leave no value, as they did for `false`; LuaLS gives
+  `no-unknown` there too, probed); arithmetic took a union operand as
+  unknown (`integer|number`, `integer?`; now LuaLS's `hasType`, any member);
+  `not ok or not res or res.x` after `pcall` kept the error text in `res`
+  (the `and` / `or` operand applies what the test says beyond nil under
+  `cfx.strict`); and the end of a function that falls off it was an open row
+  in the sibling pairing (it returns nothing: `local name, key = f()`, `if
+  not name then return end` leaves `key` set). Default mode: no line changes
+  on A to E (D loses 14 in `.claude`, see Design decisions). Strict: 322
+  lines go (254 `no-unknown`, 50 `param-type-mismatch`, 16 `need-check-nil`),
+  20 come: 14 `no-unknown` where a narrowed nil leaves no value (LuaLS's),
+  6 `need-check-nil` behind `tonumber` / `number|false|nil` values that were
+  unknown before (ox_lib cron `day`, rcore `baseCost`). Two other changes
+  were tried and dropped: counting a closure's writes at a read in the
+  declaring function (LuaLS does not, and a closure only made, not run,
+  gave `nil`), and a closure's own later writes.
+
 - G2 (fixed by 2026-12-13, test `class_with_a_parent_of_another_file`). A
   class whose parent another file declares is checked against a basic type
   (`---@class Mgr : OxClass` assigned to an `integer`). A parent declared
@@ -1134,9 +1155,16 @@ These describe finished checks and what they leave out on purpose.
   checked under `cfx.strict`); `need-check-nil` skipped the second of
   `local r, l = f(), g()` after a test of the first (the sibling rule is for
   locals one call gives values to; `tgiann-hold-hands` `armPose.lua:54:32`,
-  `need_check_nil_on_each_local_of_a_list`). Corpus A's 13 new default (38
-  strict) `inject-field` and 5 `need-check-nil` lines are not compared: A's
-  sources are not read. Under `cfx.strict` D gets 26 more: constructor fields
+  `need_check_nil_on_each_local_of_a_list`). Corpus A's sources are not read
+  (owner rule), so its lines are checked from our output alone (2026-12-13):
+  the 13 new default `inject-field` lines are 2 of `prp-bridge` (the same
+  lines in B, read there) and 11 `VehicleProperties` fields of
+  `qbx_core`'s bridge, a class of ox_lib (read in D) that declares none of
+  them, which a probe built from the message gives in LuaLS too, column for
+  column. 13 of A's 57 `inject-field` / `need-check-nil` lines have the same
+  file, code and message in B to E; 88 of `prp-horde`'s 97 strict lines are
+  `fivem/backtick-hash`, which the text proves. The rest stand on the rules
+  the per-resource LuaLS runs above check; A is not ours to change. Under `cfx.strict` D gets 26 more: constructor fields
   no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
   gives `key`, `kind`, `qty`, `ref`), which any write of the same name
   anywhere used to hide; two strict `nil` to `ItemInfo` lines went, both
@@ -1259,6 +1287,14 @@ These describe finished checks and what they leave out on purpose.
   for every asset position. Five corpora: 0 new findings, same check time.
 
 ## Design decisions
+
+- **Dot folders are not scanned** (2026-12-13). `.git`, `.vscode`, `.claude`
+  and every other folder whose name starts with a dot hold tools, not
+  resources: `walk`, `stamp` and the `.tlua` meta scan skip them
+  (`workspace::skipped_dir`). LuaLS reads them unless the root's
+  `.gitignore` names them; its `useGitIgnore` is not ported on purpose,
+  since the `[tgiann]` repository's `.gitignore` names `[tgiann-lib]`,
+  which would untype every script.
 
 - **Lua 5.4 / CfxLua only.** The CfxLua syntax is taken from
   `ref/cfxlua/lparser.c` and the defines FiveM builds with (`code/vendor/lua.lua`

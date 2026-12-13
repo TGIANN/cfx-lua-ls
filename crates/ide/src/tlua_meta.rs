@@ -102,7 +102,7 @@ pub fn tlua_files(root: &Path) -> Vec<PathBuf> {
             let p = e.path();
             let name = e.file_name();
             if e.file_type().is_ok_and(|t| t.is_dir()) {
-                if !matches!(name.to_string_lossy().as_ref(), "node_modules" | ".git" | "stream" | ".vscode") {
+                if !crate::workspace::skipped_dir(&name.to_string_lossy()) {
                     go(&p, out);
                 }
             } else if crate::is_tlua(&p) {

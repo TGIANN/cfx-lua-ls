@@ -2080,6 +2080,86 @@ last = 2
 }
 
 #[test]
+fn strict_narrowed_nil_leaves_no_value() {
+    // A local that is only nil there, tested (`if x`, `x ~= nil`, `if not x
+    // then return end`): no value gets past the test (LuaLS reports nothing).
+    let src = "---@param t table
+local function use(t) end
+local last = nil
+---@return table<string, integer>
+local function build() return {} end
+function Diff()
+    local counts = build()
+    local prev = last
+    last = counts
+    if not prev then return end
+    use(prev)
+end
+local x = nil
+if x then use(x) end
+local v = nil
+if v ~= nil then use(v) end
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn strict_arithmetic_on_a_union_of_numbers() {
+    // LuaLS's `hasType`: an `integer|number` or `integer?` operand gives a number.
+    let src = "---@type integer|number
+local u = 1
+local r = 1 - u
+---@type integer?
+local o
+local p = o and o * 2
+print(r, p)
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(!only(&f, "no-unknown").iter().any(|n| *n == "r" || *n == "p"), "{f:?}");
+}
+
+#[test]
+fn strict_pcall_ok_tested_in_an_or_chain() {
+    // `not ok or not res or res.x`: past `not ok`, `res` is what the function
+    // returns, not the error text.
+    let src = "---@class GR
+---@field success boolean?
+---@return GR?
+local function use() return nil end
+local ok, result = pcall(function() return use() end)
+if not ok or not result or not result.success then return nil end
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
+fn strict_sibling_of_a_function_that_falls_off_its_end() {
+    // The end of `f` returns nothing: `name` tested set leaves `key` set too.
+    let src = "---@param account string
+---@return string|nil name, string|nil key
+local function f(account)
+    if Fw == 'qb' then return 'players', account end
+end
+local function change(account)
+    local name, key = f(account)
+    if not name then return false end
+    local money = {}
+    money[key] = 1
+    return money
+end
+print(change)
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "need-check-nil").is_empty(), "{f:?}");
+}
+
+#[test]
 fn bad_operands() {
     // An operand Lua raises an error on, when its type is sure.
     let src = "print(true + 1)
