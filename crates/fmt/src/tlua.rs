@@ -159,7 +159,7 @@ fn spans_with_kinds(root: &SyntaxNode) -> Option<Vec<(TextRange, SyntaxKind)>> {
     let list = spans(root);
     for (r, kind) in &list {
         if is_statement_span(*kind) || *kind == AS_TYPE {
-            let next = root.token_at_offset(r.end()).right_biased().into_iter().chain(std::iter::successors(root.token_at_offset(r.end()).right_biased(), |t| t.next_token())).find(|t| !t.kind().is_trivia() && t.text_range().start() >= r.end());
+            let next = root.token_at_offset(r.end()).right_biased().into_iter().chain(std::iter::successors(root.token_at_offset(r.end()).right_biased(), cfx_lua_syntax::next_token)).find(|t| !t.kind().is_trivia() && t.text_range().start() >= r.end());
             if next.is_some_and(|t| t.kind() == L_PAREN) {
                 return None;
             }

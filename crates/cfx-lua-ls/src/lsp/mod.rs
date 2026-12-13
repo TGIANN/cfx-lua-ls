@@ -875,13 +875,19 @@ impl Server<'_> {
         if let Some((_, d)) = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)) {
             return Some(d.text.clone());
         }
+        // An escrowed script read as its meta file.
+        if let Some(text) = cfx_lua_ide::tlua_meta::indexed_text(file) {
+            return Some(text);
+        }
         std::fs::read(file).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
     fn ranges_locations(&self, found: cfx_lua_ide::workspace::FileRanges) -> Vec<lsp_types::Location> {
         let mut out = Vec::new();
         for (file, ranges) in found {
-            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&file)) else { continue };
+            // An escrowed script's ranges are in its meta file, at the same lines.
+            let shown = cfx_lua_ide::tlua_meta::shown_file(&file);
+            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&shown)) else { continue };
             let index = line_index::LineIndex::new(&text);
             out.extend(ranges.into_iter().map(|r| lsp_types::Location { uri: uri.clone(), range: convert::range(&index, r, self.encoding) }));
         }
@@ -917,7 +923,8 @@ impl Server<'_> {
         // A class, alias or field by type, across the workspace.
         if let Some((path, target)) = self.type_target(&p.text_document_position) {
             let found = self.ws.type_rename(&path, &target, &p.new_name, &|f| self.text_of(f))?;
-            let edits = found.into_iter().filter_map(|(file, ranges)| {
+            // Not an escrowed script, nor the meta file `meta` writes for it.
+            let edits = found.into_iter().filter(|(file, _)| cfx_lua_ide::tlua_meta::shown_file(file) == *file).filter_map(|(file, ranges)| {
                 let (text, uri) = (self.text_of(&file)?, format::file_uri(&file)?);
                 let index = line_index::LineIndex::new(&text);
                 let edits: Vec<TextEdit> =

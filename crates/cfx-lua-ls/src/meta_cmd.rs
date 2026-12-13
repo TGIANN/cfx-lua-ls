@@ -46,6 +46,10 @@ pub(crate) fn meta_cmd(args: &[String]) {
             failed += 1;
             continue;
         }
+        // Asset Escrow encrypts every Lua file `escrow_ignore` does not name.
+        if let Some(f) = files.iter().find(|f| !manifest.escrow_ignore.iter().any(|p| cfx_lua_ide::manifest::glob(p, &f.name))) {
+            eprintln!("{name}: `escrow_ignore` does not name `{}`: an escrow upload would encrypt it (add `escrow_ignore {{ 'types/**' }}`)", f.name);
+        }
         let mut old = Vec::new();
         written(&root.join("types"), &mut old);
         for f in &files {

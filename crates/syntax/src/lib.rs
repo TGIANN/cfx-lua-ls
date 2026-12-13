@@ -108,6 +108,63 @@ impl Parse {
 }
 
 /// Parse a `.lua` file.
+/// The token before `t`, across empty nodes (rowan's `prev_token` stops at one:
+/// the empty body of `function f(): end`).
+pub fn prev_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    let mut el: SyntaxElement = t.clone().into();
+    loop {
+        let sibling = loop {
+            match el.prev_sibling_or_token() {
+                Some(s) => break s,
+                None => el = el.parent()?.into(),
+            }
+        };
+        match sibling {
+            rowan::NodeOrToken::Token(t) => return Some(t),
+            rowan::NodeOrToken::Node(n) => match last_token(&n) {
+                Some(t) => return Some(t),
+                None => el = n.into(),
+            },
+        }
+    }
+}
+
+/// A node's last token; rowan's `last_token` stops at an empty last child.
+pub fn last_token(n: &SyntaxNode) -> Option<SyntaxToken> {
+    n.children_with_tokens().collect::<Vec<_>>().into_iter().rev().find_map(|c| match c {
+        rowan::NodeOrToken::Token(t) => Some(t),
+        rowan::NodeOrToken::Node(n) => last_token(&n),
+    })
+}
+
+/// A node's first token; rowan's `first_token` stops at an empty first child.
+pub fn first_token(n: &SyntaxNode) -> Option<SyntaxToken> {
+    n.children_with_tokens().find_map(|c| match c {
+        rowan::NodeOrToken::Token(t) => Some(t),
+        rowan::NodeOrToken::Node(n) => first_token(&n),
+    })
+}
+
+/// The token after `t`, across empty nodes (see `prev_token`).
+pub fn next_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    let mut el: SyntaxElement = t.clone().into();
+    loop {
+        let sibling = loop {
+            match el.next_sibling_or_token() {
+                Some(s) => break s,
+                None => el = el.parent()?.into(),
+            }
+        };
+        match sibling {
+            rowan::NodeOrToken::Token(t) => return Some(t),
+            rowan::NodeOrToken::Node(n) => match first_token(&n) {
+                Some(t) => return Some(t),
+                None => el = n.into(),
+            },
+        }
+    }
+}
+
 pub fn parse(text: &str) -> Parse {
     parse_as(text, false)
 }

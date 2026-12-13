@@ -43,13 +43,27 @@ fn written(text: &str) -> bool {
     text.trim_start_matches('\u{feff}').lines().nth(1).is_some_and(|l| l.trim_end() == MARKER)
 }
 
+/// A `declare` statement in a meta file: a comment to LuaLS.
+const DECLARE: &str = "---@tlua ";
+
 /// The text of the meta file written for the script at `path`, when there is
-/// one: what an escrowed script is read as.
+/// one: what an escrowed script is read as, as `.tlua`, with its `declare`
+/// lines opened (the same offsets).
 pub fn stand_in(path: &Path) -> Option<String> {
     let root = resource_root(path)?;
     let rel = path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
     let text = std::fs::read_to_string(root.join(meta_name(&rel))).ok()?;
-    written(&text).then_some(text)
+    if !written(&text) {
+        return None;
+    }
+    let blank = " ".repeat(DECLARE.len());
+    Some(text.split_inclusive('\n').map(|l| if let Some(rest) = l.strip_prefix(DECLARE) { format!("{blank}{rest}") } else { l.to_string() }).collect())
+}
+
+/// The text the workspace read for an escrowed script that has a meta file:
+/// the offsets it holds for that script are in this text.
+pub fn indexed_text(path: &Path) -> Option<String> {
+    std::fs::read(path).is_ok_and(|b| b.starts_with(b"FXAP")).then(|| stand_in(path)).flatten()
 }
 
 /// Where a location in `path` is shown: for an escrowed script read as its
@@ -76,7 +90,8 @@ pub fn absorbed(path: &Path) -> Option<PathBuf> {
     let rel = path.strip_prefix(root.join("types")).ok()?.to_string_lossy().replace('\\', "/");
     let stem = &rel[..rel.len() - ".d.lua".len()];
     let lua = root.join(format!("{stem}.lua"));
-    (lua.is_file() || lua.with_extension("tlua").is_file()).then_some(lua)
+    let ours = || std::fs::read_to_string(path).is_ok_and(|t| written(&t));
+    ((lua.is_file() || lua.with_extension("tlua").is_file()) && ours()).then_some(lua)
 }
 
 /// The `.tlua` files under a resource folder.
@@ -124,15 +139,44 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
             let g = if generics.is_empty() { String::new() } else { format!("<{}>", generics.join(", ")) };
             body.push_str(&format!("\n---@alias {alias}{g} {}\n", view(&ty)));
         }
-        body.push_str(&globals_text(&tree, &crate::names(&parse, &text), &text));
+        let names = crate::names(&parse, &text);
+        body.push_str(&globals_text(&tree, &names, &text));
+        // The other globals it sets, with the type they are given.
+        let emitted = written_globals(&body);
+        let mut rest: Vec<String> = ws.globals_of(path).into_iter().filter(|g| !emitted.contains(g)).collect();
+        rest.sort();
+        for g in rest {
+            let at = names.refs.iter().find(|r| r.target == crate::names::Target::Global && r.access == crate::names::Access::Write && text[r.range] == *g);
+            let ty = at.and_then(|r| crate::types::type_at(&parse, &names, &text, written_value(&tree, r.range).unwrap_or(r.range.start()))).filter(|t| t != "any" && t != "unknown");
+            let doc = ty.and_then(|t| crate::tlua_migrate::inline_type(&t).map(|_| t)).map(|t| format!("---@type {t}\n")).unwrap_or_default();
+            body.push_str(&format!("\n{doc}{g} = nil\n"));
+        }
         // The exports this file registers.
         for item in exports.iter().flat_map(|e| e.items.iter().chain(&e.other_side)) {
             if !item.location.as_ref().is_some_and(|(p, _)| crate::workspace::key(p) == crate::workspace::key(path)) {
                 continue;
             }
-            let Some(DocType::Fun(f)) = item.ty.as_deref().and_then(crate::luacats::parse_type) else { continue };
-            let params: Vec<&str> = f.params.iter().map(|p| p.name.as_str()).collect();
-            body.push_str(&format!("\n{}{}exports('{}', function({}) end)\n", doc_lines(&item.doc), fun_doc(&f), item.name, params.join(", ")));
+            let ty = item.ty.as_deref().and_then(crate::luacats::parse_type);
+            body.push_str(&format!("\n{}", doc_lines(&item.doc)));
+            match ty {
+                Some(DocType::Fun(f)) => {
+                    let params: Vec<&str> = f.params.iter().map(|p| p.name.as_str()).collect();
+                    body.push_str(&format!("{}exports('{}', function({}) end)\n", fun_doc(&f), item.name, params.join(", ")));
+                }
+                Some(ty) => body.push_str(&format!("do\n    ---@type {}\n    local value\n    exports('{}', value)\nend\n", view(&ty), item.name)),
+                None => body.push_str(&format!("exports('{}', nil)\n", item.name)),
+            }
+        }
+        // Names it computes: the list is not known in full.
+        if ws.computed_exports(path) {
+            body.push_str("\n---@type string\nlocal computed\nexports(computed, nil)\n");
+        }
+        // Its `declare` statements, as comments LuaLS skips.
+        for d in tree.descendants().filter(|n| n.kind() == DECLARE_STAT) {
+            body.push('\n');
+            for line in text[d.text_range()].lines() {
+                body.push_str(&format!("{DECLARE}{line}\n"));
+            }
         }
         if body.is_empty() {
             continue;
@@ -141,6 +185,23 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
         out.push(MetaFile { name: meta_name(&rel), text: format!("---@meta\n{MARKER}\n{body}") });
     }
     out
+}
+
+/// Where the value written to the name at `range` starts (`x = value`).
+fn written_value(root: &SyntaxNode, range: cfx_lua_syntax::TextRange) -> Option<cfx_lua_syntax::TextSize> {
+    let target = root.covering_element(range).into_node().or_else(|| root.covering_element(range).parent())?;
+    let target = target.ancestors().find(|n| n.parent().is_some_and(|p| p.kind() == VAR_LIST))?;
+    let stat = target.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
+    let i = target.parent()?.children().position(|c| c == target)?;
+    let values = stat.children().find(|c| c.kind() == EXPR_LIST)?;
+    Some(values.children().nth(i)?.text_range().start())
+}
+
+/// The globals a meta body sets.
+fn written_globals(body: &str) -> std::collections::HashSet<String> {
+    let parse = crate::parse_dialect(body, false);
+    let names = crate::names(&parse, body);
+    crate::workspace::global_writes(&parse, body, &names).into_iter().collect()
 }
 
 /// An interface as a `---@class (exact)` block.
@@ -221,7 +282,23 @@ fn globals_text(root: &SyntaxNode, names: &crate::Names, text: &str) -> String {
                 let (targets, values): (Vec<SyntaxNode>, Vec<SyntaxNode>) = (targets.children().collect(), values.children().collect());
                 let ([t], [v]) = (targets.as_slice(), values.as_slice()) else { continue };
                 let name = text[t.text_range()].trim().to_string();
-                if t.kind() != NAME_EXPR || local(&name) || v.kind() != CAST_EXPR {
+                if t.kind() != NAME_EXPR || local(&name) {
+                    continue;
+                }
+                // `F = function(...) end`: as `function F(...) end`.
+                if v.kind() == FUNCTION_EXPR
+                    && let Some(body) = v.children().find(|c| c.kind() == FUNC_BODY)
+                {
+                    let params: Vec<String> = body
+                        .children()
+                        .find(|c| c.kind() == PARAM_LIST)
+                        .map(|l| l.children().filter(|c| c.kind() == PARAM).map(|p| crate::util::param_name(&p)).collect())
+                        .unwrap_or_default();
+                    out.push_str(&format!("\n{}function {name}({}) end\n", tags_text(&crate::tlua::function_tags(&body)), params.join(", ")));
+                    tables.push(name);
+                    continue;
+                }
+                if v.kind() != CAST_EXPR {
                     continue;
                 }
                 let Some(ty) = v.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) else { continue };

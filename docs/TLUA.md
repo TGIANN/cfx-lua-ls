@@ -569,20 +569,32 @@ put back.
 
 `cfx-lua-ls meta <folder>...` writes, for each resource with `.tlua` files,
 `types/x.d.lua` for each `x.tlua` that declares something (paths from the
-resource folder): a LuaCATS `---@meta` file with its interfaces (as
-`---@class (exact)`), its `type`s (as `---@alias`), the exports it registers
-(`exports('buy', function(item, amount) end)` under `---@param` / `---@return`
-lines) and the global functions and typed globals it defines. They are the
-`.d.ts` of `.tlua`: they go with a copy that has no `.tlua` files, such as an
-escrow upload, and keep its types for the code that uses it.
+resource folder): a LuaCATS `---@meta` file with
+- its interfaces (as `---@class (exact)`) and `type`s (as `---@alias`);
+- the global functions it defines (`function F(...)`, `function T:m(...)`,
+  `F = function(...)`) with their `---@param` / `---@return` lines, and the
+  other globals it sets with the type they get (`---@type T`, none when
+  nothing is known);
+- the exports it registers: a function's as `exports('buy', function(item,
+  amount) end)` under its doc lines, another value's with its type; a file
+  that computes export names gets an export with a computed name too, so
+  the list stays incomplete as it is with the sources;
+- its `declare` statements, as `---@tlua declare ...` lines LuaLS skips.
+
+They are the `.d.ts` of `.tlua`: they go with a copy that has no `.tlua`
+files, such as an escrow upload, and keep its types for the code that uses
+it. Asset Escrow encrypts every Lua file `escrow_ignore` does not name, so the
+manifest needs `escrow_ignore { 'types/**' }`; `meta` says so when it is
+missing.
 
 - An escrowed `x.lua` with a `types/x.d.lua` that `meta` wrote is read as that
   file: it keeps its place in the manifest (its side, its load order), so
   other resources get the same diagnostics on its exports and globals as
   with the sources (`export-wrong-side` included, where an escrow file
   otherwise makes the export list incomplete), and its own open files the
-  same on its globals. Hover shows the types; go to definition opens the
-  meta file.
+  same on its globals, and its `declare` statements hold. Hover shows the
+  types; go to definition and references open the meta file; a rename
+  edits neither the escrowed script nor its meta file (run `meta` again).
 - Next to an open `x.lua` or the `x.tlua` the meta file is skipped: they
   stand for it, so nothing counts twice.
 - The second line marks the files `meta` writes; a run removes the ones it

@@ -442,7 +442,7 @@ fn params(l: &mut Linter, g: &DocGroup) {
 fn bound_item(l: &Linter, end: TextSize) -> Option<(SyntaxNode, TextSize)> {
     let mut tok = l.root.token_at_offset(end).right_biased()?;
     while tok.kind().is_trivia() {
-        tok = tok.next_token()?;
+        tok = cfx_lua_syntax::next_token(&tok)?;
     }
     let from = tok.text_range().start();
     if from < end {

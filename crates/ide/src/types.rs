@@ -7636,12 +7636,12 @@ impl<'a> Infer<'a> {
 
     /// `expr --[[@as T]]`.
     fn cast_after(&self, e: &SyntaxNode) -> Option<T> {
-        let mut t = e.last_token()?.next_token();
+        let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
         while let Some(tok) = &t {
             if tok.kind() != WHITESPACE {
                 break;
             }
-            t = tok.next_token();
+            t = cfx_lua_syntax::next_token(tok);
         }
         let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
         let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;

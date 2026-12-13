@@ -809,7 +809,7 @@ fn expr_before(parse: &Parse, dot: usize) -> Option<SyntaxNode> {
     let mut tok = parse.syntax().token_at_offset(end).left_biased()?;
     // `t .`: spaces before the dot.
     if tok.kind() == WHITESPACE && tok.text_range().end() == end {
-        tok = tok.prev_token()?;
+        tok = cfx_lua_syntax::prev_token(&tok)?;
         end = tok.text_range().end();
     }
     if tok.text_range().end() != end {

@@ -41,7 +41,7 @@ fn global_names(l: &mut Linter) {
         .collect();
     for t in tokens {
         let r = t.text_range();
-        let prev = t.prev_token().into_iter().flat_map(|p| std::iter::successors(Some(p), |p| p.prev_token())).find(|p| !p.kind().is_trivia());
+        let prev = cfx_lua_syntax::prev_token(&t).into_iter().flat_map(|p| std::iter::successors(Some(p), cfx_lua_syntax::prev_token)).find(|p| !p.kind().is_trivia());
         let parent = t.parent().map(|p| p.kind());
         // `t.global` -> `t["global"]`, `{ global = 1 }` -> `{ ["global"] = 1 }`.
         let fix = match (parent, prev.as_ref().map(SyntaxToken::kind)) {

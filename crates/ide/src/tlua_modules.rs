@@ -254,8 +254,7 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
         } else {
             // `export local`: the word and the spaces after it go; a line
             // break stays.
-            let end = kw
-                .next_token()
+            let end = cfx_lua_syntax::next_token(&kw)
                 .filter(|t| t.kind() == WHITESPACE && !t.text().contains('\n'))
                 .map_or(kw.text_range().end(), |w| w.text_range().end());
             edits.push((TextRange::new(kw.text_range().start(), end), String::new()));

@@ -675,6 +675,55 @@ local r = aiLib.triggerServerCallback('app:shop', {})
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// An escrowed script read as the meta file `cfx-lua-ls meta` wrote: go to
+/// definition opens the meta file; a rename edits neither.
+#[test]
+fn escrowed_script_read_as_its_meta_file() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-meta-{}", std::process::id()));
+    let (lib, app) = (root.join("lib"), root.join("app"));
+    std::fs::create_dir_all(lib.join("types/server")).unwrap();
+    std::fs::create_dir_all(lib.join("server")).unwrap();
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(lib.join("fxmanifest.lua"), "server_script 'server/main.lua'\n").unwrap();
+    std::fs::write(lib.join("server/main.lua"), "FXAP\u{1}\u{2}").unwrap();
+    let meta = format!(
+        "---@meta\n{}\n\n---@class (exact) Order\n---@field item string\n\n---@param order Order\n---@return boolean\nexports('buy', function(order) end)\n",
+        cfx_lua_ide::tlua_meta::MARKER
+    );
+    std::fs::write(lib.join("types/server/main.d.lua"), &meta).unwrap();
+    std::fs::write(app.join("fxmanifest.lua"), "server_script 'main.lua'\ndependency 'lib'\n").unwrap();
+    std::fs::write(app.join("main.lua"), "").unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let file = to_uri(&app.join("main.lua"));
+    let meta_uri = to_uri(&lib.join("types/server/main.d.lua"));
+    let escrowed = to_uri(&lib.join("server/main.lua"));
+    let (mut c, handle) = Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    let text = "---@type Order\nlocal o = { item = 'a' }\nprint(exports.lib:buy(o))\n";
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": text } }));
+    let _ = c.diagnostics();
+    let at = |line: u32, character: u32| json!({ "textDocument": { "uri": file }, "position": { "line": line, "character": character } });
+    // The export: the line of `exports('buy', ...)` in the meta file.
+    let def = c.request("textDocument/definition", at(2, 19));
+    let def = if def.is_array() { def[0].clone() } else { def };
+    assert_eq!(def["uri"], json!(meta_uri), "{def}");
+    assert_eq!(def["range"]["start"]["line"], 8, "{def}");
+    // The class: its `---@class` line.
+    let def = c.request("textDocument/definition", at(0, 11));
+    let def = if def.is_array() { def[0].clone() } else { def };
+    assert_eq!(def["uri"], json!(meta_uri), "{def}");
+    assert_eq!(def["range"]["start"]["line"], 3, "{def}");
+    let mut rename = at(0, 11);
+    rename["newName"] = json!("Purchase");
+    let edit = c.request("textDocument/rename", rename);
+    assert!(edit["changes"].get(&escrowed).is_none() && edit["changes"].get(&meta_uri).is_none(), "{edit}");
+    assert!(edit["changes"].get(&file).is_some(), "{edit}");
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn class_fields_and_names_across_files() {
     let root = std::env::temp_dir().join(format!("cfx-lua-ls-typed-{}", std::process::id()));

@@ -630,11 +630,16 @@ fn load_sources(text: &str) -> Vec<String> {
 }
 
 fn summarize(path: &Path, text: &str) -> Summary {
-    // An escrowed script built from `.tlua`: what `cfx-lua-ls meta` wrote for it.
+    summarize_as(path, text, crate::is_tlua(path))
+}
+
+fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
+    // An escrowed script built from `.tlua`: what `cfx-lua-ls meta` wrote for
+    // it, its `declare` lines opened (`tlua_meta::stand_in`).
     if is_escrow(text)
         && let Some(meta) = crate::tlua_meta::stand_in(path)
     {
-        return summarize(path, &meta);
+        return summarize_as(path, &meta, true);
     }
     if is_escrow(text) {
         return Summary {
@@ -650,7 +655,7 @@ fn summarize(path: &Path, text: &str) -> Summary {
             module: Vec::new(),
         };
     }
-    let parse = crate::parse_file(path, text);
+    let parse = crate::parse_dialect(text, tlua);
     let names = crate::names(&parse, text);
     let uses = global_uses(text, &names);
     // `load` / `require`, or a plugin's loader (`Plugin::loads_code`).
@@ -1823,6 +1828,12 @@ impl Workspace {
         Some((&r.root, &r.name, &r.manifest))
     }
 
+    /// Whether a file registers exports under names it computes, or through a
+    /// function that does.
+    pub fn computed_exports(&self, path: &Path) -> bool {
+        self.files.get(&key(path)).is_some_and(|e| e.api.dynamic_exports || !e.api.dynamic_export_calls.is_empty())
+    }
+
     /// The globals a file defines.
     pub fn globals_of(&self, path: &Path) -> Vec<String> {
         let mut g: Vec<String> = self.files.get(&key(path)).map(|e| e.globals.iter().cloned().collect()).unwrap_or_default();
@@ -2584,29 +2595,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let (src, meta) = (base.join("src"), base.join("meta"));
         let lib_manifest = "fx_version 'cerulean'\ngame 'gta5'\nserver_script 'server/main.lua'\nclient_script 'client/main.lua'\nshared_script 'open/*.lua'\n";
-        let server = "interface Order { item: string, amount?: integer }\ntype Kind = 'food' | 'drink'\nlocal function buy(order: Order, kind: Kind): boolean return order.item ~= '' and kind ~= nil end\nexports('buy', buy)\nfunction LibPrice(item: string): number return #item end\nLibConfig = { tax = 0.2 } as { tax: number }\n";
+        let server = "interface Order { item: string, amount?: integer }\ntype Kind = 'food' | 'drink'\nlocal function buy(order: Order, kind: Kind): boolean return order.item ~= '' and kind ~= nil end\nexports('buy', buy)\nfunction LibPrice(item: string): number return #item end\nLibConfig = { tax = 0.2 } as { tax: number }\n\
+LibData = { count = 0 }\nLibFn = function(x: string): string return x end\nif GetConvar('a', '') == '' then LibFlag = 1 end\nLib = {}\nfunction Lib:m(n: integer): integer return n end\nexports('cfg', LibConfig)\n\
+declare event 'lib:buy'(item: string, amount: integer)\n";
         let client = "exports('open', function(id: integer): string return tostring(id) end)\n";
         // An open file of the resource that uses its globals.
-        let open = "local p = LibPrice(5)\nprint(p, LibConfig.taks)\n";
-        let sapp = "local ok = exports.lib:buy({ item = 'water', amount = 'two' }, 'snack')\nlocal s = exports.lib:open(1)\nprint(ok, s)\n";
+        let open = "local p = LibPrice(5)\nprint(p, LibConfig.taks)\nprint(LibData.count, LibFn(1), LibFlag + 1, Lib:m('x'))\n";
+        let sapp = "local ok = exports.lib:buy({ item = 'water', amount = 'two' }, 'snack')\nlocal s = exports.lib:open(1)\nprint(ok, s, exports.lib:cfg(), exports.lib:nope(), exports.dyn:anything())\nTriggerEvent('lib:buy', 'water', 'two')\nTriggerEvent('lib:buy', 'water')\n";
         let capp = "local s = exports.lib:open('x')\nlocal ok = exports.lib:buy({ item = 'a' }, 'food')\nprint(s, ok)\n";
         for root in [&src, &meta] {
             write(root, "lib/fxmanifest.lua", lib_manifest);
             write(root, "lib/open/use.lua", open);
             write(root, "sapp/fxmanifest.lua", "server_script 'main.lua'\ndependency 'lib'\n");
+            write(root, "dyn/fxmanifest.lua", "server_script 'main.lua'\n");
             write(root, "sapp/main.lua", sapp);
             write(root, "capp/fxmanifest.lua", "client_script 'main.lua'\ndependency 'lib'\n");
             write(root, "capp/main.lua", capp);
         }
         write(&src, "lib/server/main.tlua", server);
         write(&src, "lib/client/main.tlua", client);
+        // Export names it computes: the list is not known in full.
+        write(&src, "dyn/main.tlua", "for _, n in ipairs({ 'a' }) do\n    exports(n, function(): integer return 1 end)\nend\n");
         let ws = Workspace::scan(std::slice::from_ref(&src));
         let files = crate::tlua_meta::meta_files(&ws, &src.join("lib"));
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["types/client/main.d.lua", "types/server/main.d.lua"], "{files:#?}");
+        let dyn_files = crate::tlua_meta::meta_files(&ws, &src.join("dyn"));
+        assert_eq!(dyn_files.len(), 1, "{dyn_files:#?}");
         // The copy: escrowed builds, the meta files, no sources.
         write(&meta, "lib/server/main.lua", "FXAP\u{1}\u{2}");
         write(&meta, "lib/client/main.lua", "FXAP\u{1}\u{2}");
+        write(&meta, "dyn/main.lua", "FXAP\u{1}\u{2}");
+        write(&meta, &format!("dyn/{}", dyn_files[0].name), &dyn_files[0].text);
+        // A file of the same name the tool did not write is read on its own.
+        write(&src, "lib/types/other.d.lua", "---@meta\nOtherLib = {}\n");
+        write(&src, "lib/other.lua", "print(1)\n");
         for f in &files {
             write(&meta, &format!("lib/{}", f.name), &f.text);
             // Next to the sources they are skipped: nothing counts twice.

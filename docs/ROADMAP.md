@@ -1001,9 +1001,16 @@ Everything left, in order; each line is done only with the check it names.
   `tlua_meta_files_stand_for_the_sources` (sources against an escrowed
   copy with only the meta files: the same diagnostics in a server and a
   client user and the resource's own open file, the same export types, a
-  meta file written again read again), and the same by hand with the CLI.
-  Trial scripts: `check` identical to 3d33c24.
-- [ ] Open gaps G2, G3, G5, G6, G8, G9 below, each with its probe.
+  meta file written again read again; untyped, function-valued and
+  conditional globals, a method, a table export, a computed export name, a
+  `declare event`; a `types/*.d.lua` the tool did not write is read on its
+  own), LSP test `escrowed_script_read_as_its_meta_file` (definition lands in
+  the meta file, a rename edits neither file), and the same by hand with
+  the CLI (`escrow_ignore` note, a manifest that loads `types/` refused).
+  On the final build: A-E default / `--strict` 0 differences, editor gate
+  88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
+  3d33c24 (16 lines, all theirs).
+- [ ] Open gaps G2, G3, G5, G8, G9 below, each with its probe.
 
 ## Open gaps
 
@@ -1029,11 +1036,6 @@ Everything left, in order; each line is done only with the check it names.
   a line parses `as` as a name, so no type names are offered until one is
   typed. Found 2026-12-12.
 
-- G6. `selection::token_at` gives no token next to an empty node (`function
-  f(): end`, the empty block after the `:`), and rowan's `prev_token` stops
-  there too; `doc_complete::inline_type` walks back by offset. Other callers
-  of `token_at` may miss a position there. Found 2026-12-12.
-
 - G8. A field written in one branch keeps that value's type after another branch
   writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
   tonumber(d.v) f(d.v) end` with `---@param d any` reports `true|number`
@@ -1050,6 +1052,17 @@ Everything left, in order; each line is done only with the check it names.
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
 These describe finished checks and what they leave out on purpose.
+
+- G6 (fixed 2026-12-13). `token_at` gives a token at every offset, next to
+  an empty node too (test `a_token_at_every_offset`); rowan's `prev_token` /
+  `next_token` stop at an empty node (`function f(): end`, `else end`), so
+  `cfx_lua_syntax::prev_token` / `next_token` step over it and every caller
+  uses them; `doc_complete::inline_type` no longer walks back by offset.
+  Rowan's `first_token` / `last_token` also stop at an empty first or last
+  child: measured over D and its migrated copy, in files without syntax
+  errors that is only an `else` / `elseif` clause's last token and a file's
+  first token when it starts with comments, which no caller asks for;
+  `cfx_lua_syntax::first_token` / `last_token` give them when needed.
 
 - G4 (fixed 2026-12-13). In a large file `undefined-field` stopped where the
   flow budget ran out (`FLOW_BUDGET`, shared by the file's field reads): a

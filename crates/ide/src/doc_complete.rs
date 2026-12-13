@@ -326,11 +326,9 @@ fn inline_type(root: &SyntaxNode, text: &str, offset: TextSize, cx: FileCtx) -> 
     {
         TextRange::new(name.text_range().start(), offset)
     } else {
-        // By offset: `prev_token` stops at an empty node (the body of `): end`).
         let mut prev = Some(tok);
         while let Some(t) = prev.as_ref().filter(|t| t.kind().is_trivia()) {
-            let start = t.text_range().start();
-            prev = (start > TextSize::from(0)).then(|| root.token_at_offset(start).left_biased()).flatten();
+            prev = cfx_lua_syntax::prev_token(t);
         }
         let prev = prev?;
         let in_type = |k| {
