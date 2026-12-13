@@ -3374,11 +3374,11 @@ Fields.number('z')
         // A field's type: a `---@type` above it, one after it on its line
         // (after the comma, or before the `}`), a cast; on a global table and
         // a local one, read in the same file and in another.
-        let fields = "    ---@type table<integer, Rec>\n    lead = {},\n    trail = {}, ---@type table<integer, Rec>\n    cast = {} --[[@as table<integer, Rec>]],\n    last = {} ---@type table<integer, Rec>\n";
+        let fields = "    ---@type table<integer, Rec>\n    lead = {},\n    trail = {}, ---@type table<integer, Rec> every record (carried or not)\n    cast = {} --[[@as table<integer, Rec>]],\n    last = {} ---@type table<integer, Rec> the rest: few\n";
         let a = format!(
             "---@class Rec\n---@field id integer\n\nG = {{\n{fields}}}\nlocal L = {{\n{fields}}}\n\n---@type string\nlocal g1 = G.lead[1].id\n---@type string\nlocal g2 = G.trail[1].id\n---@type string\nlocal g3 = G.cast[1].id\n---@type string\nlocal g4 = G.last[1].id\n---@type string\nlocal l1 = L.lead[1].id\n---@type string\nlocal l2 = L.trail[1].id\n---@type string\nlocal l3 = L.cast[1].id\n---@type string\nlocal l4 = L.last[1].id\nprint(g1, g2, g3, g4, l1, l2, l3, l4)\n"
         );
-        write(&root, "app/a.lua", &a);
+        write(&root, "app/a.lua", &(a.clone() + "W = { inner = 1 } --[[@as table]]\n"));
         let b = "---@type string\nlocal o1 = G.lead[1].id\n---@type string\nlocal o2 = G.trail[1].id\n---@type string\nlocal o3 = G.cast[1].id\n---@type string\nlocal o4 = G.last[1].id\nprint(o1, o2, o3, o4)\n";
         write(&root, "app/b.lua", b);
         let c = "T = {\n    cast = {} as table<integer, Rec>,\n    plain = {},\n}\nlocal t1: string = T.cast[1].id\nprint(t1)\n";
@@ -3394,11 +3394,14 @@ Fields.number('z')
             let config = config.for_file(&p, text);
             lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| text[l.range].split(':').next().unwrap_or_default().to_string()).collect()
         };
-        assert_eq!(mismatched("a.lua", &a), ["g1", "g2", "g3", "g4", "l1", "l2", "l3", "l4"]);
+        assert_eq!(mismatched("a.lua", &(a.clone() + "W = { inner = 1 } --[[@as table]]\n")), ["g1", "g2", "g3", "g4", "l1", "l2", "l3", "l4"]);
         assert_eq!(mismatched("b.lua", b), ["o1", "o2", "o3", "o4"]);
         assert_eq!(mismatched("c.tlua", c), ["t1"]);
         // `plain` has no declared type: nothing to check.
         assert_eq!(mismatched("d.tlua", d), ["t2"]);
+        // A cast that says less than the value keeps the table's fields.
+        let members = ws.api_members(&root.join("app/b.lua"), None, &crate::api::Ref::Global("W".into()), &[]);
+        assert!(members.iter().any(|m| m.name == "inner"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

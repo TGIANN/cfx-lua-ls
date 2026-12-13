@@ -587,6 +587,8 @@ struct ShapeEntry {
     class: Option<String>,
     /// Typed by a `---@field`.
     declared: bool,
+    /// Values whose field's own `---@type` gives the type: shown, not typed.
+    typed_values: Vec<SyntaxNode>,
 }
 
 #[derive(Default)]
@@ -627,7 +629,8 @@ impl Shape {
             }
             types.retain(|t| !is(t, "unknown") || false);
             let ty = if types.is_empty() { unknown() } else { union(types) };
-            let literal = crate::consts::literals_shown(&inf.root, inf.names, inf.text, &e.values);
+            let shown: Vec<SyntaxNode> = e.values.iter().chain(&e.typed_values).cloned().collect();
+            let literal = crate::consts::literals_shown(&inf.root, inf.names, inf.text, &shown);
             // `T?` shows as an optional key (`f?: file*`).
             let (ty, optional) = match ty {
                 T::Optional(i) => (*i, true),
@@ -1331,7 +1334,9 @@ impl<'a> FileTypes<'a> {
             if f.kind() != FIELD_POS
                 && let Some(t) = field_doc_type(self.inf.text, &f)
             {
-                shape.entry(key).types.push(t);
+                let entry = shape.entry(key);
+                entry.types.push(t);
+                entry.typed_values.extend(value);
             } else if let Some(v) = value {
                 shape.entry(key).values.push(v);
             }

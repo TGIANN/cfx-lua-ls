@@ -1412,11 +1412,11 @@ mod tests {
     /// on its line, not its value's type.
     #[test]
     fn table_hover_shows_field_doc_types() {
-        let (t, o) = at("local s$ = {\n    ---@type string[]\n    a = {},\n    b = {}, ---@type table<integer, boolean>\n    c = {},\n}\n");
+        let (t, o) = at("local s$ = {\n    ---@type string[]\n    a = {},\n    b = {}, ---@type table<integer, boolean>\n    c = {},\n    d = 'x', ---@type string the name\n}\n");
         let p = parse(&t);
         let n = names(&p, &t);
         let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
-        assert!(h.contains("a: string[]") && h.contains("b: table<integer, boolean>") && h.contains("c: table"), "{h}");
+        assert!(h.contains("a: string[]") && h.contains("b: table<integer, boolean>") && h.contains("c: table") && h.contains("d: string = "), "{h}");
     }
 
     #[test]

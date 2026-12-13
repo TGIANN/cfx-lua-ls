@@ -838,12 +838,13 @@ impl Builder<'_> {
         if depth > MAX_DEPTH {
             return Ref::Unknown;
         }
-        // `v --[[@as T]]`, `.tlua` `v as T`: the type it is given.
-        if let Some(t) = crate::types::cast_after(e) {
+        // `v --[[@as T]]`, `.tlua` `v as T`: the type it is given, unless that
+        // says less than the value (`as table`, `as any`), as for `---@type`.
+        if let Some(t) = crate::types::cast_after(e).filter(strong_type) {
             return Ref::Doc(t);
         }
         match e.kind() {
-            CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
+            CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))).filter(strong_type) {
                 Some(t) => Ref::Doc(t),
                 None => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             },
