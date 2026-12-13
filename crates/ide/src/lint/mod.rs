@@ -499,6 +499,8 @@ pub struct Context<'a> {
     pub calls: &'a [(String, Vec<crate::luacats::FunType>)],
     /// The types other files declare for the globals the file uses.
     pub globals: &'a [(String, crate::luacats::DocType)],
+    /// The global field paths of `globals` a `---@type` or a cast declares.
+    pub declared_fields: &'a [String],
     /// `.tlua` imports: each imported local's type, by the start of its name.
     pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
     /// The workspace's `.tlua` `declare` statements.
@@ -532,6 +534,7 @@ impl Default for Context<'_> {
             classes: &[],
             calls: &[],
             globals: &[],
+            declared_fields: &[],
             imports: &[],
             declared: &DECLARED,
             config: CONFIG.get_or_init(LintConfig::default),
@@ -628,7 +631,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_imports(self.ctx.imports).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_imports(self.ctx.imports).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 

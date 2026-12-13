@@ -1976,10 +1976,10 @@ impl Workspace {
                     continue;
                 }
                 for (d, dcx) in q.defs(a, false) {
-                    // Its own `---@type`, not a documented value it is given
-                    // (`G = param`), which leaves out its other writes.
+                    // Its own `---@type` or cast, not a documented value it is
+                    // given (`G = param`), which leaves out its other writes.
                     let Ref::Doc(t) = &d.value else { continue };
-                    if !d.doc.lines().any(|l| l.trim_start().starts_with("@type")) {
+                    if !d.cast && !d.doc.lines().any(|l| l.trim_start().starts_with("@type")) {
                         continue;
                     }
                     if dcx.file == k || types.contains(t) {
@@ -2007,10 +2007,12 @@ impl Workspace {
     /// own (`written_type`): those types, keyed by the path as the file writes
     /// it. A field any write gives another value (a parameter, a table) stays
     /// unknown.
-    pub(crate) fn ext_global_fields(&self, path: &Path, overlay: &api::FileApi, reads: &[String]) -> Vec<(String, DocType)> {
+    /// The second list: the paths whose type a `---@type` or a cast declares.
+    pub(crate) fn ext_global_fields(&self, path: &Path, overlay: &api::FileApi, reads: &[String]) -> (Vec<(String, DocType)>, Vec<String>) {
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let mut out = Vec::new();
+        let mut declared_paths = Vec::new();
         'read: for read in reads {
             q.budget.set(BUDGET);
             let mut parts = read.split('.');
@@ -2019,6 +2021,7 @@ impl Workspace {
             let mut vals = Vec::new();
             q.resolve(&r, &cx, &mut vals);
             let mut types: Vec<DocType> = Vec::new();
+            let mut all_declared = true;
             for v in &vals {
                 let Val::Anchor(a) = v else { continue 'read };
                 // Through each table the path passes (`Other.s.deep` in `Other = { s = { deep = true } }`).
@@ -2035,7 +2038,7 @@ impl Workspace {
                 let defs: Vec<&Def> = anchors.iter().flat_map(|a| q.defs(a, false)).map(|(d, _)| d).collect();
                 // A field declared with `---@type` is that type, whatever is
                 // written to it later (as in LuaLS).
-                let declared: Vec<DocType> = defs.iter().filter_map(|d| declared_type(d)).collect();
+                let declared: Vec<DocType> = defs.iter().filter_map(|d| declared_type(d).or_else(|| cast_type(d))).collect();
                 if !declared.is_empty() {
                     for t in declared {
                         if !types.contains(&t) {
@@ -2044,6 +2047,7 @@ impl Workspace {
                     }
                     continue;
                 }
+                all_declared = false;
                 for d in defs {
                     let Some(t) = written_type(d) else { continue 'read };
                     if !types.contains(&t) {
@@ -2055,13 +2059,16 @@ impl Workspace {
             if types.iter().any(|t| matches!(t, DocType::Name(n) if n == "number")) {
                 types.retain(|t| !matches!(t, DocType::Name(n) if n == "integer"));
             }
+            if !types.is_empty() && all_declared {
+                declared_paths.push(read.clone());
+            }
             match types.len() {
                 0 => {}
                 1 => out.push((read.clone(), types.remove(0))),
                 _ => out.push((read.clone(), DocType::Union(types))),
             }
         }
-        out
+        (out, declared_paths)
     }
 
     pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
@@ -4546,6 +4553,14 @@ fn declared_type(d: &Def) -> Option<DocType> {
         crate::luacats::Tag::Type { tys } => tys.into_iter().next(),
         _ => None,
     })
+}
+
+/// A field written as a cast (`a = {} as T`): the type it declares.
+fn cast_type(d: &Def) -> Option<DocType> {
+    match &d.value {
+        Ref::Doc(t) if d.cast => Some(t.clone()),
+        _ => None,
+    }
 }
 
 /// The type a write gives its field: a literal (`15.0`, `'Shop'`), a

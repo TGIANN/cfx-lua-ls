@@ -255,6 +255,9 @@ struct Infer<'a> {
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
+    /// The field paths of `ext_globals` a `---@type` or a cast declares
+    /// (`Config.mode`), not a written value's type.
+    declared_fields: std::collections::HashSet<String>,
     /// `.tlua` imports: the type of each imported local, by the start of its
     /// name, from the module that exports it (`with_imports`).
     ext_imports: HashMap<TextSize, T>,
@@ -833,6 +836,12 @@ impl<'a> FileTypes<'a> {
     /// Types other files declare for globals (see `Infer::ext_globals`).
     pub(crate) fn with_globals(mut self, ext: &[(String, T)]) -> FileTypes<'a> {
         self.inf.ext_globals.extend(ext.iter().cloned());
+        self
+    }
+
+    /// See `Infer::declared_fields`.
+    pub(crate) fn with_declared_fields(mut self, paths: &[String]) -> FileTypes<'a> {
+        self.inf.declared_fields.extend(paths.iter().cloned());
         self
     }
 
@@ -2372,8 +2381,10 @@ impl<'a> FileTypes<'a> {
             // The object's type where it is written (LuaLS's view there: `x = x or {}`
             // makes it `C|table`, which takes any field).
             let t = match (object, inf.ref_at(o.text_range()).map(|r| r.target)) {
-                (Some(e), Some(Target::Decl(_))) => inf.expr_type(e),
+                (Some(e), Some(Target::Decl(_) | Target::Global)) => inf.expr_type(e),
                 (None, Some(Target::Decl(d))) => inf.decl_type(d),
+                // `function G.f()` on a global `---@type C` (or a cast) gives.
+                (None, Some(Target::Global)) => inf.global_type(o.text()),
                 _ => continue,
             };
             let t = match non_nil(t) {
@@ -3553,10 +3564,27 @@ impl<'a> FileTypes<'a> {
                 !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d))
             }
             INDEX_EXPR => {
-                let (Some(object), Some(field)) = (e.first_child(), crate::lint::field_name(e)) else { return false };
+                let Some(object) = e.first_child() else { return false };
+                // `t[k]` of a `table<K, V>`, `V[]` or `{ [K]: V }` a doc gives.
+                let Some(field) = crate::lint::field_name(e) else {
+                    return table_like(&non_nil(inf.expr_type(&object))) && self.doc_typed_value(&object);
+                };
                 // `Player(src).state.job` with `declare state player.job: T`.
                 if let Some(bag) = crate::api::state_family(inf.text, &object)
                     && inf.decl_states.contains_key(&(bag.to_string(), field.text().to_string()))
+                {
+                    return true;
+                }
+                // A global table's field a `---@type` or a cast declares.
+                if global_field_path(inf.text, inf.names, e).is_some_and(|p| inf.declared_fields.contains(&p)) {
+                    return true;
+                }
+                // A constructor field with its own `---@type` or a cast.
+                if let Some(ctor) = inf.constructor(&object)
+                    && ctor.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
+                        f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field.text())
+                            && (field_doc_type(inf.text, &f).is_some() || f.children().last().is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some()))
+                    })
                 {
                     return true;
                 }
@@ -4881,7 +4909,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),

@@ -169,6 +169,29 @@ to be declared, and so is any field the interface lacks: an interface is
 closed in every file of the resource, not only its own. `---@class` above
 `local Shop = {}` keeps working for code that prefers it.
 
+A global state table takes an interface the same way, and that is the form
+to prefer over typing its fields one by one (decided 2026-12-14):
+
+```lua
+interface ClientState {
+    records: table<integer, Record>, -- every record
+    spawned: table<integer, Record>,
+}
+
+client = { records = {}, spawned = {} } as ClientState
+```
+
+The cast is the global's type in every file of the resource, as a `---@type
+ClientState` above it is (TypeScript's `const client = {...} as ClientState`):
+its reads are checked there (`client.recrods` is `undefined-field`, a wrong
+`client.records[id]` is `assign-type-mismatch`), and a field or method another
+file adds (`client.extra = 1`, `function client.f() end`) is `inject-field`.
+As in TypeScript, `as` does not ask for every member; a `---@type` comment
+above the global does (`missing-fields`). A field typed alone, with a
+`---@type` above it or after it on its line (`records = {}, ---@type T`) or a
+cast (`records = {} as T`), is checked too, read directly or through an
+index, but the table around it stays open.
+
 ## Grammar notes
 
 The type grammar moves out of comments and into the CfxLua parser, which

@@ -66,6 +66,9 @@ pub struct Def {
     pub offset: u32,
     /// The comment lines above the statement, dashes removed.
     pub doc: String,
+    /// The value is a cast (`G = {...} as T`, `--[[@as T]]`): its type is
+    /// declared, as a `---@type` declares it.
+    pub cast: bool,
 }
 
 /// A function that registers an export under its first parameter with its
@@ -533,6 +536,16 @@ pub(crate) fn leading_doc(text: &str, owner: TextRange) -> String {
         .join("\n")
 }
 
+/// The type a cast gives a value (`v --[[@as T]]`, `.tlua` `v as T`), unless
+/// it says less than the value (`as table`, `as any`), as for `---@type`.
+fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
+    let t = match e.kind() {
+        CAST_EXPR => e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
+        _ => crate::types::cast_after(e),
+    };
+    t.filter(strong_type)
+}
+
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {
     (t.kind() == STRING).then(|| crate::util::unquote(&text[t.text_range()]).map(str::to_string)).flatten()
 }
@@ -838,16 +851,11 @@ impl Builder<'_> {
         if depth > MAX_DEPTH {
             return Ref::Unknown;
         }
-        // `v --[[@as T]]`, `.tlua` `v as T`: the type it is given, unless that
-        // says less than the value (`as table`, `as any`), as for `---@type`.
-        if let Some(t) = crate::types::cast_after(e).filter(strong_type) {
+        if let Some(t) = cast_type(e) {
             return Ref::Doc(t);
         }
         match e.kind() {
-            CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))).filter(strong_type) {
-                Some(t) => Ref::Doc(t),
-                None => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
-            },
+            CAST_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
                 match name_target(self.names, t.text_range()) {
@@ -909,6 +917,7 @@ impl Builder<'_> {
                         }
                         _ => continue,
                     };
+                    let cast = value.as_ref().and_then(cast_type).is_some();
                     let value = match value {
                         Some(v) if !(data && v.kind() == TABLE_EXPR) => self.reference(&v, depth + 1),
                         _ => Ref::Unknown,
@@ -921,7 +930,7 @@ impl Builder<'_> {
                         }
                         doc.push_str(self.text[t.text_range()].trim_start_matches('-').trim());
                     }
-                    self.api.defs.push(Def { owner: Owner::Table(i), path: vec![name], value, offset: u32::from(at), doc });
+                    self.api.defs.push(Def { owner: Owner::Table(i), path: vec![name], value, offset: u32::from(at), doc, cast });
                 }
                 Ref::Table(i)
             }
@@ -990,7 +999,7 @@ impl Builder<'_> {
         }
     }
 
-    fn def(&mut self, owner: Owner, path: Vec<String>, value: Ref, offset: u32, stat: &SyntaxNode) {
+    fn def(&mut self, owner: Owner, path: Vec<String>, value: Ref, offset: u32, stat: &SyntaxNode, cast: bool) {
         if let Owner::Local(d) = owner
             && ((!self.top.contains(&d) && !self.bound.contains_key(&d)) || (path.is_empty() && mentions(&value, d)))
         {
@@ -999,7 +1008,7 @@ impl Builder<'_> {
             return;
         }
         let doc = leading_doc(self.text, stat.text_range());
-        self.api.defs.push(Def { owner, path, value, offset, doc });
+        self.api.defs.push(Def { owner, path, value, offset, doc, cast });
     }
 
     fn stat(&mut self, n: &SyntaxNode) {
@@ -1032,14 +1041,14 @@ impl Builder<'_> {
                         self.inner.entry(d).or_insert_with(|| value.clone());
                     }
                     if value != Ref::Unknown {
-                        self.def(Owner::Local(d), Vec::new(), value, u32::from(t.text_range().start()), n);
+                        self.def(Owner::Local(d), Vec::new(), value, u32::from(t.text_range().start()), n, false);
                     }
                 }
                 // `---@type A` over `local t` with no value: the type is its value.
                 for t in locals.iter().skip(values.len()) {
                     let Some(&d) = self.decls.get(&t.text_range().start()) else { continue };
                     if let Some(ty) = self.typed.get(&d).cloned() {
-                        self.def(Owner::Local(d), Vec::new(), Ref::Doc(ty), u32::from(t.text_range().start()), n);
+                        self.def(Owner::Local(d), Vec::new(), Ref::Doc(ty), u32::from(t.text_range().start()), n, false);
                     }
                 }
             }
@@ -1059,7 +1068,7 @@ impl Builder<'_> {
                     return;
                 }
                 self.inner.entry(d).or_insert_with(|| value.clone());
-                self.def(Owner::Local(d), Vec::new(), value, u32::from(vars[1].text_range().start()), n);
+                self.def(Owner::Local(d), Vec::new(), value, u32::from(vars[1].text_range().start()), n, false);
             }
             LOCAL_FUNCTION_STAT => {
                 let Some(t) = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME) else { return };
@@ -1073,7 +1082,7 @@ impl Builder<'_> {
                 if !self.top.contains(&d) {
                     self.inner.entry(d).or_insert(Ref::Func(f));
                 }
-                self.def(Owner::Local(d), Vec::new(), Ref::Func(f), u32::from(t.text_range().start()), n);
+                self.def(Owner::Local(d), Vec::new(), Ref::Func(f), u32::from(t.text_range().start()), n, false);
             }
             FUNCTION_STAT => {
                 let (Some(name), Some(body)) = (n.children().find(|c| c.kind() == FUNC_NAME), n.children().find(|c| c.kind() == FUNC_BODY))
@@ -1092,7 +1101,7 @@ impl Builder<'_> {
                 let tags = self.stat_tags(n);
                 self.func_tags(f, &tags);
                 let (owner, path) = env_global(owner, parts[1..].iter().map(|t| t.text().to_string()).collect());
-                self.def(owner, path, Ref::Func(f), u32::from(last.text_range().start()), n);
+                self.def(owner, path, Ref::Func(f), u32::from(last.text_range().start()), n, false);
             }
             GLOBAL_STAT => {
                 // Lua 5.5 `global x, y = a, b`: a global assignment; `---@type`
@@ -1123,7 +1132,7 @@ impl Builder<'_> {
                         }
                     }
                     if value != Ref::Unknown {
-                        self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n);
+                        self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n, false);
                     }
                 }
             }
@@ -1167,7 +1176,8 @@ impl Builder<'_> {
                         Owner::Local(d) if !path.is_empty() => self.self_owner(*d).unwrap_or(owner),
                         _ => owner,
                     };
-                    self.def(owner, path, value, offset, n);
+                    let cast = i == 0 && values.first().and_then(cast_type).is_some();
+                    self.def(owner, path, value, offset, n, cast);
                 }
             }
             RETURN_STAT => {
@@ -1388,7 +1398,7 @@ impl Builder<'_> {
                         // parameter's type is its value there.
                         if self.top.contains(&d) {
                             let offset = u32::from(self.names.decls[d as usize].range.start());
-                            self.api.defs.push(Def { owner: Owner::Local(d), path: Vec::new(), value: Ref::Doc(ty.clone()), offset, doc: String::new() });
+                            self.api.defs.push(Def { owner: Owner::Local(d), path: Vec::new(), value: Ref::Doc(ty.clone()), offset, doc: String::new(), cast: false });
                         }
                     }
                     types[i] = Some(if *optional { DocType::Optional(Box::new(open(ty))) } else { open(ty) });
