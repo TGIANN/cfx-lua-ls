@@ -1033,7 +1033,9 @@ These describe finished checks and what they leave out on purpose.
   in the sibling pairing (it returns nothing: `local name, key = f()`, `if
   not name then return end` leaves `key` set). Default mode: no line changes
   on A to E (D loses 14 in `.claude`, see Design decisions). Strict: 322
-  lines go (254 `no-unknown`, 50 `param-type-mismatch`, 16 `need-check-nil`),
+  lines go (254 `no-unknown`, 50 `param-type-mismatch`, 16 `need-check-nil`,
+  1 `cast-local-type`, 1 `undefined-field`; D counted on one source, both
+  binaries),
   20 come: 14 `no-unknown` where a narrowed nil leaves no value (LuaLS's),
   6 `need-check-nil` behind `tonumber` / `number|false|nil` values that were
   unknown before (ox_lib cron `day`, rcore `baseCost`). Two other changes
@@ -1157,14 +1159,20 @@ These describe finished checks and what they leave out on purpose.
   locals one call gives values to; `tgiann-hold-hands` `armPose.lua:54:32`,
   `need_check_nil_on_each_local_of_a_list`). Corpus A's sources are not read
   (owner rule), so its lines are checked from our output alone (2026-12-13):
-  the 13 new default `inject-field` lines are 2 of `prp-bridge` (the same
-  lines in B, read there) and 11 `VehicleProperties` fields of
-  `qbx_core`'s bridge, a class of ox_lib (read in D) that declares none of
-  them, which a probe built from the message gives in LuaLS too, column for
-  column. 13 of A's 57 `inject-field` / `need-check-nil` lines have the same
-  file, code and message in B to E; 88 of `prp-horde`'s 97 strict lines are
-  `fivem/backtick-hash`, which the text proves. The rest stand on the rules
-  the per-resource LuaLS runs above check; A is not ours to change. Under `cfx.strict` D gets 26 more: constructor fields
+  its 15 default `inject-field` lines are 2 of `prp-bridge` (the same
+  lines in B, read there), 12 `VehicleProperties` fields in `qbx_core`'s
+  bridge, a class of ox_lib (read in D) that declares none of them, and 1
+  `steam` on Qbox's `PlayerEntity`, whose class is not read. Both are the
+  same rule, a field set on a reference to a declared class, which a probe
+  built from the message gives in LuaLS too, column for column. 13 of A's
+  57 `inject-field` / `need-check-nil` lines have the same file, code and
+  message in B to E; 88 of `prp-horde`'s 97 strict lines are
+  `fivem/backtick-hash`, which the text proves. Six `need-check-nil` lines
+  are in two of our own scripts (`tgiann-ambulance` `condom` and `teeth`,
+  `tgiann-npc-core` `queue`) whose only copy is in A: B and C hold older
+  copies without those files, D and E none, and A is not edited from here
+  (owner rule, 2026-12-11). The rest stand on the rules the per-resource
+  LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
   no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
   gives `key`, `kind`, `qty`, `ref`), which any write of the same name
   anywhere used to hide; two strict `nil` to `ItemInfo` lines went, both
