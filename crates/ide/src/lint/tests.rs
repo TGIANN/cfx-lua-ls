@@ -2122,6 +2122,72 @@ print(r, p)
 }
 
 #[test]
+fn sibling_set_after_assert_error_and_a_rerun_loop() {
+    // `f` falls off its end (both nil) or gives both: wherever `name` is
+    // set, `key` is too. Only the use after a test that lets both through
+    // is reported.
+    let src = "---@return string|nil name, string|nil key
+local function f(a)
+    if a then return 'p', 'k' end
+end
+local function g1(a)
+    local name, key = f(a)
+    assert(name)
+    print(key:upper())
+end
+local function g3(a)
+    local name, key = f(a)
+    if not name then error('x') end
+    print(key:upper())
+end
+local function g4(a)
+    local name, key = f(a)
+    if name then print('has') end
+    print(key:len())
+end
+local function g6(a)
+    local name, key = f(a)
+    while not name do name, key = f(a) end
+    print(key:upper())
+end
+print(g1, g3, g4, g6)
+";
+    for strict in [false, true] {
+        let config = crate::lint::LintConfig { strict, ..Default::default() };
+        let f = run(src, &Context { config: &config, ..Context::default() });
+        assert_eq!(only(&f, "need-check-nil"), vec!["key".to_string()], "strict {strict}: {f:?}");
+    }
+}
+
+#[test]
+fn arithmetic_types_as_luals_gives_them() {
+    // The type each operand mix gives, read from the mismatch message as
+    // LuaLS 3.19.2 prints it; `None`: unknown, no report.
+    let cases: &[(&str, &str, Option<&str>)] = &[
+        ("integer|number", "+ 1", Some("number")),
+        ("integer?", "+ 1", Some("integer")),
+        ("integer?", "+ 2.0", Some("number")),
+        ("integer|string", "* 1", Some("integer")),
+        ("number?", "// 1", Some("integer")),
+        ("integer", "// 2.0", Some("integer")),
+        ("integer|number", "/ 1", Some("number")),
+        ("1|2", "+ 1", None),
+        ("1", "+ 1", None),
+        ("1.5|2", "// 1", None),
+    ];
+    for (ty, op, want) in cases {
+        let src = format!("---@param b boolean\nlocal function needBool(b) end\n---@type {ty}\nlocal v\nneedBool(v {op})\n");
+        let p = parse(&src);
+        let n = names(&p, &src);
+        let got: Vec<String> = lint(&p, &src, &n, &Context::default()).into_iter().filter(|d| d.code == "param-type-mismatch").map(|d| d.message).collect();
+        match want {
+            Some(w) => assert!(got.len() == 1 && got[0].contains(&format!("Cannot assign `{w}`")), "{ty} {op}: {got:?}"),
+            None => assert!(got.is_empty(), "{ty} {op}: {got:?}"),
+        }
+    }
+}
+
+#[test]
 fn strict_pcall_ok_tested_in_an_or_chain() {
     // `not ok or not res or res.x`: past `not ok`, `res` is what the function
     // returns, not the error text.

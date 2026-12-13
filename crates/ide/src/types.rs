@@ -212,12 +212,19 @@ fn numeric(t: &T) -> Option<bool> {
     }
 }
 
-/// `numeric` over the members (LuaLS's `hasType`): an integer member makes
-/// it integer, else a number member makes it number (`integer|number`,
-/// `integer?` count).
+/// An operand of arithmetic, as LuaLS's `hasType` reads its trimmed view: a
+/// `number` member makes it number (`integer|number` trims to `number`), else
+/// an `integer` member integer (`integer?`). A literal type (`---@type 1`,
+/// `1|2`) is no named type there: neither (the code's `1` is typed `integer`).
 fn numeric_member(t: &T) -> Option<bool> {
-    let ms: Vec<Option<bool>> = members_of(t).iter().map(numeric).collect();
-    if ms.contains(&Some(true)) { Some(true) } else if ms.contains(&Some(false)) { Some(false) } else { None }
+    let ms = members_of(t);
+    if ms.iter().any(|m| matches!(m, T::Name(n) if n == "number")) {
+        Some(false)
+    } else if ms.iter().any(|m| matches!(m, T::Name(n) if n == "integer")) {
+        Some(true)
+    } else {
+        None
+    }
 }
 
 /// The type of a column of a table (lower case), given the table and column.
@@ -6321,10 +6328,17 @@ impl<'a> Infer<'a> {
                 let simple = !s.children().any(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE));
                 // `else` without writes to it: after the `if`, only the else ran.
                 let plain_else = !s.children().any(|c| c.kind() == ELSEIF_CLAUSE) && writes.is_empty();
-                // `if type(x) ~= 'string' then return end`: a string after it.
+                // The branch never falls through: it returns, breaks, or stops
+                // the script (`error()`).
+                let then_leaves = then.children().last().is_some_and(|l| {
+                    matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
+                        || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+                });
+                // `if type(x) ~= 'string' then return end`: a string after it
+                // (`if not name then error() end`: `key` of `local name, key = f()`).
                 if simple
                     && writes.is_empty()
-                    && then.children().last().is_some_and(|l| matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT))
+                    && then_leaves
                     && let Some(f) = self.type_effect(&cond, d, false)
                 {
                     return Some(f);
@@ -6332,7 +6346,7 @@ impl<'a> Infer<'a> {
                 // `if sh.kind == 'circle' then return end`: not the circle after it.
                 if simple
                     && writes.is_empty()
-                    && then.children().last().is_some_and(|l| matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT))
+                    && then_leaves
                     && let Some(f) = self.field_effect(&cond, d, false)
                 {
                     return Some(f);
@@ -6441,6 +6455,10 @@ impl<'a> Infer<'a> {
                     if self.checks(&a, d) == Some(true) {
                         return Some(self.guard(&a, d));
                     }
+                    // `assert(name)`: `key` of `local name, key = f()` too.
+                    if let Some(f) = self.type_effect(&a, d, true) {
+                        return Some(f);
+                    }
                 }
                 None
             }
@@ -6452,6 +6470,17 @@ impl<'a> Infer<'a> {
                     && writes.iter().all(|w| value_of(w).is_some_and(|v| is(&v, "nil"))) =>
             {
                 Some(self.guard(&s.first_child()?, d))
+            }
+            // `while not name do name, key = f() end` after `local name, key =
+            // f()`: the loop only runs the declaration's call again, so when it
+            // ends the pairing holds as after the declaration.
+            WHILE_STAT
+                if !s.descendants().any(|n| n.kind() == BREAK_STAT)
+                    && !writes.is_empty()
+                    && self.reruns_declaration(s, d, &writes)
+                    && let Some(f) = s.first_child().and_then(|c| self.type_effect(&c, d, false)) =>
+            {
+                Some(Effect::Then(vec![Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()), f]))
             }
             // `while not x do x = f() end`, `repeat x = f() until x`: what the
             // loop writes, then set (no `break`, every value written known).
@@ -8191,9 +8220,15 @@ impl<'a> Infer<'a> {
                 let ok = |t: &T| is(t, "string") || numeric(t).is_some();
                 if ok(&self.expr_type(&l)) && ok(&self.expr_type(&r)) { name("string") } else { unknown() }
             }
-            PLUS | MINUS | STAR | PERCENT | SLASH2 => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
+            PLUS | MINUS | STAR | PERCENT => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
                 (Some(true), Some(true)) => name("integer"),
                 (Some(_), Some(_)) => name("number"),
+                _ => unknown(),
+            },
+            // LuaLS: floor division of two numbers is an integer (`7 // 2.0`
+            // too, though Lua gives `3.0`).
+            SLASH2 => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
+                (Some(_), Some(_)) => name("integer"),
                 _ => unknown(),
             },
             SLASH | CARET => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
@@ -8733,6 +8768,30 @@ impl<'a> Infer<'a> {
                 _ => owner,
             };
         }
+    }
+
+    /// Whether every write of `d` in `stat` is the declaration of `d` again:
+    /// `name, key = f(a)` for `local name, key = f(a)` (the same names, one
+    /// call of the same text).
+    fn reruns_declaration(&self, stat: &SyntaxNode, d: usize, writes: &[&crate::names::NameRef]) -> bool {
+        let Some(decl) = self.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
+        let text = |n: &SyntaxNode| self.text[n.text_range()].split_whitespace().collect::<String>();
+        let names: Vec<String> = decl.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| text(&c)).collect();
+        let Some(call) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|c| matches!(c.kind(), CALL_EXPR | METHOD_CALL_EXPR)) else {
+            return false;
+        };
+        let call = text(&call);
+        writes.iter().all(|w| {
+            let Some(assign) = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)) else { return false };
+            if !stat.text_range().contains_range(assign.text_range()) {
+                return false;
+            }
+            let targets = assign.children().find(|c| c.kind() == VAR_LIST);
+            let values = assign.children().find(|c| c.kind() == EXPR_LIST);
+            let (Some(targets), Some(values)) = (targets, values) else { return false };
+            let values: Vec<SyntaxNode> = values.children().collect();
+            targets.children().map(|c| text(&c)).collect::<Vec<_>>() == names && values.len() == 1 && text(&values[0]) == call
+        })
     }
 
     /// Whether `d` of `local v, err = f()` has a sibling whose `return`

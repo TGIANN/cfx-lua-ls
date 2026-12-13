@@ -131,7 +131,7 @@ pub fn exports(parse: &Parse, names: &Names) -> Vec<Export> {
     }
     for e in &mut out {
         let Some(d) = e.decl else { continue };
-        e.live = names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write && r.range != e.range);
+        e.live = names.refs.iter().any(|r| r.target == Target::Decl(d) && writes(r.access) && r.range != e.range);
     }
     out
 }
@@ -210,7 +210,7 @@ pub fn problems(parse: &Parse, names: &Names, imports: &[Import], modules: &[Opt
     }
     for (imp, module) in imports.iter().zip(modules) {
         let Some(module) = module else {
-            out.push((imp.path_range, "import-not-found", format!("No module `{}`: an import names a `.tlua` file of the resource, relative to this one (`./x`, `../shared/x`).", imp.path)));
+            out.push((imp.path_range, "import-not-found", format!("No module `{}`: an import names a `.tlua` file of the resource, relative to this one and in its exact case (`./x`, `../shared/x`).", imp.path)));
             continue;
         };
         for item in imp.items.iter().filter(|i| !i.name.is_empty()) {
@@ -226,12 +226,22 @@ pub fn problems(parse: &Parse, names: &Names, imports: &[Import], modules: &[Opt
         }
         for item in &imp.items {
             let Some(d) = item.decl else { continue };
-            for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
+            for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && writes(r.access)) {
                 out.push((r.range, "readonly-import", format!("`{}` is imported: it cannot be assigned here; its module may export a function that sets it.", item.local)));
             }
         }
     }
     out
+}
+
+/// A Lua string literal of a module key (a folder name may hold `'`).
+fn quoted(key: &str) -> String {
+    format!("'{}'", key.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+/// `x = ...` and `x += ...` both set `x`.
+fn writes(access: Access) -> bool {
+    matches!(access, Access::Write | Access::ReadWrite)
 }
 
 /// The edits the build makes for a file's modules (`cfx_lua_syntax::erase_with`),
@@ -243,7 +253,11 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
     let at = |o: TextSize| TextRange::empty(o);
     let values: Vec<&Export> = own.iter().filter(|e| !e.is_type).collect();
     if !values.is_empty() {
-        edits.push((at(0.into()), format!("local {OWN} = {{}} {REGISTRY} = {REGISTRY} or {{}} {REGISTRY}['{key}'] = {OWN} ")));
+        // Before the first code: after a BOM and a `#!` line, which Lua
+        // reads only at the very start.
+        let first = root.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia());
+        let start = first.map_or(root.text_range().end(), |t| t.text_range().start());
+        edits.push((at(start), format!("local {OWN} = {{}} {REGISTRY} = {REGISTRY} or {{}} {REGISTRY}[{}] = {OWN}; ", quoted(key))));
     }
     let write = |name: &str| format!(" {OWN}.{name} = {name};");
     // `export` itself: `local` in front of a function, nothing before `local`.
@@ -268,7 +282,7 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
     let mut again: Vec<(TextSize, String)> = Vec::new();
     for e in values.iter().filter(|e| e.live) {
         let Some(d) = e.decl else { continue };
-        for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write && r.range != e.range) {
+        for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && writes(r.access) && r.range != e.range) {
             let Some(stat) = writing_stat(r.range, &root) else { continue };
             let end = stat.text_range().end();
             if !again.iter().any(|(o, n)| *o == end && *n == e.name) {
@@ -281,7 +295,7 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
     }
     for (imp, module) in imports.iter().zip(modules) {
         let Some(module) = module else { continue };
-        let table = format!("{REGISTRY}['{}']", module.key);
+        let table = format!("{REGISTRY}[{}]", quoted(&module.key));
         let Some(kw) = tokens(&imp.stat).find(|t| t.kind() == IMPORT_KW) else { continue };
         let span = TextRange::new(kw.text_range().start(), imp.stat.text_range().end());
         let export = |name: &str| module.exports.iter().find(|e| e.name == name);
@@ -298,9 +312,11 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
             }
         };
         // An import written over several lines keeps them: every line after
-        // it stays where it was.
+        // it stays where it was. The `;` keeps a next line starting with `(`
+        // from calling what the import leaves (an empty one too: the line
+        // before it).
         let breaks = "\n".repeat(imp.stat.text().to_string()[usize::from(span.start() - imp.stat.text_range().start())..].matches('\n').count());
-        edits.push((span, replacement + &breaks));
+        edits.push((span, replacement + ";" + &breaks));
         // An export its module assigns again: read through the table.
         for item in imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| e.live)) {
             let Some(d) = item.decl else { continue };

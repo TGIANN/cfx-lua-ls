@@ -16,8 +16,6 @@ use std::time::{Duration, SystemTime};
 /// Text replacements in a file, or problems with it: (range, text).
 type Edits = Vec<(TextRange, String)>;
 
-const SKIP_DIRS: &[&str] = &["node_modules", ".git", "stream"];
-
 struct Options {
     paths: Vec<PathBuf>,
     /// `--lua`; else the settings' `runtime.version`.
@@ -195,7 +193,9 @@ pub(crate) fn collect(path: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
         let p = entry.path();
         let Ok(ft) = entry.file_type() else { continue };
         if ft.is_dir() {
-            if !SKIP_DIRS.iter().any(|s| entry.file_name() == *s) {
+            // The folders the workspace scan skips: no `.claude/worktrees` copy
+            // is built or migrated.
+            if !cfx_lua_ide::workspace::skipped_dir(&entry.file_name().to_string_lossy()) {
                 collect(&p, exts, out);
             }
         } else if ft.is_file() && wanted(&p) {
@@ -360,9 +360,10 @@ struct Watch {
 }
 
 impl Watch {
-    /// Puts every changed file into the index, then builds every `.tlua`
-    /// again when anything changed: one file's types can break or mend
-    /// another's. Nothing changed, nothing is built (an empty list).
+    /// Puts every changed file into the index, a `.tlua` too (one built
+    /// earlier in the order is checked against its new types), then builds
+    /// every `.tlua` again when anything changed: one file's types can break
+    /// or mend another's. Nothing changed, nothing is built (an empty list).
     fn poll(&mut self, o: &Options, version: LuaVersion, checker: &mut Checker) -> Vec<(PathBuf, Outcome)> {
         let mut found = Vec::new();
         for p in &o.paths {
@@ -375,9 +376,7 @@ impl Watch {
             let Ok(modified) = std::fs::metadata(&f).and_then(|m| m.modified()) else { continue };
             if self.seen.get(&f) != Some(&modified) {
                 changed = true;
-                if f.extension().is_some_and(|e| e == "lua")
-                    && let Ok(text) = std::fs::read_to_string(&f)
-                {
+                if let Ok(text) = std::fs::read_to_string(&f) {
                     checker.update(&f, &text);
                 }
             }
@@ -464,7 +463,7 @@ mod tests {
         let lines: Vec<&str> = utils.lines().collect();
         // The six lines and the build note.
         assert_eq!(lines.len(), 7, "{utils:?}");
-        assert_eq!(lines[0].trim_end(), "local __tlua_m = {} __tlua = __tlua or {} __tlua['app/shared/utils'] = __tlua_m");
+        assert_eq!(lines[0].trim_end(), "local __tlua_m = {} __tlua = __tlua or {} __tlua['app/shared/utils'] = __tlua_m;");
         assert!(lines[1].starts_with("local function getPrice(item)") && lines[1].ends_with(" __tlua_m.getPrice = getPrice;"), "{utils}");
         assert_eq!(lines[2], "local TAX, RATE = 0.18, 2 __tlua_m.TAX = TAX; __tlua_m.RATE = RATE;");
         assert_eq!(lines[3], "local count = 0 __tlua_m.count = count;");
@@ -474,8 +473,8 @@ mod tests {
         let lines: Vec<&str> = shop.lines().collect();
         // The import keeps its four lines.
         assert_eq!(lines.len(), 8, "{shop:?}");
-        assert_eq!(lines[0], "local getPrice, TAX, half = __tlua['app/shared/utils'].getPrice, __tlua['app/shared/utils'].TAX, __tlua['app/shared/utils'].half");
-        assert_eq!(lines[4], "local u = __tlua['app/shared/utils']");
+        assert_eq!(lines[0], "local getPrice, TAX, half = __tlua['app/shared/utils'].getPrice, __tlua['app/shared/utils'].TAX, __tlua['app/shared/utils'].half;");
+        assert_eq!(lines[4], "local u = __tlua['app/shared/utils'];");
         assert_eq!(lines[6], "print(getPrice(it) * (1 + TAX), __tlua['app/shared/utils'].count, half(4), u.RATE)");
         // The output runs: the module's table holds the exports.
         let check = |path: &Path| {
@@ -500,6 +499,12 @@ mod tests {
         let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice, nope } from '../shared/utils'\ngetPrice = nil\n");
         assert!(msgs.iter().any(|m| m.contains("exports no `nope`")), "{msgs:?}");
         assert!(msgs.iter().any(|m| m.contains("cannot be assigned")), "{msgs:?}");
+        // `+=` is a write too.
+        let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { count } from '../shared/utils'\ncount += 1\n");
+        assert!(msgs.iter().any(|m| m.contains("cannot be assigned")), "{msgs:?}");
+        // The file name's case counts, on Windows as on Linux.
+        let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice } from '../shared/Utils'\n");
+        assert!(msgs.iter().any(|m| m.contains("No module `../shared/Utils`")), "{msgs:?}");
         // Shared scripts load first on each side: listed after, still before.
         let msgs = errors("client_script 'client/shop.lua'\nshared_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\n");
         assert!(msgs.is_empty(), "{msgs:?}");
@@ -524,11 +529,49 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Lua reads `x` newline `(f)(y)` as one call: whatever the build leaves
+    /// before a line starting with `(` must end the statement.
+    #[test]
+    fn built_modules_keep_statements_apart() {
+        let root = std::env::temp_dir().join(format!("cfx-build-apart-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "it's/fxmanifest.lua", "shared_script 'u.lua'\nshared_script 'm.lua'\n");
+        let app = root.join("it's");
+        // A BOM and a `#!` line come first; `+=` makes `n` live.
+        write(&app, "u.tlua", "\u{feff}#!/bin/lua\n(print)('start')\nexport local A = 1\nexport type T = number\nexport local n = 0\nexport function bump() n += 1 end\n");
+        write(
+            &app,
+            "m.tlua",
+            "import { A } from './u'\n(print)(A)\nlocal g = print\nimport { T } from './u'\n(print)('x')\ndeclare event 'shop:buy'(item: string)\n(print)('y')\nimport { n } from './u'\nprint(n)\n",
+        );
+        // A copy in a tool's dot folder is neither built nor migrated.
+        write(&app, ".claude/worktrees/w/u.tlua", "export local A = 1\n");
+        let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+        assert_eq!(files(&o).len(), 2, "{:?}", files(&o));
+        let mut checker = Checker::new(&o);
+        for f in ["u.tlua", "m.tlua"] {
+            assert!(build_file(&app.join(f), LuaVersion::Lua54, &mut checker) == Outcome::Built, "{f}");
+        }
+        let u = std::fs::read_to_string(app.join("u.lua")).unwrap();
+        let lines: Vec<&str> = u.lines().collect();
+        assert_eq!(lines[0], "\u{feff}#!/bin/lua", "{u:?}");
+        assert_eq!(lines[1], "local __tlua_m = {} __tlua = __tlua or {} __tlua['it\\'s/u'] = __tlua_m; (print)('start')", "{u:?}");
+        assert!(lines[5].contains("n += 1 __tlua_m.n = n;"), "{u:?}");
+        let m = std::fs::read_to_string(app.join("m.lua")).unwrap();
+        let lines: Vec<&str> = m.lines().collect();
+        assert_eq!(lines[0], "local A = __tlua['it\\'s/u'].A;", "{m:?}");
+        assert_eq!(lines[3], ";", "{m:?}");
+        assert_eq!(lines[5], ";", "{m:?}");
+        // `n` is read through the module's table: it follows `bump`.
+        assert_eq!(lines[8], "print(__tlua['it\\'s/u'].n)", "{m:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn watch_rebuilds_what_another_file_breaks_and_mends() {
         let root = std::env::temp_dir().join(format!("cfx-build-watch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\nclient_script 'a.lua'\nclient_script 'b.lua'\n");
+        write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\nclient_script 'a.lua'\nclient_script 'z.lua'\nclient_script 'b.lua'\n");
         let app = root.join("app");
         let good = "function Get(): integer return 1 end\n";
         write(&app, "a.tlua", good);
@@ -559,6 +602,14 @@ mod tests {
         assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(true));
         touch("c.lua", "---@return string\nfunction Other() return '' end\n", 40);
         assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(false));
+        // `z` loads before `b` but builds after it (by name) and changes a
+        // type `b` reads: `b` fails in the same round, checked against the
+        // new `z`.
+        touch("z.tlua", "function Late(): integer return 1 end\n", 50);
+        touch("b.tlua", "local n: integer = Late()\nprint(n)\n", 50);
+        assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(false));
+        touch("z.tlua", "function Late(): string return '' end\n", 60);
+        assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(true));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

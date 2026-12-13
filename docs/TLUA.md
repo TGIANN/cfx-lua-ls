@@ -38,9 +38,10 @@ QBCore, tgiann-core) as they are.
   keeps the output readable for open-source copies and customers.
 - **Same parse.** The built file's syntax tree is the source's minus the type
   nodes. Where deleting a span would let the next line continue an expression
-  (Lua's newline-call ambiguity: `local x = v as T` or a `type` statement,
-  followed by a line that starts with `(`), the build writes `;` in its place:
-  an empty statement, no run-time code.
+  (Lua's newline-call ambiguity: `local x = v as T`, a `type`, `interface`
+  or `declare` statement, followed by a line that starts with `(`), the build
+  writes `;` in its place: an empty statement, no run-time code. The module
+  line and every rewritten import end with `;` for the same reason.
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
 - **Only what `DocType` / `Tag` can hold.** No type form is added that the
@@ -261,7 +262,11 @@ phase T1 proves the rest.
   workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
   not counted twice (in T1 `check` still reads the built file).
 - `watch` polls the modification times of the `.tlua` and `.lua` files under its paths
-  every 300 ms; point it at a resource, not a whole server.
+  every 300 ms; point it at a resource, not a whole server. Every changed
+  file, `.tlua` too, is read into the index before anything is built, so a
+  file built first is checked against the new types of one built later.
+- `build`, `watch` and `migrate` skip the folders the workspace scan skips:
+  `node_modules`, `stream` and every dot folder (`.git`, `.claude`).
 - `cfx-lua-ls meta` writes the `---@meta` files that keep a resource's types
   in a copy without its `.tlua` files (see "Meta files" below).
 
@@ -677,28 +682,32 @@ import * as utils from '../shared/utils'
   calls in Lua). `export` stands before `function`, `local`, `interface` or
   `type` at the start of a statement. The path is relative to the importing
   file (`./x`, `../shared/utils`), without extension, and names a `.tlua` file
-  of the same resource.
+  of the same resource in its exact case: `./Utils` does not find
+  `utils.tlua`, on Windows as on a Linux server.
 - **What the build writes.** The registry is the global table `__tlua`, one
   per Lua state; a module's key is its resource's name and its path there
   without extension (`shop/shared/utils`), so a resource that also loads
   another one's file through an `@res/file` entry keeps the two apart.
-  - A module's line 1 starts with `local __tlua_m = {} __tlua = __tlua or {}
-    __tlua['shop/shared/utils'] = __tlua_m ` (line 1's columns move, no line
-    does).
+  - A module's first code starts with `local __tlua_m = {} __tlua = __tlua or
+    {} __tlua['shop/shared/utils'] = __tlua_m; ` (that line's columns move, no
+    line does). It goes after a BOM and a `#!` line, which Lua reads only at
+    the very start; a `'` or `\` in the key is escaped.
   - `export function f` builds to `local function f`; `export local` and
     `export local function` drop the word. After the statement that declares an export, and after every
     statement that assigns it again (found by name resolution, so a shadowing
     local is left alone), the build appends ` __tlua_m.f = f` on the same
     line. A module table therefore always holds the current value: live
-    exports need nothing more.
+    exports need nothing more. `x += 1` is an assignment too.
   - `import { a, b as c } from 'x'` builds to `local a, c =
-    __tlua['x'].a, __tlua['x'].b` on its line; an imported export that its
+    __tlua['x'].a, __tlua['x'].b;` on its line (an import that takes no local
+    leaves `;`); an imported export that its
     module assigns again is read through the table at each use (`a` builds to
     `__tlua['x'].a`), and so is not in the `local`. `import * as m` builds to
-    `local m = __tlua['x']`. An import written over several lines keeps them
+    `local m = __tlua['x'];`. An import written over several lines keeps them
     (the `local` stands on the first, the rest stay empty), and a type named in
     an import takes no local.
-  - An imported name is read-only: writing it is an error, as in TypeScript.
+  - An imported name is read-only: writing it (`=` or `+=`) is an error, as
+    in TypeScript.
 - **What the editor and the build report** (all errors, `docs/RULES.md`):
   `import-not-found` (no such module, no such export, a type read as a
   value), `readonly-import`, `misplaced-export` (`export` or `import` inside a

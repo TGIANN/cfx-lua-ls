@@ -7,9 +7,9 @@
 //!   keeps its line and a FiveM error points at the same line of the `.tlua`.
 //! - The spaces before a deleted span go with it (`y as T` builds to `y`); a
 //!   space is put back where two tokens would otherwise run together.
-//! - Where a deleted cast or type statement would let the next `(` continue the
-//!   expression before it (Lua reads `v` newline `(g)(x)` as one call), a `;` takes
-//!   its place.
+//! - Where a deleted cast, type or `declare` statement would let the next `(`
+//!   continue the expression before it (Lua reads `v` newline `(g)(x)` as one
+//!   call), a `;` takes its place.
 
 use crate::Parse;
 use crate::SyntaxKind::{self, *};
@@ -20,7 +20,7 @@ struct Piece<'a> {
     kind: SyntaxKind,
     text: &'a str,
     erased: bool,
-    /// The last token of a deleted cast or type statement.
+    /// The last token of a deleted cast, type or `declare` statement.
     ends_statement_span: bool,
 }
 
@@ -130,7 +130,7 @@ fn flatten(root: &GreenNodeData) -> Vec<Piece<'_>> {
             None => {
                 let (_, _, started) = stack.pop().expect("frame");
                 if let Some(kind) = started
-                    && matches!(kind, AS_TYPE | TYPE_ALIAS_STAT | INTERFACE_STAT)
+                    && matches!(kind, AS_TYPE | TYPE_ALIAS_STAT | INTERFACE_STAT | DECLARE_STAT)
                     && let Some(last) = out.last_mut()
                 {
                     last.ends_statement_span = true;

@@ -1026,7 +1026,8 @@ These describe finished checks and what they leave out on purpose.
   end`), kept `nil` past the test, so `use(x)` was "nil to table" (`truthy`
   and `NonNil` now leave no value, as they did for `false`; LuaLS gives
   `no-unknown` there too, probed); arithmetic took a union operand as
-  unknown (`integer|number`, `integer?`; now LuaLS's `hasType`, any member);
+  unknown (`integer|number`, `integer?`; corrected the same day, see the
+  review note below);
   `not ok or not res or res.x` after `pcall` kept the error text in `res`
   (the `and` / `or` operand applies what the test says beyond nil under
   `cfx.strict`); and the end of a function that falls off it was an open row
@@ -1042,6 +1043,40 @@ These describe finished checks and what they leave out on purpose.
   were tried and dropped: counting a closure's writes at a read in the
   declaring function (LuaLS does not, and a closure only made, not run,
   gave `nil`), and a closure's own later writes.
+- Independent review of `feat/tlua` (2026-12-13), each finding reproduced,
+  fixed at its root and tested:
+  - The build left statements joinable: an erased `declare`, the module line
+    and a rewritten import (an empty one too) before a line starting with
+    `(` made one call (`print(print)('y')`, run in Lua). They end with `;`
+    now (`built_modules_keep_statements_apart`).
+  - `x += 1` was not a write: an export so changed was not live (importers
+    read a stale copy) and an importer's `count += 1` was not
+    `readonly-import`.
+  - `import ... from './Utils'` found `utils.tlua` on Windows but wrote the
+    key `Utils`, nil at run time: the case must match (as on Linux).
+  - A `'` in a resource folder broke the key string (escaped now); the module
+    line went before a BOM or `#!` line (now before the first code).
+  - `watch` built a file against the old types of one built after it (every
+    changed `.tlua` is indexed first); `build` / `migrate` entered dot folders
+    (`.claude/worktrees`), now `workspace::skipped_dir`.
+  - Arithmetic, measured against LuaLS on 126 operand mixes
+    (`arithmetic_types_as_luals_gives_them`): LuaLS reads the trimmed union,
+    so a `number` member wins (`integer|number + 1` is `number`), then an
+    `integer` one (`integer? + 1`); a literal type (`---@type 1`, `1|2`) is
+    neither, so unknown; `//` of two numbers is `integer`. The first fix
+    above took any member and literals, which LuaLS does not.
+  - The function-end row turned the sibling pairing on where it had been
+    off, and the flow did not follow it through `assert(name)`, an
+    `if not name then error() end` branch or a `while not name do name, key
+    = f() end` loop: those now narrow `key` as `if not name then return end`
+    does (`sibling_set_after_assert_error_and_a_rerun_loop`). On the probe
+    the default mode reports only the use the code leaves open (`if name
+    then ... end` then `key:len()`); LuaLS, which pairs no siblings,
+    reports all six uses. An `error()` branch now narrows the tested local
+    as LuaLS does (`if type(x) ~= 'number' then error() end`).
+  - Corpora A to E against the binary before these fixes: default mode no
+    line changes; strict only 2 `no-unknown` gone in E (`ox_inventory`, the
+    `error()` narrowing above).
 
 - G2 (fixed by 2026-12-13, test `class_with_a_parent_of_another_file`). A
   class whose parent another file declares is checked against a basic type

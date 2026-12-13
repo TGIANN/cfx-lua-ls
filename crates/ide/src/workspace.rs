@@ -532,7 +532,7 @@ fn is_ts_or_page(name: &str) -> bool {
 /// A folder no scan enters: packages, streamed assets, and dot folders (`.git`,
 /// `.vscode`, `.claude`: tools, not resources; LuaLS reads them unless the
 /// root's `.gitignore` names them).
-pub(crate) fn skipped_dir(name: &str) -> bool {
+pub fn skipped_dir(name: &str) -> bool {
     matches!(name, "node_modules" | "stream") || name.starts_with('.')
 }
 
@@ -935,6 +935,11 @@ impl Workspace {
                 let k = crate::tlua_modules::resolve(&rel, &imp.path)?;
                 let file = r.root.join(format!("{k}.tlua"));
                 let entry = self.files.get(&key(&file))?;
+                // Case counts, as on a Linux server: on Windows `./Utils` finds
+                // `utils.tlua`, but its table is registered as `utils`.
+                if crate::tlua_modules::key_of(&entry.rel) != k {
+                    return None;
+                }
                 Some(crate::tlua_modules::Module { key: format!("{}/{k}", r.name), file, exports: entry.module.clone() })
             })
             .collect();
