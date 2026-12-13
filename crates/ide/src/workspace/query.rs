@@ -2056,6 +2056,7 @@ impl Workspace {
         let mut tried: HashSet<String> = HashSet::new();
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, Some((k.as_str(), overlay)));
+        let declared = self.declared(path, overlay);
         // Callbacks waited for: the waiting function as documented, with what
         // the callback's handlers return.
         let mut callbacks: Vec<(String, String)> = Vec::new();
@@ -2108,6 +2109,16 @@ impl Workspace {
             let object = fields.iter().take(fields.len().saturating_sub(usize::from(!method_call))).fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
             let export_call = q.is_exports_proxy(&object, &cx);
             if export_call && !method_call {
+                continue;
+            }
+            // `declare export 'res'.name(a: T): R`: what the call takes and gives,
+            // over what the resource's code says.
+            if export_call
+                && let Some(m) = api::method_name(&call)
+                && let Some(res) = fields.last()
+                && let Some((.., f)) = declared.exports.iter().find(|(r, n, _)| r == res && n == m.text())
+            {
+                out.push((key.clone(), vec![f.clone()]));
                 continue;
             }
             if method_call {
@@ -3521,89 +3532,112 @@ impl Workspace {
         }
         let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
         let shown = crate::util::unquote(text[first.text_range()].trim())?;
-        // A callback's name is in a string at its registration too.
-        let repeated = callback.is_none() && (self.event_strings.contains_key(shown) || overlay.event_strings.iter().any(|n| n == shown));
-        if values.len() < skip || repeated || self.ts_events.contains(shown) {
-            return None;
-        }
-        let key = callback.map(|c| format!("{}{shown}", c.prefix));
-        let name = key.as_deref().unwrap_or(shown);
-        let escrow = |res: Option<usize>| {
-            res.is_some_and(|id| self.resources[id].escrow || self.duplicate_names.contains(&self.resources[id].name.to_lowercase()))
-        };
-        let named = |res: &str| self.by_name.get(&res.to_lowercase()).is_some_and(|&id| escrow(Some(id)));
-        if escrow(cx.res) || shown.split(':').next().is_some_and(named) {
-            return None;
-        }
-        let mut files: Vec<&str> =
-            self.event_handler_files.get(name).into_iter().flatten().map(String::as_str).filter(|f| *f != k).collect();
-        if overlay.event_handlers.iter().any(|(n, ..)| n == name) {
-            files.push(k);
-        }
+        // `declare event 'x'(a: T)`: the declaration is what the handlers take.
+        let declared = if callback.is_none() { self.declared(path, overlay).events.into_iter().find(|(n, ..)| n == shown).map(|(_, f, _)| f) } else { None };
         let mut found: Option<(usize, usize)> = None;
         // Each handler's `---@param` types from what is sent on (None: a handler
         // that is no documented function of the file).
         let mut typed: Vec<Option<Vec<Option<crate::luacats::DocType>>>> = Vec::new();
-        for file in files {
-            let hcx = q.cx_of(file, FileSide::Unknown);
-            let opposite =
-                matches!((side, hcx.side), (Some(FileSide::Client), FileSide::Server) | (Some(FileSide::Server), FileSide::Client));
-            if opposite {
-                continue;
-            }
-            // Another resource's event may have handlers this workspace does not
-            // hold (cfx `chat`, a framework's `playerSpawned` listeners).
-            if hcx.res != cx.res || escrow(hcx.res) {
+        if let Some(f) = declared {
+            if values.len() < skip {
                 return None;
             }
-            let fapi = q.api(file)?;
-            for (_, handler, sender_first) in fapi.event_handlers.iter().filter(|(n, ..)| n == name) {
-                q.budget.set(BUDGET);
-                // ai-lib passes the sender's id before what was sent, and a
-                // server callback's handler gets it too.
-                let shift = match (callback, hcx.side) {
-                    (None, _) => usize::from(*sender_first),
-                    (Some(c), FileSide::Server) => c.shift.0,
-                    (Some(c), FileSide::Client) => c.shift.1?,
-                    _ => return None,
-                };
-                // A function, or a local holding one function (`local function buy`).
-                let func = match handler {
-                    Ref::Func(id) => fapi.funcs.get(*id as usize),
-                    Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d }, path: Vec::new() }, false).as_slice() {
-                        [(def, dcx)] => match &def.value {
-                            Ref::Func(id) => q.api(&dcx.file).and_then(|a| a.funcs.get(*id as usize)),
+            let max = if f.params.iter().any(|p| p.name == "...") { usize::MAX } else { f.params.len() };
+            // Required: up to the first parameter that may be nil.
+            fn takes_nil(t: &crate::luacats::DocType) -> bool {
+                use crate::luacats::DocType::*;
+                match t {
+                    Optional(_) => true,
+                    Union(ms) => ms.iter().any(takes_nil),
+                    Name(n) => matches!(n.as_str(), "nil" | "any" | "unknown"),
+                    _ => false,
+                }
+            }
+            let min = f.params.iter().take_while(|p| !p.optional && p.ty.as_ref().is_some_and(|t| !takes_nil(t))).count();
+            found = Some((max, min));
+            // The values sent are checked as the arguments of a call
+            // (`param-type-mismatch`, `Infer::declared_event_arg`).
+        } else {
+            // A callback's name is in a string at its registration too.
+            let repeated = callback.is_none() && (self.event_strings.contains_key(shown) || overlay.event_strings.iter().any(|n| n == shown));
+            if values.len() < skip || repeated || self.ts_events.contains(shown) {
+                return None;
+            }
+            let key = callback.map(|c| format!("{}{shown}", c.prefix));
+            let name = key.as_deref().unwrap_or(shown);
+            let escrow = |res: Option<usize>| {
+                res.is_some_and(|id| self.resources[id].escrow || self.duplicate_names.contains(&self.resources[id].name.to_lowercase()))
+            };
+            let named = |res: &str| self.by_name.get(&res.to_lowercase()).is_some_and(|&id| escrow(Some(id)));
+            if escrow(cx.res) || shown.split(':').next().is_some_and(named) {
+                return None;
+            }
+            let mut files: Vec<&str> =
+                self.event_handler_files.get(name).into_iter().flatten().map(String::as_str).filter(|f| *f != k).collect();
+            if overlay.event_handlers.iter().any(|(n, ..)| n == name) {
+                files.push(k);
+            }
+            for file in files {
+                let hcx = q.cx_of(file, FileSide::Unknown);
+                let opposite =
+                    matches!((side, hcx.side), (Some(FileSide::Client), FileSide::Server) | (Some(FileSide::Server), FileSide::Client));
+                if opposite {
+                    continue;
+                }
+                // Another resource's event may have handlers this workspace does not
+                // hold (cfx `chat`, a framework's `playerSpawned` listeners).
+                if hcx.res != cx.res || escrow(hcx.res) {
+                    return None;
+                }
+                let fapi = q.api(file)?;
+                for (_, handler, sender_first) in fapi.event_handlers.iter().filter(|(n, ..)| n == name) {
+                    q.budget.set(BUDGET);
+                    // ai-lib passes the sender's id before what was sent, and a
+                    // server callback's handler gets it too.
+                    let shift = match (callback, hcx.side) {
+                        (None, _) => usize::from(*sender_first),
+                        (Some(c), FileSide::Server) => c.shift.0,
+                        (Some(c), FileSide::Client) => c.shift.1?,
+                        _ => return None,
+                    };
+                    // A function, or a local holding one function (`local function buy`).
+                    let func = match handler {
+                        Ref::Func(id) => fapi.funcs.get(*id as usize),
+                        Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d }, path: Vec::new() }, false).as_slice() {
+                            [(def, dcx)] => match &def.value {
+                                Ref::Func(id) => q.api(&dcx.file).and_then(|a| a.funcs.get(*id as usize)),
+                                _ => None,
+                            },
                             _ => None,
                         },
                         _ => None,
-                    },
-                    _ => None,
-                };
-                typed.push(func.map(|f| f.param_types.iter().skip(shift).cloned().collect()));
-                let arity = match handler {
-                    Ref::Func(id) => func_arity(fapi.funcs.get(*id as usize)?)?,
-                    r => {
-                        let mut fields = Vec::new();
-                        let mut root = r;
-                        while let Ref::Field(base, f) = root {
-                            fields.push(f.clone());
-                            root = base;
+                    };
+                    typed.push(func.map(|f| f.param_types.iter().skip(shift).cloned().collect()));
+                    let arity = match handler {
+                        Ref::Func(id) => func_arity(fapi.funcs.get(*id as usize)?)?,
+                        r => {
+                            let mut fields = Vec::new();
+                            let mut root = r;
+                            while let Ref::Field(base, f) = root {
+                                fields.push(f.clone());
+                                root = base;
+                            }
+                            fields.reverse();
+                            if !matches!(root, Ref::Global(_) | Ref::Local(_)) {
+                                return None;
+                            }
+                            match q.arity(&hcx, root, &fields) {
+                                Arity::Known(max, min) => (max, min),
+                                _ => return None,
+                            }
                         }
-                        fields.reverse();
-                        if !matches!(root, Ref::Global(_) | Ref::Local(_)) {
-                            return None;
-                        }
-                        match q.arity(&hcx, root, &fields) {
-                            Arity::Known(max, min) => (max, min),
-                            _ => return None,
-                        }
+                    };
+                    let arity = (arity.0.checked_sub(shift)?, arity.1.saturating_sub(shift));
+                    if found.is_some_and(|f| f != arity) {
+                        return None;
                     }
-                };
-                let arity = (arity.0.checked_sub(shift)?, arity.1.saturating_sub(shift));
-                if found.is_some_and(|f| f != arity) {
-                    return None;
+                    found = Some(arity);
                 }
-                found = Some(arity);
             }
         }
         let (max, min) = found?;
@@ -4398,6 +4432,25 @@ impl Workspace {
     }
 
     /// Where an event is registered (`true`) or triggered.
+    /// The `.tlua` `declare event` of a name: its file, where the name starts,
+    /// and the declaration as written (`declare event 'x'(a: T)`). None when
+    /// no file or two files with different types declare it.
+    pub fn event_declaration(&self, name: &str) -> Option<(PathBuf, u32, String)> {
+        let mut found: Option<(PathBuf, u32, crate::luacats::FunType)> = None;
+        for e in self.declaring.iter().filter_map(|f| self.files.get(f)) {
+            for (_, f, at) in e.api.declared.events.iter().filter(|(n, ..)| n == name) {
+                match &found {
+                    Some((.., g)) if g != f => return None,
+                    Some(_) => {}
+                    None => found = Some((e.path.clone(), *at, f.clone())),
+                }
+            }
+        }
+        let (path, at, f) = found?;
+        let sig = crate::luacats::view(&crate::luacats::DocType::Fun(Box::new(f)));
+        Some((path, at, format!("declare event '{name}'{}", sig.strip_prefix("fun").unwrap_or(&sig))))
+    }
+
     pub fn event_sites(&self, name: &str) -> Vec<(PathBuf, u32, bool)> {
         let mut out = Vec::new();
         for e in self.files.values() {

@@ -346,6 +346,40 @@ pub(crate) fn generic_names(root: &SyntaxNode) -> Vec<String> {
 }
 
 /// The `type` aliases of a file: name, generics and type.
+/// The file's `declare` statements; a malformed one (`declare state x.k`
+/// without a type) is left out.
+pub(crate) fn declarations(root: &SyntaxNode) -> crate::api::Declared {
+    let mut out = crate::api::Declared::default();
+    for n in root.descendants().filter(|n| n.kind() == DECLARE_STAT) {
+        let toks: Vec<SyntaxToken> = tokens(&n).collect();
+        let text = |i: usize| toks.get(i).map(|t| t.text().to_string());
+        let string = |i: usize| toks.get(i).filter(|t| t.kind() == STRING).and_then(|t| crate::util::unquote(t.text()).map(str::to_string));
+        let sig = || match n.children().find(|c| c.kind() == TYPE_FUN).map(|f| fun(&f)) {
+            Some(DocType::Fun(f)) => Some(*f),
+            _ => None,
+        };
+        match toks.get(1).map(|t| t.kind()) {
+            Some(EVENT_KW) => {
+                if let (Some(name), Some(f)) = (string(2), sig()) {
+                    out.events.push((name, f, u32::from(toks[2].text_range().start())));
+                }
+            }
+            Some(EXPORT_KW) => {
+                if let (Some(res), Some(name), Some(f)) = (string(2), text(4), sig()) {
+                    out.exports.push((res, name, f));
+                }
+            }
+            Some(STATE_KW) => {
+                if let (Some(bag), Some(key), Some((ty, _))) = (text(2), text(4), annotation(&n)) {
+                    out.states.push((bag, key, ty));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 pub(crate) fn type_aliases(root: &SyntaxNode) -> Vec<(String, Vec<String>, DocType)> {
     root.descendants()
         .filter(|n| n.kind() == TYPE_ALIAS_STAT)

@@ -215,7 +215,8 @@ everywhere). Following the way 5.5's `global` is read:
   and then `=` or `<`.
 - `interface` only at the start of a statement, followed by a name and then
   `{`, `<` or `extends`.
-- `declare` only at the start of a statement, followed by a name (phase T5).
+- `declare` only at the start of a statement, followed by `event`, `state` or
+  `export` in one of the forms of "FiveM declarations".
 - `as` is a cast when it follows a complete expression on the same line and a
   type follows it.
 
@@ -243,7 +244,7 @@ phase T1 proves the rest.
   on any change under its paths (a `.tlua`, or a `.lua` that is no build) it
   updates it and builds every `.tlua` again, as one file's types can break or
   mend another's; a change in another resource is seen after a restart.
-- Type-only statements (`type`, `interface`, later `declare`) become empty
+- Type-only statements (`type`, `interface`, `declare`) become empty
   lines. Comments are kept, those directly above such a statement too (a
   licence header is never lost); comments inside a type go with it.
 - `build` re-parses what it wrote as CfxLua and writes nothing if that fails,
@@ -342,7 +343,7 @@ no panic, no bad range.
 **Contextual typing.** A function expression passed where a `fun(...)` type is
 expected takes its parameter types from it, so callback parameters need no
 annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
-`fun` field of an interface and, after T5, for declared events.
+`fun` field of an interface and declared events.
 
 **Built (2026-12-12).**
 - The profile is a configuration `for_file` derives for each `.tlua` file:
@@ -400,28 +401,71 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   file"); the global's value goes through the index, which does not tell a
   `:` call from a `.` one yet (Open gaps).
 
-### FiveM declarations (phase T5, draft)
+### FiveM declarations (phase T5)
 
-TypeScript knows nothing about events, exports or state bags. `.tlua` can
-declare them once, in a shared file; the declarations are type-only and are
-erased:
+TypeScript knows nothing about events, exports or state bags. `.tlua` declares
+them once, in any `.tlua` file of the workspace (a shared file is the natural
+place); the declarations are type-only and are erased to empty lines:
 
 ```lua
 declare event 'shop:buy'(item: string, amount: integer)
 declare state player.job: { name: string, grade: integer }
+declare state global.weather: string
 declare export 'tgiann-shop'.getPrice(item: string): number
 ```
 
-With these:
-- `TriggerServerEvent('shop:buy', 5)` is an error.
-- The parameters of `RegisterNetEvent('shop:buy', function(item, amount) ... end)`
-  are typed from the declaration.
-- `Player(src).state.job.grade` is typed.
-- An event name that is not declared is an error under the strict profile.
-
-The existing rules `fivem/event-argument-*`, `fivem/unknown-state-key` and
-`fivem/unknown-export` read the declarations as one more source. The exact
-syntax is decided in T5.
+- **Syntax.** `declare` is a word only at the start of a statement and only in
+  `.tlua`, followed by `event` and a string and `(`, `state` and `bag.key`, or
+  `export` and a string, `.` and a name. Anything else stays Lua (`declare(x)`,
+  `declare 'x'`, `declare state = 1`). An event takes a parameter list as a `fun`
+  type does (optional parameters, `...`) and no return: a net event returns
+  nothing to its sender. A state names its bag: `player` (`Player(src).state`,
+  `LocalPlayer.state`), `entity` (`Entity(e).state`) or `global`
+  (`GlobalState`); another bag name is a syntax error.
+- **Where they are seen.** In every file of the workspace, `.lua` too: a
+  declaration is a doc, as a `---@class` of another file is. A name declared
+  twice with different types is dropped (neither is used) rather than one
+  picked by load order.
+- **Events.**
+  - The handler of `RegisterNetEvent` / `AddEventHandler` /
+    `RegisterServerEvent` takes its parameter types from the declaration,
+    so it needs no annotation (no `implicit-any`).
+  - The values a `TriggerServerEvent`, `TriggerClientEvent`, `TriggerEvent`
+    or a latent trigger sends are checked as a call's arguments against the
+    declaration (`param-type-mismatch`, `tostring(id)` sent for `integer`
+    included); too many or too few are `fivem/event-argument-count` and
+    `fivem/event-missing-arguments`, as with handlers found in the
+    workspace. The declaration wins over the handlers: it is checked even
+    when no handler is in the workspace (another resource, another server).
+    A client still sends anything: a server handler keeps its own checks.
+  - Under the strict profile an event name in a namespace that has
+    declarations but is not one of them is an error (`undeclared-event`,
+    with the closest declared name): `'shop:byu'` when `shop:` events are
+    declared. A namespace with no declarations is left alone, so framework
+    events (`esx:playerLoaded`) need none.
+  - Hover on an event name shows its declaration; go to definition goes to
+    it first.
+- **States.** A read (`Player(src).state.job`, `GlobalState.weather`) has the
+  declared type; a write and `:set('job', v, true)` are checked against it.
+  A field of the declared shape read straight from the bag is checked
+  (`state.job.grade`); one read through a local holding the shape is not, as
+  any shape a call gives is not (conservative, the same as before T5).
+- **Exports.** `exports['tgiann-shop']:getPrice(x)` is checked against the
+  declaration (arguments, return type), which wins over the function the
+  workspace finds. `fivem/unknown-export` is unchanged: when the resource is
+  in the workspace and has no such export the call really fails at run time,
+  declared or not.
+- **Not covered.** A library's callbacks (`exports.ox_target:addLocalEntity`
+  options' `canInteract` / `onSelect`, `lib.addCommand`) are not events: their
+  parameters are typed by the library's docs or by hand. Net event
+  parameters a handler annotates itself keep its own types.
+- **Trial (2026-12-13).** `tgiann-exit-sleeping` declares its 7 net events
+  in `shared/type.tlua`; the resource builds to the same `.lua` but the 7
+  erased lines, starts on esx_test, and a logout and login in game wrote
+  and deleted the sleeping row with no script error on either side. Four
+  errors injected in a copy (a string for `integer` from the client, a
+  `tostring(id)` from the server, a missing argument, a misspelt name) are
+  all found.
 
 ## Modules (phase T4)
 
@@ -467,8 +511,8 @@ import * as utils from '../shared/utils'
   - the 200-locals limit of a file's main chunk: past it, the build says so
     and points at `import * as`.
 - **Other resources.** Each resource is its own Lua state, so a module cannot
-  be shared across resources; `import { f } from '@res'` compiles to
-  `exports['res']`, typed by `declare export` (T5).
+  be shared across resources: a resource reaches another's functions
+  through `exports['res']`, typed by `declare export` (T5).
 - Plain `.lua` files export nothing; sharing through globals keeps working,
   and `lib.require` stays an ordinary function.
 

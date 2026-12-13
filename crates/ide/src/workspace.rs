@@ -434,6 +434,8 @@ pub struct Workspace {
     classes: HashMap<String, Vec<String>>,
     /// Event name to the files that pass it a handler function.
     event_handler_files: HashMap<String, Vec<String>>,
+    /// The files with `.tlua` `declare` statements.
+    declaring: Vec<String>,
     /// State bag keys set or watched, with the files doing it.
     state_key_files: HashMap<String, Vec<String>>,
     /// Name-like string literals (`'isDead'`), with the number of files
@@ -978,6 +980,9 @@ impl Workspace {
                 files.push(k.clone());
             }
         }
+        if !api.declared.is_empty() && !self.declaring.contains(&k) {
+            self.declaring.push(k.clone());
+        }
         for n in &api.state_keys {
             let files = self.state_key_files.entry(n.clone()).or_default();
             if !files.contains(&k) {
@@ -1072,6 +1077,9 @@ impl Workspace {
 
     /// Drops a summary's names from the workspace-wide counts.
     fn forget(&mut self, k: &str, api: &FileApi) {
+        if !api.declared.is_empty() {
+            self.declaring.retain(|f| f != k);
+        }
         for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
             if let Some(files) = self.classes.get_mut(n) {
                 files.retain(|f| f != k);
@@ -1401,6 +1409,44 @@ impl Workspace {
                 }
             }
         }
+        out
+    }
+
+    /// The `declare` statements of the workspace, the file's own (`overlay`,
+    /// its text as edited) first. A name declared twice with different types
+    /// is left out: which one holds is not known.
+    pub(crate) fn declared(&self, path: &Path, overlay: &FileApi) -> crate::api::Declared {
+        let k = key(path);
+        let all = std::iter::once(&overlay.declared)
+            .chain(self.declaring.iter().filter(|f| **f != k).filter_map(|f| self.files.get(f)).map(|e| &e.api.declared));
+        let mut out = crate::api::Declared::default();
+        let (mut events_off, mut states_off, mut exports_off) = (Vec::new(), Vec::new(), Vec::new());
+        for d in all {
+            for (n, f, at) in &d.events {
+                match out.events.iter().find(|(o, ..)| o == n) {
+                    Some((_, g, _)) if g != f => events_off.push(n.clone()),
+                    Some(_) => {}
+                    None => out.events.push((n.clone(), f.clone(), *at)),
+                }
+            }
+            for (b, n, t) in &d.states {
+                match out.states.iter().find(|(ob, o, _)| ob == b && o == n) {
+                    Some((.., u)) if u != t => states_off.push((b.clone(), n.clone())),
+                    Some(_) => {}
+                    None => out.states.push((b.clone(), n.clone(), t.clone())),
+                }
+            }
+            for (r, n, f) in &d.exports {
+                match out.exports.iter().find(|(or, o, _)| or == r && o == n) {
+                    Some((.., g)) if g != f => exports_off.push((r.clone(), n.clone())),
+                    Some(_) => {}
+                    None => out.exports.push((r.clone(), n.clone(), f.clone())),
+                }
+            }
+        }
+        out.events.retain(|(n, ..)| !events_off.contains(n));
+        out.states.retain(|(b, n, _)| !states_off.iter().any(|(ob, o)| ob == b && o == n));
+        out.exports.retain(|(r, n, _)| !exports_off.iter().any(|(or, o)| or == r && o == n));
         out
     }
 
@@ -1966,6 +2012,7 @@ pub fn lint_file(
             module_problems.push((TextRange::empty(0.into()), "too-many-locals", format!("The main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`.")));
         }
     }
+    let declared = ws.declared(path, &overlay);
     let ctx = Context {
         side: info.side,
         game: info.game,
@@ -1985,6 +2032,7 @@ pub fn lint_file(
         calls: &calls,
         globals: &globals,
         imports: &import_types,
+        declared: &declared,
         config,
     };
     let mut lints = crate::lint::lint(parse, text, names, &ctx);
@@ -2106,6 +2154,82 @@ mod tests {
             .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
             .collect();
         assert_eq!(lines, [6], "{lines:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `(line, code, text)` of a file's diagnostics of `codes`, the file read
+    /// with its own profile (`.tlua` strict unless `nostrict`).
+    fn coded(root: &Path, rel: &str, codes: &[&str]) -> Vec<(usize, String, String)> {
+        let ws = Workspace::scan(&[root.to_path_buf()]);
+        let path = root.join(rel);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let p = crate::parse_file(&path, &text);
+        let n = crate::names(&p, &text);
+        let base = LintConfig::default();
+        let config = base.for_file(&p, &text);
+        lint_file(&ws, &path, &p, &text, &n, &config)
+            .into_iter()
+            .filter(|l| codes.contains(&l.code))
+            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code.to_string(), text[l.range].to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn declared_events_states_and_exports() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-declare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // The declarations in the shop's shared file; another resource uses them.
+        write(&root, "shop/fxmanifest.lua", "shared_script 'decl.lua'\nserver_script 'server.lua'\n");
+        write(
+            &root,
+            "shop/decl.tlua",
+            "declare event 'shop:buy'(item: string, amount: integer)\ndeclare event 'shop:open'()\ndeclare state player.job: { name: string, grade: integer }\ndeclare state global.weather: string\ndeclare export 'shop'.getPrice(item: string): number\n",
+        );
+        write(&root, "shop/server.tlua", "RegisterNetEvent('shop:buy', function(item, amount)\n    local n: integer = item\n    print(n, amount)\nend)\nPlayer(1).state:set('job', 5, true)\nGlobalState:set('weather', 'rain', true)\nPlayer(1).state.job = { name = 'cop', grade = 1 }\n");
+        write(&root, "phone/fxmanifest.lua", "client_script 'client.lua'\nserver_script 'server.lua'\n");
+        write(
+            &root,
+            "phone/client.lua",
+            "TriggerServerEvent('shop:buy', 'apple', 2)\nTriggerServerEvent('shop:buy', 'apple', 'two')\nTriggerServerEvent('shop:buy', 'apple', 2, 3)\nTriggerServerEvent('shop:buy', 'apple')\n---@type number\nlocal w = GlobalState.weather\nprint(w, LocalPlayer.state.jobb)\nTriggerServerEvent('shop:buy', 'apple', tostring(w))\n",
+        );
+        write(
+            &root,
+            "phone/server.tlua",
+            "local p = exports['shop']:getPrice(5)\nlocal g: string = Player(1).state.job.grade\nPlayer(1).state.job = 5\nTriggerClientEvent('shop:bye', -1)\nTriggerEvent('esx:playerLoaded')\nAddEventHandler('playerDropped', function() end)\nprint(p, g)\n",
+        );
+        let codes = ["assign-type-mismatch", "param-type-mismatch", "fivem/event-argument-count", "fivem/event-argument-type", "fivem/event-missing-arguments", "undeclared-event", "implicit-any"];
+        let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
+        // The handler's parameters take the declared types (no `implicit-any`);
+        // `:set` and a write take the key's type.
+        assert_eq!(coded(&root, "shop/server.tlua", &codes), [at(2, "assign-type-mismatch", "n: integer"), at(5, "param-type-mismatch", "5")]);
+        // Triggers against the declaration, though no handler is in the
+        // sender's resource, the values as a call's arguments; a declared
+        // state read in a `.lua` file.
+        assert_eq!(
+            coded(&root, "phone/client.lua", &codes),
+            [
+                at(2, "param-type-mismatch", "'two'"),
+                at(3, "fivem/event-argument-count", "3"),
+                at(4, "fivem/event-missing-arguments", "TriggerServerEvent('shop:buy', 'apple')"),
+                at(6, "assign-type-mismatch", "w"),
+                at(8, "param-type-mismatch", "tostring(w)")
+            ]
+        );
+        assert_eq!(
+            coded(&root, "phone/server.tlua", &codes),
+            [
+                at(1, "param-type-mismatch", "5"),
+                at(2, "assign-type-mismatch", "g: string"),
+                at(3, "assign-type-mismatch", "Player(1).state.job"),
+                at(4, "undeclared-event", "'shop:bye'")
+            ]
+        );
+        // `undeclared-event` is the strict profile's: not in `.lua`, not with
+        // `nostrict`.
+        write(&root, "phone/server.tlua", "---@tlua nostrict\nTriggerClientEvent('shop:bye', -1)\n");
+        assert_eq!(coded(&root, "phone/server.tlua", &["undeclared-event"]), []);
+        write(&root, "phone/client.lua", "TriggerServerEvent('shop:bye')\n");
+        assert_eq!(coded(&root, "phone/client.lua", &["undeclared-event"]), []);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

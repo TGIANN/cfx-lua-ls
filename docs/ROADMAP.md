@@ -953,7 +953,23 @@ Everything left, in order; each line is done only with the check it names.
   and imported in `server/main.tlua`: the resource started, a logout wrote
   the sleeping row through it and logging back in deleted it, no script
   error on the server or the client.
-- [ ] T5 `declare event` / `state` / `export`: rule tests, trial set run.
+- [x] T5 `declare event` / `state` / `export` (2026-12-13): parser
+  (`declarations`: the four forms, erased lines kept, the forms that stay
+  Lua, a bag that is no bag); workspace test
+  `declared_events_states_and_exports` (handler types, values sent checked
+  as a call's arguments, count and missing arguments with no handler in the
+  workspace, state reads, writes and `:set`, an export against its
+  declaration, `undeclared-event` in the strict profile only); LSP test
+  `declared_event_hover_and_definition`; `exported_locals_are_used` (an
+  `export local` was `unused-local`, found by the trial). Superset over A-E
+  15,875 files, 0 differences; A-E default / `--strict` 0 differences.
+  `t2gate`: A and D unchanged but armPose (G7), strict profile +141, the
+  48 more all in NativeUI's three copies, which the per-check flow budget
+  (G4) now reaches. Trial: `tgiann-exit-sleeping` declares its 7 net
+  events; built, run on esx_test (logout wrote the sleeping row, login
+  deleted it, no script error either side); 4 of 4 injected errors found
+  (a string for `integer`, a `tostring(id)`, a missing argument, a misspelt
+  name), the `tostring` one after values sent became call arguments.
 - [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
   migration check, formatter corpus check.
 - [ ] Open gaps G2, G3, G5, G6, G8, G9 below, each with its probe.

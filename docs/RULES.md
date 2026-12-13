@@ -71,7 +71,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 |---|---|---|---|
 | `undefined-global` | a global no visible file defines, not in the library or `diagnostics.globals` | W | |
 | `lowercase-global` | a global set with a lower-case name no other file of the resource reads (usually a missing `local`) | I | |
-| `unused-local` | a local, local function or parameter never read; `diagnostics.unusedLocalExclude` globs are skipped | H | |
+| `unused-local` | a local, local function or parameter never read; `diagnostics.unusedLocalExclude` globs are skipped, and so is a `.tlua` `export local` / `export function` (its importers read it) | H | |
 | `unused-vararg` | `...` never used | H | |
 | `unused-label` | a label no `goto` jumps to | H | |
 | `redefined-local` | a local hiding an outer local of the same name | H | |
@@ -97,6 +97,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `readonly-import` | A `.tlua` imported name assigned: an import is read-only, as in TypeScript; the module may export a function that sets it. | E | |
 | `misplaced-export` | A `.tlua` `export` or `import` inside a function or block, or `export function` on a field or method (`export function M.f`): only a plain name at the top of a module. | E | |
 | `import-order` | A `.tlua` import of a module that does not run before the importing file on a side the file runs on: not listed for that side, or listed after it (two modules importing each other is one). Modules load in fxmanifest.lua order. | E | |
+| `undeclared-event` | `.tlua`, strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`declare event 'ns:x'(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked. | E | |
 | `flow-budget` | A check skipped because following the flow (the narrowing of `if x then`, `x and x.y`, `assert(x)`) to it took too long: each read and each check has a budget of 20,000 statements walked back, a file 4,000,000 in all (obfuscated one-line files). Shown once a file, at the first such place; no error is reported there instead of a wrong one. | I | |
 | `typed-after-untyped` | A `.tlua` local list with a typed local after an untyped one (`local a, b: T`): a local list is typed only up to its first local without a type, so the later type would be dropped. | E | |
 | `fun-return-local` | A `.tlua` local list where a local whose name looks like a type (capitalised, or a built-in type name) follows a local typed `fun(...): R`: the `fun` type returns one value there, so `local f: fun(): A, B = g` declares `B` as a second local. `(fun(): A, B)` gives two returns. | W | |

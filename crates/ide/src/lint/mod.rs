@@ -114,6 +114,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("too-many-locals", Some(Severity::Error)),
     ("typed-after-untyped", Some(Severity::Error)),
     ("flow-budget", Some(Severity::Information)),
+    ("undeclared-event", Some(Severity::Error)),
     ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
@@ -492,6 +493,8 @@ pub struct Context<'a> {
     pub globals: &'a [(String, crate::luacats::DocType)],
     /// `.tlua` imports: each imported local's type, by the start of its name.
     pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
+    /// The workspace's `.tlua` `declare` statements.
+    pub declared: &'a crate::api::Declared,
     pub config: &'a LintConfig,
 }
 
@@ -502,6 +505,7 @@ impl Default for Context<'_> {
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,
@@ -521,6 +525,7 @@ impl Default for Context<'_> {
             calls: &[],
             globals: &[],
             imports: &[],
+            declared: &DECLARED,
             config: CONFIG.get_or_init(LintConfig::default),
         }
     }
@@ -615,7 +620,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_imports(self.ctx.imports).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_imports(self.ctx.imports).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 

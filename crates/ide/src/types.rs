@@ -231,6 +231,10 @@ struct Infer<'a> {
     /// writes it (`UiUtility.sendNui`, `Obj:m`): `---@overload`s first, the
     /// function itself last, shaped for that call (`self` added or dropped).
     ext_calls: HashMap<String, Vec<FunType>>,
+    /// `.tlua` `declare event` / `declare state` of the workspace
+    /// (`with_declared`).
+    decl_events: HashMap<String, FunType>,
+    decl_states: HashMap<(String, String), T>,
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
@@ -787,6 +791,14 @@ impl<'a> FileTypes<'a> {
     /// Methods other files write on classes (see `Infer::class_method`).
     pub(crate) fn with_methods(mut self, lookup: &'a ClassMethod<'a>) -> FileTypes<'a> {
         self.inf.class_method = Some(lookup);
+        self
+    }
+
+    /// The workspace's `declare event` and `declare state` (`declare export`
+    /// reaches the engine as a call signature, `with_calls`).
+    pub(crate) fn with_declared(mut self, d: &crate::api::Declared) -> FileTypes<'a> {
+        self.inf.decl_events.extend(d.events.iter().map(|(n, f, _)| (n.clone(), f.clone())));
+        self.inf.decl_states.extend(d.states.iter().map(|(b, k, t)| ((b.clone(), k.clone()), t.clone())));
         self
     }
 
@@ -3510,8 +3522,16 @@ impl<'a> FileTypes<'a> {
             }
             INDEX_EXPR => {
                 let (Some(object), Some(field)) = (e.first_child(), crate::lint::field_name(e)) else { return false };
+                // `Player(src).state.job` with `declare state player.job: T`.
+                if let Some(bag) = crate::api::state_family(inf.text, &object)
+                    && inf.decl_states.contains_key(&(bag.to_string(), field.text().to_string()))
+                {
+                    return true;
+                }
                 match non_nil(inf.expr_type(&object)) {
                     T::Name(c) | T::Generic(c, _) => inf.class_def(&c).is_some_and(|def| def.fields.iter().any(|f| f.name == field.text())),
+                    // A field of a shape a doc gives the object (`state.job.grade`).
+                    T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && self.doc_typed_value(&object),
                     _ => false,
                 }
             }
@@ -3682,6 +3702,15 @@ impl<'a> FileTypes<'a> {
                 }
                 INDEX_EXPR => {
                     let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else { continue };
+                    // `Player(src).state.job = v` with `declare state player.job: T`.
+                    if let Some(bag) = crate::api::state_family(inf.text, &object)
+                        && let Some(want) = inf.decl_states.get(&(bag.to_string(), field.text().to_string()))
+                    {
+                        if let Some((got, want)) = mismatch(value, want, false) {
+                            out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
+                        }
+                        continue;
+                    }
                     let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
                     let declared = self.class_field_type(&class, field.text());
                     let Some(want) = declared.or_else(|| self.typed_field(&class, field.text())).or_else(|| self.written_field(&class, field.text(), &object)) else { continue };
@@ -4003,8 +4032,9 @@ impl<'a> FileTypes<'a> {
             }
             _ => false,
         };
-        // A documented function of another file counts as the file's own.
-        if !local && inf.ext_funs(&call).is_none() {
+        // A documented function of another file counts as the file's own, and
+        // a state bag's `:set` of a declared key.
+        if !local && inf.ext_funs(&call).is_none() && inf.declared_state_set(&call).is_none() && inf.declared_send(&call).is_none() {
             return self.class_call_mismatch(&call, &callee, arg);
         }
         let library = !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee);
@@ -4788,7 +4818,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
@@ -6582,6 +6612,24 @@ impl<'a> Infer<'a> {
         let call = parent.parent()?;
         let mut i = parent.children().position(|c| c == *e)?;
         let mut callee = call.first_child()?;
+        // `RegisterNetEvent('shop:buy', function(item, amount) end)` with
+        // `declare event 'shop:buy'(item: string, amount: integer)`.
+        if i == 1
+            && e.kind() == FUNCTION_EXPR
+            && let Some(f) = self.declared_event(&call)
+        {
+            return Some(T::Fun(Box::new(f.clone())));
+        }
+        // `Player(src).state:set('job', v, true)` with `declare state player.job: T`.
+        if i == 1
+            && let Some(t) = self.declared_state_set(&call)
+        {
+            return Some(t.clone());
+        }
+        // `TriggerServerEvent('shop:buy', item, 2)` with `declare event`.
+        if let Some(t) = self.declared_event_arg(&call, i) {
+            return Some(t);
+        }
         // `pcall(work, fn)`, `xpcall(work, handler, fn)`.
         let args: Vec<SyntaxNode> = parent.children().collect();
         let mut shift = 0;
@@ -8043,8 +8091,76 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// The declared type of the key a state bag's `:set('key', v)` sets.
+    fn declared_state_set(&self, call: &SyntaxNode) -> Option<&T> {
+        if self.decl_states.is_empty() || call.kind() != METHOD_CALL_EXPR || crate::api::method_name(call)?.text() != "set" {
+            return None;
+        }
+        let bag = crate::api::state_family(self.text, &call.first_child()?)?;
+        let key = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|k| k.kind() == LITERAL_EXPR)?;
+        self.decl_states.get(&(bag.to_string(), crate::util::unquote(self.text[key.text_range()].trim())?.to_string()))
+    }
+
+    /// The `declare event` a call registers a handler for
+    /// (`RegisterNetEvent('x', fn)`, `AddEventHandler`, `RegisterServerEvent`).
+    pub(crate) fn declared_event(&self, call: &SyntaxNode) -> Option<&FunType> {
+        if self.decl_events.is_empty() || call.kind() != CALL_EXPR {
+            return None;
+        }
+        let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+        if !matches!(&self.text[callee.text_range()], "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent")
+            || matches!(self.ref_at(callee.first_token()?.text_range()).map(|r| r.target), Some(Target::Decl(_)))
+        {
+            return None;
+        }
+        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|a| a.kind() == LITERAL_EXPR)?;
+        self.decl_events.get(crate::util::unquote(self.text[name.text_range()].trim())?)
+    }
+
+    /// A `TriggerServerEvent` / `TriggerClientEvent` of a `declare event`
+    /// (`TriggerServerEvent('shop:buy', item, 2)`): the declaration, and the
+    /// count of arguments before the values (the name, the target).
+    pub(crate) fn declared_send(&self, call: &SyntaxNode) -> Option<(&FunType, usize)> {
+        if self.decl_events.is_empty() || call.kind() != CALL_EXPR {
+            return None;
+        }
+        let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+        let skip = match &self.text[callee.text_range()] {
+            "TriggerServerEvent" | "TriggerEvent" => 1,
+            "TriggerClientEvent" | "TriggerLatentServerEvent" => 2,
+            "TriggerLatentClientEvent" => 3,
+            _ => return None,
+        };
+        if matches!(self.ref_at(callee.first_token()?.text_range()).map(|r| r.target), Some(Target::Decl(_))) {
+            return None;
+        }
+        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|a| a.kind() == LITERAL_EXPR)?;
+        Some((self.decl_events.get(crate::util::unquote(self.text[name.text_range()].trim())?)?, skip))
+    }
+
+    /// The parameter type the `i`-th argument of a `declared_send` takes.
+    fn declared_event_arg(&self, call: &SyntaxNode, i: usize) -> Option<T> {
+        let (f, skip) = self.declared_send(call)?;
+        let k = i.checked_sub(skip)?;
+        let p = f.params.get(k).or_else(|| f.params.last().filter(|p| p.name == "..."))?;
+        let t = p.ty.clone()?;
+        Some(if p.optional { T::Optional(Box::new(t)) } else { t })
+    }
+
     /// What `object[key]` / `object.key` holds.
     fn index_type(&self, object: &SyntaxNode, key: &Key) -> T {
+        // `Player(src).state.job` with `declare state player.job: T`.
+        if !self.decl_states.is_empty()
+            && let Some(bag) = crate::api::state_family(self.text, object)
+            && let Some(k) = match key {
+                Key::Name(n) => Some(n.as_str()),
+                Key::Index(T::Str(s, _)) => Some(s.as_str()),
+                _ => None,
+            }
+            && let Some(t) = self.decl_states.get(&(bag.to_string(), k.to_string()))
+        {
+            return t.clone();
+        }
         self.deeper(|| {
             let ot = self.expr_type(object);
             if let Some(t) = self.member_of_type(&ot, key) {

@@ -28,6 +28,12 @@ pub(crate) enum Word {
     Import,
     Export,
     From,
+    Declare,
+    Event,
+    State,
+    /// `player`, `entity`, `global`: the bags of `declare state` (`global`
+    /// is `Word::Global`).
+    Bag,
     Fun,
     Async,
     /// `private`, `protected`, `package`.
@@ -46,6 +52,10 @@ impl Word {
             "import" => Word::Import,
             "export" => Word::Export,
             "from" => Word::From,
+            "declare" => Word::Declare,
+            "event" => Word::Event,
+            "state" => Word::State,
+            "player" | "entity" => Word::Bag,
             "fun" => Word::Fun,
             "async" => Word::Async,
             "private" | "protected" | "package" => Word::Visibility,

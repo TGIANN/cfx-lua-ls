@@ -179,12 +179,42 @@ fn lua_stays_lua() {
         "import(x) from(y)",
         "local import, export, from = 1, 2, 3\nexport = import",
         "from 'x'",
+        "local declare, event, state = 1, 2, 3\ndeclare = event\nprint(state.x)",
+        "declare(event)",
     ] {
         let (l, t) = (parse(src), parse_tlua(src));
         assert_eq!(l.green(), t.green(), "{src:?} parses differently as .tlua");
         assert_eq!(l.errors(), t.errors(), "{src:?}");
         assert_eq!(erase(&t), src);
     }
+}
+
+#[test]
+fn declarations() {
+    for (src, kw) in [
+        ("declare event 'shop:buy'(item: string, amount?: integer)", EVENT_KW),
+        ("declare event 'shop:open'()", EVENT_KW),
+        ("declare state player.job: { name: string, grade: integer }", STATE_KW),
+        ("declare export 'tgiann-shop'.getPrice(item: string): number", EXPORT_KW),
+    ] {
+        let p = parse_tlua(src);
+        assert!(p.errors().is_empty(), "{src:?}: {:?}", p.errors());
+        let stat = p.syntax().descendants().find(|n| n.kind() == DECLARE_STAT).unwrap_or_else(|| panic!("{src:?}\n{}", p.debug_tree()));
+        let toks: Vec<SyntaxKind> = stat.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| !t.kind().is_trivia()).map(|t| t.kind()).take(2).collect();
+        assert_eq!(toks, [DECLARE_KW, kw], "{src:?}");
+        assert_eq!(build(src), "", "{src:?}");
+    }
+    // Erased whole, the lines kept.
+    let src = "declare event 'a:b'(\n    a: string,\n    b: integer\n)\ndeclare state global.weather: string\nprint(1)";
+    assert_eq!(build(src), "\n\n\n\n\nprint(1)");
+    // Without the shape after it, `declare` is a name.
+    for src in ["declare 'x'", "declare event", "declare state = 1", "declare(x)", "declare.event = 1"] {
+        assert!(!kinds(src).contains(&DECLARE_STAT), "{src:?}");
+    }
+    err("declare state player.job");
+    err("declare state vehicle.fuel: number");
+    build("declare state entity.fuel: number\ndeclare state global.weather: string");
+    err("declare event 'x'(a: )");
 }
 
 #[test]

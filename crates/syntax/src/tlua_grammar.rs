@@ -107,6 +107,50 @@ pub(crate) fn import_stat(p: &mut Parser) {
     m.complete(p, IMPORT_STAT);
 }
 
+/// `declare event 'name'(`, `declare state bag.key`, `declare export 'res'.name`.
+pub(crate) fn at_declare(p: &Parser) -> bool {
+    if p.nth_word(1, Word::Event) {
+        p.nth(2) == STRING && p.nth(3) == L_PAREN
+    } else if p.nth_word(1, Word::State) || p.nth_word(1, Word::Export) {
+        p.nth(2) == if p.nth_word(1, Word::State) { NAME } else { STRING } && p.nth(3) == DOT && p.nth(4) == NAME
+    } else {
+        false
+    }
+}
+
+/// `declare event 'name'(a: T, b?: U)`, `declare state player.key: T`,
+/// `declare export 'res'.name(a: T): R` (`at_declare`, `DECLARE_STAT`).
+pub(crate) fn declare_stat(p: &mut Parser) {
+    let m = p.start();
+    p.bump_as(DECLARE_KW);
+    if p.at_word(Word::State) {
+        p.bump_as(STATE_KW);
+        if !p.at_word(Word::Bag) && !p.at_word(Word::Global) {
+            p.error("BAD_STATE_BAG", "expected `player`, `entity` or `global`");
+        }
+        p.bump();
+        p.bump();
+        p.bump();
+        if p.at(COLON) {
+            type_annot(p);
+        } else {
+            p.expect(COLON);
+        }
+    } else {
+        let event = p.at_word(Word::Event);
+        p.bump_as(if event { EVENT_KW } else { EXPORT_KW });
+        p.bump();
+        if !event {
+            p.bump();
+            p.bump();
+        }
+        let f = p.start();
+        fun_rest(p, true);
+        f.complete(p, TYPE_FUN);
+    }
+    m.complete(p, DECLARE_STAT);
+}
+
 /// `type Name<T> = T`.
 pub(crate) fn type_alias_stat(p: &mut Parser) {
     let m = p.start();

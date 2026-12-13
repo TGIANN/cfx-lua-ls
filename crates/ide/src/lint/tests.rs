@@ -2404,6 +2404,14 @@ local h = {
 }
 
 #[test]
+fn exported_locals_are_used() {
+    // An export is for the importers: not unused in its own module.
+    let src = "export local Db = {}\nfunction Db.save() end\nexport function double(n: integer): integer return n * 2 end\nlocal kept = {}\nfunction kept.f() end\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
+    assert_eq!(codes_of(&f, "unused-local"), ["kept", "kept"], "{f:?}");
+}
+
+#[test]
 fn tlua_local_lists() {
     let src = "local a: string, b, c: number = 'x', 1, 2\nlocal f: fun(): string, Item = print, 1\nlocal g: (fun(): string, number) = print\nlocal h: fun(): string, count = print, 1\nlocal i: string, j: number = 'x', 1\nprint(a, b, c, f, Item, g, h, count, i, j)\n";
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);

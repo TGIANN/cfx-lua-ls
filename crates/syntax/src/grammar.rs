@@ -115,6 +115,9 @@ fn statement(p: &mut Parser) {
             tlua::interface_stat(p)
         }
         NAME if p.tlua() && p.at_word(Word::Import) && tlua::at_import(p) => tlua::import_stat(p),
+        // `declare event 'x'(`, `declare state bag.key`, `declare export 'res'.name`:
+        // a name followed by a name starts no Lua statement.
+        NAME if p.tlua() && p.at_word(Word::Declare) && tlua::at_declare(p) => tlua::declare_stat(p),
         NAME if p.tlua()
             && p.at_word(Word::Interface)
             && p.nth(1) == NAME

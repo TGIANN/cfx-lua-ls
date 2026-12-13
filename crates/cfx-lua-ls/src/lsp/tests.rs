@@ -549,6 +549,36 @@ fn event_names_across_resources() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// A `.tlua` `declare event`: hover on the event's name shows it, definition
+/// jumps to it.
+#[test]
+fn declared_event_hover_and_definition() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-declev-{}", std::process::id()));
+    let res = root.join("app");
+    std::fs::create_dir_all(&res).unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "shared_script 'decl.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n").unwrap();
+    std::fs::write(res.join("decl.tlua"), "-- events\ndeclare event 'app:buy'(item: string, amount?: integer)\n").unwrap();
+    std::fs::write(res.join("server.lua"), "RegisterNetEvent('app:buy', function(item, amount) end)\n").unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let file = to_uri(&res.join("client.lua"));
+    let (mut c, handle) =
+        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": "TriggerServerEvent('app:buy', 'x')\n" } }));
+    let at = json!({ "textDocument": { "uri": file }, "position": { "line": 0, "character": 23 } });
+    let hover = c.request("textDocument/hover", at.clone());
+    assert_eq!(hover["contents"]["value"], "```lua\ndeclare event 'app:buy'(item: string, amount?: integer)\n```", "{hover:?}");
+    let def = c.request("textDocument/definition", at);
+    let def = def.as_array().unwrap();
+    assert_eq!(def.len(), 1, "{def:?}");
+    assert!(def[0]["uri"].as_str().unwrap().ends_with("app/decl.tlua"), "{def:?}");
+    assert_eq!((def[0]["range"]["start"]["line"].clone(), def[0]["range"]["start"]["character"].clone()), (json!(1), json!(14)));
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// ai-lib's callbacks: names without the `aicore:cb:` prefix inside
 /// `aiLib.triggerServerCallback('`, and the jump to `aiLib.onClientCallback`.
 #[test]

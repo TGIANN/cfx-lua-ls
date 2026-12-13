@@ -61,6 +61,11 @@ pub enum SyntaxKind {
     IMPORT_KW,
     EXPORT_KW,
     FROM_KW,
+    /// `.tlua` FiveM declarations (phase T5): `declare event`, `declare state`
+    /// (`declare export` takes `EXPORT_KW`).
+    DECLARE_KW,
+    EVENT_KW,
+    STATE_KW,
 
     // ---- punctuation ----
     PLUS,      // +
@@ -196,6 +201,12 @@ pub enum SyntaxKind {
     IMPORT_STAT,
     /// `a`, `b as c`, `* as m`: the last `NAME` is the local it declares.
     IMPORT_ITEM,
+    /// `declare event 'name'(a: T)`: `DECLARE_KW`, `EVENT_KW`, the name
+    /// `STRING`, the parameters as a `TYPE_FUN` without `fun`. `declare export
+    /// 'res'.name(a: T): R`: `EXPORT_KW`, `STRING`, `.`, `NAME`, `TYPE_FUN`.
+    /// `declare state player.key: T`: `STATE_KW`, the bag `NAME`, `.`, the key
+    /// `NAME`, `TYPE_ANNOT`.
+    DECLARE_STAT,
     /// `expr as T`: the expression, then an `AS_TYPE`.
     CAST_EXPR,
     AS_TYPE,
@@ -236,7 +247,7 @@ impl SyntaxKind {
     }
 
     pub fn is_keyword(self) -> bool {
-        (AND_KW as u16..=FROM_KW as u16).contains(&(self as u16))
+        (AND_KW as u16..=STATE_KW as u16).contains(&(self as u16))
     }
 
     pub fn is_compound_assign(self) -> bool {
@@ -273,13 +284,14 @@ impl SyntaxKind {
                 | TYPE_ALIAS_STAT
                 | INTERFACE_STAT
                 | IMPORT_STAT
+                | DECLARE_STAT
                 | TYPE_FIELD
         )
     }
 
     /// `.tlua` syntax the build deletes: everything else is CfxLua.
     pub fn is_erased(self) -> bool {
-        matches!(self, TYPE_ANNOT | GENERIC_PARAMS | TYPE_ALIAS_STAT | INTERFACE_STAT | AS_TYPE)
+        matches!(self, TYPE_ANNOT | GENERIC_PARAMS | TYPE_ALIAS_STAT | INTERFACE_STAT | AS_TYPE | DECLARE_STAT)
     }
 
     pub fn from_keyword(text: &str) -> Option<SyntaxKind> {
@@ -347,6 +359,9 @@ impl SyntaxKind {
             IMPORT_KW => "'import'",
             EXPORT_KW => "'export'",
             FROM_KW => "'from'",
+            DECLARE_KW => "'declare'",
+            EVENT_KW => "'event'",
+            STATE_KW => "'state'",
             COLON => "':'",
             EQ => "'='",
             L_PAREN => "'('",

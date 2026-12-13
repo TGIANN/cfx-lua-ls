@@ -490,6 +490,15 @@ impl Server<'_> {
                 range: Some(convert::range(&doc.index, n.range, self.encoding)),
             });
         }
+        // An event name a `.tlua` file declares: the declaration.
+        if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset)
+            && let Some((_, _, decl)) = self.ws.event_declaration(&ev.name)
+        {
+            return Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: format!("```lua\n{decl}\n```") }),
+                range: Some(convert::range(&doc.index, ev.content, self.encoding)),
+            });
+        }
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
         // `Lua.hover.expandAlias` (on unless the client turns it off, as in LuaLS).
         let expand_alias = self.client_settings.as_ref().and_then(|s| s.get("hover")).and_then(|h| h.get("expandAlias")).and_then(|v| v.as_bool()).unwrap_or(true);
@@ -762,8 +771,12 @@ impl Server<'_> {
         if !ranges.is_empty() {
             return Some(lsp_types::GotoDefinitionResponse::Array(self.locations(&p.text_document.uri, doc, ranges)));
         }
-        // An event name: its handlers (from a trigger) or its triggers (from a handler).
+        // An event name: its `declare event`, else its handlers (from a trigger)
+        // or its triggers (from a handler).
         if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset) {
+            if let Some((file, at, _)) = self.ws.event_declaration(&ev.name) {
+                return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&[(file, at)])));
+            }
             let sites = self.ws.event_sites(&ev.name);
             let mut pick: Vec<(std::path::PathBuf, u32)> =
                 sites.iter().filter(|(_, _, h)| *h != ev.handler).map(|(f, o, _)| (f.clone(), *o)).collect();

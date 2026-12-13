@@ -172,6 +172,27 @@ pub struct EventSend {
     pub spread: bool,
 }
 
+/// The `.tlua` `declare` statements of a file (`docs/TLUA.md`, "FiveM
+/// declarations"): types only, for the whole workspace.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Declared {
+    /// `declare event 'name'(a: T)`: the name, its parameters, where the
+    /// name's string starts.
+    pub events: Vec<(String, crate::luacats::FunType, u32)>,
+    /// `declare state player.key: T`: the bag (`player`, `entity`, `global`),
+    /// the key, its type.
+    pub states: Vec<(String, String, DocType)>,
+    /// `declare export 'res'.name(a: T): R`: the resource, the name, the
+    /// signature.
+    pub exports: Vec<(String, String, crate::luacats::FunType)>,
+}
+
+impl Declared {
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileApi {
     /// Sorted by owner (stable): a query finds an owner's defs by binary search.
@@ -242,6 +263,8 @@ pub struct FileApi {
     pub doc_names: Vec<String>,
     /// What each `---@alias` and `---@enum` of the file stands for.
     pub aliases: Vec<(String, DocType)>,
+    /// `.tlua` `declare` statements.
+    pub declared: Declared,
 }
 
 impl FileApi {
@@ -288,6 +311,7 @@ impl FileApi {
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
             && self.event_handlers == other.event_handlers
             && self.state_keys == other.state_keys
+            && self.declared == other.declared
             && self.sql_columns == other.sql_columns
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
@@ -1936,8 +1960,12 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
     let mut name_seen = std::collections::HashSet::new();
+    let tlua = parse.is_tlua();
     for e in root.descendants_with_tokens() {
         match e {
+            // `.tlua` types are no values: `declare event 'a:b'(...)` names no
+            // event the code passes around, a `'a' | 'b'` type no string key.
+            rowan::NodeOrToken::Token(t) if tlua && matches!(t.kind(), STRING | LONG_STRING) && t.parent_ancestors().any(|a| a.kind().is_erased()) => {}
             rowan::NodeOrToken::Node(n) => {
                 if let Some(k) = state_writes(text, &n, |o| state_bag_like(text, names, &root, o)).filter(|k| !b.api.state_keys.contains(k)) {
                     b.api.state_keys.push(k);
@@ -2037,6 +2065,15 @@ fn finish(mut b: Builder) -> FileApi {
         b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
     }
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
+    // `.tlua` `declare`: a declared state key counts as set.
+    if b.text.contains("declare") {
+        b.api.declared = crate::tlua::declarations(&b.root);
+        for (_, key, _) in &b.api.declared.states {
+            if !b.api.state_keys.contains(key) {
+                b.api.state_keys.push(key.clone());
+            }
+        }
+    }
     b.api.funcs.shrink_to_fit();
     let mut inner: Vec<(u32, Ref)> = b.inner.drain().collect();
     inner.sort_unstable_by_key(|(d, _)| *d);

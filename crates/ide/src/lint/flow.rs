@@ -120,6 +120,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         }
         NAME_EXPR if l.types().need_check_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
         CALL_EXPR | METHOD_CALL_EXPR => {
+            if n.kind() == CALL_EXPR && l.ctx.config.tlua_profile && !l.ctx.declared.events.is_empty() && l.enabled("undeclared-event") {
+                undeclared_event(l, n);
+            }
             for (range, msg) in l.types().format_mismatches(n) {
                 l.push("type/format-argument", range, msg);
             }
@@ -142,6 +145,31 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         }
         _ => {}
     }
+}
+
+/// undeclared-event (`.tlua`, strict profile): an event sent or handled whose
+/// name starts `ns:` where the workspace declares events of `ns` but not this
+/// one. A namespace with no declaration, and a name without `:`
+/// (`playerDropped`), are never checked: other resources and FiveM own those.
+fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
+    let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR) else { return };
+    if !matches!(
+        l.src(callee.text_range()),
+        "TriggerServerEvent" | "TriggerClientEvent" | "TriggerEvent" | "TriggerLatentServerEvent" | "TriggerLatentClientEvent" | "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent"
+    ) || !callee.first_token().is_some_and(|t| crate::api::is_global(l.names, t.text_range()))
+    {
+        return;
+    }
+    let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).filter(|a| a.kind() == LITERAL_EXPR) else { return };
+    let Some(name) = crate::util::unquote(l.src(arg.text_range()).trim()).map(str::to_string) else { return };
+    let Some((ns, _)) = name.split_once(':') else { return };
+    let prefix = format!("{ns}:");
+    let declared: Vec<&str> = l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
+    if declared.is_empty() || declared.contains(&name.as_str()) {
+        return;
+    }
+    let hint = crate::assets::closest(&name, declared.iter().copied()).map(|c| format!(" Did you mean `{c}`?")).unwrap_or_default();
+    l.push("undeclared-event", arg.text_range(), format!("No `declare event` for `{name}`, but `{ns}` events are declared.{hint}"));
 }
 
 /// newfield-call: a call in a table constructor whose arguments start on a later
