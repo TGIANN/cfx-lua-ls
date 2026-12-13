@@ -128,6 +128,18 @@ fn casts() {
     // `as` on the next line, or not followed by a type, is a name, as in Lua.
     assert!(!kinds("local x = y\nas(z)").contains(&CAST_EXPR));
     assert!(!kinds("local as = 1; as = as + 1").contains(&CAST_EXPR));
+    // `as` ending the line: a call of `as` on the next line stays Lua; before
+    // the end of the file or a name or keyword (no Lua either) it is a cast
+    // with its type missing, reported at `as`.
+    assert!(!kinds("local x = y as\n(z)").contains(&CAST_EXPR));
+    for src in ["local x = y as", "local x = y as\nprint(x)", "local x = y as\nlocal z = 1"] {
+        err(src);
+        let p = parse_tlua(src);
+        assert!(kinds(src).contains(&CAST_EXPR), "{src:?}");
+        let at = usize::from(p.errors()[0].range.start());
+        assert_eq!(&src[..at].lines().count(), &1, "{src:?}: {:?}", p.errors());
+        assert_eq!(p.errors()[0].code, "MISS_TYPE", "{src:?}");
+    }
 }
 
 #[test]

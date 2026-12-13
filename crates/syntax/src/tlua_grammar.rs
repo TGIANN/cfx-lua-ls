@@ -198,7 +198,7 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
     while let Some(lhs) = e
         && p.at_word(Word::As)
         && !p.newline_before()
-        && (starts_type(p.nth(1)) || unfinished_cast(p))
+        && ((!p.nth_newline(1) && starts_type(p.nth(1))) || unfinished_cast(p))
     {
         // The type follows `as` on its line: `x as` ending the line has none.
         let unfinished = p.nth(1) == EOF || p.nth_newline(1);

@@ -1043,9 +1043,10 @@ These describe finished checks and what they leave out on purpose.
   `false_local_hover`).
 - G5 (fixed 2026-12-13, test `inline_type_names`). `x as` ending the line
   (before the end of the file or a name or keyword) is a cast with its type
-  missing: `MISS_TYPE` at `as` (so `cfx-lua-ls build` fails there, line 2 of
-  the probe, instead of erasing it), and completion offers types. Superset
-  over A-E after it: 15,875 files, 0 differences.
+  missing: `MISS_TYPE` at `as` (so `cfx-lua-ls build` fails there instead
+  of erasing it; test `casts`), and completion offers types; `x as` newline
+  `(y)` stays Lua, a call of `as`. Superset over A-E after it: 15,875
+  files, 0 differences.
 - G8 (fixed 2026-12-13, test `field_read_after_a_write_in_its_block`). A
   field read takes the last write that always runs before it (a statement of
   a block holding the read, same function) and the writes between them;
@@ -1069,6 +1070,13 @@ These describe finished checks and what they leave out on purpose.
   (completion, hover, signature, definition, medians summed over the six
   positions both builds ranked slowest): 516.6 ms before, 513.7 ms after,
   and `at_probe` on all of A at four of them shows no difference either.
+  Final, after the last change, the two builds in turn under the same load
+  (the game client open): 4c84765 102.3, 90.1, 94.3 ms; after 90.7, 89.5,
+  90.9 ms, 0 bad. `migrate` on fresh copies of D and E after it: `check`
+  before and after the same in each file (codes per file, lines move with
+  the docs: D 1,588, E 1,962 warnings), 0 unsafe; formatter on the 2,141
+  migrated files: 1 left alone, ranges 10,623 ok, 77 refused, 0 break the
+  file, as at T6.
   A-E after the last change, against 4c84765's: A +2, B +6 (the
   `inject-field` lines above), D `--strict` +2, all else 0. The two in D are
   `no-unknown` on `local options = x` in `lumilandemotes`, inside `if x and

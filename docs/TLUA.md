@@ -221,7 +221,8 @@ everywhere). Following the way 5.5's `global` is read:
   type follows it on that line. `x as` ending the line, before the end of the
   file or a name or keyword (which Lua could not read after a lone `as`
   either), is a cast with its type missing: an error at `as`, and completion
-  offers types there.
+  offers types there. Before anything else (`x as` newline `(y)`) it stays
+  Lua, a call of `as`.
 
 Measured over corpora A-E (15,873 files, comments and strings removed):
 `type` at a statement start followed by `Name =` / `Name <`: 0. `declare` and
