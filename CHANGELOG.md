@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.18.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.17.0...v1.18.0) (2026-12-13)
+
+
+### New Features
+
+* ---[@diagnostic](https://github.com/diagnostic) expect-error; build stops on strict errors (T3) ([284b823](https://github.com/TGIANN/cfx-lua-ls/commit/284b82372f036d3fa1ab05d697019946216c2187))
+* **cli:** build and watch .tlua files into CfxLua ([f744192](https://github.com/TGIANN/cfx-lua-ls/commit/f7441921ea42c24a54dfa7bc71841b1086fe19d5))
+* **cli:** refuse to write a .tlua build that is not valid CfxLua ([3ff8398](https://github.com/TGIANN/cfx-lua-ls/commit/3ff83982c6da388cb95003c591053a60423282ba))
+* **editors:** send .tlua files to the server in VS Code and Zed ([0802fcd](https://github.com/TGIANN/cfx-lua-ls/commit/0802fcd05d37d31d31f916316e7ad3977cd77cf1))
+* **ide:** .tlua strict profile and contextual typing (T3) ([fbdf543](https://github.com/TGIANN/cfx-lua-ls/commit/fbdf5436d7068ef9abfb68282265c2068396b4e0))
+* **ide:** a .tlua file sees the classes other files declare when its code names them ([bd12cd1](https://github.com/TGIANN/cfx-lua-ls/commit/bd12cd1b66c5289e4d3831bb4a87b54da4c00af8))
+* **ide:** a .tlua function's own annotations reach the index wherever it is (exports, handlers, table fields) ([104090c](https://github.com/TGIANN/cfx-lua-ls/commit/104090c4ae55c6d93c69c333e37b08bcad7052cb))
+* **ide:** editor features on .tlua type names ([2dae8cc](https://github.com/TGIANN/cfx-lua-ls/commit/2dae8cc0c74a63c66fa918b5ab5bd3903ef66f92))
+* **ide:** read .tlua files in the workspace, check and the LSP; the built .lua stands aside ([80aa0b6](https://github.com/TGIANN/cfx-lua-ls/commit/80aa0b6a70a02bc0cf6d659cb828f65f82420f7e))
+* **ide:** read .tlua inline types as the doc tags they stand for ([71e7a69](https://github.com/TGIANN/cfx-lua-ls/commit/71e7a69fe76b6e1f0241633fe157677444959b23))
+* **ide:** undefined type names in .tlua annotations, and x as T typed as T ([f130c1e](https://github.com/TGIANN/cfx-lua-ls/commit/f130c1e76199e0ddb2c75eed3688091d2cb48b9b))
+* **library:** callback types of natives and FiveM events ([a6b1603](https://github.com/TGIANN/cfx-lua-ls/commit/a6b160388f3dd91ea3ff6d73bc6faf52c6595c15))
+* **syntax:** a Parse knows whether it was read as .tlua ([e48e91b](https://github.com/TGIANN/cfx-lua-ls/commit/e48e91ba245f6d78f3ca7a923e536483a6be7ded))
+* **syntax:** parse .tlua (CfxLua with inline types) and erase its types ([749a5dd](https://github.com/TGIANN/cfx-lua-ls/commit/749a5dd8186c27d9c33516cdc243e7b303523e70))
+* **tlua:** declare event / state / export (T5) ([d03afc8](https://github.com/TGIANN/cfx-lua-ls/commit/d03afc8b0349e2a061f0da3d9dc9c36fa52470b5))
+* **tlua:** import / export modules (T4); obj:m() returning its object types a global (G1) ([722ac83](https://github.com/TGIANN/cfx-lua-ls/commit/722ac83f223ca99696b86e2bc076c643ad4801b2))
+* **tlua:** interface rules: a function's signature against its target, closed interfaces in every file ([992dbb3](https://github.com/TGIANN/cfx-lua-ls/commit/992dbb32e04c5bc70dc91ba6f0aa1ebdd5265a1a))
+* **tlua:** typed CfxLua (.tlua) and faster global lookups ([1337375](https://github.com/TGIANN/cfx-lua-ls/commit/13373755099826580af25dc0d435561933ca4663))
+* **tlua:** typed-after-untyped and fun-return-local on local lists ([0205948](https://github.com/TGIANN/cfx-lua-ls/commit/0205948fd5616ee661c1dceef509f26ad1ccc18d))
+
+
+### Bug Fixes
+
+* **build:** watch rebuilds what another file breaks; settings from the nearest .luarc.json ([7e669bd](https://github.com/TGIANN/cfx-lua-ls/commit/7e669bd223a0d6133bbd86cf11e29bd8640b040a))
+* FiveM callback types checked against docs.fivem.net; contextual reassignment only in .tlua ([c27bade](https://github.com/TGIANN/cfx-lua-ls/commit/c27badeb19e2d6aedd4f60c69da18b7f34ea2a7b))
+* **ide:** a .tlua written next to an indexed .lua takes its place, and gives it back when deleted ([0b5e815](https://github.com/TGIANN/cfx-lua-ls/commit/0b5e8153d32aab95ce5f5f09e4a6d389f574e64c))
+* **ide:** field checks as LuaLS gives them ([ce8b84c](https://github.com/TGIANN/cfx-lua-ls/commit/ce8b84cf911a317270138239d36a76fd5e5e581e))
+* **ide:** flow budget per read and per check, results cut short not cached, flow-budget notice (G4) ([b85ba03](https://github.com/TGIANN/cfx-lua-ls/commit/b85ba0325365be56b9a48806a60681981ad15734))
+* **ide:** generics of another file's functions bind as in LuaLS ([a4b658e](https://github.com/TGIANN/cfx-lua-ls/commit/a4b658ea39f55c84ea0bf0cf7857a909a1d50bdb))
+* **ide:** inject-field on other files' classes (G7), inline callbacks as arguments; method overloads take the receiver as self; need-check-nil skips x.f = v outside strict ([5deb7fe](https://github.com/TGIANN/cfx-lua-ls/commit/5deb7fe89274ce5551919a23a37d520a19cc0edc))
+* **ide:** need-check-nil tests siblings only of one call's values; tests for .tlua need-check-nil and inject-field; G7 evidence ([9a090a8](https://github.com/TGIANN/cfx-lua-ls/commit/9a090a8ea8923d4f20c098066cbe1595b3406b2b))
+* **ide:** type definition and hover read the editor's tree, never the field path; tests for composite and dotted type names ([c4e3d0a](https://github.com/TGIANN/cfx-lua-ls/commit/c4e3d0a7b9913c84215baaa440003153a649d42f))
+* **syntax:** keep comments above .tlua type statements, read separator-less members after an optional type ([23df853](https://github.com/TGIANN/cfx-lua-ls/commit/23df8538293a7999cb46352a608d85c5b603576b))
+* **tlua:** event names held in locals, declaration-conflict, declared classes seen by senders ([3d33c24](https://github.com/TGIANN/cfx-lua-ls/commit/3d33c24e9c624f03df25546cc83fe985e91dd23c))
+
+
+### Performance
+
+* **ide:** plain .lua skips the .tlua tree walks; the gate types return lists too ([8cea641](https://github.com/TGIANN/cfx-lua-ls/commit/8cea641ec6f1255fe43ebd28624f8b47c7fca48d))
+* **lsp:** a global lookup reads only the files that define it; docs: the slow opens measured and fixed ([1a34a2a](https://github.com/TGIANN/cfx-lua-ls/commit/1a34a2a6f0564c8ecd2b928baae28c69aba3e35c))
+
 ## [1.17.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.16.1...v1.17.0) (2026-12-12)
 
 
