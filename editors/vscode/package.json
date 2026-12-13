@@ -65,7 +65,11 @@
         "extensions": [
           ".tlua"
         ],
-        "configuration": "./tlua/language-configuration.json"
+        "configuration": "./tlua/language-configuration.json",
+        "icon": {
+          "light": "./tlua/file-icon.svg",
+          "dark": "./tlua/file-icon.svg"
+        }
       }
     ],
     "grammars": [
