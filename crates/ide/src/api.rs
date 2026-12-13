@@ -838,7 +838,15 @@ impl Builder<'_> {
         if depth > MAX_DEPTH {
             return Ref::Unknown;
         }
+        // `v --[[@as T]]`, `.tlua` `v as T`: the type it is given.
+        if let Some(t) = crate::types::cast_after(e) {
+            return Ref::Doc(t);
+        }
         match e.kind() {
+            CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
+                Some(t) => Ref::Doc(t),
+                None => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
+            },
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
                 match name_target(self.names, t.text_range()) {
@@ -904,7 +912,14 @@ impl Builder<'_> {
                         Some(v) if !(data && v.kind() == TABLE_EXPR) => self.reference(&v, depth + 1),
                         _ => Ref::Unknown,
                     };
-                    let doc = leading_doc(self.text, field.text_range());
+                    let mut doc = leading_doc(self.text, field.text_range());
+                    // `a = {}, ---@type T`: the type after it on its line.
+                    if let Some(t) = crate::util::trailing_type_comment(&field) {
+                        if !doc.is_empty() {
+                            doc.push('\n');
+                        }
+                        doc.push_str(self.text[t.text_range()].trim_start_matches('-').trim());
+                    }
                     self.api.defs.push(Def { owner: Owner::Table(i), path: vec![name], value, offset: u32::from(at), doc });
                 }
                 Ref::Table(i)

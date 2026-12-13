@@ -3367,6 +3367,42 @@ Fields.number('z')
     }
 
     #[test]
+    fn declared_types_of_table_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-fieldtypes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'c.tlua' }\nclient_scripts { 'b.lua', 'd.tlua' }\n");
+        // A field's type: a `---@type` above it, one after it on its line
+        // (after the comma, or before the `}`), a cast; on a global table and
+        // a local one, read in the same file and in another.
+        let fields = "    ---@type table<integer, Rec>\n    lead = {},\n    trail = {}, ---@type table<integer, Rec>\n    cast = {} --[[@as table<integer, Rec>]],\n    last = {} ---@type table<integer, Rec>\n";
+        let a = format!(
+            "---@class Rec\n---@field id integer\n\nG = {{\n{fields}}}\nlocal L = {{\n{fields}}}\n\n---@type string\nlocal g1 = G.lead[1].id\n---@type string\nlocal g2 = G.trail[1].id\n---@type string\nlocal g3 = G.cast[1].id\n---@type string\nlocal g4 = G.last[1].id\n---@type string\nlocal l1 = L.lead[1].id\n---@type string\nlocal l2 = L.trail[1].id\n---@type string\nlocal l3 = L.cast[1].id\n---@type string\nlocal l4 = L.last[1].id\nprint(g1, g2, g3, g4, l1, l2, l3, l4)\n"
+        );
+        write(&root, "app/a.lua", &a);
+        let b = "---@type string\nlocal o1 = G.lead[1].id\n---@type string\nlocal o2 = G.trail[1].id\n---@type string\nlocal o3 = G.cast[1].id\n---@type string\nlocal o4 = G.last[1].id\nprint(o1, o2, o3, o4)\n";
+        write(&root, "app/b.lua", b);
+        let c = "T = {\n    cast = {} as table<integer, Rec>,\n    plain = {},\n}\nlocal t1: string = T.cast[1].id\nprint(t1)\n";
+        write(&root, "app/c.tlua", c);
+        let d = "local t2: string = T.cast[1].id\nlocal t3: string = T.plain[1]\nprint(t2, t3)\n";
+        write(&root, "app/d.tlua", d);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let config = LintConfig::default();
+        let mismatched = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let config = config.for_file(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| text[l.range].split(':').next().unwrap_or_default().to_string()).collect()
+        };
+        assert_eq!(mismatched("a.lua", &a), ["g1", "g2", "g3", "g4", "l1", "l2", "l3", "l4"]);
+        assert_eq!(mismatched("b.lua", b), ["o1", "o2", "o3", "o4"]);
+        assert_eq!(mismatched("c.tlua", c), ["t1"]);
+        // `plain` has no declared type: nothing to check.
+        assert_eq!(mismatched("d.tlua", d), ["t2"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn global_fields_other_files_set_to_literals() {
         let root = std::env::temp_dir().join(format!("cfx-wsglobalfields-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

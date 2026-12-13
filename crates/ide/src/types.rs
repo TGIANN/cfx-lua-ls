@@ -1328,7 +1328,11 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
-            if let Some(v) = value {
+            if f.kind() != FIELD_POS
+                && let Some(t) = field_doc_type(self.inf.text, &f)
+            {
+                shape.entry(key).types.push(t);
+            } else if let Some(v) = value {
                 shape.entry(key).values.push(v);
             }
         }
@@ -4693,28 +4697,9 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
             _ => break,
         }
     }
-    // `local x ---@type T`: a `---@type` after the statement on its line.
-    let mut at = n.next_sibling_or_token();
-    // The last statement of a block leaves its line's comment to the parent.
-    let mut up = n.clone();
-    while at.is_none()
-        && let Some(p) = up.parent().filter(|p| p.kind() == BLOCK)
-    {
-        at = p.next_sibling_or_token();
-        up = p;
-    }
-    while let Some(rowan::NodeOrToken::Token(t)) = at {
-        match t.kind() {
-            WHITESPACE if !t.text().contains('\n') => at = t.next_sibling_or_token(),
-            COMMENT => {
-                let line = &text[t.text_range()];
-                if line.starts_with("---") && line.contains("@type") {
-                    lines.push((t.text_range().start() + TextSize::from(2), &line[2..]));
-                }
-                break;
-            }
-            _ => break,
-        }
+    // `local x ---@type T`, `a = {}, ---@type T`: after it on its line.
+    if let Some(t) = crate::util::trailing_type_comment(n) {
+        lines.push((t.text_range().start() + TextSize::from(2), &text[t.text_range()][2..]));
     }
     let mut out: Vec<Tag> = Vec::new();
     for t in crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag) {
@@ -4734,6 +4719,33 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
     }
     // `.tlua`: the statement's inline types.
     crate::tlua::merge(out, n)
+}
+
+/// A table field's own `---@type` (above it, or after it on its line): its
+/// type whatever the value (LuaLS).
+fn field_doc_type(text: &str, field: &SyntaxNode) -> Option<T> {
+    stat_tags(text, field).into_iter().find_map(|t| match t {
+        Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
+}
+
+/// `expr --[[@as T]]`.
+pub(crate) fn cast_after(e: &SyntaxNode) -> Option<T> {
+    let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
+    while let Some(tok) = &t {
+        if tok.kind() != WHITESPACE {
+            break;
+        }
+        t = cfx_lua_syntax::next_token(tok);
+    }
+    let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
+    let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;
+    let (tags, _) = crate::luacats::parse_block(&format!("---@type {}", inner.trim()), TextSize::from(0));
+    tags.into_iter().find_map(|t| match t.tag {
+        Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
 }
 
 /// The doc block right above a call argument (`f(` newline `---@param b Foo`
@@ -7745,22 +7757,8 @@ impl<'a> Infer<'a> {
         t
     }
 
-    /// `expr --[[@as T]]`.
     fn cast_after(&self, e: &SyntaxNode) -> Option<T> {
-        let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
-        while let Some(tok) = &t {
-            if tok.kind() != WHITESPACE {
-                break;
-            }
-            t = cfx_lua_syntax::next_token(tok);
-        }
-        let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
-        let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;
-        let (tags, _) = crate::luacats::parse_block(&format!("---@type {}", inner.trim()), TextSize::from(0));
-        tags.into_iter().find_map(|t| match t.tag {
-            Tag::Type { tys } => tys.into_iter().next(),
-            _ => None,
-        })
+        cast_after(e)
     }
 
     fn expr_type_inner(&self, e: &SyntaxNode) -> T {
@@ -8355,6 +8353,9 @@ impl<'a> Infer<'a> {
                         }
                         _ => false,
                     };
+                    if hit && let Some(t) = field_doc_type(self.text, &f) {
+                        return t;
+                    }
                     if hit && let Some(v) = value {
                         return self.expr_type(&v);
                     }
