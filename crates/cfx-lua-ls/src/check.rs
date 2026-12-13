@@ -120,14 +120,17 @@ fn relative(path: &Path, base: &Path) -> String {
 
 /// The files a set of paths covers, with the workspace that gives them context.
 pub(crate) fn load(paths: &[PathBuf]) -> (Workspace, Vec<PathBuf>) {
+    load_from(paths, true)
+}
+
+/// [`load`]; `imports: false` reads only the paths (`stream` audits what it is given).
+fn load_from(paths: &[PathBuf], imports: bool) -> (Workspace, Vec<PathBuf>) {
     let folders: Vec<PathBuf> = paths.iter().filter(|p| p.is_dir()).cloned().collect();
     let mut ws = Workspace::scan(&folders);
-    let library = server_library(&ws, &folders);
-    if !library.is_empty() {
-        ws = Workspace::scan_with(&folders, &library);
-    }
     let mut files = ws.lua_files();
-    files.retain(|f| !library.iter().any(|l| f.starts_with(l)));
+    if imports {
+        add_server_library(&mut ws, &folders);
+    }
     for p in paths.iter().filter(|p| p.is_file()) {
         ws.ensure(p);
         if let Ok(text) = std::fs::read_to_string(p) {
@@ -140,16 +143,12 @@ pub(crate) fn load(paths: &[PathBuf]) -> (Workspace, Vec<PathBuf>) {
     (ws, files)
 }
 
-/// The resources the checked ones import or depend on but the paths do not
-/// hold (`@ox_lib/init.lua` when one resource is checked), from the server
-/// folder around them (the nearest folder named `resources`). They are read as
-/// library, as the editor reads them with the server folder open, so their types
-/// reach the checked files; their own files are not checked.
-fn server_library(ws: &Workspace, folders: &[PathBuf]) -> Vec<PathBuf> {
-    let wanted = ws.missing_imports();
-    if wanted.is_empty() {
-        return Vec::new();
-    }
+/// Reads, as library, the resources the checked ones import or depend on but
+/// the paths do not hold (`@ox_lib/init.lua` when one resource is checked), and
+/// what those import in turn, from the server folder around them (the nearest
+/// folder named `resources`): as the editor reads them with the server folder
+/// open, so their types reach the checked files. Their files are not checked.
+fn add_server_library(ws: &mut Workspace, folders: &[PathBuf]) {
     let mut roots: Vec<PathBuf> = folders
         .iter()
         .filter_map(|f| {
@@ -159,14 +158,30 @@ fn server_library(ws: &Workspace, folders: &[PathBuf]) -> Vec<PathBuf> {
         .collect();
     roots.sort();
     roots.dedup();
-    let mut found = Vec::new();
-    for root in &roots {
-        find_resources(root, &wanted, &mut found);
+    if roots.is_empty() {
+        return;
     }
-    found
+    let mut asked: Vec<String> = Vec::new();
+    loop {
+        let wanted: Vec<String> = ws.missing_imports().into_iter().filter(|n| !asked.contains(n)).collect();
+        if wanted.is_empty() {
+            return;
+        }
+        asked.extend(wanted.iter().cloned());
+        let mut found = Vec::new();
+        for root in &roots {
+            find_resources(root, &wanted, &mut found);
+        }
+        if found.is_empty() {
+            return;
+        }
+        ws.add_library(&found.into_iter().map(|(_, p)| p).collect::<Vec<_>>());
+    }
 }
 
-fn find_resources(dir: &Path, wanted: &[String], found: &mut Vec<PathBuf>) {
+/// The first folder found for each wanted name (a backup copy elsewhere in the
+/// tree is not read too).
+fn find_resources(dir: &Path, wanted: &[String], found: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -175,7 +190,9 @@ fn find_resources(dir: &Path, wanted: &[String], found: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_lowercase();
         if wanted.contains(&name) && (path.join("fxmanifest.lua").is_file() || path.join("__resource.lua").is_file()) {
-            found.push(path);
+            if !found.iter().any(|(n, _)| *n == name) {
+                found.push((name, path));
+            }
         } else if !cfx_lua_ide::workspace::skipped_dir(&name) {
             find_resources(&path, wanted, found);
         }
@@ -336,7 +353,7 @@ pub(crate) fn check_cmd(args: &[String]) {
             eprintln!(
                 "{} files, {} resources, {} diagnostics in {:.2?}",
                 files.len(),
-                ws.resource_count(),
+                ws.own_resource_count(),
                 found.len(),
                 started.elapsed()
             );
@@ -485,7 +502,7 @@ pub(crate) fn stream_cmd(args: &[String]) {
         stream_usage();
     }
     let started = std::time::Instant::now();
-    let (ws, _) = load(&paths);
+    let (ws, _) = load_from(&paths, false);
     let report = cfx_lua_ide::stream_audit::audit(&ws);
     let base = std::env::current_dir().unwrap_or_default();
     let mib = |n: u64| n as f64 / f64::from(1 << 20);
@@ -561,7 +578,14 @@ mod tests {
         let app = root.join("resources/[scripts]/app");
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::create_dir_all(&app).unwrap();
-        std::fs::write(lib.join("fxmanifest.lua"), "server_script 'init.lua'\n").unwrap();
+        std::fs::write(lib.join("fxmanifest.lua"), "dependency 'lib2'\nserver_script 'init.lua'\n").unwrap();
+        let lib2 = root.join("resources/[libs]/lib2");
+        std::fs::create_dir_all(&lib2).unwrap();
+        std::fs::write(lib2.join("fxmanifest.lua"), "server_script 'b.lua'\n").unwrap();
+        std::fs::write(lib2.join("b.lua"), "Lib2 = {}\n").unwrap();
+        let backup = root.join("resources/[zold]/lib1");
+        std::fs::create_dir_all(&backup).unwrap();
+        std::fs::write(backup.join("fxmanifest.lua"), "server_script 'init.lua'\n").unwrap();
         std::fs::write(lib.join("init.lua"), "---@param cb fun(source: number)\nfunction Lib1Add(cb) end\n").unwrap();
         std::fs::write(app.join("fxmanifest.lua"), "server_scripts { '@lib1/init.lua', 's.lua' }\n").unwrap();
         let text = "Lib1Add(function(source) print(source + 1) end)\n";
@@ -572,9 +596,13 @@ mod tests {
         // Without the library the callback's parameter has no type.
         assert!(codes(&Workspace::scan(std::slice::from_ref(&app))).iter().any(|c| c == "implicit-any"));
         let (ws, files) = load(std::slice::from_ref(&app));
-        assert_eq!(ws.resource_count(), 2);
+        // lib1, and lib2 that lib1 depends on; the backup copy of lib1 is not read.
+        assert_eq!(ws.resource_count(), 3);
+        assert_eq!(ws.own_resource_count(), 1);
         assert!(files.iter().all(|f| f.starts_with(&app)), "{files:?}");
         assert!(!codes(&ws).iter().any(|c| c == "implicit-any"), "{:?}", codes(&ws));
+        // `stream` reads only what it is given.
+        assert_eq!(load_from(std::slice::from_ref(&app), false).0.resource_count(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 

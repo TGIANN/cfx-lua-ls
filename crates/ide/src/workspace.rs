@@ -723,12 +723,20 @@ impl Workspace {
     /// shadows it nor makes the name a duplicate. Lua files outside a library
     /// resource are left out.
     pub fn scan_with(folders: &[PathBuf], library: &[PathBuf]) -> Workspace {
-        let mut ws = Workspace { folders: folders.to_vec(), library: library.to_vec(), ..Workspace::default() };
+        let mut ws = Workspace { folders: folders.to_vec(), ..Workspace::default() };
         let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
         for f in folders {
             walk(f, &mut manifests, &mut lua, &mut sql);
         }
         ws.add(manifests, lua, sql);
+        ws.add_library(library);
+        ws
+    }
+
+    /// Reads the resources under `library` as [`Workspace::scan_with`] does, into
+    /// a workspace already scanned.
+    pub fn add_library(&mut self, library: &[PathBuf]) {
+        self.library.extend(library.iter().cloned());
         let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
         for f in library {
             walk(f, &mut manifests, &mut lua, &mut sql);
@@ -736,15 +744,19 @@ impl Workspace {
         let mut roots: Vec<PathBuf> = manifests
             .iter()
             .filter_map(|m| m.parent())
-            .filter(|r| r.file_name().is_some_and(|n| !ws.by_name.contains_key(&n.to_string_lossy().to_lowercase())))
+            .filter(|r| r.file_name().is_some_and(|n| !self.by_name.contains_key(&n.to_string_lossy().to_lowercase())))
             .map(Path::to_path_buf)
             .collect();
         roots.dedup();
         manifests.retain(|m| m.parent().is_some_and(|r| roots.iter().any(|k| k == r)));
         lua.retain(|p| roots.iter().any(|r| p.starts_with(r)));
         sql.retain(|p| roots.iter().any(|r| p.starts_with(r)));
-        ws.add(manifests, lua, sql);
-        ws
+        self.add(manifests, lua, sql);
+    }
+
+    /// Resources of the workspace's own folders, library ones left out.
+    pub fn own_resource_count(&self) -> usize {
+        self.resources.iter().filter(|r| !self.library.iter().any(|l| r.root.starts_with(l))).count()
     }
 
     fn add(&mut self, manifests: Vec<PathBuf>, lua: Vec<PathBuf>, sql: Vec<PathBuf>) {
