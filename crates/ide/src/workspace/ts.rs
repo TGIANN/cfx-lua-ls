@@ -49,7 +49,7 @@ pub(crate) struct TsIndex {
 }
 
 /// Folders that hold no resource code (dependencies, build output, the NUI).
-const SKIP: &[&str] = &["node_modules", ".git", "dist", "build", "out", "web", "ui", "nui", "html", "stream", "test", "tests", "__tests__"];
+const SKIP: &[&str] = &["node_modules", ".git", "dist", "build", "out", "web", "ui", "nui", "html", "stream", "stream_enhanced", "test", "tests", "__tests__"];
 
 /// Whether a changed file is one `index` reads, from its path inside the
 /// resource (`rel`, `/` separators).

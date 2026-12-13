@@ -403,9 +403,12 @@ mod tests {
         // two `stream_enhanced/` files of one name are.
         let dups: Vec<&String> = list.iter().filter(|(_, c)| *c == "stream/duplicate").map(|(p, _)| p).collect();
         assert_eq!(dups.len(), 1, "{list:?}");
-        assert!(dups[0].ends_with("stream_enhanced/prop_b.ydr"), "{list:?}");
-        // A model only in `stream_enhanced/` is known.
+        assert_eq!(dups[0], "more/stream_enhanced/prop_b.ydr", "{list:?}");
+        // A model only in `stream_enhanced/` is known; one with a `stream/` copy
+        // is shown once.
         assert_eq!(ws.stream_files("prop_b").len(), 2);
+        assert_eq!(ws.stream_files("prop_a").len(), 1);
+        assert!(ws.stream_files("prop_a")[0].0.to_string_lossy().replace('\\', "/").contains("/stream/"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -354,7 +354,7 @@ FiveM's 16 MiB memory warning with their largest textures, the same file name
 streamed from two resources, and vehicles a `vehicles.meta` defines with no
 model to spawn. A `stream_enhanced/` file is the GTA V Enhanced copy of its
 `stream/` namesake: the two are not duplicates, and its Enhanced file version
-is not reported.
+is not reported (the size of such a file is not read; its `stream/` copy's is).
 
 ![Check Stream Folders lists two texture dictionaries over 16 MiB with their largest textures, and a file streamed by two resources, in the Problems panel](docs/images/asset-stream.gif)
 

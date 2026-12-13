@@ -348,7 +348,8 @@ Not lint: `cfx-lua-ls stream <folder>`, the editor command "CfxLua: Check
 Stream Folders" (findings in the Problems panel on the stream files) and the MCP
 `stream_audit` tool check every resource's `stream/` and `stream_enhanced/`
 folders on request (a `stream_enhanced/` file is compared only with other
-`stream_enhanced/` files, and the Enhanced file version is expected there). Only the
+`stream_enhanced/` files, the Enhanced file version is expected there and the
+size of a file of that version is not read). Only the
 header and the system pages of each file are read; escrow files are counted.
 The table is `RULES` in `crates/ide/src/stream_audit.rs`.
 

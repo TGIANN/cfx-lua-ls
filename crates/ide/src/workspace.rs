@@ -482,13 +482,20 @@ struct StreamFile {
 
 type StreamHits = Vec<(String, AssetType, String)>;
 
-/// The model and animation files under `dir`, as (lower-case stem, type, path
-/// relative to the resource). `_hi` copies of `.yft` are the high detail LOD of
-/// another model, not a model name.
 /// A resource's stream folders: `stream/`, and `stream_enhanced/` with the
 /// same files converted for GTA V Enhanced.
 pub const STREAM_DIRS: [&str; 2] = ["stream", "stream_enhanced"];
 
+/// The files of one name to show: a `stream_enhanced/` file is left out when
+/// its resource has a `stream/` file of that name and type (its Legacy copy).
+fn stream_shown(files: &[StreamFile]) -> impl Iterator<Item = &StreamFile> {
+    let enhanced = |f: &StreamFile| !f.rel.starts_with("stream/");
+    files.iter().filter(move |f| !enhanced(f) || !files.iter().any(|g| !enhanced(g) && g.resource == f.resource && g.ty == f.ty))
+}
+
+/// The model and animation files under `dir`, as (lower-case stem, type, path
+/// relative to the resource). `_hi` copies of `.yft` are the high detail LOD of
+/// another model, not a model name.
 fn stream_walk(dir: &Path, rel: &str, out: &mut StreamHits) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
@@ -904,8 +911,7 @@ impl Workspace {
     /// name and type.
     pub fn stream_files(&self, name: &str) -> Vec<(PathBuf, &str, AssetType)> {
         let Some(files) = self.stream.get(&name.to_ascii_lowercase()) else { return Vec::new() };
-        files
-            .iter()
+        stream_shown(files)
             .map(|f| {
                 let r = &self.resources[f.resource];
                 (r.root.join(&*f.rel), r.name.as_str(), f.ty)
@@ -919,7 +925,7 @@ impl Workspace {
         self.stream
             .iter()
             .filter_map(|(n, files)| {
-                let count = files.iter().filter(|f| (f.ty == AssetType::Ycd) == dicts).count();
+                let count = stream_shown(files).filter(|f| (f.ty == AssetType::Ycd) == dicts).count();
                 (count > 0).then_some((n.as_str(), count))
             })
             .collect()
