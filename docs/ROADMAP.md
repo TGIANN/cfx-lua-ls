@@ -1231,8 +1231,14 @@ These describe finished checks and what they leave out on purpose.
   `fivem/backtick-hash`, which the text proves. Six `need-check-nil` lines
   are in two of our own scripts (`tgiann-ambulance` `condom` and `teeth`,
   `tgiann-npc-core` `queue`) whose only copy of those files is in A: B and
-  C hold `tgiann-ambulance` without them, D and E neither script, and A is not edited from here
-  (owner rule, 2026-12-11). The rest stand on the rules the per-resource
+  C hold `tgiann-ambulance` without them, D and E neither script. With the
+  owner's leave (2026-12-13) they were read and fixed in A: all six were
+  right. `finish` and `consume` read a player that `validate` had proved in
+  the same tick, now with their own failure path; `seen[mSrc] = true` was
+  guarded only through `xMember` (LuaLS reports the same column, probed),
+  now `not mSrc` is tested. Two strict lines in `killWave` indexed
+  `GetNpc(...)` of an NPC that the panel may delete mid-mission. Both
+  scripts give no `need-check-nil` in either mode now. The rest stand on the rules the per-resource
   LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
   no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
   gives `key`, `kind`, `qty`, `ref`), which any write of the same name
