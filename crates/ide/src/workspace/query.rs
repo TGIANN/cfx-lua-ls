@@ -3343,6 +3343,9 @@ impl Workspace {
                 _ => {}
             }
         }
+        // `.tlua`: the `<T>` lists count as `---@generic` lines do (file-wide).
+        let inline_generics = if tlua { crate::tlua::generic_names(root) } else { Vec::new() };
+        generics.extend(inline_generics.iter().map(String::as_str));
         let lib = crate::library::doc_names();
         // The text as it is now: it may not be the one the index read.
         let own: HashSet<&str> = overlay.classes.iter().map(|c| c.name.as_str()).chain(overlay.doc_names.iter().map(String::as_str)).collect();
@@ -3398,12 +3401,10 @@ impl Workspace {
         }
         // `.tlua`: the names its inline types use.
         let inline = if tlua { crate::tlua::type_name_uses(root) } else { Vec::new() };
-        let inline_generics = if tlua { crate::tlua::generic_names(root) } else { Vec::new() };
         for (range, n, parent) in inline {
             let n = n.as_str();
             if BUILTIN.contains(&n)
                 || generics.contains(n)
-                || inline_generics.iter().any(|g| g == n)
                 || own.contains(n)
                 || self.classes.contains_key(n)
                 || self.doc_names.contains_key(n)

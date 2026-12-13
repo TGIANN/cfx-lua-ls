@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 /// The rules that only need the name resolution.
 pub(super) fn names(l: &mut Linter) {
     let n = l.names;
-    let meta = l.text.starts_with("---@meta");
+    let meta = super::is_meta(l.text);
     // unused-local
     let mut reads = vec![(false, false); n.decls.len()]; // (strong, weak)
     for r in &n.refs {

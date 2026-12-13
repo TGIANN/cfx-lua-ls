@@ -26,7 +26,7 @@ impl Document {
         Document { text, version, index, parse, names: OnceCell::new(), tlua }
     }
 
-    /// A `.tlua` file: the formatter, which does not know inline types, stays off.
+    /// A `.tlua` file: formatted by `cfx_lua_fmt::format_tlua`.
     pub(crate) fn is_tlua(&self) -> bool {
         self.tlua
     }

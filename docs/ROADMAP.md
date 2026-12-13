@@ -976,8 +976,33 @@ Everything left, in order; each line is done only with the check it names.
   became a call's arguments) and the same through `local removeEvent =
   '...'` (event names followed through such locals). 6,000 sends, 3,000 of
   them declared: `check` 280 ms against 225 ms without declarations.
-- [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
-  migration check, formatter corpus check.
+- [x] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
+  migration check, formatter corpus check. Done 2026-12-13. `migrate`
+  dry-run on A-E: 3,738 files, 45,388 tags inline, 14,481 kept, 182 with
+  syntax errors skipped, 0 unsafe; B-E migrated for real, `check` before
+  and after: 0 added, 0 removed in each (B 30,327, C 24,985, D 6,625, E
+  4,348 lines). The first runs found what was fixed at the root: a dotted
+  alias, several `---@generic` lines, a description on the next line, an
+  alias inside a table constructor and a twice-documented parameter in
+  `migrate`; a meta file's `---@tlua` first line (`is_meta`), inline
+  generics a comment names, and backtick hashes inside types in the
+  checker. A-E default / `--strict` after all of it: 0 differences.
+  Formatter (`corpus tlua`) on the 2,141 migrated D and E files: 1 left
+  alone, 0 ranges that break a file (10,623 ok, 77 refused); against the
+  same files as `.lua`, 4 change again only as `.tlua` (lines the types
+  make long enough for the `.lua` formatter's lazy breaks), 0 only as
+  `.lua`. It found a `.lua` bug, fixed: a range that grows up to a
+  multi-line string's first line lost that line's code (17 files). `check
+  --fix`, "Add types", "Generate interface", "Add to interface" and "Add
+  the missing members" on `.tlua` (tests `fixes_reach_tlua_files`,
+  `tlua_generates_inline_types`, `tlua_interface_quick_fixes`); LSP
+  formatting and range formatting (`tlua_documents`). Grammar: 27 samples
+  through vscode-textmate (`npm run test:grammar`). Meta files: test
+  `tlua_meta_files_stand_for_the_sources` (sources against an escrowed
+  copy with only the meta files: the same diagnostics in a server and a
+  client user and the resource's own open file, the same export types, a
+  meta file written again read again), and the same by hand with the CLI.
+  Trial scripts: `check` identical to 3d33c24.
 - [ ] Open gaps G2, G3, G5, G6, G8, G9 below, each with its probe.
 
 ## Open gaps

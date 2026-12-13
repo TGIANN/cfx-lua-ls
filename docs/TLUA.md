@@ -258,9 +258,8 @@ phase T1 proves the rest.
   not counted twice (in T1 `check` still reads the built file).
 - `watch` polls the modification times of the `.tlua` and `.lua` files under its paths
   every 300 ms; point it at a resource, not a whole server.
-- Phase T6: a `---@meta` file next to the build output, so plain `.lua`
-  resources see the types of a `.tlua` resource's exports and globals (the
-  `.d.ts` of `.tlua`).
+- `cfx-lua-ls meta` writes the `---@meta` files that keep a resource's types
+  in a copy without its `.tlua` files (see "Meta files" below).
 
 ## Checking
 
@@ -311,8 +310,8 @@ the readers share, not at each reader.
   Generics shadow a class of their name in the whole file, not only in their
   declaration. On the name an `interface` declares the hover shows the class
   (TypeScript); on `---@class A` it shows nothing (LuaLS).
-- Off for `.tlua` until T6: formatting, `codestyle-check`, `check --fix`, the
-  "add `---@param` / `---@class`" code actions.
+- Formatting, `codestyle-check`, `check --fix` and the generate code actions
+  work on `.tlua` since T6 ("Tools (phase T6)").
 
 `check` on `.lua` is unchanged by T2: byte-identical output on corpora A and
 D. In the editor `.lua` gains two things LuaLS has: definition on a comment's
@@ -478,6 +477,127 @@ declare export 'tgiann-shop'.getPrice(item: string): number
   misspelt name in that local, a missing argument, a misspelt literal name
   (exit-sleeping); `'danger'` for the notify type (ped-scale); a table for
   the state value (siren-control).
+
+## Tools (phase T6)
+
+### Migration
+
+`cfx-lua-ls migrate [--dry-run] <file-or-folder>...` turns a `.lua` file's
+`---@` comments into inline types: it writes `x.tlua` next to `x.lua` and
+rewrites `x.lua` as that file's build (with the marker line, so `build`
+owns it from then on). `--dry-run` writes nothing and prints the same summary.
+
+- **What moves inline.** `---@param` (`a: T`, `a?: T`), `---@return` (all of a
+  function's returns or none, as their order is their meaning), `---@generic`
+  (one `<...>` list for all of a function's generic lines), `---@type` on a
+  one-name `local`, and a one-line `---@alias` with a plain name at statement
+  level (`type Name<T> = T`). A type is written as the comment wrote it when
+  the inline grammar reads that text as the same type, else as the checker
+  shows it; a function type in a list is put in parentheses.
+- **What stays a comment.** A tag with a description (on its line or the next
+  `---` line), `---@class` / `---@field` / `---@overload` and the other tags
+  with no inline form, an alias with members (`---|`) or a dotted name, a name
+  with two `---@param` lines, `---@generic` lines while a line that stays a
+  comment names one of their names, tags inside an expression (a table field,
+  a call argument), and any type the inline grammar would read differently.
+- **The file.** `---@tlua nostrict` is put on the first line (after a BOM):
+  migrated code is checked as it was before, and strict is turned on file by
+  file. A `---@meta` line after it still makes the file a meta file.
+- **Left alone.** Manifests, escrow files, files that already have a `.tlua`,
+  built files, and files with syntax errors.
+- **The check.** Each result must parse as `.tlua` without errors and its
+  build must have the original's tokens (comments aside); a file that fails
+  is not written ("not valid .tlua; please report this file", exit code 1).
+  `crates/ide/examples/migrate_probe.rs` prints why for one file.
+
+Measured 2026-12-13 on corpora A-E (3,738 files with tags, 45,388 tags
+inline, 14,481 kept as comments, 182 files with syntax errors skipped): 0
+files fail the check. On copies of B-E migrated for real, `check` gives the
+same diagnostics before and after (lines aside) in all four (B 30,327, C
+24,985, D 6,625, E 4,348 lines), and every migrated file builds.
+
+### Formatting
+
+A `.tlua` file is formatted as Lua with its type syntax kept as written
+(`cfx_lua_fmt::format_tlua`, `crates/fmt/src/tlua.rs`): each type span is
+replaced, the text is formatted with the `.lua` formatter, and the spans are
+put back.
+
+- A one-line `: T` or `<T>` right after a name is replaced by `_`s that make
+  the name as wide as name and type together, so `=`, trailing comments and
+  continued parameter lists align as they would with the type there. Any other
+  span becomes a block comment with the span's line breaks, as wide as the
+  span where the span is the wider. `export` is taken out and put back before
+  the same `function` / `local`.
+- An annotation and a generic list stay glued to the name before them
+  (`x: T`, `f<T>(`); a cast or a type statement gets one space before it.
+- The result must parse as `.tlua`, build to the tokens the source builds to,
+  and keep every type span's text (spaces aside), or the file is left alone.
+  A type statement or a cast that ends a statement right before a `(` is left
+  alone too (the build puts a `;` there).
+- Range formatting works the same way; the lines are counted as LSP counts
+  them (`\r\n`, `\n`, a lone `\r`).
+- `codestyle-check` reports what the formatter would change in the Lua, at the
+  source's offsets, and nothing inside a type or at its glued edges.
+- Like the `.lua` formatter (and LuaLS's), a line it breaks lazily may change
+  again on a second run; the type text only makes some lines long enough to
+  reach that.
+
+### Fixes and code actions
+
+- `check --fix` applies fixes to `.tlua` files: the rules that offer fixes skip
+  type syntax, and a result that no longer parses or whose types changed is
+  not written.
+- "Add types" on a function header writes the inferred types inline, after
+  each parameter that has none and after the parameter list when it has no
+  return type; nothing when a type has no inline form.
+- "Generate interface" on a table constructor writes an `interface` above it
+  and types the local (`local shop: Shop = {...}`; a global's table is cast,
+  `Shop = {...} as Shop`).
+- "Add `m` to interface `Shop`" on `inject-field` when the interface is in the
+  file: a method's member is typed from its header (`buy: fun(self: Shop, n:
+  integer): boolean`, `any` for a parameter with no type), a field's from the
+  value written.
+- "Add the missing members of `Item`" on `{...} as Item` (a code action, as a
+  cast reports nothing) and on `missing-fields` for a typed local: each
+  required member the constructor lacks, the interface's own and its parents'
+  in the file, with a value to replace (`''`, `0`, `false`, `{}`, a literal
+  type's value, else `nil`). Nothing when the interface or a parent is
+  declared in another file.
+
+### Meta files
+
+`cfx-lua-ls meta <folder>...` writes, for each resource with `.tlua` files,
+`types/x.d.lua` for each `x.tlua` that declares something (paths from the
+resource folder): a LuaCATS `---@meta` file with its interfaces (as
+`---@class (exact)`), its `type`s (as `---@alias`), the exports it registers
+(`exports('buy', function(item, amount) end)` under `---@param` / `---@return`
+lines) and the global functions and typed globals it defines. They are the
+`.d.ts` of `.tlua`: they go with a copy that has no `.tlua` files, such as an
+escrow upload, and keep its types for the code that uses it.
+
+- An escrowed `x.lua` with a `types/x.d.lua` that `meta` wrote is read as that
+  file: it keeps its place in the manifest (its side, its load order), so
+  other resources get the same diagnostics on its exports and globals as
+  with the sources (`export-wrong-side` included, where an escrow file
+  otherwise makes the export list incomplete), and its own open files the
+  same on its globals. Hover shows the types; go to definition opens the
+  meta file.
+- Next to an open `x.lua` or the `x.tlua` the meta file is skipped: they
+  stand for it, so nothing counts twice.
+- The second line marks the files `meta` writes; a run removes the ones it
+  wrote earlier that no `.tlua` gives any more, and leaves other files in
+  `types/` alone. It refuses a resource whose manifest would load `types/`
+  (FiveM would run the meta file).
+- LuaLS reads them as meta files too (the exports as calls it does not type).
+
+### Editor grammar
+
+The VS Code extension colours `.tlua` with `tlua/tlua.tmLanguage.json`, on top
+of the Lua grammar: `export`, `type` statements, `interface` blocks, `declare`,
+`import`, generic lists, annotations on locals, parameters and returns, and
+casts. `npm run test:grammar` (`tlua/grammar.test.mjs`) tokenizes samples with
+the real TextMate engine and checks each type span's scopes.
 
 ## Modules (phase T4)
 

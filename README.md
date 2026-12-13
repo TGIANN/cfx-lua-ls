@@ -240,6 +240,30 @@ function (typed from the file), **Generate class** on a table constructor, and
 `---@field`, `---@cast` or `if not x then return end` for the findings they
 answer. A mistyped type name (`---@param ok booleanab`) gets a "did you mean".
 
+#### Typed CfxLua (`.tlua`)
+
+`.tlua` is to CfxLua what TypeScript is to JavaScript: the same code with the
+types inline, built to plain `.lua` that FiveM runs, with nothing but the types
+taken out (lines stay where they were).
+
+```lua
+interface Item { name: string, price: number }
+
+local function buy(item: Item, amount: integer): boolean
+    return amount > 0 and item.price > 0
+end
+
+exports('buy', buy)
+```
+
+`.tlua` files are checked in the strict profile (turn it off per file with
+`---@tlua nostrict`), get completion, hover, formatting and the quick fixes
+above in their inline form, and can `import` from other files. On the command
+line, `cfx-lua-ls build` / `watch` write the `.lua` files, `migrate` turns a
+`.lua` file's `---@` comments into a `.tlua`, and `meta` writes the `---@meta`
+files that keep a resource's types in an escrow upload. The full spec is in
+[docs/TLUA.md](docs/TLUA.md).
+
 ### 169 rules
 
 Every LuaLS diagnostic, plus 106 of its own, reported as you type:

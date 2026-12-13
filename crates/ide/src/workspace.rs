@@ -366,11 +366,12 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
     let mut names_held = HashSet::new();
     let mut foreign = false;
     for (list, side) in [(&manifest.client, FileSide::Client), (&manifest.server, FileSide::Server), (&manifest.shared, FileSide::Shared)] {
-        // A Lua script the manifest names but the folder lacks: its exports are unknown.
+        // A Lua script the manifest names but the folder lacks: its exports are
+        // unknown. A `x.tlua` stands for the `x.lua` it builds to.
         for entry in list.iter().filter(|e| !e.starts_with('@') && !e.contains('*') && e.to_ascii_lowercase().ends_with(".lua")) {
             let inside = !entry.contains('\\')
                 && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
-            if !inside || !root.join(entry).is_file() {
+            if !inside || !(root.join(entry).is_file() || root.join(entry).with_extension("tlua").is_file()) {
                 foreign = true;
             }
         }
@@ -542,7 +543,7 @@ fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &
             manifests.push(path.clone());
             lua.push(path);
         } else if name.to_ascii_lowercase().ends_with(".lua") {
-            if !built_from_tlua(&path) {
+            if !built_from_tlua(&path) && crate::tlua_meta::absorbed(&path).is_none() {
                 lua.push(path);
             }
         } else if crate::is_tlua(&path) {
@@ -629,6 +630,12 @@ fn load_sources(text: &str) -> Vec<String> {
 }
 
 fn summarize(path: &Path, text: &str) -> Summary {
+    // An escrowed script built from `.tlua`: what `cfx-lua-ls meta` wrote for it.
+    if is_escrow(text)
+        && let Some(meta) = crate::tlua_meta::stand_in(path)
+    {
+        return summarize(path, &meta);
+    }
     if is_escrow(text) {
         return Summary {
             globals: HashSet::new(),
@@ -1255,6 +1262,14 @@ impl Workspace {
         }
         if built_from_tlua(path) {
             return false;
+        }
+        // A meta file `cfx-lua-ls meta` wrote: an escrowed script it stands in
+        // for reads it again.
+        if let Some(lua) = crate::tlua_meta::absorbed(path) {
+            return match std::fs::read_to_string(&lua) {
+                Ok(t) if is_escrow(&t) && self.files.contains_key(&key(&lua)) => self.update(&lua, &t),
+                _ => false,
+            };
         }
         // A new `x.tlua` stands for the `x.lua` indexed so far.
         let replaced = crate::is_tlua(path) && self.files.contains_key(&key(&path.with_extension("lua"))) && {
@@ -2534,6 +2549,105 @@ mod tests {
             lints.iter().map(|l| (line(l), l.code, &l.message)).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tlua_migrated_files_lint_as_their_lua_did() {
+        // What `cfx-lua-ls migrate` writes (a `---@tlua` line above `---@meta`,
+        // a backtick generic) and a `<T>` list a comment line names.
+        let root = std::env::temp_dir().join(format!("cfx-ws-tlua-migrated-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'meta.lua', 'client.lua' }\n");
+        write(&root, "app/meta.tlua", "---@tlua nostrict\n---@meta\nlocal function stub(data: string): number end\nreturn stub\n");
+        let code = "---@tlua nostrict\n---@param x T the value\nfunction id<T>(x): T return x end\nfunction make<T>(name: `T`): T return name end\nprint(id(1), make('a'))\n";
+        write(&root, "app/client.tlua", code);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        for f in ["app/meta.tlua", "app/client.tlua"] {
+            let path = root.join(f);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let p = crate::parse_file(&path, &text);
+            assert!(p.errors().is_empty(), "{:?}", p.errors());
+            let n = crate::names(&p, &text);
+            let lints = lint_file(&ws, &path, &p, &text, &n, &LintConfig::default());
+            let found: Vec<_> = lints.iter().filter(|l| matches!(l.code, "unused-local" | "undefined-doc-name" | "fivem/backtick-hash")).map(|l| (l.code, &l.message)).collect();
+            assert!(found.is_empty(), "{f}: {found:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `cfx-lua-ls meta`: a copy of a resource with its `.tlua` sources gone and
+    /// its built files escrowed gives the code that uses it the diagnostics and
+    /// export types the sources give.
+    #[test]
+    fn tlua_meta_files_stand_for_the_sources() {
+        let base = std::env::temp_dir().join(format!("cfx-ws-tlua-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (src, meta) = (base.join("src"), base.join("meta"));
+        let lib_manifest = "fx_version 'cerulean'\ngame 'gta5'\nserver_script 'server/main.lua'\nclient_script 'client/main.lua'\nshared_script 'open/*.lua'\n";
+        let server = "interface Order { item: string, amount?: integer }\ntype Kind = 'food' | 'drink'\nlocal function buy(order: Order, kind: Kind): boolean return order.item ~= '' and kind ~= nil end\nexports('buy', buy)\nfunction LibPrice(item: string): number return #item end\nLibConfig = { tax = 0.2 } as { tax: number }\n";
+        let client = "exports('open', function(id: integer): string return tostring(id) end)\n";
+        // An open file of the resource that uses its globals.
+        let open = "local p = LibPrice(5)\nprint(p, LibConfig.taks)\n";
+        let sapp = "local ok = exports.lib:buy({ item = 'water', amount = 'two' }, 'snack')\nlocal s = exports.lib:open(1)\nprint(ok, s)\n";
+        let capp = "local s = exports.lib:open('x')\nlocal ok = exports.lib:buy({ item = 'a' }, 'food')\nprint(s, ok)\n";
+        for root in [&src, &meta] {
+            write(root, "lib/fxmanifest.lua", lib_manifest);
+            write(root, "lib/open/use.lua", open);
+            write(root, "sapp/fxmanifest.lua", "server_script 'main.lua'\ndependency 'lib'\n");
+            write(root, "sapp/main.lua", sapp);
+            write(root, "capp/fxmanifest.lua", "client_script 'main.lua'\ndependency 'lib'\n");
+            write(root, "capp/main.lua", capp);
+        }
+        write(&src, "lib/server/main.tlua", server);
+        write(&src, "lib/client/main.tlua", client);
+        let ws = Workspace::scan(std::slice::from_ref(&src));
+        let files = crate::tlua_meta::meta_files(&ws, &src.join("lib"));
+        let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["types/client/main.d.lua", "types/server/main.d.lua"], "{files:#?}");
+        // The copy: escrowed builds, the meta files, no sources.
+        write(&meta, "lib/server/main.lua", "FXAP\u{1}\u{2}");
+        write(&meta, "lib/client/main.lua", "FXAP\u{1}\u{2}");
+        for f in &files {
+            write(&meta, &format!("lib/{}", f.name), &f.text);
+            // Next to the sources they are skipped: nothing counts twice.
+            write(&src, &format!("lib/{}", f.name), &f.text);
+        }
+        let found = |root: &Path| -> Vec<(String, usize, &'static str)> {
+            let ws = Workspace::scan(std::slice::from_ref(&root.to_path_buf()));
+            let mut out = Vec::new();
+            for f in ["sapp/main.lua", "capp/main.lua", "lib/open/use.lua"] {
+                let path = root.join(f);
+                let text = std::fs::read_to_string(&path).unwrap();
+                let p = crate::parse_file(&path, &text);
+                let n = crate::names(&p, &text);
+                for l in lint_file(&ws, &path, &p, &text, &n, &LintConfig::default()) {
+                    if l.severity <= crate::lint::Severity::Warning {
+                        out.push((f.to_string(), text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code));
+                    }
+                }
+            }
+            for (f, name) in [("sapp/main.lua", "buy"), ("capp/main.lua", "open")] {
+                let item = ws.export_item(&root.join(f), "lib", name).unwrap();
+                out.push((format!("{name}: {}", item.ty.unwrap_or_default()), 0, "type"));
+            }
+            out.sort();
+            out
+        };
+        let with_sources = found(&src);
+        assert!(with_sources.iter().any(|(_, _, c)| *c == "fivem/export-wrong-side"), "{with_sources:?}");
+        assert!(with_sources.iter().any(|(_, _, c)| *c == "param-type-mismatch"), "{with_sources:?}");
+        assert_eq!(found(&meta), with_sources);
+        // A meta file written again: the escrowed script it stands in for reads it.
+        let mut ws = Workspace::scan(std::slice::from_ref(&meta));
+        let user = meta.join("sapp/main.lua");
+        assert!(ws.export_item(&user, "lib", "buy").is_some());
+        let server_meta = meta.join("lib/types/server/main.d.lua");
+        let text = std::fs::read_to_string(&server_meta).unwrap();
+        let cut = text.replace("exports('buy'", "local _ = ('buy'");
+        write(&meta, "lib/types/server/main.d.lua", &cut);
+        assert!(ws.update(&server_meta, &cut));
+        assert!(ws.export_item(&user, "lib", "buy").is_none());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

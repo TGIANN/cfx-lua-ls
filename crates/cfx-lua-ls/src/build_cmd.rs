@@ -182,7 +182,7 @@ fn collect_tlua(path: &Path, out: &mut Vec<PathBuf>) {
     collect(path, &["tlua"], out);
 }
 
-fn collect(path: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+pub(crate) fn collect(path: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
     let wanted = |p: &Path| p.extension().is_some_and(|e| exts.iter().any(|x| e == *x));
     if path.is_file() {
         if wanted(path) {
@@ -221,7 +221,7 @@ enum Outcome {
 }
 
 /// The line a build ends with.
-fn marker(source: &Path) -> String {
+pub(crate) fn marker(source: &Path) -> String {
     let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     format!("-- built from {name} by cfx-lua-ls")
 }

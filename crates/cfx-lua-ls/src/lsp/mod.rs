@@ -672,6 +672,8 @@ impl Server<'_> {
             by_file.entry(f.as_path()).or_default().push(*o);
         }
         for (file, offsets) in by_file {
+            // An escrowed script read as its meta file: the offsets are in that.
+            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             let Ok(bytes) = std::fs::read(file) else { continue };
             let text = String::from_utf8_lossy(&bytes);
             let index = line_index::LineIndex::new(&text);
@@ -696,8 +698,9 @@ impl Server<'_> {
         }
         let mut out = Vec::new();
         for (file, symbols) in by_file {
+            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             // The open document's text over the file on disk.
-            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)).map(|(_, d)| d.text.clone());
+            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| &p == file)).map(|(_, d)| d.text.clone());
             let text = match open {
                 Some(t) => t,
                 None => match std::fs::read(file) {
@@ -799,6 +802,7 @@ impl Server<'_> {
         }
         // Defined in another file or resource.
         let (file, at) = cfx_lua_ide::api_definition(doc.parse.as_ref()?, names, &doc.text, offset, &self.ws, &path)?;
+        let file = cfx_lua_ide::tlua_meta::shown_file(&file);
         let text = String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned();
         let index = line_index::LineIndex::new(&text);
         let at = cfx_lua_ide::TextSize::from(at);
@@ -932,12 +936,13 @@ impl Server<'_> {
     }
 
     /// One edit over the whole text, or `null` when nothing changes, formatting is
-    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow.
+    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow. A
+    /// `.tlua` file's types stay as written.
     fn formatting(&self, p: &DocumentFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
-        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some() && !d.is_tlua())?;
+        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
-        let text = cfx_lua_fmt::format(&doc.text, &style)?;
+        let text = if doc.is_tlua() { cfx_lua_fmt::format_tlua(&doc.text, &style)? } else { cfx_lua_fmt::format(&doc.text, &style)? };
         if text == doc.text {
             return None;
         }
@@ -949,10 +954,14 @@ impl Server<'_> {
     /// line to the start of the line after the last.
     fn range_formatting(&self, p: &DocumentRangeFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
-        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some() && !d.is_tlua())?;
+        let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
         let (start, end) = (p.range.start.line as usize, p.range.end.line as usize);
-        let edit = cfx_lua_fmt::format_range(&doc.text, &style, start, end)?;
+        let edit = if doc.is_tlua() {
+            cfx_lua_fmt::format_range_tlua(&doc.text, &style, start, end)?
+        } else {
+            cfx_lua_fmt::format_range(&doc.text, &style, start, end)?
+        };
         let doc_end = convert::position(&doc.index, doc.index.len(), self.encoding);
         let next_line = u32::try_from(edit.end_line + 1).unwrap_or(u32::MAX);
         let end = if next_line > doc_end.line { doc_end } else { lsp_types::Position::new(next_line, 0) };
@@ -1212,9 +1221,12 @@ impl Server<'_> {
             }
         }
         // On an undocumented function's header: its doc block, typed from the file.
-        // On the name of an undocumented table constructor: its class.
+        // On the name of an undocumented table constructor: its class. On
+        // `{...} as T` (`.tlua`): the members of `T` it lacks.
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
-            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start()).or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
+            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start())
+                .or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
+                .or_else(|| cfx_lua_ide::lint::add_missing_members(parse, &doc.text, range.start()))
         {
             let edits = fix
                 .edits

@@ -6,6 +6,8 @@ mod build_cmd;
 mod check;
 mod config;
 mod lsp;
+mod meta_cmd;
+mod migrate_cmd;
 mod mcp;
 mod parse_cmd;
 
@@ -44,8 +46,16 @@ fn main() {
             let rest = args[1..].to_vec();
             big_stack(move || build_cmd::watch_cmd(&rest));
         }
+        Some("migrate") => {
+            let rest = args[1..].to_vec();
+            big_stack(move || migrate_cmd::migrate_cmd(&rest));
+        }
+        Some("meta") => {
+            let rest = args[1..].to_vec();
+            big_stack(move || meta_cmd::meta_cmd(&rest));
+        }
         _ => {
-            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls build|watch [--lua 5.4|5.5] [--root <folder>]... <file-or-folder>...");
+            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls build|watch [--lua 5.4|5.5] [--root <folder>]... <file-or-folder>... | cfx-lua-ls migrate [--dry-run] <file-or-folder>... | cfx-lua-ls meta <folder>...");
             std::process::exit(2);
         }
     }

@@ -149,14 +149,20 @@ pub(crate) fn fix_text(
         return None;
     }
     let parse = cfx_lua_ide::parse_file(path, text);
-    // `.tlua`: fixes are not checked against inline types yet (phase T6).
-    if parse.is_tlua() || !parse.errors_in(config.lint.lua_version).is_empty() {
+    if !parse.errors_in(config.lint.lua_version).is_empty() {
         return None;
     }
     let names = cfx_lua_ide::names(&parse, text);
     let lints: Vec<Lint> =
         lint_file(ws, path, &parse, text, &names, &config.lint).into_iter().filter(|l| l.severity <= min).collect();
     let (out, n) = cfx_lua_ide::lint::apply_fixes(text, &lints);
+    // A fix never lands in a `.tlua` type (those rules skip type syntax): a
+    // result that no longer parses, or whose types changed, is not written.
+    if parse.is_tlua()
+        && (!cfx_lua_ide::parse_file(path, &out).errors_in(config.lint.lua_version).is_empty() || cfx_lua_fmt::tlua_types(text) != cfx_lua_fmt::tlua_types(&out))
+    {
+        return None;
+    }
     (n > 0).then_some((out, n))
 }
 
@@ -496,5 +502,21 @@ mod tests {
         let c = Coverage { locals: 8, unknown: 2, resources: Vec::new() };
         assert_eq!(c.percent(), 75.0);
         assert_eq!(Coverage { locals: 0, unknown: 0, resources: Vec::new() }.percent(), 100.0);
+    }
+
+    #[test]
+    fn fixes_reach_tlua_files() {
+        let root = std::env::temp_dir().join(format!("cfx-fix-tlua-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("app")).unwrap();
+        std::fs::write(root.join("app/fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
+        let path = root.join("app/c.tlua");
+        let text = "local function f(name: `T`): integer return 1 end\nCitizen.Wait(0)\nprint(f, `adder`)\n";
+        std::fs::write(&path, text).unwrap();
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (out, _) = fix_text(&ws, &path, text, &crate::config::Diagnostics::default(), Severity::Hint).unwrap();
+        // The type's backtick name stays; the code's hash and `Citizen.` are fixed.
+        assert_eq!(out, "local function f(name: `T`): integer return 1 end\nWait(0)\nprint(f, joaat(\"adder\"))\n");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

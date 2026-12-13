@@ -366,9 +366,16 @@ fn tlua_documents() {
     assert!(codes.contains(&"param-type-mismatch") && codes.iter().all(|c| !c.starts_with("miss") && !c.starts_with("unexpect")), "{d}");
     let h = c.request("textDocument/hover", json!({ "textDocument": { "uri": TLUA }, "position": { "line": 1, "character": 22 } }));
     assert!(h.to_string().contains("item: string"), "{h}");
-    // The formatter does not know inline types: it stays off.
+    // Formatted: the Lua around the types; the types as written.
     let res = c.request("textDocument/formatting", json!({ "textDocument": { "uri": TLUA }, "options": OPTIONS() }));
-    assert_eq!(res, Value::Null);
+    assert_eq!(res, Value::Null, "already formatted");
+    let messy = "local  ok:boolean=buy( 'a' ,1 )\n";
+    c.notify("textDocument/didChange", json!({ "textDocument": { "uri": TLUA, "version": 2 }, "contentChanges": [{ "text": messy }] }));
+    let _ = c.diagnostics();
+    let res = c.request("textDocument/formatting", json!({ "textDocument": { "uri": TLUA }, "options": OPTIONS() }));
+    assert_eq!(res[0]["newText"], "local ok:boolean = buy('a', 1)\n", "{res}");
+    let res = c.request("textDocument/rangeFormatting", json!({ "textDocument": { "uri": TLUA }, "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } }, "options": OPTIONS() }));
+    assert_eq!(res[0]["newText"], "local ok:boolean = buy('a', 1)\n", "{res}");
     c.shutdown(handle);
 }
 

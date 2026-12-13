@@ -218,7 +218,7 @@ fn close_non_object(l: &mut Linter, stat: &SyntaxNode) {
 /// same branch of the file (`function M.f()` twice). Different `if` branches,
 /// functions, and other files are left alone.
 pub(super) fn duplicate_set_fields(l: &mut Linter) {
-    if l.text.starts_with("---@meta") {
+    if super::is_meta(l.text) {
         return;
     }
     // (object, field) -> [(name range, top block)]

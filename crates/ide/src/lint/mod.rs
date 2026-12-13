@@ -15,7 +15,7 @@ mod spell;
 mod signature;
 mod style;
 mod suggest;
-pub use suggest::{generate_class, generate_doc, suggestions};
+pub use suggest::{add_missing_members, generate_class, generate_doc, suggestions};
 
 pub use docs::{RULE_DOCS, describe};
 
@@ -271,11 +271,9 @@ pub use spell::spell_suggest;
 /// the other rules.
 pub fn codestyle(parse: &Parse, text: &str, style: &cfx_lua_fmt::Style, config: &LintConfig) -> Vec<Lint> {
     let Some(severity) = config.severity_of("codestyle-check", None) else { return Vec::new() };
-    // The formatter does not know inline types (`docs/TLUA.md`, phase T6).
-    if parse.is_tlua() {
-        return Vec::new();
-    }
-    let lints = cfx_lua_fmt::diagnose(text, style)
+    // `.tlua`: the Lua's style; the types are as written (`docs/TLUA.md`).
+    let found = if parse.is_tlua() { cfx_lua_fmt::diagnose_tlua(text, style) } else { cfx_lua_fmt::diagnose(text, style) };
+    let lints = found
         .into_iter()
         .map(|d| Lint {
             // An empty range shows one character wide, as LuaLS's `GetEndOffset`
@@ -398,6 +396,15 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "unknown-cast-variable",
     "unused-expect-error",
 ];
+
+/// A `---@meta` file: the tag on the first line, or on the second after a
+/// `---@tlua` line (which must be the first).
+pub(crate) fn is_meta(text: &str) -> bool {
+    let mut lines = text.lines();
+    let first = lines.next().unwrap_or("");
+    let line = if first.trim_start().starts_with("---@tlua") { lines.next().unwrap_or("") } else { first };
+    line.starts_with("---@meta")
+}
 
 /// `---@tlua nostrict` on the first line: the file is checked as a `.lua` file.
 pub fn tlua_nostrict(text: &str) -> bool {

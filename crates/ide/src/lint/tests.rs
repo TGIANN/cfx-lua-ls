@@ -958,6 +958,109 @@ local cfg <const> = { on = true }
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
 }
 
+/// `.tlua`: a method or field the interface lacks is added to it; a cast or
+/// typed constructor gets the members it lacks.
+#[test]
+fn tlua_interface_quick_fixes() {
+    let src = "interface Shop {
+    id: integer,
+}
+interface Item { name: string, price: number, tag?: string }
+interface Base { kind: 'a' | 'b' }
+interface Car extends Base { wheels: integer }
+local shop: Shop = { id = 1 }
+function shop:buy(n: integer, note?: string): boolean return n > 0 end
+shop.count = 3
+local a = {} as Item
+local b = { name = 'x' } as Item
+local c: Item = {
+    name = 'x'
+}
+local d = {} as Car
+print(shop, a, b, c, d)
+";
+    let p = crate::parse_dialect(src, true);
+    assert!(p.errors().is_empty(), "{:?}", p.errors());
+    let n = names(&p, src);
+    let apply = |fix: crate::lint::Fix| {
+        let mut out = src.to_string();
+        let mut edits = fix.edits.clone();
+        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
+        for (r, t) in edits {
+            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
+        }
+        assert!(crate::parse_dialect(&out, true).errors().is_empty(), "{out}");
+        out
+    };
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let lint = |code: &'static str, range: TextRange, message: &str| crate::lint::Lint { range, code, message: message.into(), severity: Severity::Error, tag: None, fix: None };
+    // The method, typed from its header; the field, from its value.
+    let buy = TextRange::at(at("buy("), TextSize::from(3));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", buy, "`Shop` has no field `buy`: declare it in `Shop`."));
+    assert_eq!(fixes[0].title, "Add `buy` to interface `Shop`");
+    assert!(apply(fixes[0].clone()).starts_with("interface Shop {\n    id: integer,\n    buy: fun(self: Shop, n: integer, note?: string): boolean,\n}\n"));
+    let count = TextRange::at(at("count"), TextSize::from(5));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", count, "`Shop` has no field `count`: declare it in `Shop`."));
+    assert!(apply(fixes[0].clone()).contains("    count: integer,\n}"), "{fixes:?}");
+    // Casts and a typed local: the required members it lacks, in order.
+    let fix = super::add_missing_members(&p, src, at("{} as Item")).expect("a");
+    assert_eq!(fix.title, "Add the missing members of `Item`");
+    assert!(apply(fix).contains("local a = { name = '', price = 0 } as Item"));
+    assert!(apply(super::add_missing_members(&p, src, at("{ name = 'x' } as")).expect("b")).contains("local b = { name = 'x', price = 0 } as Item"));
+    let missing = TextRange::at(at("{\n    name = 'x'"), TextSize::from(1));
+    let fixes = super::suggestions(&p, &n, src, &lint("missing-fields", missing, "Missing required fields in type `Item`: `price`"));
+    assert!(apply(fixes[0].clone()).contains("local c: Item = {\n    name = 'x',\n    price = 0,\n}"), "{fixes:?}");
+    // A parent's members too; a literal type's value.
+    assert!(apply(super::add_missing_members(&p, src, at("{} as Car")).expect("d")).contains("local d = { wheels = 0, kind = 'a' } as Car"));
+    // Nothing to add, or not on a cast.
+    assert!(super::add_missing_members(&p, src, at("{ id = 1 }")).is_none());
+    assert!(super::add_missing_members(&p, src, at("print")).is_none());
+}
+
+/// `.tlua`: the types go inline; an `interface` in place of a `---@class`.
+#[test]
+fn tlua_generates_inline_types() {
+    let src = "local shopItem = { name = 'water', price = 10 }
+local typed: Shop = { a = 1 }
+local function add(a, b) return a + b end
+print(add(1, 2))
+local function half(a: number, b) return a end
+print(half(1, 'x'))
+local function done(a: number): number return a end
+function f()
+    Settings = { debug = false }
+end
+";
+    let p = crate::parse_dialect(src, true);
+    assert!(p.errors().is_empty(), "{:?}", p.errors());
+    let n = names(&p, src);
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let apply = |fix: crate::lint::Fix| {
+        let mut out = src.to_string();
+        let mut edits = fix.edits.clone();
+        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
+        for (r, t) in edits {
+            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
+        }
+        out
+    };
+    let fix = super::generate_class(&p, &n, src, at("shopItem")).expect("an interface for shopItem");
+    assert_eq!(fix.title, "Generate interface ShopItem");
+    assert!(apply(fix).starts_with("interface ShopItem {\n    name: string\n    price: integer\n}\nlocal shopItem: ShopItem = {"));
+    assert!(super::generate_class(&p, &n, src, at("typed")).is_none());
+    let fix = super::generate_class(&p, &n, src, at("Settings")).expect("Settings");
+    assert!(apply(fix).contains("    interface Settings {\n        debug: boolean\n    }\n    Settings = { debug = false } as Settings\n"));
+    let fix = super::generate_doc(&p, &n, src, at("add(a")).expect("types for add");
+    assert_eq!(fix.title, "Add types");
+    assert!(apply(fix).contains("local function add(a: integer, b: integer): integer return"));
+    let fix = super::generate_doc(&p, &n, src, at("half(a")).expect("types for half");
+    assert!(apply(fix).contains("local function half(a: number, b: string): number return"));
+    assert!(super::generate_doc(&p, &n, src, at("done(a")).is_none());
+    // What it writes is `.tlua` without errors.
+    let out = apply(super::generate_doc(&p, &n, src, at("add(a")).unwrap());
+    assert!(crate::parse_dialect(&out, true).errors().is_empty());
+}
+
 #[test]
 fn unchecked_framework_players() {
     let src = "RegisterNetEvent('a', function()

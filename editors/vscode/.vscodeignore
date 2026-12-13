@@ -5,3 +5,4 @@ tsconfig.json
 .gitignore
 images/*.svg
 media/fixture.html
+tlua/*.test.mjs
