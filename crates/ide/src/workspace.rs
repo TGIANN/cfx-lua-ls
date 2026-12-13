@@ -988,6 +988,11 @@ impl Workspace {
         if let Some(old) = &old {
             self.forget(&k, &old.api);
         }
+        // A file known already keeps its path as the disk gave it: an editor
+        // may name it in another case on Windows (`UTILS.tlua`), and the
+        // name is what imports and the manifest match.
+        let disk = old.as_ref().map(|o| o.path.clone());
+        let path = disk.as_deref().unwrap_or(path);
         // Item lists are plugin item facts.
         if old.map_or(items != items::Facts::default() || facts.has_items(), |o| o.items != items || !o.facts.same_items(&facts)) {
             self.item_index = Default::default();
@@ -2446,6 +2451,30 @@ mod tests {
             found,
             [("unused-local", "missing"), ("import-not-found", "missing"), ("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "n: integer"), ("readonly-import", "double")]
         );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Windows: an editor that opens `utils.tlua` as `UTILS.tlua` does not
+    /// rename the module (imports of `./utils` still find it).
+    #[cfg(windows)]
+    #[test]
+    fn a_module_opened_in_another_case_keeps_its_name() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'utils.lua'\nshared_script 'shop.lua'\n");
+        let utils = "export function double(n: integer): integer return n * 2 end\n";
+        write(&root, "app/utils.tlua", utils);
+        let text = "import { double } from './utils'\nprint(double(2))\n";
+        write(&root, "app/shop.tlua", text);
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        ws.update(&root.join("app/UTILS.tlua"), utils);
+        let path = root.join("app/shop.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "import-not-found").map(|l| &text[l.range]).collect();
+        assert!(found.is_empty(), "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

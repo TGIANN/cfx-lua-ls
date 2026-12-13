@@ -1079,12 +1079,27 @@ These describe finished checks and what they leave out on purpose.
     took over a `---@` block above it; it now starts line 1 (after a BOM
     and a `#!` line).
   - The reported LSP hang (full CPU after 6-9k `.tlua` files in one session)
-    does not reproduce: the reviewer's 8,972-file session ran to the end
-    (734 s, every request answered, memory flat at 84 MB). Its two slowest
-    requests (22 s) fell while a game client was starting on the same
-    machine; the same 501 files again, on an idle machine, took 31 s with
-    no request over 2 s. The reviewer's own script then ran the whole set
-    again: every file, 0 errors, no request over its 60 s limit.
+    does not reproduce, on this branch or on the binary before this round:
+    the reviewer's 8,972-file session (one resource) ran to the end on
+    both, every request answered, memory flat at 84-90 MB, and the
+    reviewer's own script finished with 0 errors and no request over its
+    60 s limit. The cost sits in opening a file (the first request after
+    `didOpen` waits for it), not in formatting: 0.2-0.5 s for the 1,040
+    garbled prefix files of one Rust source in that resource, about 0.03 s
+    for the rest. Peaks of 3.8-5.1 s in the long runs did not come back
+    when the same 1,500 files were opened again in a fresh session (max
+    0.47 s); opening one of them 300 times, or 300 of them in a row, keeps
+    its cost flat, so nothing builds up over a session. Other load
+    on the shared machine is the likely cause; it was not isolated.
+  - A file opened in the editor under another case (`UTILS.tlua` for
+    `utils.tlua`, Windows) renamed its module, so `./utils` imports failed:
+    a file already indexed keeps the path the disk walk gave it
+    (`a_module_opened_in_another_case_keeps_its_name`).
+  - Lua 5.1 has no empty statement, so the build's `;` would not parse
+    there. That target does not exist here: the tool knows CfxLua 5.4 and
+    5.5 only (`LuaVersion`; any other `runtime.version` reads as 5.4), where
+    `;` alone is a statement, and `build` parses its own output before
+    writing it.
   - Corpora A to E against the binary before these fixes: default mode no
     line changes; strict only 2 `no-unknown` gone in E (`ox_inventory`, the
     `error()` narrowing above).
