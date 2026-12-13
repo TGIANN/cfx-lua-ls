@@ -23,6 +23,25 @@ pub(crate) fn token_at(root: &SyntaxNode, at: TextSize) -> Option<SyntaxToken> {
     }
 }
 
+/// Whether a word character comes before the token on its line: LuaLS takes a
+/// comment as trailing only then (`isTailComment`), so `}, ---@type T` after a
+/// constructor that spans lines types nothing.
+fn word_before_on_line(t: &SyntaxToken) -> bool {
+    let mut at = t.prev_token();
+    while let Some(p) = at {
+        let text = p.text();
+        let line = text.rfind('\n').map_or(text, |i| &text[i + 1..]);
+        if line.chars().any(|c| c.is_alphanumeric() || c == '_') {
+            return true;
+        }
+        if text.contains('\n') {
+            return false;
+        }
+        at = p.prev_token();
+    }
+    false
+}
+
 /// The `---@type` comment after a statement or a table field on its own line
 /// (`local x ---@type T`, `a = {}, ---@type T`): the parser leaves a comment
 /// that does not start its line outside the node, after the field's `,` or
@@ -42,7 +61,7 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
         match t.kind() {
             WHITESPACE if !t.text().contains('\n') => {}
             COMMA | SEMICOLON if field && !separator => separator = true,
-            COMMENT => return (t.text().starts_with("---") && t.text().contains("@type")).then_some(t),
+            COMMENT => return (t.text().starts_with("---") && t.text().contains("@type") && word_before_on_line(&t)).then_some(t),
             _ => return None,
         }
         at = t.next_sibling_or_token();

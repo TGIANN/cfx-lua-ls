@@ -288,6 +288,8 @@ struct Infer<'a> {
     inline_types: std::cell::OnceCell<bool>,
     /// `a.b.c = v` targets of the file by their path (`a.b.c`), in order.
     path_writes: std::cell::OnceCell<HashMap<String, Vec<SyntaxNode>>>,
+    /// Where the file writes each global, in order.
+    global_writes: std::cell::OnceCell<HashMap<String, Vec<TextRange>>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
@@ -2249,24 +2251,6 @@ impl<'a> FileTypes<'a> {
         out
     }
 
-    /// Whether the file sets the global `g` to a value with no type of its own:
-    /// no `---@type` or `---@class` above it and no cast.
-    fn untyped_global_write(&self, g: &str) -> bool {
-        let inf = &self.inf;
-        inf.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &inf.text[r.range] == g).any(|r| {
-            let Some(target) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
-            let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT)) else { return false };
-            if stat.kind() == FUNCTION_STAT {
-                return true;
-            }
-            let first = stat.descendants().find(|n| n.kind() == NAME_EXPR || n.kind() == GLOBAL_NAME).is_some_and(|n| n.text_range().contains_range(r.range));
-            let typed = first && stat_tags(inf.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }));
-            let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
-            let cast = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i)).is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some());
-            !typed && !cast
-        })
-    }
-
     /// The table constructor a class-defining statement assigns first.
     fn class_constructor(st: &SyntaxNode) -> Option<SyntaxNode> {
         st.children().find(|c| c.kind() == EXPR_LIST)?.first_child().filter(|v| v.kind() == TABLE_EXPR)
@@ -2398,16 +2382,22 @@ impl<'a> FileTypes<'a> {
             }
             // The object's type where it is written (LuaLS's view there: `x = x or {}`
             // makes it `C|table`, which takes any field).
-            // A global this file sets itself without a type (`G = {}`): its
-            // writes here see a `table` (LuaLS's `skipCheckClass`).
-            if inf.ref_at(o.text_range()).is_some_and(|r| r.target == Target::Global) && self.untyped_global_write(o.text()) {
+            let target = inf.ref_at(o.text_range()).map(|r| r.target);
+            // A global no class or shape types (its cached type) has nothing to
+            // check: its writes skip the read at the write.
+            if target == Some(Target::Global)
+                && !members_of(&non_nil(inf.global_type(o.text()))).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
+            {
                 continue;
             }
-            let t = match (object, inf.ref_at(o.text_range()).map(|r| r.target)) {
+            let t = match (object, target) {
                 (Some(e), Some(Target::Decl(_) | Target::Global)) => inf.expr_type(e),
                 (None, Some(Target::Decl(d))) => inf.decl_type(d),
                 // `function G.f()` on a global `---@type C` (or a cast) gives.
-                (None, Some(Target::Global)) => inf.global_type(o.text()),
+                (None, Some(Target::Global)) => match o.parent() {
+                    Some(n) => inf.global_read(&n, o.text()),
+                    None => inf.global_type(o.text()),
+                },
                 _ => continue,
             };
             let t = match non_nil(t) {
@@ -4939,7 +4929,7 @@ impl<'a> Infer<'a> {
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(),
+            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
@@ -5186,8 +5176,13 @@ impl<'a> Infer<'a> {
         }
         match non_nil(self.expr_type(&callee)) {
             T::Fun(f) => tail(&f.rets),
-            // A value nothing types may return any number of values (LuaLS).
-            t if is(&t, "unknown") || is(&t, "any") => Some(unknown()),
+            // A value nothing types, or a bare `function` (not the library's,
+            // whose returns are listed), may return any number of values (LuaLS).
+            t if members_of(&t).iter().any(|m| is(m, "unknown") || is(m, "any") || is(m, "function"))
+                && crate::library::library().get(&self.text[callee.text_range()]).is_empty() =>
+            {
+                Some(unknown())
+            }
             _ => None,
         }
     }
@@ -8452,11 +8447,55 @@ impl<'a> Infer<'a> {
             && crate::library::library().get(&self.text[e.text_range()]).is_empty()
     }
 
+    /// Whether the last write of the global `g` before `e` in its flow (a
+    /// statement before it in its block or a block around it, not across a
+    /// function) sets it to a table constructor with no `---@type`,
+    /// `---@class` or cast. A write inside an earlier `if` / loop counts, as
+    /// it may have run.
+    fn flow_set_untyped_table(&self, e: &SyntaxNode, g: &str) -> bool {
+        let at = e.text_range();
+        let writes = self.global_writes.get_or_init(|| {
+            let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
+            for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write) {
+                m.entry(self.text[r.range].to_string()).or_default().push(r.range);
+            }
+            m
+        });
+        let Some(writes) = writes.get(g) else { return false };
+        let before = writes.partition_point(|r| r.start() < at.start());
+        for r in writes[..before].iter().rev() {
+            let Some(target) = crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent()) else { continue };
+            let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT | FUNC_BODY)) else { continue };
+            // The statement `e` is in (`G = G or {}` reads `G` before its write).
+            if stat.text_range().contains_range(at) {
+                continue;
+            }
+            // The block around both, reached without leaving a function.
+            let Some(meet) = stat.ancestors().skip(1).take_while(|a| a.kind() != FUNC_BODY).find(|a| a.kind() == BLOCK && a.text_range().contains_range(at)) else { continue };
+            if e.ancestors().take_while(|a| a != &meet).any(|a| a.kind() == FUNC_BODY) {
+                return false;
+            }
+            if stat.kind() != ASSIGN_STAT && stat.kind() != GLOBAL_STAT {
+                return false;
+            }
+            let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
+            let typed = i == 0 && stat_tags(self.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }));
+            let value = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i));
+            return !typed && value.is_some_and(|v| v.kind() == TABLE_EXPR && cast_after(&v).is_none());
+        }
+        false
+    }
+
     /// A global read inside `if X then` / `if type(X) == 'number' then`
     /// (`~=` too): its type narrowed by the conditions around it, when the
     /// block does not set it before the read.
     fn global_read(&self, e: &SyntaxNode, g: &str) -> T {
         let mut t = self.global_type(g);
+        // Set to a constructor with no type of its own earlier in the flow
+        // (`G = {}`): a `table` there too, which takes any field (LuaLS).
+        if self.flow_set_untyped_table(e, g) {
+            t = union(vec![t, name("table")]);
+        }
         // The runtime sets `source` to a net event's sender (a number) while a
         // handler runs; the library leaves it unknown.
         if g == "source" && has_unknown(&t) && self.in_event_handler(e) {

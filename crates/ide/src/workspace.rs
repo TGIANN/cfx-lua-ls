@@ -3371,6 +3371,38 @@ Fields.number('z')
     }
 
     #[test]
+    fn inject_field_follows_the_flow_of_a_typed_global() {
+        // A typed global's field writes are checked where the global is a
+        // `State` at that point: `G = {}` earlier in the same flow makes it a
+        // `table` (LuaLS), a write later or in another function does not.
+        let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua' }\n");
+        write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n");
+        let files = [
+            ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
+            ("c.lua", "B1.c1 = 1\n"),
+            ("d.lua", "Typed.d1 = 1\nTyped = {}\n"),
+            ("e.lua", "Typed = {}\nTyped.e1 = 1\nif Typed then Typed.e2 = 1 end\n"),
+            ("f.lua", "function F()\n    Typed.f1 = 1\nend\nTyped = {}\n"),
+            ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
+        ];
+        for (f, t) in files {
+            write(&root, &format!("app/{f}"), t);
+        }
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let mut found = Vec::new();
+        for (f, text) in files {
+            let path = root.join("app").join(f);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["b1", "c1", "d1", "f1"]);
+    }
+
+    #[test]
     fn unknown_callee_returns_unknown_past_the_first() {
         // A function nothing types (a field copied in a loop, an untyped
         // table's) may give any number of values: the second is `unknown`, not
@@ -3378,7 +3410,7 @@ Fields.number('z')
         let root = std::env::temp_dir().join(format!("cfx-ws-unknowncallee-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua' }\n");
-        let a = "local M = {}\n---@return number x, number y\nfunction M.f() return 1, 2 end\nlocal api = {}\nfor k, v in pairs(M) do api[k] = v end\n---@param s number\nlocal function use(s) return s end\nlocal a, b = api.f()\nlocal t = {}\nlocal c, d = t.g()\nlocal function one() return 1 end\nlocal j, k = one()\nprint(use(a), use(b), use(c), use(d), use(k), j)\n";
+        let a = "local M = {}\n---@return number x, number y\nfunction M.f() return 1, 2 end\nlocal api = {}\nfor k, v in pairs(M) do api[k] = v end\n---@param s number\nlocal function use(s) return s end\nlocal a, b = api.f()\nlocal t = {}\nlocal c, d = t.g()\nlocal function one() return 1 end\nlocal j, k = one()\n---@type function\nlocal fn\nlocal m, o = fn()\nprint(use(a), use(b), use(c), use(d), use(k), j, m, use(o))\n-- A comment after a constructor's closing line is not its field's type (LuaLS).\nlocal L = {\n    one = 'x', ---@type number\n    multi = {\n        1,\n    }, ---@type number\n}\nprint(use(L.one), use(L.multi))\n";
         write(&root, "app/a.lua", a);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.lua");
@@ -3388,7 +3420,7 @@ Fields.number('z')
         config.make_strict(false);
         let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &a[l.range]).collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["k"]);
+        assert_eq!(found, ["k", "L.multi"]);
     }
 
     #[test]

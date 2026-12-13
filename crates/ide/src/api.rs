@@ -1141,7 +1141,7 @@ impl Builder<'_> {
                         }
                     }
                     if value != Ref::Unknown {
-                        let cast = i == 0 && values.first().and_then(cast_type).is_some();
+                        let cast = values.get(i).and_then(cast_type).is_some();
                         self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n, cast);
                     }
                 }
@@ -1186,7 +1186,7 @@ impl Builder<'_> {
                         Owner::Local(d) if !path.is_empty() => self.self_owner(*d).unwrap_or(owner),
                         _ => owner,
                     };
-                    let cast = i == 0 && values.first().and_then(cast_type).is_some();
+                    let cast = values.get(i).and_then(cast_type).is_some();
                     self.def(owner, path, value, offset, n, cast);
                 }
             }
