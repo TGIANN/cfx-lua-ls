@@ -1049,6 +1049,11 @@ These describe finished checks and what they leave out on purpose.
   adds and the doc lacks (`prompt_prison_escape` `cleanupTimer`,
   `unscrewed`, `lastUnscrewedCount`; prp-bridge `ptfxAsset`, `ptfx`, the
   same file in A and B); C, D, E and every `--strict` run but those 0.
+  Editor gate on A after G2-G9, run right after 4c84765's in one sitting:
+  88.6 ms against 87.8 ms (under 100 ms, 0 bad). Earlier single runs gave
+  the new build 94.6-108.8 ms where 4c84765 gave 91.3-91.5 ms; those
+  slowest positions timed one by one (`at_probe`, all of A, both builds)
+  show no difference, the new build as fast or faster at each.
 
 - G6 (fixed 2026-12-13). `token_at` gives a token at every offset, next to
   an empty node too (test `a_token_at_every_offset`); rowan's `prev_token` /
