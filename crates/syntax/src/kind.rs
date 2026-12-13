@@ -50,6 +50,22 @@ pub enum SyntaxKind {
     /// `global function f`). Elsewhere `global` is a `NAME`, as in Lua 5.5 built
     /// with `LUA_COMPAT_GLOBAL` and in 5.4.
     GLOBAL_KW,
+    /// `.tlua` words, given these kinds only where they act as keywords (a type
+    /// alias `type X = ...`, an `interface X { ... }`, its `extends`, a cast
+    /// `x as T`). Everywhere else they are `NAME`s; `.lua` never has them.
+    TYPE_KW,
+    INTERFACE_KW,
+    EXTENDS_KW,
+    AS_KW,
+    /// `.tlua` modules (phase T4): `import { a } from 'x'`, `export function f`.
+    IMPORT_KW,
+    EXPORT_KW,
+    FROM_KW,
+    /// `.tlua` FiveM declarations (phase T5): `declare event`, `declare state`
+    /// (`declare export` takes `EXPORT_KW`).
+    DECLARE_KW,
+    EVENT_KW,
+    STATE_KW,
 
     // ---- punctuation ----
     PLUS,      // +
@@ -166,6 +182,57 @@ pub enum SyntaxKind {
     /// CfxLua set constructor: `.name` or `.name = expr`
     FIELD_SET,
 
+    // ---- `.tlua` types; `is_erased` nodes are deleted by the build ----
+    /// `: T` after a local or parameter name (`?: T` for an optional parameter),
+    /// `: R1, R2` after a parameter list.
+    TYPE_ANNOT,
+    /// `<T, K: Base>` after a function name, or in `type` / `interface` / `fun`.
+    GENERIC_PARAMS,
+    GENERIC_PARAM,
+    /// `type Name<T> = T`
+    TYPE_ALIAS_STAT,
+    /// `interface Name<T> extends A, B { ... }`; the body is a `TYPE_TABLE`.
+    INTERFACE_STAT,
+    INTERFACE_EXTENDS,
+    /// `import { a, b as c } from 'x'` / `import * as m from 'x'`: `IMPORT_KW`,
+    /// the `IMPORT_ITEM`s, `FROM_KW`, the path `STRING`. The build replaces it
+    /// with a `local` (`docs/TLUA.md`, "Modules"). `export` is an `EXPORT_KW`
+    /// at the start of the statement it exports.
+    IMPORT_STAT,
+    /// `a`, `b as c`, `* as m`: the last `NAME` is the local it declares.
+    IMPORT_ITEM,
+    /// `declare event 'name'(a: T)`: `DECLARE_KW`, `EVENT_KW`, the name
+    /// `STRING`, the parameters as a `TYPE_FUN` without `fun`. `declare export
+    /// 'res'.name(a: T): R`: `EXPORT_KW`, `STRING`, `.`, `NAME`, `TYPE_FUN`.
+    /// `declare state player.key: T`: `STATE_KW`, the bag `NAME`, `.`, the key
+    /// `NAME`, `TYPE_ANNOT`.
+    DECLARE_STAT,
+    /// `expr as T`: the expression, then an `AS_TYPE`.
+    CAST_EXPR,
+    AS_TYPE,
+    /// `string`, `A.B`, `table<K, V>` (with a `TYPE_ARGS`), `nil`, `function`.
+    TYPE_NAME,
+    TYPE_ARGS,
+    /// `'a'`, `1`, `-1`, `true`, `` `T` ``, `...`.
+    TYPE_LITERAL,
+    TYPE_UNION,
+    /// `T?`
+    TYPE_OPTIONAL,
+    /// `T[]`
+    TYPE_ARRAY,
+    /// `fun<T>(a: T, b?: U, ...: V): R`, `async fun(...)`.
+    TYPE_FUN,
+    TYPE_FUN_PARAM,
+    /// The `: R1, R2` of a `TYPE_FUN`.
+    TYPE_RETURNS,
+    /// `{ a: T, b?: U, [K]: V }`, also an interface body.
+    TYPE_TABLE,
+    TYPE_FIELD,
+    /// `[A, B]`
+    TYPE_TUPLE,
+    /// `(T)`
+    TYPE_PAREN,
+
     ERROR,
 
     #[doc(hidden)]
@@ -180,7 +247,7 @@ impl SyntaxKind {
     }
 
     pub fn is_keyword(self) -> bool {
-        (AND_KW as u16..=GLOBAL_KW as u16).contains(&(self as u16))
+        (AND_KW as u16..=STATE_KW as u16).contains(&(self as u16))
     }
 
     pub fn is_compound_assign(self) -> bool {
@@ -214,7 +281,17 @@ impl SyntaxKind {
                 | FIELD_NAMED
                 | FIELD_INDEXED
                 | FIELD_SET
+                | TYPE_ALIAS_STAT
+                | INTERFACE_STAT
+                | IMPORT_STAT
+                | DECLARE_STAT
+                | TYPE_FIELD
         )
+    }
+
+    /// `.tlua` syntax the build deletes: everything else is CfxLua.
+    pub fn is_erased(self) -> bool {
+        matches!(self, TYPE_ANNOT | GENERIC_PARAMS | TYPE_ALIAS_STAT | INTERFACE_STAT | AS_TYPE | DECLARE_STAT)
     }
 
     pub fn from_keyword(text: &str) -> Option<SyntaxKind> {
@@ -275,6 +352,17 @@ impl SyntaxKind {
             UNTIL_KW => "'until'",
             WHILE_KW => "'while'",
             GLOBAL_KW => "'global'",
+            TYPE_KW => "'type'",
+            INTERFACE_KW => "'interface'",
+            EXTENDS_KW => "'extends'",
+            AS_KW => "'as'",
+            IMPORT_KW => "'import'",
+            EXPORT_KW => "'export'",
+            FROM_KW => "'from'",
+            DECLARE_KW => "'declare'",
+            EVENT_KW => "'event'",
+            STATE_KW => "'state'",
+            COLON => "':'",
             EQ => "'='",
             L_PAREN => "'('",
             R_PAREN => "')'",

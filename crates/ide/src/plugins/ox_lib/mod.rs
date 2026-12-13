@@ -125,6 +125,21 @@ impl Plugin for OxLib {
         }
     }
 
+    /// The callbacks ox_lib's code types only as `function` (`lib.callback.register`)
+    /// or not at all (`lib.onCache`), as its documentation gives them.
+    fn callback_type(&self, callee: &str, arg: usize, side: FileSide) -> Option<crate::luacats::DocType> {
+        let ty = match (callee, arg) {
+            // What the other side sends: typed by hand, as a net event's.
+            ("lib.callback.register", 1) => match side {
+                FileSide::Server => "fun(source: integer, ...): ...",
+                _ => "fun(...): ...",
+            },
+            ("lib.onCache", 1) => "fun(value: any, oldValue: any)",
+            _ => return None,
+        };
+        crate::luacats::parse_type(ty)
+    }
+
     /// `ox/cache-ped` and `ox/cache-playerid` report these.
     fn covers_native(&self, name: &str) -> bool {
         matches!(name, "PlayerPedId" | "PlayerId")
@@ -160,7 +175,7 @@ const RULES: &[Rule] = &[
     Rule { code: "ox/notify", severity: Some(Severity::Hint), doc: "Native or framework notifications: `lib.notify`." },
     Rule { code: "ox/text-ui", severity: Some(Severity::Hint), doc: "Per-frame help text: `lib.showTextUI` / `lib.hideTextUI`." },
     Rule { code: "ox/progress", severity: Some(Severity::Hint), doc: "Framework progress bars: `lib.progressBar` / `lib.progressCircle`." },
-    Rule { code: "ox/closest", severity: Some(Severity::Hint), doc: "Entity pool scans and framework closest-entity helpers: `lib.getClosest*` / `lib.getNearby*`." },
+    Rule { code: "ox/closest", severity: Some(Severity::Hint), doc: "Entity pool scans that measure distances (`#(a - b)`, `GetDistanceBetweenCoords`, `Vdist` in the function after the scan; not a pool filtered by owner or class) and framework closest-entity helpers: `lib.getClosest*` / `lib.getNearby*`." },
     Rule { code: "ox/keybind", severity: Some(Severity::Hint), doc: "Key polling in a loop or `RegisterKeyMapping`: `lib.addKeybind`; not in a loop that draws, blocks controls or calls a `*ThisFrame` native every frame anyway." },
     Rule { code: "ox/add-command", severity: Some(Severity::Hint), doc: "Manual `chat:addSuggestion` in a server file that does not use `lib.addCommand` (server only), which registers the command with its suggestion and permissions." },
     Rule { code: "ox/raycast", severity: Some(Severity::Hint), doc: "Hand-rolled asynchronous shape tests: `lib.raycast.fromCoords` / `lib.raycast.cam`." },

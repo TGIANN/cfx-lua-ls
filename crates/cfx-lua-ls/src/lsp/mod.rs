@@ -490,11 +490,27 @@ impl Server<'_> {
                 range: Some(convert::range(&doc.index, n.range, self.encoding)),
             });
         }
+        // An event name a `.tlua` file declares: the declaration.
+        if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset)
+            && let Some((_, _, decl)) = self.ws.event_declaration(&ev.name)
+        {
+            return Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: format!("```lua\n{decl}\n```") }),
+                range: Some(convert::range(&doc.index, ev.content, self.encoding)),
+            });
+        }
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
         // `Lua.hover.expandAlias` (on unless the client turns it off, as in LuaLS).
         let expand_alias = self.client_settings.as_ref().and_then(|s| s.get("hover")).and_then(|h| h.get("expandAlias")).and_then(|v| v.as_bool()).unwrap_or(true);
         let settings = cfx_lua_ide::TypeSettings { expand_alias, special: self.diagnostics.lint.special.clone(), ..Default::default() };
-        let h = cfx_lua_ide::hover_with(doc.parse.as_ref()?, doc.names()?, &doc.text, offset, cx, &settings)?;
+        let h = match cfx_lua_ide::hover_with(doc.parse.as_ref()?, doc.names()?, &doc.text, offset, cx, &settings) {
+            Some(h) => h,
+            // A type name declared in another file.
+            None => {
+                let (range, markdown) = self.ws.type_hover(path.as_deref()?, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f))?;
+                cfx_lua_ide::Hover { range, markdown }
+            }
+        };
         Some(lsp_types::Hover {
             contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
                 kind: lsp_types::MarkupKind::Markdown,
@@ -656,6 +672,8 @@ impl Server<'_> {
             by_file.entry(f.as_path()).or_default().push(*o);
         }
         for (file, offsets) in by_file {
+            // An escrowed script read as its meta file: the offsets are in that.
+            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             let Ok(bytes) = std::fs::read(file) else { continue };
             let text = String::from_utf8_lossy(&bytes);
             let index = line_index::LineIndex::new(&text);
@@ -680,8 +698,9 @@ impl Server<'_> {
         }
         let mut out = Vec::new();
         for (file, symbols) in by_file {
+            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             // The open document's text over the file on disk.
-            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)).map(|(_, d)| d.text.clone());
+            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| &p == file)).map(|(_, d)| d.text.clone());
             let text = match open {
                 Some(t) => t,
                 None => match std::fs::read(file) {
@@ -755,8 +774,12 @@ impl Server<'_> {
         if !ranges.is_empty() {
             return Some(lsp_types::GotoDefinitionResponse::Array(self.locations(&p.text_document.uri, doc, ranges)));
         }
-        // An event name: its handlers (from a trigger) or its triggers (from a handler).
+        // An event name: its `declare event`, else its handlers (from a trigger)
+        // or its triggers (from a handler).
         if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset) {
+            if let Some((file, at, _)) = self.ws.event_declaration(&ev.name) {
+                return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&[(file, at)])));
+            }
             let sites = self.ws.event_sites(&ev.name);
             let mut pick: Vec<(std::path::PathBuf, u32)> =
                 sites.iter().filter(|(_, _, h)| *h != ev.handler).map(|(f, o, _)| (f.clone(), *o)).collect();
@@ -766,6 +789,11 @@ impl Server<'_> {
             return Some(lsp_types::GotoDefinitionResponse::Array(self.file_locations(&pick)));
         }
         let path = format::file_path(&p.text_document.uri)?;
+        // A type name: its `---@class`, `interface` or `type`.
+        let found = self.ws.type_definition(&path, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f));
+        if !found.is_empty() {
+            return Some(lsp_types::GotoDefinitionResponse::Array(self.ranges_locations(found)));
+        }
         // A NUI action or callback name: the page's listeners or requests.
         if let Some(n) = self.ws.nui_at(&path, doc.parse.as_ref()?, names, &doc.text, offset)
             && !n.sites.is_empty()
@@ -774,6 +802,7 @@ impl Server<'_> {
         }
         // Defined in another file or resource.
         let (file, at) = cfx_lua_ide::api_definition(doc.parse.as_ref()?, names, &doc.text, offset, &self.ws, &path)?;
+        let file = cfx_lua_ide::tlua_meta::shown_file(&file);
         let text = String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned();
         let index = line_index::LineIndex::new(&text);
         let at = cfx_lua_ide::TextSize::from(at);
@@ -846,13 +875,19 @@ impl Server<'_> {
         if let Some((_, d)) = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)) {
             return Some(d.text.clone());
         }
+        // An escrowed script read as its meta file.
+        if let Some(text) = cfx_lua_ide::tlua_meta::indexed_text(file) {
+            return Some(text);
+        }
         std::fs::read(file).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
     fn ranges_locations(&self, found: cfx_lua_ide::workspace::FileRanges) -> Vec<lsp_types::Location> {
         let mut out = Vec::new();
         for (file, ranges) in found {
-            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&file)) else { continue };
+            // An escrowed script's ranges are in its meta file, at the same lines.
+            let shown = cfx_lua_ide::tlua_meta::shown_file(&file);
+            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&shown)) else { continue };
             let index = line_index::LineIndex::new(&text);
             out.extend(ranges.into_iter().map(|r| lsp_types::Location { uri: uri.clone(), range: convert::range(&index, r, self.encoding) }));
         }
@@ -888,7 +923,8 @@ impl Server<'_> {
         // A class, alias or field by type, across the workspace.
         if let Some((path, target)) = self.type_target(&p.text_document_position) {
             let found = self.ws.type_rename(&path, &target, &p.new_name, &|f| self.text_of(f))?;
-            let edits = found.into_iter().filter_map(|(file, ranges)| {
+            // Not an escrowed script, nor the meta file `meta` writes for it.
+            let edits = found.into_iter().filter(|(file, _)| cfx_lua_ide::tlua_meta::shown_file(file) == *file).filter_map(|(file, ranges)| {
                 let (text, uri) = (self.text_of(&file)?, format::file_uri(&file)?);
                 let index = line_index::LineIndex::new(&text);
                 let edits: Vec<TextEdit> =
@@ -907,12 +943,13 @@ impl Server<'_> {
     }
 
     /// One edit over the whole text, or `null` when nothing changes, formatting is
-    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow.
+    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow. A
+    /// `.tlua` file's types stay as written.
     fn formatting(&self, p: &DocumentFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
         let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
-        let text = cfx_lua_fmt::format(&doc.text, &style)?;
+        let text = if doc.is_tlua() { cfx_lua_fmt::format_tlua(&doc.text, &style)? } else { cfx_lua_fmt::format(&doc.text, &style)? };
         if text == doc.text {
             return None;
         }
@@ -927,7 +964,11 @@ impl Server<'_> {
         let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
         let (start, end) = (p.range.start.line as usize, p.range.end.line as usize);
-        let edit = cfx_lua_fmt::format_range(&doc.text, &style, start, end)?;
+        let edit = if doc.is_tlua() {
+            cfx_lua_fmt::format_range_tlua(&doc.text, &style, start, end)?
+        } else {
+            cfx_lua_fmt::format_range(&doc.text, &style, start, end)?
+        };
         let doc_end = convert::position(&doc.index, doc.index.len(), self.encoding);
         let next_line = u32::try_from(edit.end_line + 1).unwrap_or(u32::MAX);
         let end = if next_line > doc_end.line { doc_end } else { lsp_types::Position::new(next_line, 0) };
@@ -968,7 +1009,8 @@ impl Server<'_> {
         match n.method.as_str() {
             DidOpenTextDocument::METHOD => {
                 let p: lsp_types::DidOpenTextDocumentParams = serde_json::from_value(n.params)?;
-                let doc = Document::new(p.text_document.text, p.text_document.version);
+                let tlua = p.text_document.uri.path().as_str().to_ascii_lowercase().ends_with(".tlua");
+                let doc = Document::new(p.text_document.text, p.text_document.version, tlua);
                 let changed = self.track(&p.text_document.uri, &doc.text);
                 self.docs.insert(p.text_document.uri.clone(), doc);
                 self.republish(changed, &p.text_document.uri)?;
@@ -1186,9 +1228,12 @@ impl Server<'_> {
             }
         }
         // On an undocumented function's header: its doc block, typed from the file.
-        // On the name of an undocumented table constructor: its class.
+        // On the name of an undocumented table constructor: its class. On
+        // `{...} as T` (`.tlua`): the members of `T` it lacks.
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
-            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start()).or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
+            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start())
+                .or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
+                .or_else(|| cfx_lua_ide::lint::add_missing_members(parse, &doc.text, range.start()))
         {
             let edits = fix
                 .edits

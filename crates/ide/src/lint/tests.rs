@@ -378,7 +378,8 @@ BeginTextCommandThefeedPost('STRING')
 ESX.ShowNotification('hi')
 DisplayHelpTextThisFrame('x', false)
 QBCore.Functions.Progressbar('a', 'b', 1000)
-for _, v in ipairs(GetGamePool('CVehicle')) do print(v) end
+for _, v in ipairs(GetGamePool('CVehicle')) do print(#(GetEntityCoords(v) - vec3(0, 0, 0)) < 5) end
+CreateThread(function() for _, o in ipairs(GetGamePool('CVehicle')) do if GetVehicleClass(o) == 18 then print(o) end end end)
 local players = GetGamePool('CPlayer')
 local pedCount = #GetGamePool('CPed')
 ESX.Game.GetClosestPlayer()
@@ -395,6 +396,7 @@ print(w, other, players, pedCount, h)
     assert_eq!(only(&f, "ox/notify"), ["BeginTextCommandThefeedPost('STRING')", "ESX.ShowNotification('hi')"]);
     assert_eq!(only(&f, "ox/text-ui"), ["DisplayHelpTextThisFrame('x', false)"]);
     assert_eq!(only(&f, "ox/progress"), ["QBCore.Functions.Progressbar('a', 'b', 1000)"]);
+    // A pool searched by distance, not one filtered by class.
     assert_eq!(only(&f, "ox/closest"), ["GetGamePool('CVehicle')", "ESX.Game.GetClosestPlayer()"]);
     // A key mapping, and a control polled in a loop; not a single test outside one.
     assert_eq!(only(&f, "ox/keybind"), ["RegisterKeyMapping('cmd', 'desc', 'keyboard', 'e')", "IsControlJustPressed(0, 38)"]);
@@ -618,6 +620,19 @@ f(); g()
     let src = "---@param a? table\n---@param b? table\nlocal function f(a, b)\n    local ok = a ~= nil\n    local okb = b ~= nil\n    for _ = 1, 2 do\n        if ok then print(a.x) end\n        a = nil\n        if okb then print(b.x) end\n    end\nend\nf()\n";
     let f = codes(src);
     assert_eq!(only(&f, "need-check-nil"), ["a"], "{f:?}");
+    // `x.f = v` as LuaLS: not checked (`t[x] = v` and `x.a.b = v` are);
+    // `cfx.strict` checks it.
+    let src = "---@param a? table\n---@param b? table\n---@param c? table\nlocal function f(a, b, c)\n    a.x = 1\n    local t = {}\n    t[b] = 1\n    c.y.z = 1\nend\nf()\n";
+    let f = codes(src);
+    assert_eq!(only(&f, "need-check-nil"), ["b", "c"], "{f:?}");
+    let strict = LintConfig { strict: true, ..Default::default() };
+    let f = checked_as("a.lua", src, &strict, FileSide::Shared);
+    assert_eq!(codes_of(&f, "need-check-nil"), ["a", "b", "c"], "{f:?}");
+    // `.tlua`: its strict profile checks it, `---@tlua nostrict` does not.
+    let tsrc = "local function f(a: table?)\n    a.x = 1\nend\nf()\n";
+    assert_eq!(codes_of(&checked_as("a.tlua", tsrc, &LintConfig::default(), FileSide::Shared), "need-check-nil"), ["a"]);
+    let off = format!("---@tlua nostrict\n{tsrc}");
+    assert!(codes_of(&checked_as("a.tlua", &off, &LintConfig::default(), FileSide::Shared), "need-check-nil").is_empty());
 }
 
 #[test]
@@ -943,6 +958,109 @@ local cfg <const> = { on = true }
     assert_eq!(super::generate_class(&p, &n, src, at("cfg")).expect("cfg").title, "Generate class Cfg");
     let fix = super::generate_class(&p, &n, src, at("Settings")).expect("a class for Settings");
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
+}
+
+/// `.tlua`: a method or field the interface lacks is added to it; a cast or
+/// typed constructor gets the members it lacks.
+#[test]
+fn tlua_interface_quick_fixes() {
+    let src = "interface Shop {
+    id: integer,
+}
+interface Item { name: string, price: number, tag?: string }
+interface Base { kind: 'a' | 'b' }
+interface Car extends Base { wheels: integer }
+local shop: Shop = { id = 1 }
+function shop:buy(n: integer, note?: string): boolean return n > 0 end
+shop.count = 3
+local a = {} as Item
+local b = { name = 'x' } as Item
+local c: Item = {
+    name = 'x'
+}
+local d = {} as Car
+print(shop, a, b, c, d)
+";
+    let p = crate::parse_dialect(src, true);
+    assert!(p.errors().is_empty(), "{:?}", p.errors());
+    let n = names(&p, src);
+    let apply = |fix: crate::lint::Fix| {
+        let mut out = src.to_string();
+        let mut edits = fix.edits.clone();
+        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
+        for (r, t) in edits {
+            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
+        }
+        assert!(crate::parse_dialect(&out, true).errors().is_empty(), "{out}");
+        out
+    };
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let lint = |code: &'static str, range: TextRange, message: &str| crate::lint::Lint { range, code, message: message.into(), severity: Severity::Error, tag: None, fix: None };
+    // The method, typed from its header; the field, from its value.
+    let buy = TextRange::at(at("buy("), TextSize::from(3));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", buy, "`Shop` has no field `buy`: declare it in `Shop`."));
+    assert_eq!(fixes[0].title, "Add `buy` to interface `Shop`");
+    assert!(apply(fixes[0].clone()).starts_with("interface Shop {\n    id: integer,\n    buy: fun(self: Shop, n: integer, note?: string): boolean,\n}\n"));
+    let count = TextRange::at(at("count"), TextSize::from(5));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", count, "`Shop` has no field `count`: declare it in `Shop`."));
+    assert!(apply(fixes[0].clone()).contains("    count: integer,\n}"), "{fixes:?}");
+    // Casts and a typed local: the required members it lacks, in order.
+    let fix = super::add_missing_members(&p, src, at("{} as Item")).expect("a");
+    assert_eq!(fix.title, "Add the missing members of `Item`");
+    assert!(apply(fix).contains("local a = { name = '', price = 0 } as Item"));
+    assert!(apply(super::add_missing_members(&p, src, at("{ name = 'x' } as")).expect("b")).contains("local b = { name = 'x', price = 0 } as Item"));
+    let missing = TextRange::at(at("{\n    name = 'x'"), TextSize::from(1));
+    let fixes = super::suggestions(&p, &n, src, &lint("missing-fields", missing, "Missing required fields in type `Item`: `price`"));
+    assert!(apply(fixes[0].clone()).contains("local c: Item = {\n    name = 'x',\n    price = 0,\n}"), "{fixes:?}");
+    // A parent's members too; a literal type's value.
+    assert!(apply(super::add_missing_members(&p, src, at("{} as Car")).expect("d")).contains("local d = { wheels = 0, kind = 'a' } as Car"));
+    // Nothing to add, or not on a cast.
+    assert!(super::add_missing_members(&p, src, at("{ id = 1 }")).is_none());
+    assert!(super::add_missing_members(&p, src, at("print")).is_none());
+}
+
+/// `.tlua`: the types go inline; an `interface` in place of a `---@class`.
+#[test]
+fn tlua_generates_inline_types() {
+    let src = "local shopItem = { name = 'water', price = 10 }
+local typed: Shop = { a = 1 }
+local function add(a, b) return a + b end
+print(add(1, 2))
+local function half(a: number, b) return a end
+print(half(1, 'x'))
+local function done(a: number): number return a end
+function f()
+    Settings = { debug = false }
+end
+";
+    let p = crate::parse_dialect(src, true);
+    assert!(p.errors().is_empty(), "{:?}", p.errors());
+    let n = names(&p, src);
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let apply = |fix: crate::lint::Fix| {
+        let mut out = src.to_string();
+        let mut edits = fix.edits.clone();
+        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
+        for (r, t) in edits {
+            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
+        }
+        out
+    };
+    let fix = super::generate_class(&p, &n, src, at("shopItem")).expect("an interface for shopItem");
+    assert_eq!(fix.title, "Generate interface ShopItem");
+    assert!(apply(fix).starts_with("interface ShopItem {\n    name: string\n    price: integer\n}\nlocal shopItem: ShopItem = {"));
+    assert!(super::generate_class(&p, &n, src, at("typed")).is_none());
+    let fix = super::generate_class(&p, &n, src, at("Settings")).expect("Settings");
+    assert!(apply(fix).contains("    interface Settings {\n        debug: boolean\n    }\n    Settings = { debug = false } as Settings\n"));
+    let fix = super::generate_doc(&p, &n, src, at("add(a")).expect("types for add");
+    assert_eq!(fix.title, "Add types");
+    assert!(apply(fix).contains("local function add(a: integer, b: integer): integer return"));
+    let fix = super::generate_doc(&p, &n, src, at("half(a")).expect("types for half");
+    assert!(apply(fix).contains("local function half(a: number, b: string): number return"));
+    assert!(super::generate_doc(&p, &n, src, at("done(a")).is_none());
+    // What it writes is `.tlua` without errors.
+    let out = apply(super::generate_doc(&p, &n, src, at("add(a")).unwrap());
+    assert!(crate::parse_dialect(&out, true).errors().is_empty());
 }
 
 #[test]
@@ -1962,6 +2080,162 @@ last = 2
 }
 
 #[test]
+fn strict_narrowed_nil_leaves_no_value() {
+    // A local that is only nil there, tested (`if x`, `x ~= nil`, `if not x
+    // then return end`): no value gets past the test (LuaLS reports nothing).
+    let src = "---@param t table
+local function use(t) end
+local last = nil
+---@return table<string, integer>
+local function build() return {} end
+function Diff()
+    local counts = build()
+    local prev = last
+    last = counts
+    if not prev then return end
+    use(prev)
+end
+local x = nil
+if x then use(x) end
+local v = nil
+if v ~= nil then use(v) end
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn strict_arithmetic_on_a_union_of_numbers() {
+    // LuaLS's `hasType`: an `integer|number` or `integer?` operand gives a number.
+    let src = "---@type integer|number
+local u = 1
+local r = 1 - u
+---@type integer?
+local o
+local p = o and o * 2
+print(r, p)
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(!only(&f, "no-unknown").iter().any(|n| *n == "r" || *n == "p"), "{f:?}");
+}
+
+#[test]
+fn sibling_set_after_assert_error_and_a_rerun_loop() {
+    // `f` falls off its end (both nil) or gives both: wherever `name` is
+    // set, `key` is too. Only the use after a test that lets both through
+    // is reported.
+    let src = "---@return string|nil name, string|nil key
+local function f(a)
+    if a then return 'p', 'k' end
+end
+local function g1(a)
+    local name, key = f(a)
+    assert(name)
+    print(key:upper())
+end
+local function g3(a)
+    local name, key = f(a)
+    if not name then error('x') end
+    print(key:upper())
+end
+local function g4(a)
+    local name, key = f(a)
+    if name then print('has') end
+    print(key:len())
+end
+local function g6(a)
+    local name, key = f(a)
+    while not name do name, key = f(a) end
+    print(key:upper())
+end
+local function g7(a)
+    local name, key = f(a)
+    while not name do
+        if a then goto out end
+        name, key = f(a)
+    end
+    ::out::
+    print(key:lower())
+end
+print(g1, g3, g4, g6, g7)
+";
+    for strict in [false, true] {
+        let config = crate::lint::LintConfig { strict, ..Default::default() };
+        let f = run(src, &Context { config: &config, ..Context::default() });
+        // `g4`'s `key:len()` and `g7`'s `key:lower()` (the `goto` leaves the loop with `name` nil).
+        assert_eq!(only(&f, "need-check-nil"), vec!["key".to_string(), "key".to_string()], "strict {strict}: {f:?}");
+    }
+}
+
+#[test]
+fn arithmetic_types_as_luals_gives_them() {
+    // The type each operand mix gives, read from the mismatch message as
+    // LuaLS 3.19.2 prints it; `None`: unknown, no report.
+    let cases: &[(&str, &str, Option<&str>)] = &[
+        ("integer|number", "+ 1", Some("number")),
+        ("integer?", "+ 1", Some("integer")),
+        ("integer?", "+ 2.0", Some("number")),
+        ("integer|string", "* 1", Some("integer")),
+        ("number?", "// 1", Some("integer")),
+        ("integer", "// 2.0", Some("integer")),
+        ("integer|number", "/ 1", Some("number")),
+        ("1|2", "+ 1", None),
+        ("1", "+ 1", None),
+        ("1.5|2", "// 1", None),
+    ];
+    for (ty, op, want) in cases {
+        let src = format!("---@param b boolean\nlocal function needBool(b) end\n---@type {ty}\nlocal v\nneedBool(v {op})\n");
+        let p = parse(&src);
+        let n = names(&p, &src);
+        let got: Vec<String> = lint(&p, &src, &n, &Context::default()).into_iter().filter(|d| d.code == "param-type-mismatch").map(|d| d.message).collect();
+        match want {
+            Some(w) => assert!(got.len() == 1 && got[0].contains(&format!("Cannot assign `{w}`")), "{ty} {op}: {got:?}"),
+            None => assert!(got.is_empty(), "{ty} {op}: {got:?}"),
+        }
+    }
+}
+
+#[test]
+fn strict_pcall_ok_tested_in_an_or_chain() {
+    // `not ok or not res or res.x`: past `not ok`, `res` is what the function
+    // returns, not the error text.
+    let src = "---@class GR
+---@field success boolean?
+---@return GR?
+local function use() return nil end
+local ok, result = pcall(function() return use() end)
+if not ok or not result or not result.success then return nil end
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
+fn strict_sibling_of_a_function_that_falls_off_its_end() {
+    // The end of `f` returns nothing: `name` tested set leaves `key` set too.
+    let src = "---@param account string
+---@return string|nil name, string|nil key
+local function f(account)
+    if Fw == 'qb' then return 'players', account end
+end
+local function change(account)
+    local name, key = f(account)
+    if not name then return false end
+    local money = {}
+    money[key] = 1
+    return money
+end
+print(change)
+";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "need-check-nil").is_empty(), "{f:?}");
+}
+
+#[test]
 fn bad_operands() {
     // An operand Lua raises an error on, when its type is sure.
     let src = "print(true + 1)
@@ -2290,3 +2564,252 @@ fn loops_over_a_library_iterator() {
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+/// A file named `a.tlua` (or `a.lua`), checked with the configuration
+/// `for_file` gives it.
+fn checked_as(file: &str, text: &str, base: &LintConfig, side: FileSide) -> Vec<(&'static str, String, Severity)> {
+    let p = crate::parse_file(std::path::Path::new(file), text);
+    let n = names(&p, text);
+    let config = base.for_file(&p, text);
+    let ctx = Context { side, config: &config, ..Context::default() };
+    lint(&p, text, &n, &ctx).into_iter().map(|d| (d.code, text[d.range].to_string(), d.severity)).collect()
+}
+
+fn codes_of(f: &[(&'static str, String, Severity)], code: &str) -> Vec<String> {
+    f.iter().filter(|(c, _, _)| *c == code).map(|(_, t, _)| t.clone()).collect()
+}
+
+#[test]
+fn tlua_strict_profile() {
+    let base = LintConfig::default();
+    let src = "local n: integer = tonumber('1')\n";
+    // `.tlua`: strict, the profile's codes are errors.
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert!(f.iter().any(|(c, _, s)| *c == "assign-type-mismatch" && *s == Severity::Error), "{f:?}");
+    // Off per file, per project, and never on `.lua`.
+    let off = format!("---@tlua nostrict\n{src}");
+    assert!(codes_of(&checked_as("a.tlua", &off, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let project = LintConfig { tlua_nostrict: true, ..Default::default() };
+    assert!(codes_of(&checked_as("a.tlua", src, &project, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let lua = "---@type integer\nlocal n = tonumber('1')\nlocal function f(x) return x end\n";
+    let f = checked_as("a.lua", lua, &base, FileSide::Shared);
+    assert!(codes_of(&f, "implicit-any").is_empty() && f.iter().all(|(_, _, s)| *s != Severity::Error), "{f:?}");
+    // A code the project turns off stays off.
+    let mut quiet = LintConfig::default();
+    quiet.disable.insert("assign-type-mismatch".into());
+    assert!(codes_of(&checked_as("a.tlua", src, &quiet, FileSide::Shared), "assign-type-mismatch").is_empty());
+}
+
+#[test]
+fn tlua_implicit_any() {
+    let base = LintConfig::default();
+    let src = r#"local function f(x, _, ...) return x end
+---@param y integer
+local function g(y) return y end
+local function h(z: any) return z end
+AddEventHandler('onResourceStop', function(res) end)
+AddEventHandler('my:event', function(a) end)
+RegisterNetEvent('my:net', function(b) end)
+RegisterNUICallback('ui', function(body, cb) end)
+local t = setmetatable({}, { __index = function(o, k) return rawget(o, k) end })
+"#;
+    let f = checked_as("a.tlua", src, &base, FileSide::Client);
+    // The event names no type: what arrives is typed by hand.
+    assert_eq!(codes_of(&f, "implicit-any"), ["x", "a", "b"], "{f:?}");
+}
+
+#[test]
+fn tlua_context_types_callbacks() {
+    let base = LintConfig::default();
+    let src = r#"interface Foo { n: integer }
+local xs: Foo[] = {}
+table.sort(xs, function(a, b)
+    local s: string = a.n
+    return a.n < b.n
+end)
+AddEventHandler('onResourceStop', function(res)
+    local n: integer = res
+end)
+lib.callback.register('cb', function(source, id: number)
+    local s: string = source
+end)
+"#;
+    let f = checked_as("a.tlua", src, &base, FileSide::Server);
+    // `a` is a `Foo`, `res` a string, `source` an integer.
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string", "n: integer", "s: string"], "{f:?}");
+    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
+    // On the client the handler takes only what the server sends.
+    let f = checked_as("a.tlua", "lib.callback.register('cb', function(v) end)\n", &base, FileSide::Client);
+    assert_eq!(codes_of(&f, "implicit-any"), ["v"], "{f:?}");
+}
+
+#[test]
+fn field_param_doc_wins_over_the_class() {
+    let src = r#"---@class Base
+---@class Sub : Base
+---@field extra integer
+---@class Handler
+---@field hud? fun(st: Base): string[]
+---@field go fun(st: Base)
+
+---@type Handler
+local h = {
+    ---@param st Sub
+    hud = function(st) return { tostring(st.extra) } end,
+    ---@param st Sub
+    go = function(st) return st.extra end,
+}
+"#;
+    let f = codes(src);
+    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
+fn exported_locals_are_used() {
+    // An export is for the importers: not unused in its own module.
+    // Only the names the `export` statement declares: a parameter or loop
+    // variable inside an exported function is still unused.
+    let src = "export local Db = {}\nfunction Db.save() end\nexport function double(n: integer): integer return n * 2 end\nlocal kept = {}\nfunction kept.f() end\nexport function g(unused: integer) for i = 1, 2 do print(1) end end\nexport local h = function(b: integer) end\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
+    assert_eq!(codes_of(&f, "unused-local"), ["kept", "kept", "unused", "i", "b"], "{f:?}");
+    assert!(codes_of(&f, "unused-function").is_empty(), "{f:?}");
+}
+
+#[test]
+fn tlua_local_lists() {
+    let src = "local a: string, b, c: number = 'x', 1, 2\nlocal f: fun(): string, Item = print, 1\nlocal g: (fun(): string, number) = print\nlocal h: fun(): string, count = print, 1\nlocal i: string, j: number = 'x', 1\nprint(a, b, c, f, Item, g, h, count, i, j)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    // The type after an untyped local; a capitalised local after a `fun`
+    // type (a lower-case one is a plain second local); parentheses and
+    // fully typed lists are fine.
+    assert_eq!(codes_of(&f, "typed-after-untyped"), [": number"], "{f:?}");
+    assert_eq!(codes_of(&f, "fun-return-local"), ["Item"], "{f:?}");
+    // `.lua` has no inline types.
+    assert!(codes_of(&checked_as("a.lua", "local a, B = 1, 2\nprint(a, B)\n", &LintConfig::default(), FileSide::Shared), "fun-return-local").is_empty());
+}
+
+#[test]
+fn typed_callback_argument_against_its_parameter() {
+    let src = r#"interface Foo { n: integer }
+local xs: Foo[] = {}
+table.sort(xs, function(a: string, b: string): boolean return a < b end)
+table.sort(xs, function(a: Foo, b: Foo): boolean return a.n < b.n end)
+---@generic Item
+---@param list Item[]
+---@param each fun(item: Item): boolean
+local function every(list, each) for _, v in ipairs(list) do if not each(v) then return false end end return true end
+every(xs, function(item: Foo): boolean return item.n > 0 end)
+every(xs, function(item: string): boolean return item ~= '' end)
+"#;
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    // An inline callback that takes what the call passes is fine; one that does
+    // not is a wrong argument, as a named function there is.
+    assert_eq!(codes_of(&f, "param-type-mismatch"), ["function", "function"], "{f:?}");
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn function_signature_against_its_target() {
+    let src = r#"interface Shop { buy: fun(self: Shop, name: string): boolean }
+local Shop = {} as Shop
+function Shop:buy(name: integer): boolean return name > 0 end
+function Shop.buy(self, name: string): string return name end
+Shop.buy = function(self, n: integer): boolean return n > 0 end
+local a: Shop = { buy = function(self, n: string): string return n end }
+local f: fun(a: string): boolean = function(a: integer): boolean return a > 0 end
+local k: fun(a: string) = function(a: string, b: integer) print(a, b) end
+function Shop:buy(name: string): boolean return name ~= '' end
+function Shop:buy(name: string | integer): boolean return name ~= '' end
+function Shop:buy(): boolean return true end
+function Shop:buy(name?: string): boolean return name ~= nil end
+local g: fun(a: string, ...: any) = function(a: string, b: integer) print(a, b) end
+local h: fun(a: string) = function(a: string, b?: integer) print(a, b) end
+print(a, f, k, g, h)
+"#;
+    let base = LintConfig::default();
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    // Wrong parameter, wrong return, a parameter the target never passes;
+    // fewer parameters, a wider or optional one, `...` in the target are fine.
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Shop:buy", "Shop.buy", "function", "function", "function", "function"], "{f:?}");
+    // `.lua`: LuaLS checks none of them; with `cfx.strict` they are checked,
+    // `x?: T` taking the `T?` its field passes.
+    let lua = r#"---@class Lang
+---@field t fun(self: Lang, key: string, subs: table<string, any>?): string
+local Lang = {}
+---@param key integer
+---@param subs? table<string, any>
+---@return string
+function Lang:t(key, subs) return tostring(key) .. tostring(subs) end
+---@param key string
+---@param subs? table<string, any>
+---@return string
+function Lang:t(key, subs) return key .. tostring(subs) end
+"#;
+    assert!(codes_of(&checked_as("a.lua", lua, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
+    let strict = LintConfig { strict: true, ..Default::default() };
+    assert_eq!(codes_of(&checked_as("a.lua", lua, &strict, FileSide::Shared), "assign-type-mismatch"), ["Lang:t"]);
+}
+
+#[test]
+fn field_written_with_a_function_types_its_parameters() {
+    // LuaLS types `n` and `self` from the field's `fun`.
+    let src = r#"---@class Shop3
+---@field buy fun(self: Shop3, name: string): boolean
+local Shop3 = {}
+Shop3.buy = function(self, n)
+    ---@type integer
+    local x = n
+    ---@type integer
+    local y = self
+    return x > 0 and y > 0
+end
+"#;
+    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["x", "y"], "{f:?}");
+}
+
+#[test]
+fn context_typed_parameter_reassigned() {
+    let src = r#"---@param handler fun(source: integer, args: string[])
+local function reg(handler) end
+reg(function(source, args)
+    args = table.concat(args, ' ')
+end)
+"#;
+    // LuaLS: the parameter takes any value, with `cfx.strict` too; `.tlua` holds it to `string[]`.
+    let base = LintConfig::default();
+    assert!(codes_of(&checked_as("a.lua", src, &base, FileSide::Shared), "cast-local-type").is_empty());
+    let strict = LintConfig { strict: true, ..Default::default() };
+    assert!(codes_of(&checked_as("a.lua", src, &strict, FileSide::Shared), "cast-local-type").is_empty());
+    assert_eq!(codes_of(&checked_as("a.tlua", src, &base, FileSide::Shared), "cast-local-type"), ["args"]);
+}
+
+#[test]
+fn receiver_binds_an_inherited_generic() {
+    // `function B.make(class)` called as `S:make()` on a subclass: `T` is `Sub`.
+    let src = r#"---@class Base
+local B = {}
+---@generic T
+---@param class T | Base
+---@return T
+function B.make(class) return class end
+---@class Sub : Base
+local S = {}
+---@type integer
+local r = S:make()
+---@type integer
+local q = B.make(S)
+"#;
+    assert_eq!(only(&codes(src), "assign-type-mismatch"), ["r", "q"]);
+}
+
+/// G8: a field read after a write in the same block holds that write's value
+/// (and those between them), not every value the file writes to it.
+#[test]
+fn field_read_after_a_write_in_its_block() {
+    let src = "---@param n integer?\nlocal function f(n) return n end\n\n---@param d any\n---@param k string\nlocal function g(d, k)\n    if k == 'a' then d.v = true end\n    if k == 'b' then\n        d.v = tonumber(d.v)\n        f(d.v)\n    end\n    d.w = 1\n    if k == 'c' then d.w = true end\n    f(d.w)\nend\nreturn g\n";
+    let found: Vec<(&str, String)> = codes(src).into_iter().filter(|(c, _)| *c == "param-type-mismatch").collect();
+    // `d.v` is `number?` there; `d.w` may still be `true`.
+    assert_eq!(found, [("param-type-mismatch", "d.w".to_string())]);
+}
+

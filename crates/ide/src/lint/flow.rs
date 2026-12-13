@@ -9,10 +9,46 @@ use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::SyntaxNode;
 use std::collections::HashMap;
 
+/// `.tlua` local lists (`docs/TLUA.md`, Grammar notes): a type after an
+/// untyped local is not read (`---@type` lists the locals in order), and in
+/// `local f: fun(): A, B = g` the `fun` returns one value, so `B` is a second
+/// local.
+fn local_list(l: &mut Linter, n: &SyntaxNode) {
+    let mut untyped: Option<String> = None;
+    let mut previous: Option<crate::luacats::DocType> = None;
+    for local in n.children().filter(|c| c.kind() == LOCAL_NAME) {
+        let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let annotation = crate::tlua::annotation(&local).map(|(t, _)| t);
+        match (&annotation, &untyped) {
+            (Some(_), Some(first)) => {
+                let range = local.children().find(|c| c.kind() == TYPE_ANNOT).map_or(local.text_range(), |a| a.text_range());
+                l.push(
+                    "typed-after-untyped",
+                    range,
+                    format!("`{}` is typed after `{first}`, which is not: a local list is typed only up to its first local without a type. Type `{first}` too, or declare `{}` in its own `local`.", name.text(), name.text()),
+                );
+            }
+            (Some(_), None) => {}
+            (None, _) => {
+                let looks_like_type = name.text().starts_with(|c: char| c.is_ascii_uppercase()) || matches!(name.text(), "any" | "boolean" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata");
+                if looks_like_type && matches!(&previous, Some(crate::luacats::DocType::Fun(f)) if !f.rets.is_empty()) {
+                    l.push("fun-return-local", name.text_range(), format!("`{}` is a second local here: a `fun` type in a local list returns one value. For more, write the type in parentheses: `(fun(): A, {})`.", name.text(), name.text()));
+                }
+                untyped.get_or_insert_with(|| name.text().to_string());
+            }
+        }
+        previous = annotation;
+    }
+}
+
 pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     match n.kind() {
         BLOCK if n.parent().is_some_and(|p| matches!(p.kind(), FUNC_BODY | SOURCE_FILE)) => unreachable(l, n),
         RETURN_STAT => redundant_return(l, n),
+        PARAM if l.ctx.config.tlua_profile && l.enabled("implicit-any") && l.types().implicit_any(n) => {
+            let name = n.first_token().map(|t| t.text().to_string()).unwrap_or_default();
+            l.push("implicit-any", n.text_range(), format!("Parameter `{name}` has no type: write one (`{name}: any` to take anything)."));
+        }
         UNARY_EXPR => {
             for (range, msg) in l.types().bad_operands(n) {
                 l.push("type/bad-operand", range, msg);
@@ -51,6 +87,16 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push(code, range, msg);
             }
         }
+        FUNCTION_STAT | FUNCTION_EXPR => {
+            if let Some((range, got, want)) = l.types().signature_mismatch(n) {
+                // A callback written in the call: a wrong argument, as a named one is.
+                if n.parent().is_some_and(|p| p.kind() == ARG_LIST) {
+                    l.push("param-type-mismatch", range, format!("Cannot assign `{got}` to parameter `{want}`."));
+                } else {
+                    l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
+                }
+            }
+        }
         ARG_LIST => {
             if let Some(call) = n.parent().filter(|c| c.kind() == METHOD_CALL_EXPR)
                 && let Some((range, got, want)) = l.types().self_mismatch(&call)
@@ -64,6 +110,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         LOCAL_STAT => {
+            if l.tlua {
+                local_list(l, n);
+            }
             close_non_object(l, n);
             for (range, got, want) in l.types().local_mismatches(n) {
                 l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
@@ -71,6 +120,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         }
         NAME_EXPR if l.types().need_check_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
         CALL_EXPR | METHOD_CALL_EXPR => {
+            if n.kind() == CALL_EXPR && l.ctx.config.tlua_profile && !l.ctx.declared.events.is_empty() && l.enabled("undeclared-event") {
+                undeclared_event(l, n);
+            }
             for (range, msg) in l.types().format_mismatches(n) {
                 l.push("type/format-argument", range, msg);
             }
@@ -91,8 +143,39 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push("need-check-nil", n.text_range(), "Need check nil.".to_string());
             }
         }
+        DECLARE_STAT if !l.ctx.declared.conflicts.is_empty() => {
+            if let Some((key, range)) = crate::tlua::declare_key(n).filter(|(k, _)| l.ctx.declared.conflicts.contains(k)) {
+                l.push("declaration-conflict", range, format!("`{key}` is declared again elsewhere with another type: neither declaration is used."));
+            }
+        }
         _ => {}
     }
+}
+
+/// undeclared-event (`.tlua`, strict profile): an event sent or handled whose
+/// name starts `ns:` where the workspace declares events of `ns` but not this
+/// one. A namespace with no declaration, and a name without `:`
+/// (`playerDropped`), are never checked: other resources and FiveM own those.
+fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
+    let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR) else { return };
+    if !matches!(
+        l.src(callee.text_range()),
+        "TriggerServerEvent" | "TriggerClientEvent" | "TriggerEvent" | "TriggerLatentServerEvent" | "TriggerLatentClientEvent" | "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent"
+    ) || !callee.first_token().is_some_and(|t| crate::api::is_global(l.names, t.text_range()))
+    {
+        return;
+    }
+    let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return };
+    let Some(name) = crate::consts::fixed_string(&l.root, l.names, l.text, &arg) else { return };
+    let Some((ns, _)) = name.split_once(':') else { return };
+    let prefix = format!("{ns}:");
+    let declared: Vec<&str> = l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
+    // A name declared twice is reported there (`declaration-conflict`).
+    if declared.is_empty() || declared.contains(&name.as_str()) || l.ctx.declared.conflicts.contains(&format!("event {name}")) {
+        return;
+    }
+    let hint = crate::assets::closest(&name, declared.iter().copied()).map(|c| format!(" Did you mean `{c}`?")).unwrap_or_default();
+    l.push("undeclared-event", arg.text_range(), format!("No `declare event` for `{name}`, but `{ns}` events are declared.{hint}"));
 }
 
 /// newfield-call: a call in a table constructor whose arguments start on a later
@@ -135,7 +218,7 @@ fn close_non_object(l: &mut Linter, stat: &SyntaxNode) {
 /// same branch of the file (`function M.f()` twice). Different `if` branches,
 /// functions, and other files are left alone.
 pub(super) fn duplicate_set_fields(l: &mut Linter) {
-    if l.text.starts_with("---@meta") {
+    if super::is_meta(l.text) {
         return;
     }
     // (object, field) -> [(name range, top block)]
@@ -439,7 +522,8 @@ pub(super) fn unused_functions(l: &mut Linter) {
     for (i, f) in funcs.iter().enumerate() {
         by_decl.entry(f.2).or_default().push(i);
     }
-    let mut roots = vec![false; funcs.len()];
+    // `.tlua` `export function f`: its importers call it.
+    let mut roots: Vec<bool> = funcs.iter().map(|f| l.tlua && crate::names::exported(&root, &n.decls[f.2])).collect();
     let mut links: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
     for r in &n.refs {
         let Target::Decl(d) = r.target else { continue };

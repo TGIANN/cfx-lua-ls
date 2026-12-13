@@ -335,6 +335,44 @@ impl Workspace {
         out
     }
 
+    /// A file's place in its resource's load order on a side, counted as
+    /// `fivem/load-order` counts (shared entries, then the side's, an
+    /// `@res/file` entry one place); `None` when the side does not load it or
+    /// the script list is computed.
+    pub fn load_position(&self, path: &std::path::Path, side: FileSide) -> Option<usize> {
+        let (id, _) = self.resource_of(path)?;
+        let r = &self.resources[id];
+        if r.manifest.dynamic {
+            return None;
+        }
+        let target = key(path);
+        let m = &r.manifest;
+        let lists: [&Vec<String>; 2] = [&m.shared, if side == FileSide::Server { &m.server } else { &m.client }];
+        let mut placed: HashSet<&str> = HashSet::new();
+        let mut pos = 0usize;
+        for entry in lists.into_iter().flatten() {
+            if entry.starts_with('@') {
+                pos += 1;
+                continue;
+            }
+            let mut files: Vec<(&str, &FileEntry)> = r
+                .files
+                .iter()
+                .filter_map(|f| self.files.get(f).map(|e| (f.as_str(), e)))
+                .filter(|(f, e)| !placed.contains(f) && crate::manifest::glob(entry, &e.rel))
+                .collect();
+            files.sort_by(|a, b| a.1.rel.cmp(&b.1.rel));
+            for (f, _) in files {
+                placed.insert(f);
+                if f == target {
+                    return Some(pos);
+                }
+                pos += 1;
+            }
+        }
+        None
+    }
+
     fn load_order_results(&self, id: usize, side: FileSide) -> Arc<Results> {
         let slot = (id, side == FileSide::Server);
         if let Some(r) = self.load_order.lock().ok().and_then(|m| m.get(&slot).cloned()) {

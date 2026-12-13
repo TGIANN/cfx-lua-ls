@@ -478,6 +478,12 @@ impl<'a> Q<'a> {
 
     /// The files that may define the anchor or its fields, with their state.
     fn anchor_files(&self, a: &Anchor) -> Vec<(&'a str, Cx)> {
+        self.anchor_files_in(a, false)
+    }
+
+    /// `anchor_files`; for a global with `all`, every file of its state, not
+    /// only those the index says define it (what a plugin's lazy fields read).
+    fn anchor_files_in(&self, a: &Anchor, all: bool) -> Vec<(&'a str, Cx)> {
         match &a.base {
             Base::Class { name, res, .. } => self.class_files(name, *res).into_iter().map(|f| (f, self.cx_of(f, FileSide::Unknown))).collect(),
             Base::Local { file, .. } | Base::Table { file, .. } => {
@@ -489,8 +495,16 @@ impl<'a> Q<'a> {
             }
             Base::Global { res, side, name } => {
                 let files = self.state_files(*res, *side);
-                let mut out: Vec<(&str, Cx)> =
-                    files.iter().map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side })).collect();
+                // Only the files that define the global or a field of it, or
+                // bind a class to it, hold its defs; the edited file's index
+                // entry may be older than its overlay.
+                let owners = self.ws.global_owners.get(name.as_str());
+                let edited = self.overlay.map(|o| o.0);
+                let mut out: Vec<(&str, Cx)> = files
+                    .iter()
+                    .filter(|f| all || owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f))
+                    .map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side }))
+                    .collect();
                 // The file being edited, before the index has it (a new, unsaved file).
                 if let Some((k, _)) = self.overlay
                     && !self.ws.files.contains_key(k)
@@ -619,6 +633,12 @@ impl<'a> Q<'a> {
                     && let Some(ty) = crate::library::returns(item).first()
                 {
                     self.resolve_doc(ty, cx, out);
+                }
+            }
+            Ref::Method(object, m) => {
+                self.resolve_inner(&Ref::Call(Box::new(Ref::Field(object.clone(), m.clone()))), cx, out);
+                if self.returns_object(object, m, cx) {
+                    self.resolve(object, cx, out);
                 }
             }
             Ref::Doc(t) => self.resolve_doc(t, cx, out),
@@ -921,6 +941,64 @@ impl<'a> Q<'a> {
     }
 
     /// Function types a callee has from doc comments.
+    /// `obj:m()` gives `obj` itself: `m`, a documented function on the
+    /// object's table or on a class of it (parents included), returns the
+    /// type its first parameter takes (`---@generic T`, `---@param class T`,
+    /// `---@return T`: ox_lib's `Class:new()`).
+    fn returns_object(&self, object: &Ref, m: &str, cx: &Cx) -> bool {
+        let same = |p: Option<&DocType>, r: Option<&DocType>| match (p, r) {
+            (Some(p), Some(DocType::Name(r))) => match p {
+                DocType::Name(n) => n == r,
+                DocType::Union(us) => us.iter().any(|u| matches!(u, DocType::Name(n) if n == r)),
+                _ => false,
+            },
+            _ => false,
+        };
+        let callee = Ref::Field(Box::new(object.clone()), m.to_string());
+        if self.doc_funs(&callee, cx).iter().any(|(f, _)| same(f.params.first().and_then(|p| p.ty.as_ref()), f.rets.first().map(|r| &r.ty))) {
+            return true;
+        }
+        let gives = |funcs: &[(&FuncDef, Cx)]| funcs.iter().any(|(f, _)| !f.method && same(f.param_types.first().and_then(|t| t.as_ref()), f.returns.first()));
+        let mut funcs = Vec::new();
+        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::new());
+        if gives(&funcs) {
+            return true;
+        }
+        let mut vals = Vec::new();
+        self.resolve(object, cx, &mut vals);
+        let mut todo: Vec<(String, Option<usize>, FileSide)> = Vec::new();
+        for v in vals {
+            let Val::Anchor(a) = v else { continue };
+            if !a.path.is_empty() {
+                continue;
+            }
+            if let Base::Class { name, res, side } = &a.base {
+                todo.push((name.clone(), *res, *side));
+            }
+            for b in self.bound_classes(&a.base).iter() {
+                if let Base::Class { name, res, side } = b {
+                    todo.push((name.clone(), *res, *side));
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        while let Some((c, res, side)) = todo.pop() {
+            if !seen.insert(c.clone()) || seen.len() > 16 {
+                continue;
+            }
+            let anchor = Anchor { base: Base::Class { name: c.clone(), res, side }, path: vec![m.to_string()] };
+            let mut funcs = Vec::new();
+            self.funcs_of_val(&Val::Anchor(anchor), &mut funcs, &mut HashSet::new());
+            if gives(&funcs) {
+                return true;
+            }
+            for (def, _) in self.class_defs(&c, res) {
+                todo.extend(def.parents.iter().map(|p| (p.clone(), res, side)));
+            }
+        }
+        false
+    }
+
     fn doc_funs(&self, r: &Ref, cx: &Cx) -> Vec<(Rc<FunType>, Cx)> {
         let mut vals = Vec::new();
         self.resolve(r, cx, &mut vals);
@@ -1241,7 +1319,7 @@ impl<'a> Q<'a> {
             && a.path.is_empty()
             && crate::plugin::hooked(name).next().is_some()
         {
-            let files: Vec<&str> = self.anchor_files(a).into_iter().map(|(f, _)| f).collect();
+            let files: Vec<&str> = self.anchor_files_in(a, true).into_iter().map(|(f, _)| f).collect();
             for p in crate::plugin::hooked(name) {
                 for (module, file) in p.lazy_fields(self, *side, &files) {
                     if !out.iter().any(|m| m.name == module) {
@@ -1992,6 +2070,7 @@ impl Workspace {
         let mut tried: HashSet<String> = HashSet::new();
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, Some((k.as_str(), overlay)));
+        let declared = self.declared(path, overlay);
         // Callbacks waited for: the waiting function as documented, with what
         // the callback's handlers return.
         let mut callbacks: Vec<(String, String)> = Vec::new();
@@ -2044,6 +2123,16 @@ impl Workspace {
             let object = fields.iter().take(fields.len().saturating_sub(usize::from(!method_call))).fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
             let export_call = q.is_exports_proxy(&object, &cx);
             if export_call && !method_call {
+                continue;
+            }
+            // `declare export 'res'.name(a: T): R`: what the call takes and gives,
+            // over what the resource's code says.
+            if export_call
+                && let Some(m) = api::method_name(&call)
+                && let Some(res) = fields.last()
+                && let Some((.., f)) = declared.exports.iter().find(|(r, n, _)| r == res && n == m.text())
+            {
+                out.push((key.clone(), vec![f.clone()]));
                 continue;
             }
             if method_call {
@@ -2281,6 +2370,7 @@ impl Workspace {
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
         // The file's types, for a name sent with an event: built on first use.
         let event_types = std::cell::OnceCell::new();
+        let declared = std::cell::OnceCell::new();
         // Functions called here that send the NUI page a message, by callee text.
         let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
         let mut translations: Option<Option<usize>> = None;
@@ -2376,7 +2466,7 @@ impl Workspace {
                     if let Some((range, message)) = self.unknown_event_lint(text, names, &n, overlay, &mut handled_events) {
                         push("fivem/unknown-event", range, message, None);
                     }
-                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config, path) {
+                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, &declared, config, path) {
                         push(code, range, message, None);
                     }
                     if let Some((code, range, message)) = self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
@@ -2508,9 +2598,9 @@ impl Workspace {
         // outside the workspace, may declare any class: then only a misspelt
         // builtin (`booleanab`) or another language's name (`int`) is reported,
         // which no file declares.
-        if text.contains("---") {
+        if text.contains("---") || parse.is_tlua() {
             let hidden = self.doc_types_hidden(path);
-            let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay);
+            let undefined = self.undefined_doc_names(&parse.syntax(), text, overlay, parse.is_tlua());
             // Every declared type name, for "did you mean" (`Playre`).
             let declared: Vec<&str> = if undefined.is_empty() || hidden {
                 Vec::new()
@@ -2569,18 +2659,37 @@ impl Workspace {
         // documented function of another file returns (`calls`), a global
         // another file declares (`globals`).
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
-        if text.contains("---@") || typed_calls || !globals.is_empty() {
+        // A declared event's handler takes its parameters' types (G3), and
+        // the classes they name: in a file that names a declared event.
+        let declared = declared.get_or_init(|| self.declared(path, overlay));
+        let handles = declared.events.iter().any(|(n, ..)| text.contains(n.as_str()));
+        if text.contains("---@") || parse.is_tlua() || typed_calls || !globals.is_empty() || handles {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, globals) };
+            let mut named = globals.to_vec();
+            if handles {
+                named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+            }
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, &named) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
-            let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
+            let file_types = || {
+                crate::types::FileTypes::from_root(parse.syntax(), names, text)
+                    .with_config(config)
+                    .with_classes(&ext)
+                    .with_calls(calls)
+                    .with_globals(globals)
+                    .with_declared(declared)
+                    .with_sql(&sql_column)
+                    .with_methods(&class_method)
+            };
+            let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
-            let injected = types.inject_fields();
+            let inject_types = file_types();
+            let injected = inject_types.inject_fields();
             // Field names other files of the resource, or of the resources it
             // names, write (`AdminPanel.schema = x`).
             let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
@@ -2608,23 +2717,74 @@ impl Workspace {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
+            // An `(exact)` class gets fields only from its declarations and
+            // writes on its own table (a `---@class` value), as in LuaLS: a
+            // write through another file's typed value is an injection too.
+            let ours = |e: &FileEntry| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r));
+            // A global a `---@class` names (`Framework.Player = {}` under
+            // `---@class Player`): a write on it in any file defines the field.
+            let class_globals: Vec<(String, Vec<String>, String)> = if injected.is_empty() {
+                Vec::new()
+            } else {
+                self.files
+                    .iter()
+                    .filter(|(_, e)| ours(e))
+                    .filter_map(|(f, _)| q.api(f))
+                    .flat_map(|a| {
+                        let bound = a.class_binds.iter().filter_map(|(o, c)| match o {
+                            Owner::Global(g) => Some((g.clone(), Vec::new(), c.clone())),
+                            _ => None,
+                        });
+                        let placed = a.defs.iter().filter(|d| !d.path.is_empty() && d.doc.contains("@class")).filter_map(|d| {
+                            let Owner::Global(g) = &d.owner else { return None };
+                            let class = d.doc.lines().find_map(|l| l.trim().strip_prefix("@class"))?.trim_start();
+                            let class = if class.starts_with('(') { class.split_once(')')?.1.trim_start() } else { class };
+                            let class = class.split(|c: char| c.is_whitespace() || c == ':').next().filter(|c| !c.is_empty())?;
+                            Some((g.clone(), d.path.clone(), class.to_string()))
+                        });
+                        bound.chain(placed).collect::<Vec<_>>()
+                    })
+                    .collect()
+            };
+            let written_on_class = |name: &str, chain: &[String]| {
+                let on_global = |g: &str, path: &[String]| {
+                    let owner = Owner::Global(g.to_string());
+                    self.files
+                        .iter()
+                        .filter(|(_, e)| ours(e))
+                        .filter_map(|(f, _)| q.api(f))
+                        .any(|a| a.defs_of(&owner).iter().any(|d| d.path.len() == path.len() + 1 && d.path[..path.len()] == *path && d.path[path.len()] == name))
+                };
+                class_globals.iter().any(|(g, path, c)| chain.contains(c) && on_global(g, path))
+                    || self
+                        .files
+                        .iter()
+                        .filter(|(f, e)| ours(e) && f.as_str() != k.as_str())
+                        .filter_map(|(f, _)| q.api(f))
+                        .any(|a| a.class_binds.iter().filter(|(_, c)| chain.contains(c)).any(|(o, _)| a.defs_of(o).iter().any(|d| d.path.len() == 1 && d.path[0] == name)))
+            };
             for (range, chain, message, excess) in injected {
                 let own = |c: &String| q.class_files(c, cx.res).iter().all(|f| *f == k.as_str());
-                if !elsewhere.contains(&text[range]) && chain.iter().all(|c| if excess { checked(c) } else { own(c) }) {
+                let defined = written_on_class(&text[range], &chain) || (!excess && elsewhere.contains(&text[range]) && chain.iter().all(own));
+                if !defined && chain.iter().all(checked) {
                     push("inject-field", range, message, None);
                 }
             }
-            for (range, owner, message) in types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
+            let invisible_types = file_types();
+            for (range, owner, message) in invisible_types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
                 if q.class_files(&owner, cx.res).iter().all(|f| *f == k.as_str()) {
                     push("invisible", range, message, None);
                 }
+            }
+            if let Some(at) = [&types, &inject_types, &invisible_types].iter().filter_map(|t| t.skipped_at()).min_by_key(|r| r.start()) {
+                push("flow-budget", at, crate::lint::FLOW_BUDGET_NOTE.to_string(), None);
             }
         }
         // invisible, `package`: a field of a class declared in another file that
         // only that file may use (`---@field package x`, a `---@package` above
         // `C.x = v`, or a name matching `doc.packageName`), as LuaLS's
         // `vm.isVisible` compares the files.
-        if text.contains("---@") {
+        if text.contains("---@") || parse.is_tlua() {
             let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config);
             for (range, class, field) in types.class_field_uses() {
                 if let Some(file) = self.package_field(&q, cx.res, k.as_str(), &class, &field, config) {
@@ -2834,7 +2994,7 @@ impl Workspace {
         fn walk(r: &Ref, out: &mut Vec<String>) {
             match r {
                 Ref::Require(m) => out.push(m.clone()),
-                Ref::Field(b, _) | Ref::Call(b) => walk(b, out),
+                Ref::Field(b, _) | Ref::Call(b) | Ref::Method(b, _) => walk(b, out),
                 _ => {}
             }
         }
@@ -3175,7 +3335,7 @@ impl Workspace {
     /// or `---@enum` of the workspace or the library declares, that are not
     /// builtin and not a generic the file declares.
     /// The third value: the name is a class's parent (`undefined-doc-class`).
-    fn undefined_doc_names(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, overlay: &api::FileApi) -> Vec<(crate::TextRange, String, bool)> {
+    fn undefined_doc_names(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, overlay: &api::FileApi, tlua: bool) -> Vec<(crate::TextRange, String, bool)> {
         use crate::luacats::{DocType, Key, Tag};
         fn walk<'t>(t: &'t DocType, out: &mut Vec<&'t str>) {
             match t {
@@ -3214,6 +3374,9 @@ impl Workspace {
                 _ => {}
             }
         }
+        // `.tlua`: the `<T>` lists count as `---@generic` lines do (file-wide).
+        let inline_generics = if tlua { crate::tlua::generic_names(root) } else { Vec::new() };
+        generics.extend(inline_generics.iter().map(String::as_str));
         let lib = crate::library::doc_names();
         // The text as it is now: it may not be the one the index read.
         let own: HashSet<&str> = overlay.classes.iter().map(|c| c.name.as_str()).chain(overlay.doc_names.iter().map(String::as_str)).collect();
@@ -3266,6 +3429,21 @@ impl Workspace {
                     out.push((range, n.to_string(), parent));
                 }
             }
+        }
+        // `.tlua`: the names its inline types use.
+        let inline = if tlua { crate::tlua::type_name_uses(root) } else { Vec::new() };
+        for (range, n, parent) in inline {
+            let n = n.as_str();
+            if BUILTIN.contains(&n)
+                || generics.contains(n)
+                || own.contains(n)
+                || self.classes.contains_key(n)
+                || self.doc_names.contains_key(n)
+                || lib.contains(n)
+            {
+                continue;
+            }
+            out.push((range, n.to_string(), parent));
         }
         out
     }
@@ -3340,6 +3518,7 @@ impl Workspace {
         call: &cfx_lua_syntax::SyntaxNode,
         overlay: &api::FileApi,
         types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        declared: &std::cell::OnceCell<api::Declared>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
     ) -> Option<(&'static str, crate::TextRange, String)> {
@@ -3385,91 +3564,120 @@ impl Workspace {
                 _ => return None,
             }
         }
-        let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
-        let shown = crate::util::unquote(text[first.text_range()].trim())?;
-        // A callback's name is in a string at its registration too.
-        let repeated = callback.is_none() && (self.event_strings.contains_key(shown) || overlay.event_strings.iter().any(|n| n == shown));
-        if values.len() < skip || repeated || self.ts_events.contains(shown) {
-            return None;
-        }
-        let key = callback.map(|c| format!("{}{shown}", c.prefix));
-        let name = key.as_deref().unwrap_or(shown);
-        let escrow = |res: Option<usize>| {
-            res.is_some_and(|id| self.resources[id].escrow || self.duplicate_names.contains(&self.resources[id].name.to_lowercase()))
+        // `declare event 'x'(a: T)`: the declaration is what the handlers
+        // take; its name may be in a local (`local addEvent = 'res:add'`).
+        let first = values.first()?;
+        let named = || crate::consts::fixed_string(&call.ancestors().last()?, names, text, first);
+        let declared_name = callback.is_none().then(named).flatten().filter(|n| declared.get_or_init(|| self.declared(path, overlay)).events.iter().any(|(d, ..)| d == n));
+        let shown: &str = match &declared_name {
+            Some(n) => n,
+            None => crate::util::unquote(text[first.text_range()].trim()).filter(|_| first.kind() == LITERAL_EXPR)?,
         };
-        let named = |res: &str| self.by_name.get(&res.to_lowercase()).is_some_and(|&id| escrow(Some(id)));
-        if escrow(cx.res) || shown.split(':').next().is_some_and(named) {
-            return None;
-        }
-        let mut files: Vec<&str> =
-            self.event_handler_files.get(name).into_iter().flatten().map(String::as_str).filter(|f| *f != k).collect();
-        if overlay.event_handlers.iter().any(|(n, ..)| n == name) {
-            files.push(k);
-        }
+        let declared = declared_name.as_ref().and_then(|n| declared.get()?.events.iter().find(|(d, ..)| d == n)).map(|(_, f, _)| f.clone());
         let mut found: Option<(usize, usize)> = None;
         // Each handler's `---@param` types from what is sent on (None: a handler
         // that is no documented function of the file).
         let mut typed: Vec<Option<Vec<Option<crate::luacats::DocType>>>> = Vec::new();
-        for file in files {
-            let hcx = q.cx_of(file, FileSide::Unknown);
-            let opposite =
-                matches!((side, hcx.side), (Some(FileSide::Client), FileSide::Server) | (Some(FileSide::Server), FileSide::Client));
-            if opposite {
-                continue;
-            }
-            // Another resource's event may have handlers this workspace does not
-            // hold (cfx `chat`, a framework's `playerSpawned` listeners).
-            if hcx.res != cx.res || escrow(hcx.res) {
+        if let Some(f) = declared {
+            if values.len() < skip {
                 return None;
             }
-            let fapi = q.api(file)?;
-            for (_, handler, sender_first) in fapi.event_handlers.iter().filter(|(n, ..)| n == name) {
-                q.budget.set(BUDGET);
-                // ai-lib passes the sender's id before what was sent, and a
-                // server callback's handler gets it too.
-                let shift = match (callback, hcx.side) {
-                    (None, _) => usize::from(*sender_first),
-                    (Some(c), FileSide::Server) => c.shift.0,
-                    (Some(c), FileSide::Client) => c.shift.1?,
-                    _ => return None,
-                };
-                // A function, or a local holding one function (`local function buy`).
-                let func = match handler {
-                    Ref::Func(id) => fapi.funcs.get(*id as usize),
-                    Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d }, path: Vec::new() }, false).as_slice() {
-                        [(def, dcx)] => match &def.value {
-                            Ref::Func(id) => q.api(&dcx.file).and_then(|a| a.funcs.get(*id as usize)),
+            let max = if f.params.iter().any(|p| p.name == "...") { usize::MAX } else { f.params.len() };
+            // Required: up to the first parameter that may be nil.
+            fn takes_nil(t: &crate::luacats::DocType) -> bool {
+                use crate::luacats::DocType::*;
+                match t {
+                    Optional(_) => true,
+                    Union(ms) => ms.iter().any(takes_nil),
+                    Name(n) => matches!(n.as_str(), "nil" | "any" | "unknown"),
+                    _ => false,
+                }
+            }
+            let min = f.params.iter().take_while(|p| !p.optional && p.ty.as_ref().is_some_and(|t| !takes_nil(t))).count();
+            found = Some((max, min));
+            // The values sent are checked as the arguments of a call
+            // (`param-type-mismatch`, `Infer::declared_event_arg`).
+        } else {
+            // A callback's name is in a string at its registration too.
+            let repeated = callback.is_none() && (self.event_strings.contains_key(shown) || overlay.event_strings.iter().any(|n| n == shown));
+            if values.len() < skip || repeated || self.ts_events.contains(shown) {
+                return None;
+            }
+            let key = callback.map(|c| format!("{}{shown}", c.prefix));
+            let name = key.as_deref().unwrap_or(shown);
+            let escrow = |res: Option<usize>| {
+                res.is_some_and(|id| self.resources[id].escrow || self.duplicate_names.contains(&self.resources[id].name.to_lowercase()))
+            };
+            let named = |res: &str| self.by_name.get(&res.to_lowercase()).is_some_and(|&id| escrow(Some(id)));
+            if escrow(cx.res) || shown.split(':').next().is_some_and(named) {
+                return None;
+            }
+            let mut files: Vec<&str> =
+                self.event_handler_files.get(name).into_iter().flatten().map(String::as_str).filter(|f| *f != k).collect();
+            if overlay.event_handlers.iter().any(|(n, ..)| n == name) {
+                files.push(k);
+            }
+            for file in files {
+                let hcx = q.cx_of(file, FileSide::Unknown);
+                let opposite =
+                    matches!((side, hcx.side), (Some(FileSide::Client), FileSide::Server) | (Some(FileSide::Server), FileSide::Client));
+                if opposite {
+                    continue;
+                }
+                // Another resource's event may have handlers this workspace does not
+                // hold (cfx `chat`, a framework's `playerSpawned` listeners).
+                if hcx.res != cx.res || escrow(hcx.res) {
+                    return None;
+                }
+                let fapi = q.api(file)?;
+                for (_, handler, sender_first) in fapi.event_handlers.iter().filter(|(n, ..)| n == name) {
+                    q.budget.set(BUDGET);
+                    // ai-lib passes the sender's id before what was sent, and a
+                    // server callback's handler gets it too.
+                    let shift = match (callback, hcx.side) {
+                        (None, _) => usize::from(*sender_first),
+                        (Some(c), FileSide::Server) => c.shift.0,
+                        (Some(c), FileSide::Client) => c.shift.1?,
+                        _ => return None,
+                    };
+                    // A function, or a local holding one function (`local function buy`).
+                    let func = match handler {
+                        Ref::Func(id) => fapi.funcs.get(*id as usize),
+                        Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d }, path: Vec::new() }, false).as_slice() {
+                            [(def, dcx)] => match &def.value {
+                                Ref::Func(id) => q.api(&dcx.file).and_then(|a| a.funcs.get(*id as usize)),
+                                _ => None,
+                            },
                             _ => None,
                         },
                         _ => None,
-                    },
-                    _ => None,
-                };
-                typed.push(func.map(|f| f.param_types.iter().skip(shift).cloned().collect()));
-                let arity = match handler {
-                    Ref::Func(id) => func_arity(fapi.funcs.get(*id as usize)?)?,
-                    r => {
-                        let mut fields = Vec::new();
-                        let mut root = r;
-                        while let Ref::Field(base, f) = root {
-                            fields.push(f.clone());
-                            root = base;
+                    };
+                    typed.push(func.map(|f| f.param_types.iter().skip(shift).cloned().collect()));
+                    let arity = match handler {
+                        Ref::Func(id) => func_arity(fapi.funcs.get(*id as usize)?)?,
+                        r => {
+                            let mut fields = Vec::new();
+                            let mut root = r;
+                            while let Ref::Field(base, f) = root {
+                                fields.push(f.clone());
+                                root = base;
+                            }
+                            fields.reverse();
+                            if !matches!(root, Ref::Global(_) | Ref::Local(_)) {
+                                return None;
+                            }
+                            match q.arity(&hcx, root, &fields) {
+                                Arity::Known(max, min) => (max, min),
+                                _ => return None,
+                            }
                         }
-                        fields.reverse();
-                        if !matches!(root, Ref::Global(_) | Ref::Local(_)) {
-                            return None;
-                        }
-                        match q.arity(&hcx, root, &fields) {
-                            Arity::Known(max, min) => (max, min),
-                            _ => return None,
-                        }
+                    };
+                    let arity = (arity.0.checked_sub(shift)?, arity.1.saturating_sub(shift));
+                    if found.is_some_and(|f| f != arity) {
+                        return None;
                     }
-                };
-                let arity = (arity.0.checked_sub(shift)?, arity.1.saturating_sub(shift));
-                if found.is_some_and(|f| f != arity) {
-                    return None;
+                    found = Some(arity);
                 }
-                found = Some(arity);
             }
         }
         let (max, min) = found?;
@@ -4182,8 +4390,8 @@ impl Workspace {
             return None;
         }
         let text = format!("{file_text}\nlocal {NAME} = {expression}\n");
-        let p = crate::parse(&text);
-        if !p.errors().is_empty() && crate::parse(file_text).errors().len() != p.errors().len() {
+        let p = crate::parse_file(file, &text);
+        if !p.errors().is_empty() && crate::parse_file(file, file_text).errors().len() != p.errors().len() {
             return None;
         }
         let n = crate::names(&p, &text);
@@ -4264,6 +4472,25 @@ impl Workspace {
     }
 
     /// Where an event is registered (`true`) or triggered.
+    /// The `.tlua` `declare event` of a name: its file, where the name starts,
+    /// and the declaration as written (`declare event 'x'(a: T)`). None when
+    /// no file or two files with different types declare it.
+    pub fn event_declaration(&self, name: &str) -> Option<(PathBuf, u32, String)> {
+        let mut found: Option<(PathBuf, u32, crate::luacats::FunType)> = None;
+        for e in self.declaring.iter().filter_map(|f| self.files.get(f)) {
+            for (_, f, at) in e.api.declared.events.iter().filter(|(n, ..)| n == name) {
+                match &found {
+                    Some((.., g)) if g != f => return None,
+                    Some(_) => {}
+                    None => found = Some((e.path.clone(), *at, f.clone())),
+                }
+            }
+        }
+        let (path, at, f) = found?;
+        let sig = crate::luacats::view(&crate::luacats::DocType::Fun(Box::new(f)));
+        Some((path, at, format!("declare event '{name}'{}", sig.strip_prefix("fun").unwrap_or(&sig))))
+    }
+
     pub fn event_sites(&self, name: &str) -> Vec<(PathBuf, u32, bool)> {
         let mut out = Vec::new();
         for e in self.files.values() {
@@ -4338,16 +4565,68 @@ fn written_type(d: &Def) -> Option<DocType> {
 }
 
 fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
-    for g in funs {
-        match (method, method_call) {
+    // `signatures` gives the `---@overload`s first, the function last: an
+    // overload is a plain `fun(self: A, x)`, only the function itself is `A:m`.
+    let last = funs.len().saturating_sub(1);
+    for (i, g) in funs.iter_mut().enumerate() {
+        match (method && i == last, method_call) {
             // `function A:m(x)` called as `A.m(obj, x)`.
             (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
-            // `function A.m(self, x)` called as `A:m(x)`.
+            // `function A.m(self, x)` called as `A:m(x)`. A generic the
+            // first parameter names is the receiver's type: `self` (ox_lib's
+            // `new(class: <T> | OxClass): <T>` gives the class `obj:new()` is
+            // called on).
             (false, true) if !g.params.is_empty() => {
-                g.params.remove(0);
+                let first = g.params.remove(0);
+                let mut gens = Vec::new();
+                if let Some(t) = &first.ty {
+                    generic_names(t, &mut gens);
+                }
+                if !gens.is_empty() {
+                    for p in &mut g.params {
+                        if let Some(t) = &mut p.ty {
+                            rename(t, &gens, "self");
+                        }
+                    }
+                    for r in &mut g.rets {
+                        rename(&mut r.ty, &gens, "self");
+                    }
+                }
             }
             _ => {}
         }
+    }
+}
+
+/// The `<T>` names (a `---@generic` of another file's function) a type holds
+/// at its top, or as a member of a top union.
+fn generic_names(t: &DocType, out: &mut Vec<String>) {
+    match t {
+        DocType::Name(n) if n.starts_with('<') && n.ends_with('>') => out.push(n.clone()),
+        DocType::Optional(i) => generic_names(i, out),
+        DocType::Union(ms) => ms.iter().for_each(|m| generic_names(m, out)),
+        _ => {}
+    }
+}
+
+/// Each name of `from` in `t` renamed `to`.
+fn rename(t: &mut DocType, from: &[String], to: &str) {
+    match t {
+        DocType::Name(n) if from.contains(n) => *n = to.to_string(),
+        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => items.iter_mut().for_each(|i| rename(i, from, to)),
+        DocType::Array(i) | DocType::Optional(i) => rename(i, from, to),
+        DocType::Table(fields) => fields.iter_mut().for_each(|f| rename(&mut f.ty, from, to)),
+        DocType::Fun(f) => {
+            for p in &mut f.params {
+                if let Some(t) = &mut p.ty {
+                    rename(t, from, to);
+                }
+            }
+            for r in &mut f.rets {
+                rename(&mut r.ty, from, to);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -6915,6 +7194,33 @@ print(o, q)
             .map(|l| &other[l.range])
             .collect();
         assert_eq!(found, ["label"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn generics_of_another_file() {
+        // `---@generic T` of another file's function binds from the
+        // arguments, and from the receiver of a `:` call on a function written
+        // `C.new(class)` (ox_lib's `Class`), as LuaLS does.
+        let root = std::env::temp_dir().join(format!("cfx-generic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'lib.lua', 'a.lua' }\n");
+        write(
+            &root,
+            "app/lib.lua",
+            "---@generic T\n---@param x T\n---@return T\nfunction Ident(x) return x end\n---@class Base\nlocal mixins = {}\n---@generic T\n---@param class T | Base\n---@return T\nfunction mixins.new(class, ...) return class end\n---@return Base\nfunction MakeBase() return mixins end\n",
+        );
+        let text = "---@type string\nlocal s = Ident(5)\n---@class Mgr : Base\n---@field size integer\nlocal Mgr = MakeBase()\nlocal o = Mgr:new()\n---@type string\nlocal t = o.size\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = crate::workspace::lint_file(&ws, &root.join("app/a.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| &text[l.range])
+            .collect();
+        assert_eq!(found, ["s", "t"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

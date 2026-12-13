@@ -10,7 +10,7 @@
 use crate::lint::{Fix, Linter};
 use crate::manifest::FileSide;
 use cfx_lua_syntax::SyntaxKind::*;
-use cfx_lua_syntax::SyntaxNode;
+use cfx_lua_syntax::{SyntaxNode, TextRange};
 
 /// `a.b.c` for a chain of names and `.field`s, local or global (frameworks are
 /// usually held in a local: `local QBCore = exports['qb-core']:GetCoreObject()`).
@@ -67,6 +67,15 @@ fn is_self_ped(l: &Linter, expr: &SyntaxNode) -> bool {
 }
 
 /// The operand of a length operator: `#expr`.
+/// The code of the function holding `call` (the file outside one), from the
+/// call on, measures a distance.
+fn measures_distance(l: &Linter, call: &SyntaxNode) -> bool {
+    let scope = call.ancestors().find(|a| matches!(a.kind(), FUNC_BODY | SOURCE_FILE)).map(|s| s.text_range()).unwrap_or(call.text_range());
+    let rest = l.src(TextRange::new(call.text_range().start(), scope.end()));
+    let hash_paren = rest.match_indices('#').any(|(i, _)| rest[i + 1..].trim_start().starts_with('('));
+    hash_paren || rest.contains("GetDistanceBetweenCoords") || rest.contains("Vdist")
+}
+
 fn is_counted(expr: &SyntaxNode) -> bool {
     expr.parent().is_some_and(|p| p.kind() == UNARY_EXPR && p.first_token().is_some_and(|t| t.kind() == HASH))
 }
@@ -133,7 +142,10 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                 l.push_fix("ox/cache-resource", r, "ox_lib keeps the resource name in `cache.resource`.", replace("cache.resource"));
             }
             // `#GetGamePool(...)` only counts the pool; the ox_lib helpers search it
-            "GetGamePool" if client && !is_counted(call) => {
+            // by distance, so only a pool the code measures distances in
+            // (`#(a - b)`, `GetDistanceBetweenCoords`, `Vdist`) is one of theirs,
+            // not one filtered by owner or class.
+            "GetGamePool" if client && !is_counted(call) && measures_distance(l, call) => {
                 let pool = args.first().map(|a| l.src(a.text_range()).trim_matches(['\'', '"', ' ']).to_string());
                 let what = match pool.as_deref() {
                     Some("CVehicle") => Some("lib.getClosestVehicle` / `lib.getNearbyVehicles"),

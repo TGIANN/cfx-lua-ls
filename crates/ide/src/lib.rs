@@ -29,9 +29,13 @@ mod semantic;
 mod sql_schema;
 pub mod stream_audit;
 mod symbols;
+mod tlua;
+pub mod tlua_meta;
+pub mod tlua_migrate;
+pub mod tlua_modules;
 mod util;
 
-pub use cfx_lua_syntax::{LuaVersion, Parse, TextRange, TextSize, parse};
+pub use cfx_lua_syntax::{LuaVersion, Parse, TextRange, TextSize, parse, parse_dialect};
 pub use assist::{
     CompleteOptions, Completion, CompletionKind, Completions, EventAt, FileCtx, Hover, ShowWord, Signature, SignatureHelp, api_definition, complete, complete_with, event_at,
     hover, hover_with, signature_help,
@@ -46,6 +50,23 @@ pub use semantic::{HighlightToken, TOKEN_MODIFIERS, TOKEN_TYPES, TokenType, modi
 pub use symbols::{DocumentSymbol, MAX_TEXT, SymbolKind, document_symbols};
 pub use types::{FileTypes, TypeSettings, type_at, type_at_with};
 pub use inlay::{InlayHint, InlayKind, MAX_INLAY_HINTS, inlay_hints};
+
+/// A `.tlua` file (`docs/TLUA.md`): Lua with inline types, built to the `.lua`
+/// next to it.
+pub fn is_tlua(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tlua"))
+}
+
+/// The file's text read in the dialect its name says.
+pub fn parse_file(path: &std::path::Path, text: &str) -> Parse {
+    parse_dialect(text, is_tlua(path))
+}
+
+/// The path the manifest lists for a file: `x.lua` for `x.tlua`, which FiveM
+/// never sees.
+pub fn manifest_name(path: &std::path::Path) -> std::borrow::Cow<'_, std::path::Path> {
+    if is_tlua(path) { path.with_extension("lua").into() } else { path.into() }
+}
 
 /// FiveM escrow (Asset Escrow) files are encrypted and start with `FXAP`: they are
 /// never parsed and get no features.

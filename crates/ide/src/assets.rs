@@ -730,7 +730,7 @@ pub fn reference_slot_at(plugins: &Plugins, parse: &Parse, text: &str, offset: T
     let root = parse.syntax();
     let mut t = token_at(&root, offset).left_biased()?;
     while t.kind() == WHITESPACE {
-        t = t.prev_token()?;
+        t = cfx_lua_syntax::prev_token(&t)?;
     }
     if !matches!(t.kind(), L_PAREN | COMMA) || t.text_range().end() > offset {
         return None;

@@ -41,7 +41,8 @@
     "language server"
   ],
   "activationEvents": [
-    "onLanguage:lua"
+    "onLanguage:lua",
+    "onLanguage:tlua"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -54,6 +55,26 @@
   },
   "main": "./dist/extension.js",
   "contributes": {
+    "languages": [
+      {
+        "id": "tlua",
+        "aliases": [
+          "TLua",
+          "tlua"
+        ],
+        "extensions": [
+          ".tlua"
+        ],
+        "configuration": "./tlua/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tlua",
+        "scopeName": "source.tlua",
+        "path": "./tlua/tlua.tmLanguage.json"
+      }
+    ],
     "configuration": {
       "title": "CfxLua Language Server",
       "properties": {
@@ -137,6 +158,7 @@
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
     "typecheck": "tsc --noEmit",
+    "test:grammar": "node tlua/grammar.test.mjs",
     "vscode:prepublish": "npm run typecheck && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --minify"
   },
   "dependencies": {
@@ -146,6 +168,8 @@
     "@types/node": "20.19.43",
     "@types/vscode": "1.91.0",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   }
 }

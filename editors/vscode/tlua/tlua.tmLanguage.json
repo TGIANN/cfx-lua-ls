@@ -1,0 +1,97 @@
+{
+  "scopeName": "source.tlua",
+  "comment": ".tlua is Lua with inline types (docs/TLUA.md). The type words are keywords only where the parser reads them so (\"Contextual words\"): `type(x)`, `declare(x)` and `as` as a name stay Lua. The first name of an annotation is coloured as a type; the server's semantic tokens colour the rest. Tested by tlua/grammar.test.mjs.",
+  "patterns": [
+    { "include": "#export" },
+    { "include": "#typeAlias" },
+    { "include": "#interface" },
+    { "include": "#declare" },
+    { "include": "#import" },
+    { "include": "#genericFunction" },
+    { "include": "#localAnnotation" },
+    { "include": "#paramAnnotation" },
+    { "include": "#returnAnnotation" },
+    { "include": "#cast" },
+    { "include": "source.lua" }
+  ],
+  "repository": {
+    "export": {
+      "match": "^\\s*(export)\\s+(?=(?:local|function|type|interface)\\b)",
+      "captures": { "1": { "name": "keyword.control.export.tlua" } }
+    },
+    "typeAlias": {
+      "match": "(?:^\\s*|(?<=\\bexport\\s))(type)\\s+([A-Za-z_]\\w*)(?=\\s*[<=])",
+      "captures": {
+        "1": { "name": "storage.type.type.tlua" },
+        "2": { "name": "entity.name.type.alias.tlua" }
+      }
+    },
+    "interface": {
+      "begin": "(?:^\\s*|(?<=\\bexport\\s))(interface)\\s+([A-Za-z_]\\w*)(?=\\s*(?:[{<]|extends\\b))",
+      "beginCaptures": {
+        "1": { "name": "storage.type.interface.tlua" },
+        "2": { "name": "entity.name.type.interface.tlua" }
+      },
+      "end": "(?=\\{)|$",
+      "patterns": [
+        { "match": "\\b(extends)\\b", "name": "storage.modifier.extends.tlua" },
+        { "match": "[A-Za-z_][\\w.]*", "name": "entity.other.inherited-class.tlua" }
+      ]
+    },
+    "declare": {
+      "match": "^\\s*(declare)\\s+(event|state|export)\\b",
+      "captures": {
+        "1": { "name": "storage.type.declare.tlua" },
+        "2": { "name": "storage.modifier.declare.tlua" }
+      }
+    },
+    "import": {
+      "begin": "^\\s*(import)\\s*(?=[{*])",
+      "beginCaptures": { "1": { "name": "keyword.control.import.tlua" } },
+      "end": "$",
+      "patterns": [
+        { "match": "\\b(as|from)\\b", "name": "keyword.control.import.tlua" },
+        { "include": "source.lua" }
+      ]
+    },
+    "genericFunction": {
+      "match": "\\b(function)\\s+([A-Za-z_]\\w*(?:[.:][A-Za-z_]\\w*)*)\\s*(<[^<>()]*>)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "keyword.control.lua" },
+        "2": { "name": "entity.name.function.lua" },
+        "3": { "name": "meta.type.parameters.tlua" }
+      }
+    },
+    "localAnnotation": {
+      "match": "\\b(local)\\s+([A-Za-z_]\\w*)\\s*(:)(?!:)\\s*([A-Za-z_][\\w.]*)",
+      "captures": {
+        "1": { "name": "keyword.local.lua" },
+        "2": { "name": "variable.other.lua" },
+        "3": { "name": "punctuation.separator.type.tlua" },
+        "4": { "name": "entity.name.type.tlua" }
+      }
+    },
+    "paramAnnotation": {
+      "match": "(?<=[(,])\\s*([A-Za-z_]\\w*|\\.\\.\\.)\\s*(\\??:)\\s*([A-Za-z_][\\w.]*)(?=[^()]*\\))",
+      "captures": {
+        "1": { "name": "variable.parameter.function.lua" },
+        "2": { "name": "punctuation.separator.type.tlua" },
+        "3": { "name": "entity.name.type.tlua" }
+      }
+    },
+    "returnAnnotation": {
+      "match": "(?<=\\))\\s*(:)\\s*([A-Za-z_][\\w.]*)(?=\\??\\s*(?:[,|]|$|--|\\b(?:return|local|if|for|while|do|end|repeat|goto|break)\\b|[A-Za-z_][\\w.]*\\s*[(=]))",
+      "captures": {
+        "1": { "name": "punctuation.separator.type.tlua" },
+        "2": { "name": "entity.name.type.tlua" }
+      }
+    },
+    "cast": {
+      "match": "(?<=[\\w)\\]}'\"`])(?<!\\b(?:local|return|and|or|not|in|then|do|else|elseif|until|if|while|for|repeat|function|goto|break|end))\\s+(as)\\s+([A-Za-z_][\\w.]*|(?=[{(\\[`'\"]))",
+      "captures": {
+        "1": { "name": "keyword.operator.cast.tlua" },
+        "2": { "name": "entity.name.type.tlua" }
+      }
+    }
+  }
+}

@@ -30,6 +30,11 @@ pub enum Ref {
     Field(Box<Ref>, String),
     /// The first value a call returns.
     Call(Box<Ref>),
+    /// The first value a method call returns (`obj:m()`): as `Call` of
+    /// `Field(obj, m)`, and a documented method returning the type its first
+    /// parameter takes (`---@generic T`, `---@param class T`, `---@return T`,
+    /// ox_lib's `Class:new()`) gives the object.
+    Method(Box<Ref>, String),
     /// `require 'a.b'` / `require '@res.a.b'` (ox_lib's module loader).
     Require(String),
     /// `exports.res:Name` / `exports['res']:Name`: the exported function.
@@ -167,6 +172,30 @@ pub struct EventSend {
     pub spread: bool,
 }
 
+/// The `.tlua` `declare` statements of a file (`docs/TLUA.md`, "FiveM
+/// declarations"): types only, for the whole workspace.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Declared {
+    /// `declare event 'name'(a: T)`: the name, its parameters, where the
+    /// name's string starts.
+    pub events: Vec<(String, crate::luacats::FunType, u32)>,
+    /// `declare state player.key: T`: the bag (`player`, `entity`, `global`),
+    /// the key, its type.
+    pub states: Vec<(String, String, DocType)>,
+    /// `declare export 'res'.name(a: T): R`: the resource, the name, the
+    /// signature.
+    pub exports: Vec<(String, String, crate::luacats::FunType)>,
+    /// What is declared twice with different types, as `tlua::declare_key`
+    /// names it (`event shop:buy`): left out of the lists above.
+    pub conflicts: Vec<String>,
+}
+
+impl Declared {
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileApi {
     /// Sorted by owner (stable): a query finds an owner's defs by binary search.
@@ -237,9 +266,28 @@ pub struct FileApi {
     pub doc_names: Vec<String>,
     /// What each `---@alias` and `---@enum` of the file stands for.
     pub aliases: Vec<(String, DocType)>,
+    /// `.tlua` `declare` statements.
+    pub declared: Declared,
 }
 
 impl FileApi {
+    /// The globals the file defines, gives a field or binds a class to.
+    pub fn global_owners(&self) -> impl Iterator<Item = &str> {
+        let mut names: Vec<&str> = self
+            .defs
+            .iter()
+            .map(|d| &d.owner)
+            .chain(self.class_binds.iter().map(|(o, _)| o))
+            .filter_map(|o| match o {
+                Owner::Global(n) => Some(n.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter()
+    }
+
     /// The defs attached to an owner.
     pub fn defs_of(&self, owner: &Owner) -> &[Def] {
         let lo = self.defs.partition_point(|d| d.owner < *owner);
@@ -283,6 +331,7 @@ impl FileApi {
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
             && self.event_handlers == other.event_handlers
             && self.state_keys == other.state_keys
+            && self.declared == other.declared
             && self.sql_columns == other.sql_columns
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
@@ -417,7 +466,7 @@ pub fn doc_classes(text: &str) -> Vec<ClassDef> {
 fn mentions(r: &Ref, d: u32) -> bool {
     match r {
         Ref::Local(x) => *x == d,
-        Ref::Field(inner, _) | Ref::Call(inner) => mentions(inner, d),
+        Ref::Field(inner, _) | Ref::Call(inner) | Ref::Method(inner, _) => mentions(inner, d),
         _ => false,
     }
 }
@@ -425,7 +474,7 @@ fn mentions(r: &Ref, d: u32) -> bool {
 /// How deeply a `Ref` nests.
 fn ref_depth(r: &Ref) -> usize {
     match r {
-        Ref::Field(inner, _) | Ref::Call(inner) => 1 + ref_depth(inner),
+        Ref::Field(inner, _) | Ref::Call(inner) | Ref::Method(inner, _) => 1 + ref_depth(inner),
         _ => 0,
     }
 }
@@ -776,6 +825,12 @@ impl Builder<'_> {
             nui: Vec::new(),
         });
         self.funcs.insert(body.text_range().start(), i);
+        // `.tlua`: a function's own annotations type it wherever it is (an
+        // export, a handler, a table field); a doc block read later adds to them.
+        let inline = crate::tlua::function_tags(body);
+        if !inline.is_empty() {
+            self.func_tags(i, &inline);
+        }
         i
     }
 
@@ -913,7 +968,7 @@ impl Builder<'_> {
                 if let Some(res) = exports_resource(self.text, self.names, &object) {
                     return Ref::Call(Box::new(Ref::Export(res, m.text().to_string())));
                 }
-                Ref::Call(Box::new(Ref::Field(Box::new(self.reference(&object, depth + 1)), m.text().to_string())))
+                Ref::Method(Box::new(self.reference(&object, depth + 1)), m.text().to_string())
             }
             _ => Ref::Unknown,
         }
@@ -1091,6 +1146,11 @@ impl Builder<'_> {
                         let r = path[..path.len() - 1].iter().fold(object, |r, f| Ref::Field(Box::new(r), f.clone()));
                         self.api.passed.push(r);
                     }
+                    // `self.x = v` in a method: a field of the method's object.
+                    let owner = match &owner {
+                        Owner::Local(d) if !path.is_empty() => self.self_owner(*d).unwrap_or(owner),
+                        _ => owner,
+                    };
                     self.def(owner, path, value, offset, n);
                 }
             }
@@ -1128,7 +1188,7 @@ impl Builder<'_> {
                     && let Some(body) = v.children().find(|c| c.kind() == FUNC_BODY)
                 {
                     let f = self.func(&body, false, v.text_range().start());
-                    let tags = self.stat_tags(n);
+                    let tags = crate::tlua::with_body(self.stat_tags(n), &body);
                     self.func_tags(f, &tags);
                 }
             }
@@ -1202,10 +1262,9 @@ impl Builder<'_> {
                 _ => break,
             }
         }
-        if lines.is_empty() {
-            return Vec::new();
-        }
-        crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
+        let tags = if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() };
+        // `.tlua`: the statement's inline types.
+        crate::tlua::merge(tags, n)
     }
 
     /// A local's `---@class` or `---@type`.
@@ -1242,6 +1301,19 @@ impl Builder<'_> {
         Ref::Local(d)
     }
 
+    /// The owner `self.x = v` in `function obj:m()` writes on: `obj` (LuaLS
+    /// gives the class of `obj` the field).
+    fn self_owner(&self, d: u32) -> Option<Owner> {
+        let decl = self.names.decls.get(d as usize).filter(|x| x.kind == DeclKind::SelfParam)?;
+        match decl.self_of? {
+            Target::Decl(o) => Some(Owner::Local(o as u32)),
+            Target::Global => {
+                let r = self.names.refs.iter().rev().find(|r| r.range.end() <= decl.range.start())?;
+                Some(Owner::Global(self.text[r.range].to_string()))
+            }
+        }
+    }
+
     /// The object of `function obj:m()` that local `d`, its `self`, stands for.
     fn self_object(&self, d: u32) -> Option<Ref> {
         let decl = self.names.decls.get(d as usize).filter(|x| x.kind == DeclKind::SelfParam)?;
@@ -1273,6 +1345,21 @@ impl Builder<'_> {
         let params: Vec<(String, Option<u32>)> = self.param_decls(body_start);
         let mut types = vec![None; params.len()];
         let mut returns = Vec::new();
+        // `---@generic T`: the signature other files read names it `<T>`, which
+        // no class can be, so a caller binds it from its arguments.
+        let gens: Vec<String> = tags
+            .iter()
+            .filter_map(|t| match t {
+                Tag::Generic { names } => Some(names.iter().map(|(g, _)| g.clone())),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let open = |t: &DocType| {
+            let mut t = t.clone();
+            crate::luacats::open_generic_names(&mut t, &gens);
+            t
+        };
         for tag in tags {
             match tag {
                 Tag::Param { name, ty: Some(ty), optional, .. } => {
@@ -1288,10 +1375,14 @@ impl Builder<'_> {
                             self.api.defs.push(Def { owner: Owner::Local(d), path: Vec::new(), value: Ref::Doc(ty.clone()), offset, doc: String::new() });
                         }
                     }
-                    types[i] = Some(if *optional { DocType::Optional(Box::new(ty.clone())) } else { ty.clone() });
+                    types[i] = Some(if *optional { DocType::Optional(Box::new(open(ty))) } else { open(ty) });
                 }
-                Tag::Return { rets, .. } => returns.extend(rets.iter().map(|r| r.ty.clone())),
-                Tag::Overload(DocType::Fun(o)) => self.api.funcs[f as usize].overloads.push((**o).clone()),
+                Tag::Return { rets, .. } => returns.extend(rets.iter().map(|r| open(&r.ty))),
+                Tag::Overload(o @ DocType::Fun(_)) => {
+                    if let DocType::Fun(o) = open(o) {
+                        self.api.funcs[f as usize].overloads.push(*o);
+                    }
+                }
                 _ => {}
             }
         }
@@ -1889,8 +1980,12 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
     let mut name_seen = std::collections::HashSet::new();
+    let tlua = parse.is_tlua();
     for e in root.descendants_with_tokens() {
         match e {
+            // `.tlua` types are no values: `declare event 'a:b'(...)` names no
+            // event the code passes around, a `'a' | 'b'` type no string key.
+            rowan::NodeOrToken::Token(t) if tlua && matches!(t.kind(), STRING | LONG_STRING) && t.parent_ancestors().any(|a| a.kind().is_erased()) => {}
             rowan::NodeOrToken::Node(n) => {
                 if let Some(k) = state_writes(text, &n, |o| state_bag_like(text, names, &root, o)).filter(|k| !b.api.state_keys.contains(k)) {
                     b.api.state_keys.push(k);
@@ -1982,7 +2077,23 @@ fn finish(mut b: Builder) -> FileApi {
     b.api.defs.shrink_to_fit();
     b.api.classes = doc_classes(b.text);
     b.api.doc_names = doc_type_names(b.text);
+    // `.tlua`: `interface` and `type`.
+    if b.text.contains("interface") {
+        b.api.classes.extend(crate::tlua::interfaces(&b.root));
+    }
+    if b.text.contains("type") {
+        b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
+    }
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
+    // `.tlua` `declare`: a declared state key counts as set.
+    if b.text.contains("declare") {
+        b.api.declared = crate::tlua::declarations(&b.root);
+        for (_, key, _) in &b.api.declared.states {
+            if !b.api.state_keys.contains(key) {
+                b.api.state_keys.push(key.clone());
+            }
+        }
+    }
     b.api.funcs.shrink_to_fit();
     let mut inner: Vec<(u32, Ref)> = b.inner.drain().collect();
     inner.sort_unstable_by_key(|(d, _)| *d);

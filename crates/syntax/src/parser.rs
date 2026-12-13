@@ -14,10 +14,69 @@ pub(crate) enum Event {
     Tombstone,
 }
 
-pub(crate) struct Parser<'t> {
-    tokens: &'t [SyntaxKind],
-    /// Whether each token is the word `global` (a `NAME` to the lexer).
-    global_words: &'t [bool],
+/// The contextual word a `NAME` token is, for the words the grammar reads by
+/// text. In a `.lua` file only `global` is looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Word {
+    #[default]
+    None,
+    Global,
+    Type,
+    Interface,
+    Extends,
+    As,
+    Import,
+    Export,
+    From,
+    Declare,
+    Event,
+    State,
+    /// `player`, `entity`, `global`: the bags of `declare state` (`global`
+    /// is `Word::Global`).
+    Bag,
+    Fun,
+    Async,
+    /// `private`, `protected`, `package`.
+    Visibility,
+}
+
+impl Word {
+    pub(crate) fn of(text: &str, tlua: bool) -> Word {
+        match text {
+            "global" => Word::Global,
+            _ if !tlua => Word::None,
+            "type" => Word::Type,
+            "interface" => Word::Interface,
+            "extends" => Word::Extends,
+            "as" => Word::As,
+            "import" => Word::Import,
+            "export" => Word::Export,
+            "from" => Word::From,
+            "declare" => Word::Declare,
+            "event" => Word::Event,
+            "state" => Word::State,
+            "player" | "entity" => Word::Bag,
+            "fun" => Word::Fun,
+            "async" => Word::Async,
+            "private" | "protected" | "package" => Word::Visibility,
+            _ => Word::None,
+        }
+    }
+}
+
+pub(crate) struct Parser {
+    /// The non-trivia tokens. Owned: a `.tlua` generic list closed by `>>`, `>=`
+    /// or `>>=` splits that token (`split_current`).
+    pub(crate) tokens: Vec<SyntaxKind>,
+    /// The word each `NAME` token is.
+    words: Vec<Word>,
+    /// Whether a line break comes before each token (filled for `.tlua` only).
+    newline_before: Vec<bool>,
+    /// `.tlua`: types are syntax.
+    tlua: bool,
+    /// Split tokens, as indices into the token list the parser was given, in
+    /// order (a token split twice is listed twice).
+    pub(crate) splits: Vec<usize>,
     pos: usize,
     pub(crate) events: Vec<Event>,
     pub(crate) errors: Vec<ParseError>,
@@ -47,14 +106,56 @@ pub(crate) struct ParseError {
 /// Lua's own nesting limit (LUAI_MAXCCALLS) is 200.
 const MAX_DEPTH: u32 = 200;
 
-impl<'t> Parser<'t> {
-    pub(crate) fn new(tokens: &'t [SyntaxKind], global_words: &'t [bool]) -> Self {
-        Parser { tokens, global_words, pos: 0, events: Vec::with_capacity(tokens.len() * 2), errors: Vec::new(), remaps: Vec::new(), depth: 0 }
+impl Parser {
+    pub(crate) fn new(tokens: Vec<SyntaxKind>, words: Vec<Word>, newline_before: Vec<bool>, tlua: bool) -> Self {
+        let events = Vec::with_capacity(tokens.len() * 2);
+        Parser { tokens, words, newline_before, tlua, splits: Vec::new(), pos: 0, events, errors: Vec::new(), remaps: Vec::new(), depth: 0 }
     }
 
     /// The current token is the word `global`.
     pub(crate) fn at_global_word(&self) -> bool {
-        self.at(NAME) && self.global_words.get(self.pos).copied().unwrap_or(false)
+        self.at_word(Word::Global)
+    }
+
+    pub(crate) fn tlua(&self) -> bool {
+        self.tlua
+    }
+
+    /// The `n`th token from here is the `NAME` `word`.
+    pub(crate) fn nth_word(&self, n: usize, word: Word) -> bool {
+        self.nth(n) == NAME && self.words.get(self.pos + n).copied().unwrap_or_default() == word
+    }
+
+    pub(crate) fn at_word(&self, word: Word) -> bool {
+        self.nth_word(0, word)
+    }
+
+    /// A line break comes before the current token (`.tlua` only).
+    pub(crate) fn newline_before(&self) -> bool {
+        self.nth_newline(0)
+    }
+
+    /// A line break comes before the `n`th token from here (`.tlua` only).
+    pub(crate) fn nth_newline(&self, n: usize) -> bool {
+        self.newline_before.get(self.pos + n).copied().unwrap_or(false)
+    }
+
+    /// Cut the current token after its first character: `>>` into `>` `>`, `>=`
+    /// into `>` `=`, `>>=` into `>` `>=`. The current token becomes the `>`.
+    pub(crate) fn split_current(&mut self) {
+        let rest = match self.current() {
+            SHR => GT,
+            GTEQ => EQ,
+            SHR_EQ => GTEQ,
+            _ => return,
+        };
+        self.splits.push(self.pos - self.splits.len());
+        self.tokens[self.pos] = GT;
+        self.tokens.insert(self.pos + 1, rest);
+        self.words.insert(self.pos + 1, Word::None);
+        if !self.newline_before.is_empty() {
+            self.newline_before.insert(self.pos + 1, false);
+        }
     }
 
     /// Consume the current token as `kind`.

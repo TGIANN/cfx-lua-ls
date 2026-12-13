@@ -45,6 +45,8 @@ pub struct Manifest {
     /// `provide 'name'`: the resource answers for another resource's name
     /// (qbx_core provides `qb-core`).
     pub provides: Vec<String>,
+    /// `escrow_ignore`: files Asset Escrow leaves unencrypted.
+    pub escrow_ignore: Vec<String>,
     /// Every script list, `files` and `ui_page` string with its range, for the
     /// manifest's own diagnostics.
     pub entries: Vec<Entry>,
@@ -104,6 +106,7 @@ fn list_of(directive: &str) -> Option<u8> {
         "provide" => Some(8),
         "ui_page" => Some(9),
         "data_file" => Some(10),
+        "escrow_ignore" => Some(11),
         _ => None,
     }
 }
@@ -161,6 +164,7 @@ impl Manifest {
                 6 => &mut m.client_exports,
                 7 => &mut m.server_exports,
                 8 => &mut m.provides,
+                11 => &mut m.escrow_ignore,
                 _ => continue,
             };
             target.extend(values.into_iter().map(|(v, _)| v));

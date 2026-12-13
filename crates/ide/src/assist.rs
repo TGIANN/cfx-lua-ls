@@ -486,10 +486,22 @@ fn doc_name_hover(parse: &Parse, text: &str, offset: TextSize) -> Option<Hover> 
         "class" | "alias" | "enum" if first => return None,
         _ => {}
     }
-    if crate::api::doc_classes(text).iter().any(|c| c.name == name) || crate::library::classes().contains_key(name) {
+    type_name_markdown(&parse.syntax(), text, name).map(|markdown| Hover { range, markdown })
+}
+
+/// A type name's hover, from the file declaring it (`text`, its tree `root`)
+/// or the library: `(class) A`, `(alias) A Expand to T` or `(enum) A`. An
+/// interface is a class, a `type` an alias.
+pub(crate) fn type_name_markdown(root: &SyntaxNode, text: &str, name: &str) -> Option<String> {
+    let code = |c: String| Some(format!("```lua\n{c}\n```"));
+    let interface = || text.contains("interface") && crate::tlua::interfaces(root).iter().any(|c| c.name == name);
+    if crate::api::doc_classes(text).iter().any(|c| c.name == name) || interface() || crate::library::classes().contains_key(name) {
         return code(format!("(class) {name}"));
     }
-    let own = crate::types::doc_aliases(text).0;
+    let mut own = crate::types::doc_aliases(text).0;
+    if text.contains("type") {
+        own.extend(crate::tlua::type_aliases(root).into_iter().map(|(n, _, t)| (n, t)));
+    }
     if let Some(a) = own.get(name).or_else(|| crate::library::aliases().get(name)) {
         return code(format!("(alias) {name} Expand to {}", crate::types::lib_hover_view(a)));
     }
@@ -584,6 +596,13 @@ pub fn hover(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: Fil
 pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx, settings: &crate::types::TypeSettings) -> Option<Hover> {
     if let Some(h) = doc_name_hover(parse, text, offset) {
         return Some(h);
+    }
+    // An inline type name (`.tlua`): its class, alias or enum, not a value of
+    // the same name.
+    if parse.is_tlua()
+        && let Some((range, name, _)) = crate::tlua::type_name_sites(&parse.syntax()).into_iter().find(|(r, ..)| r.contains_inclusive(offset))
+    {
+        return type_name_markdown(&parse.syntax(), text, &name).map(|markdown| Hover { range, markdown });
     }
     // A number: its value (`0xff` is `255`).
     if let Some(num) = token_at(&parse.syntax(), offset).find(|t| t.kind() == NUMBER)
@@ -790,7 +809,7 @@ fn expr_before(parse: &Parse, dot: usize) -> Option<SyntaxNode> {
     let mut tok = parse.syntax().token_at_offset(end).left_biased()?;
     // `t .`: spaces before the dot.
     if tok.kind() == WHITESPACE && tok.text_range().end() == end {
-        tok = tok.prev_token()?;
+        tok = cfx_lua_syntax::prev_token(&tok)?;
         end = tok.text_range().end();
     }
     if tok.text_range().end() != end {
@@ -1374,6 +1393,19 @@ mod tests {
         let n = names(&p, &t);
         let c = complete(&p, &n, &t, o, FileCtx::plain(Game::Gta5, side)).unwrap();
         (c.items.into_iter().map(|i| i.label).collect(), c.incomplete)
+    }
+
+    /// `local x = false` keeps the literal for narrowing (`x and x.y` leaves
+    /// nothing), and hovers as LuaLS shows it.
+    #[test]
+    fn false_local_hover() {
+        for src in ["local x$ = false\n", "local x = false\nprint(x$)\n", "local x = false\nlocal function f() print(x$) end\n"] {
+            let (t, o) = at(src);
+            let p = parse(&t);
+            let n = names(&p, &t);
+            let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+            assert!(h.contains("x: boolean = false"), "{src:?} => {h}");
+        }
     }
 
     #[test]

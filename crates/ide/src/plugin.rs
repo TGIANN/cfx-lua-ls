@@ -210,6 +210,14 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// The `fun(...)` a function passed as argument `arg` (from 0) of one of
+    /// the system's functions takes when its code says only `function`: the
+    /// callee's path as written, and the file's side. Gives the callback's
+    /// parameters their types.
+    fn callback_type(&self, _callee: &str, _arg: usize, _side: crate::manifest::FileSide) -> Option<crate::luacats::DocType> {
+        None
+    }
+
     /// The type of a field of one of the system's globals that its code sets
     /// under a computed key, so no assignment shows it (`cache:set('ped', ped)`
     /// gives `cache.ped`): the field's path as written.

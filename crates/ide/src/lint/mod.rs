@@ -15,7 +15,7 @@ mod spell;
 mod signature;
 mod style;
 mod suggest;
-pub use suggest::{generate_class, generate_doc, suggestions};
+pub use suggest::{add_missing_members, generate_class, generate_doc, suggestions};
 
 pub use docs::{RULE_DOCS, describe};
 
@@ -106,6 +106,17 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("doc-field-no-class", Some(Severity::Warning)),
     ("unknown-cast-variable", Some(Severity::Warning)),
     ("unknown-diag-code", Some(Severity::Warning)),
+    ("unused-expect-error", Some(Severity::Warning)),
+    ("import-not-found", Some(Severity::Error)),
+    ("readonly-import", Some(Severity::Error)),
+    ("misplaced-export", Some(Severity::Error)),
+    ("import-order", Some(Severity::Error)),
+    ("too-many-locals", Some(Severity::Error)),
+    ("typed-after-untyped", Some(Severity::Error)),
+    ("flow-budget", Some(Severity::Information)),
+    ("undeclared-event", Some(Severity::Error)),
+    ("declaration-conflict", Some(Severity::Error)),
+    ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),
@@ -137,6 +148,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("missing-local-export-doc", None),
     ("global-element", None),
     ("no-unknown", None),
+    ("implicit-any", None),
     ("name-style-check", None),
     ("spell-check", None),
     ("codestyle-check", None),
@@ -259,7 +271,9 @@ pub use spell::spell_suggest;
 /// the other rules.
 pub fn codestyle(parse: &Parse, text: &str, style: &cfx_lua_fmt::Style, config: &LintConfig) -> Vec<Lint> {
     let Some(severity) = config.severity_of("codestyle-check", None) else { return Vec::new() };
-    let lints = cfx_lua_fmt::diagnose(text, style)
+    // `.tlua`: the Lua's style; the types are as written (`docs/TLUA.md`).
+    let found = if parse.is_tlua() { cfx_lua_fmt::diagnose_tlua(text, style) } else { cfx_lua_fmt::diagnose(text, style) };
+    let lints = found
         .into_iter()
         .map(|d| Lint {
             // An empty range shows one character wide, as LuaLS's `GetEndOffset`
@@ -329,6 +343,10 @@ pub struct LintConfig {
     /// fields, a field only some classes of a union have, fields of basic
     /// types on any value).
     pub strict: bool,
+    /// `tlua.strict: false`: `.tlua` files are checked as `.lua` files.
+    pub tlua_nostrict: bool,
+    /// The `.tlua` strict profile is on for this file (`for_file`).
+    pub tlua_profile: bool,
     /// `diagnostics.unusedLocalExclude`: globs of locals never unused.
     pub unused_local_exclude: Vec<String>,
     /// `runtime.special`: a name that behaves as a builtin (`xx.assert` as
@@ -353,7 +371,80 @@ impl LintConfig {
     }
 }
 
+/// The codes the `.tlua` strict profile makes errors: what TypeScript reports
+/// as type errors. A build stops on them; `---@diagnostic expect-error`
+/// counts them.
+pub const TLUA_STRICT_CODES: &[&str] = &[
+    "assign-type-mismatch",
+    "cast-local-type",
+    "cast-type-mismatch",
+    "implicit-any",
+    "inject-field",
+    "invisible",
+    "missing-fields",
+    "missing-parameter",
+    "missing-return",
+    "missing-return-value",
+    "need-check-nil",
+    "param-type-mismatch",
+    "redundant-parameter",
+    "redundant-return-value",
+    "return-type-mismatch",
+    "undefined-doc-name",
+    "undefined-field",
+    "undefined-global",
+    "unknown-cast-variable",
+    "unused-expect-error",
+];
+
+/// A `---@meta` file: the tag on the first line, or on the second after a
+/// `---@tlua` line (which must be the first).
+pub(crate) fn is_meta(text: &str) -> bool {
+    let mut lines = text.lines();
+    let first = lines.next().unwrap_or("");
+    let line = if first.trim_start().starts_with("---@tlua") { lines.next().unwrap_or("") } else { first };
+    line.starts_with("---@meta")
+}
+
+/// `---@tlua nostrict` on the first line: the file is checked as a `.lua` file.
+pub fn tlua_nostrict(text: &str) -> bool {
+    text.lines().next().is_some_and(|l| {
+        let rest = l.trim().strip_prefix("---@tlua").unwrap_or("");
+        rest.split_whitespace().next() == Some("nostrict")
+    })
+}
+
 impl LintConfig {
+    /// `cfx.strict`'s switches: nil checked against declared types, table
+    /// shapes field by field, the checks only TypeScript makes. A setting the
+    /// user gave stays.
+    pub fn make_strict(&mut self, table_shape_set: bool) {
+        self.weak_nil_check.get_or_insert(false);
+        self.strict = true;
+        if !table_shape_set {
+            self.check_table_shape = true;
+        }
+    }
+
+    /// The configuration a file is checked with: the `.tlua` strict profile
+    /// (`docs/TLUA.md`) for a `.tlua` file unless `tlua.strict: false` or
+    /// `---@tlua nostrict` turns it off, this one otherwise.
+    pub fn for_file(&self, parse: &Parse, text: &str) -> std::borrow::Cow<'_, LintConfig> {
+        if !parse.is_tlua() || self.tlua_nostrict || tlua_nostrict(text) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut c = self.clone();
+        c.make_strict(true);
+        c.check_table_shape = true;
+        c.tlua_profile = true;
+        for code in TLUA_STRICT_CODES {
+            if !c.disable.contains(*code) && c.severity.get(*code) != Some(&None) {
+                c.severity.insert(code.to_string(), Some(Severity::Error));
+            }
+        }
+        std::borrow::Cow::Owned(c)
+    }
+
     /// A configured severity also turns on a rule that is off by default.
     fn severity_of(&self, code: &'static str, default: Option<Severity>) -> Option<Severity> {
         if self.disable.contains(code) {
@@ -408,6 +499,10 @@ pub struct Context<'a> {
     pub calls: &'a [(String, Vec<crate::luacats::FunType>)],
     /// The types other files declare for the globals the file uses.
     pub globals: &'a [(String, crate::luacats::DocType)],
+    /// `.tlua` imports: each imported local's type, by the start of its name.
+    pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
+    /// The workspace's `.tlua` `declare` statements.
+    pub declared: &'a crate::api::Declared,
     pub config: &'a LintConfig,
 }
 
@@ -418,6 +513,7 @@ impl Default for Context<'_> {
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,
@@ -436,6 +532,8 @@ impl Default for Context<'_> {
             classes: &[],
             calls: &[],
             globals: &[],
+            imports: &[],
+            declared: &DECLARED,
             config: CONFIG.get_or_init(LintConfig::default),
         }
     }
@@ -444,6 +542,8 @@ impl Default for Context<'_> {
 /// The walk state the rules share.
 pub(crate) struct Linter<'a> {
     pub(crate) text: &'a str,
+    /// A `.tlua` file.
+    pub(crate) tlua: bool,
     pub(crate) root: SyntaxNode,
     pub(crate) names: &'a Names,
     pub(crate) ctx: &'a Context<'a>,
@@ -528,7 +628,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_imports(self.ctx.imports).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method)
         })
     }
 
@@ -662,7 +762,7 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
 pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint> {
     let refs = names.refs.iter().map(|r| (r.range.start(), (r.target, r.access))).collect();
     let root = parse.syntax();
-    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
+    let mut l = Linter { text, tlua: parse.is_tlua(), root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);
@@ -700,6 +800,10 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                     }
                     _ => {}
                 }
+                // Each node's checks with their own flow budget.
+                if let Some(t) = l.types.get() {
+                    t.fresh_flow();
+                }
                 luals::node(&mut l, &n);
                 flow::node(&mut l, &n);
                 fivem::node(&mut l, &n);
@@ -708,6 +812,9 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                 }
                 style::node(&mut l, &n);
                 framework::node(&mut l, &n);
+                if let Some(t) = l.types.get() {
+                    t.check_done(n.first_token().map_or(n.text_range(), |t| t.text_range()));
+                }
             }
             WalkEvent::Leave(NodeOrToken::Node(n)) => match n.kind() {
                 WHILE_STAT | REPEAT_STAT | FUNC_BODY => {
@@ -729,10 +836,16 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
             WalkEvent::Leave(NodeOrToken::Token(_)) => {}
         }
     }
+    if let Some(at) = l.types.get().and_then(|t| t.skipped_at()) {
+        l.push("flow-budget", at, FLOW_BUDGET_NOTE.to_string());
+    }
     let mut out = suppress(parse, text, l.out);
     out.sort_by_key(|d| (d.range.start(), d.range.end()));
     out
 }
+
+/// `flow-budget`: where a check gave up following the flow.
+pub(crate) const FLOW_BUDGET_NOTE: &str = "Type checks skipped here: following the flow to this point took too long (the flow budget ran out), so a check that needs narrowing is not made.";
 
 fn is_for_body(block: &SyntaxNode) -> bool {
     block.parent().is_some_and(|p| matches!(p.kind(), NUMERIC_FOR_STAT | GENERIC_FOR_STAT))
@@ -795,6 +908,59 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
         })
         .filter(|d| first.insert((d.code, d.range.start())))
         .collect()
+}
+
+/// `---@diagnostic expect-error` (`: a, b` for some codes only), TypeScript's
+/// `@ts-expect-error`: it silences the next line, and is reported
+/// (`unused-expect-error`) when that line has no error or warning to silence,
+/// so a suppression the code has outgrown shows. Run on everything a file
+/// gets (`lint_file`), the index's diagnostics included.
+pub(crate) fn expect_errors(text: &str, parse: &Parse, lints: Vec<Lint>, config: &LintConfig) -> Vec<Lint> {
+    let line_starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let line_of = |o: TextSize| line_starts.partition_point(|&s| s <= u32::from(o) as usize) - 1;
+    // (line, codes, comment, used)
+    let mut marks: Vec<(usize, Option<Vec<String>>, TextRange, bool)> = Vec::new();
+    for t in parse.syntax().descendants_with_tokens().filter_map(|e| e.into_token()) {
+        if t.kind() != COMMENT {
+            continue;
+        }
+        let Some(rest) = t.text().strip_prefix("---@diagnostic") else { continue };
+        let rest = rest.split(" --").next().unwrap_or_default().trim();
+        let (action, codes) = match rest.split_once(':') {
+            Some((a, c)) => (a.trim(), Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>())),
+            None => (rest.split_whitespace().next().unwrap_or_default(), None),
+        };
+        if action == "expect-error" {
+            marks.push((line_of(t.text_range().start()), codes, t.text_range(), false));
+        }
+    }
+    if marks.is_empty() {
+        return lints;
+    }
+    let mut out: Vec<Lint> = lints
+        .into_iter()
+        .filter(|d| {
+            let line = line_of(d.range.start());
+            let Some(m) = marks.iter_mut().find(|(l, codes, ..)| *l + 1 == line && codes.as_ref().is_none_or(|c| c.iter().any(|x| x == d.code))) else {
+                return true;
+            };
+            if matches!(d.severity, Severity::Error | Severity::Warning) {
+                m.3 = true;
+            }
+            false
+        })
+        .collect();
+    for (_, codes, range, used) in marks {
+        if used {
+            continue;
+        }
+        let what = codes.map_or_else(|| "no error or warning".to_string(), |c| format!("no `{}`", c.join("`, `")));
+        if let Some(l) = make("unused-expect-error", range, format!("Unused `---@diagnostic expect-error`: the next line has {what} to silence."), None, config) {
+            out.push(l);
+        }
+    }
+    out.sort_by_key(|d| (d.range.start(), d.range.end()));
+    out
 }
 
 #[cfg(test)]

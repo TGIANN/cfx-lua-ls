@@ -124,6 +124,26 @@ fn sort_literals(shown: &mut [String]) {
     shown.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.cmp(b)));
 }
 
+/// The string an event name argument holds: a literal, or a local given one
+/// string and never assigned again (`local addEvent = 'res:add'`).
+pub(crate) fn fixed_string(root: &SyntaxNode, names: &Names, text: &str, e: &SyntaxNode) -> Option<String> {
+    match e.kind() {
+        LITERAL_EXPR => crate::util::unquote(text[e.text_range()].trim()).map(str::to_string),
+        NAME_EXPR => {
+            let tok = e.first_token()?;
+            let Target::Decl(di) = names.refs.iter().find(|r| r.range == tok.text_range())?.target else { return None };
+            if names.refs.iter().any(|r| r.target == Target::Decl(di) && matches!(r.access, Access::Write | Access::ReadWrite)) {
+                return None;
+            }
+            match Cx::new(root, names, text).decl(di, 0)? {
+                Lit::Str(s, _) => Some(s),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// The value of a literal expression as LuaLS shows it (`0xff` is `255`).
 pub(crate) fn literal_shown(root: &SyntaxNode, names: &Names, text: &str, e: &SyntaxNode) -> Option<String> {
     let cx = Cx::new(root, names, text);
@@ -411,7 +431,7 @@ impl Cx<'_> {
                 let params: Vec<String> = body
                     .children()
                     .find(|c| c.kind() == PARAM_LIST)
-                    .map(|l| l.children().filter(|p| p.kind() == PARAM).map(|p| p.text().to_string()).collect())
+                    .map(|l| l.children().filter(|p| p.kind() == PARAM).map(|p| crate::util::param_name(&p)).collect())
                     .unwrap_or_default();
                 let p = doc.iter().filter_map(|l| l.strip_prefix("---@param")).find_map(|r| {
                     let mut w = r.split_whitespace();

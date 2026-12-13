@@ -36,10 +36,12 @@ fn global_names(l: &mut Linter) {
         .descendants_with_tokens()
         .filter_map(|e| e.into_token())
         .filter(|t| t.kind() == NAME && t.text() == "global")
+        // `.tlua` syntax the build deletes (`declare state global.k: T`).
+        .filter(|t| !t.parent_ancestors().any(|a| a.kind().is_erased()))
         .collect();
     for t in tokens {
         let r = t.text_range();
-        let prev = t.prev_token().into_iter().flat_map(|p| std::iter::successors(Some(p), |p| p.prev_token())).find(|p| !p.kind().is_trivia());
+        let prev = cfx_lua_syntax::prev_token(&t).into_iter().flat_map(|p| std::iter::successors(Some(p), cfx_lua_syntax::prev_token)).find(|p| !p.kind().is_trivia());
         let parent = t.parent().map(|p| p.kind());
         // `t.global` -> `t["global"]`, `{ global = 1 }` -> `{ ["global"] = 1 }`.
         let fix = match (parent, prev.as_ref().map(SyntaxToken::kind)) {

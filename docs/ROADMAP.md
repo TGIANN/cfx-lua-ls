@@ -780,7 +780,497 @@ error ("invalid UTF-8 code").
     (every 3rd resource), 0 panics, 8.6 min; again with the coded kind
     decoded: the same counts, 0 panics, 8.3 min.
 
+- [x] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
+  `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
+  strict profile (spec: `docs/TLUA.md`). Steps T0-T6 there.
+  - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
+    over corpora A-E, trial set; owner decisions recorded (2026-12-12).
+  - [x] T1: `parse_tlua` (the same parser, types as syntax nodes; `>>` / `>=` /
+    `>>=` closing a generic list are cut), `erase` (the build), `cfx-lua-ls
+    build` / `watch` (2026-12-12).
+    - Check: superset, every `.lua` of corpora A-E (15,873 files) read as
+      `.tlua` gives the same tree and errors and builds to itself: 0
+      differences. The build at scale: `: any` after every local name,
+      parameter and parameter list of the 15,690 files without errors
+      (377,226 annotations) builds back to each file: 0 differences. Erasure
+      fixtures (`tlua_tests.rs`) compare the built file's tree with the
+      source's minus the type nodes, line of every token included.
+  - [x] T2: `check` and the language server read `.tlua` (`x.tlua` takes the
+    manifest entry of `x.lua`, the built `.lua` is not indexed); inline types
+    lower to the tags `---@` comments give; type names get hover, definition,
+    references, rename, completion and colours as comment ones do (2026-12-12).
+    - Check: an LSP test gives a comment type name and an inline one the same
+      hover, definition, references, rename and completion; the `gate`
+      example asks definition, hover and references at each `.tlua` type
+      name (88 in the trial scripts and their libraries: none bad, every
+      name without a declaration a builtin, a generic or `vector3`;
+      definition + hover at most 3 ms, they read the editor's tree;
+      references of `vector3` 240 ms, as in a comment).
+    - Check: `.lua` output of corpora A and D byte-identical; corpus D as
+      typed `.tlua` gives the plain diagnostics but for what `any` silences;
+      trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its
+      repo, not pushed) checks clean and builds to the same code.
+    - Speed, measured 2026-12-12 at one position of a 150 KB file
+      (`NativeUI.lua`, 3,942 lines) with every local and parameter `any` and
+      every function `...`: signature help 17 ms plain, 50 ms with the same
+      types as `---@` comments, 80 ms as inline types; hover 51 / 90 / 110
+      ms. Most of it is the typed path, which comments pay too; the 30 ms
+      `.tlua` adds on top is not explained yet (computing the inline tags
+      is not it: computed and dropped, the time is that of no tags). Plain
+      `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and 9.8 s
+      after, with a spread of 2 s on a busy machine: to measure again on a
+      quiet one.
+    - Trials: `tgiann-exit-sleeping` and `tgiann-siren-control` too
+      (branch `tlua-trial` of each, not pushed): the same code built, the
+      same diagnostics. Injected errors: 7 of 7 and 4 of 5 caught, the same
+      in `.tlua` and in the `---@` `.lua` (the fifth reads `config`, which
+      no doc types), after the field fixes below.
+    - Field fixes (2026-12-12), found by the trials, LuaLS's behaviour each
+      (checked with the reference binary): a computed write (`t[k] = v`)
+      hides a field only on values of the type it writes on, not in the
+      whole file; a union none of whose classes has the field is reported
+      without `cfx.strict`; a field write is checked against a class of
+      any file (`assign-type-mismatch`); `self.x = v` in a method of
+      another file makes `x` known on the object. `inject-field` and
+      `invisible` get their own flow budget (typing every field read of a
+      large file exhausted the shared one: ox_inventory lost 16
+      `inject-field`). Corpora A-E against the build before: 7 more
+      warnings, all of them LuaLS's too (`ox_target` x6, `npc-life`
+      `noGain`); time +3 % on A, +6 % on D, +10 % on `ox_inventory`.
+      With `--strict`: 34 more over A-E, none removed: the strict union
+      rule (a field some members lack, `menuv` `Menu|string` narrowed by its
+      own `Typeof`), `any?` into a class field of another file, and
+      declared types the code does not keep (`tgiann-nails` `NailsZone?`
+      into `NailsZone`, `ox_lib` a function into `__index: table`): what
+      files without a computed write got before.
+  - [x] T3: strict profile and contextual typing built (2026-12-12; closed
+    2026-12-13, every item below ticked): the
+    profile per `.tlua` file (`for_file`), `implicit-any`, callback parameter
+    types from library overloads and generics, native callbacks, plugins
+    (`callback_type`) and optional / union `fun` fields. 2026-12-13:
+    `---@diagnostic expect-error` with `unused-expect-error`, run on all of a
+    file's diagnostics (`expect_errors` in `lint_file`); `build` / `watch`
+    stop on strict errors, checked against the path's server
+    (`server.cfg`) or `--root` with the settings of the nearest
+    `.luarc.json`, and print the silenced count; `runtime.version` read by
+    `build`; `watch` builds every `.tlua` again on any change under its
+    paths (`.lua` too). Interface rules: a function's own signature against
+    the `fun` its place gives (`signature_mismatch`: a method against its
+    member, a value against its local / field / table field / argument;
+    `.tlua` and `cfx.strict`), `X.f = function` typed by the field as LuaLS
+    does, `inject-field` on an `(exact)` class or interface of another file
+    (LuaLS too) with a `.tlua` wording.
+    - Check: `function_signature_against_its_target` (6 positives, 6 fitting
+      shapes, `.lua` silent, `cfx.strict` `x?: T` against `T?`),
+      `field_written_with_a_function_types_its_parameters`; A-E default and
+      `--strict` unchanged before the cross-file `(exact)` change (the first
+      draft gave 2 on Qbox locale methods, `x?: T` not taking nil: fixed);
+      rerun after it on the closing list.
+    - Check: `expect_error_silences_the_next_line` (used, other code, stale),
+      `strict_errors_stop_the_build` (server root, `@dep` file, silenced
+      count, `nostrict`), `watch_rebuilds_what_another_file_breaks_and_mends`; a trial copy built against esx_test gives the
+      2 findings of the full-server check, in 2.4 s.
+    - Check: rule tests with negative cases (`tlua_strict_profile`,
+      `tlua_implicit_any`, `tlua_context_types_callbacks`); trial run 31 to
+      12 findings, every one read (TLUA.md); corpora A and D as `.lua`
+      unchanged but one LuaLS-confirmed warning on A.
+    - LuaLS parity fixes found on the way, each checked with the reference
+      binary: `---@param` above a function in a table field wins over the
+      field type of the table's class (a subclass parameter gave false
+      `undefined-field`); a parameter typed only by its context takes any
+      value in plain `.lua` (no `cast-local-type`), with `cfx.strict` too.
+    - Generics of another file (2026-12-12, LuaLS's behaviour, checked
+      with the reference binary): a `---@generic T` of another file's
+      function reaches the caller as `<T>` and binds from the arguments
+      (`Ident(5)` is an integer); a function written `C.new(class)` and
+      called `obj:new()` (ox_lib's `Class`), in this file or another, binds
+      the generic its first parameter names to the receiver; a class of
+      this file finds a method on a parent of another file. Corpora: A
+      unchanged, D 3 warnings more, all LuaLS's too (`tgiann-okey` passes
+      `"info"` where its own doc says `"primary"|"success"|"error"`); time
+      unchanged (D 16-18 s, before and after).
+    - With `cfx.strict`, against the build before T3, over A-E: 337
+      `no-unknown` gone (locals a callback's context now types), 25 added:
+      12 `assign-type-mismatch` / `param-type-mismatch` of strict nil
+      (`nil|integer` into `integer`, a value now typed from its callback),
+      6 `undefined-field` of the strict union rule (`menuv`'s `t: Menu|string`
+      now bound from the field's own `---@param`), the rest as in default
+      mode. Default mode: 6 more over A-E, each LuaLS's (`tgiann-okey` x3,
+      `tgiann-supplyruns`) or LuaLS's rule (`tgiann-core` writes `'info'`
+      into a parameter its doc types `"primary"|"success"|"error"`; an old
+      `tgiann-ped-scale` passes `playerJoining`'s first argument, a string
+      on docs.fivem.net, where its doc takes a number; the new version
+      silences that line).
+    - The FiveM event overloads and native callback types were checked
+      against docs.fivem.net (event pages, `natives_cfx.json` descriptions
+      and examples); events and natives the docs do not give were left
+      out (`explosionEvent` and four other OneSync events,
+      `RegisterConsoleListener`, `RegisterRawNuiCallback`), and the
+      deprecated `rconCommand`.
+
+## Closing list (2026-12-13)
+
+Everything left, in order; each line is done only with the check it names.
+
+- T3 leftovers:
+  - [x] Rerun A-E default / `--strict`, the `t2gate` and the trial count after
+    `signature_mismatch` and the cross-file `(exact)` `inject-field`: A-E 0
+    differences both ways (C's paths aside), `t2gate` as before (A and D
+    unchanged, typed 6,538, strict profile +103), 2026-12-13. After G1 and
+    G7 (2026-12-13, against those outputs): every changed line is read in
+    the G7 note; `t2gate` typed 6,543, added 2, removed 87 (the 50 more are
+    the new `inject-field`, which the typed copy's `: any` takes away), strict
+    profile +93: the same 93 lines with 722ac83 (T4 + G1) and with G7, so the
+    10 fewer came with G1, not attributed line by line (no T4-only binary).
+    `check` time A 8.0 s both, D 20.9 s → 21.6 s (alternating, within the
+    noise); hot editor gate 88.7 ms (under 100 ms).
+  - [x] Inline-typed callbacks in call arguments (2026-12-13): a callback
+    written in the call is reported as `param-type-mismatch`
+    (`typed_callback_argument_against_its_parameter`: `table.sort`, a
+    multi-letter `---@generic`); another file's `---@generic` is bound by
+    the other arguments as this file's is
+    (`inline_callback_against_another_files_generic`).
+  - [x] Workspace test (2026-12-13): `exact_class_of_another_file_takes_no_new_field`
+    (`(exact)` class and `.tlua` interface of another file, the `.tlua`
+    wording, a `.lua` file without it).
+  - [x] `local a, b: T` (2026-12-13): `typed-after-untyped` (error) on a type
+    after an untyped local; test `tlua_local_lists`.
+  - [x] `local f: fun(): A, B = g` (2026-12-13): `fun-return-local` (warning)
+    on a capitalised or built-in-named local after a `fun` type with returns;
+    test `tlua_local_lists`.
+  - [x] A visible notice when the flow budget runs out (with G4,
+    2026-12-13): `flow-budget` (information), once a file, where the first
+    check was skipped; tests `flow_budget_is_per_check`.
+- [x] T4 `import` / `export` (2026-12-13): parser (`from` and the string on
+  the line, as `as`); superset check over A-E 15,873 files, 0 differences
+  (no `.lua` reads otherwise, so no collision); the build's rewrites with
+  the erasure invariant (`edits_keep_lines`, `modules_build_to_a_registry_table`:
+  lines kept, live exports, a multi-line import, `export local function`);
+  imported values typed from the module (`tlua_imports_carry_their_types`);
+  load order, sides, cycles and 200 locals in the editor and the build; A-E
+  default / `--strict` 0 differences. In game on esx_test:
+  `tgiann-exit-sleeping`'s `SleepDb` exported from `server/database.tlua`
+  and imported in `server/main.tlua`: the resource started, a logout wrote
+  the sleeping row through it and logging back in deleted it, no script
+  error on the server or the client.
+- [x] T5 `declare event` / `state` / `export` (2026-12-13): parser
+  (`declarations`: the four forms, erased lines kept, the forms that stay
+  Lua, a bag that is no bag); workspace test
+  `declared_events_states_and_exports` (handler types, values sent checked
+  as a call's arguments, count and missing arguments with no handler in the
+  workspace, state reads, writes and `:set`, an export against its
+  declaration, `undeclared-event` in the strict profile only, a name held
+  in a local, `declaration-conflict` at both declarations, the class a
+  declaration names seen by a sender); LSP test
+  `declared_event_hover_and_definition`; `exported_locals_are_used` (an
+  `export local` was `unused-local`, found by the trial; a parameter or loop
+  variable inside an exported function still is). Superset over A-E 15,875
+  files, 0 differences; A-E default / `--strict` 0 differences. `t2gate`: A
+  and D unchanged but armPose (G7), strict profile +141, the 48 more all in
+  NativeUI's three copies, which the per-check flow budget (G4) now
+  reaches. Trial: the three trial scripts declare their net events, build
+  with no code line changed and start on esx_test with no script error; in
+  game exit-sleeping's logout wrote the sleeping row and login deleted it.
+  Injected errors, 7 of 7 found (see TLUA.md "FiveM declarations"); two
+  were missed at first and fixed at the root: a `tostring(id)` (values sent
+  became a call's arguments) and the same through `local removeEvent =
+  '...'` (event names followed through such locals). 6,000 sends, 3,000 of
+  them declared: `check` 280 ms against 225 ms without declarations.
+- [x] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
+  migration check, formatter corpus check. Done 2026-12-13. `migrate`
+  dry-run on A-E: 3,738 files, 45,388 tags inline, 14,481 kept, 182 with
+  syntax errors skipped, 0 unsafe; B-E migrated for real, `check` before
+  and after: 0 added, 0 removed in each (B 30,327, C 24,985, D 6,625, E
+  4,348 lines). The first runs found what was fixed at the root: a dotted
+  alias, several `---@generic` lines, a description on the next line, an
+  alias inside a table constructor and a twice-documented parameter in
+  `migrate`; a meta file's `---@tlua` first line (`is_meta`), inline
+  generics a comment names, and backtick hashes inside types in the
+  checker. A-E default / `--strict` after all of it: 0 differences.
+  Formatter (`corpus tlua`) on the 2,141 migrated D and E files: 1 left
+  alone, 0 ranges that break a file (10,623 ok, 77 refused); against the
+  same files as `.lua`, 4 change again only as `.tlua` (lines the types
+  make long enough for the `.lua` formatter's lazy breaks), 0 only as
+  `.lua`. It found a `.lua` bug, fixed: a range that grows up to a
+  multi-line string's first line lost that line's code (17 files). `check
+  --fix`, "Add types", "Generate interface", "Add to interface" and "Add
+  the missing members" on `.tlua` (tests `fixes_reach_tlua_files`,
+  `tlua_generates_inline_types`, `tlua_interface_quick_fixes`); LSP
+  formatting and range formatting (`tlua_documents`). Grammar: 27 samples
+  through vscode-textmate (`npm run test:grammar`). Meta files: test
+  `tlua_meta_files_stand_for_the_sources` (sources against an escrowed
+  copy with only the meta files: the same diagnostics in a server and a
+  client user and the resource's own open file, the same export types, a
+  meta file written again read again; untyped, function-valued and
+  conditional globals, a method, a table export, a computed export name, a
+  `declare event`; a `types/*.d.lua` the tool did not write is read on its
+  own), LSP test `escrowed_script_read_as_its_meta_file` (definition lands in
+  the meta file, a rename edits neither file), and the same by hand with
+  the CLI (`escrow_ignore` note, a manifest that loads `types/` refused).
+  On the final build: A-E default / `--strict` 0 differences, editor gate
+  88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
+  3d33c24 (16 lines, all theirs).
+- [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
+
 ## Open gaps
+
+None (2026-12-13).
+
+## Done notes (moved out of the open gaps, 2026-12-13)
+
+These describe finished checks and what they leave out on purpose.
+
+- Strict pass over the tgiann scripts (2026-12-13). Strict false reports
+  in `tgiann-lib` and a gap met on the way, each fixed at its root with a test:
+  a local that is only nil, tested (`if x`, `x ~= nil`, `if not x then return
+  end`), kept `nil` past the test, so `use(x)` was "nil to table" (`truthy`
+  and `NonNil` now leave no value, as they did for `false`; LuaLS gives
+  `no-unknown` there too, probed); arithmetic took a union operand as
+  unknown (`integer|number`, `integer?`; corrected the same day, see the
+  review note below);
+  `not ok or not res or res.x` after `pcall` kept the error text in `res`
+  (the `and` / `or` operand applies what the test says beyond nil under
+  `cfx.strict`); and the end of a function that falls off it was an open row
+  in the sibling pairing (it returns nothing: `local name, key = f()`, `if
+  not name then return end` leaves `key` set). Default mode: no line changes
+  on A to E (D loses 14 in `.claude`, see Design decisions). Strict: 322
+  lines go (254 `no-unknown`, 50 `param-type-mismatch`, 16 `need-check-nil`,
+  1 `cast-local-type`, 1 `undefined-field`; D counted on one source, both
+  binaries),
+  20 come: 14 `no-unknown` where a narrowed nil leaves no value (LuaLS's),
+  6 `need-check-nil` behind `tonumber` / `number|false|nil` values that were
+  unknown before (ox_lib cron `day`, rcore `baseCost`). Two other changes
+  were tried and dropped: counting a closure's writes at a read in the
+  declaring function (LuaLS does not, and a closure only made, not run,
+  gave `nil`), and a closure's own later writes.
+- Independent review of `feat/tlua` (2026-12-13), each finding reproduced,
+  fixed at its root and tested:
+  - The build left statements joinable: an erased `declare`, the module line
+    and a rewritten import (an empty one too) before a line starting with
+    `(` made one call (`print(print)('y')`, run in Lua). They end with `;`
+    now (`built_modules_keep_statements_apart`).
+  - `x += 1` was not a write: an export so changed was not live (importers
+    read a stale copy) and an importer's `count += 1` was not
+    `readonly-import`.
+  - `import ... from './Utils'` found `utils.tlua` on Windows but wrote the
+    key `Utils`, nil at run time: the case must match (as on Linux).
+  - A `'` in a resource folder broke the key string (escaped now); the module
+    line went before a BOM or `#!` line (now before the first code).
+  - `watch` built a file against the old types of one built after it (every
+    changed `.tlua` is indexed first); `build` / `migrate` entered dot folders
+    (`.claude/worktrees`), now `workspace::skipped_dir`.
+  - Arithmetic, measured against LuaLS on 126 operand mixes
+    (`arithmetic_types_as_luals_gives_them`): LuaLS reads the trimmed union,
+    so a `number` member wins (`integer|number + 1` is `number`), then an
+    `integer` one (`integer? + 1`); a literal type (`---@type 1`, `1|2`) is
+    neither, so unknown; `//` of two numbers is `integer`. The first fix
+    above took any member and literals, which LuaLS does not.
+  - The function-end row turned the sibling pairing on where it had been
+    off, and the flow did not follow it through `assert(name)`, an
+    `if not name then error() end` branch or a `while not name do name, key
+    = f() end` loop: those now narrow `key` as `if not name then return end`
+    does (`sibling_set_after_assert_error_and_a_rerun_loop`). On the probe
+    the default mode reports only the use the code leaves open (`if name
+    then ... end` then `key:len()`); LuaLS, which pairs no siblings,
+    reports all six uses. An `error()` branch now narrows the tested local
+    as LuaLS does (`if type(x) ~= 'number' then error() end`). A loop left
+    by `goto` is not such a loop (`name` may still be nil after it).
+  - A follow-up review found the module line inserted before the first code
+    took over a `---@` block above it; it now starts line 1 (after a BOM
+    and a `#!` line).
+  - The reported LSP hang (full CPU after 6-9k `.tlua` files in one
+    session) is no hang: the reviewer's 8,972-file session (one resource)
+    ran to the end on the binaries before and after this round, every
+    request answered, memory flat at 84-90 MB, and the reviewer's own
+    script finished with 0 errors. The slow requests were the server's own
+    work, measured with its CPU time beside the wall time on a set rebuilt
+    by the reviewer's recipe (9,190 files: 50 line-deletion variants of 163
+    repository sources, 1,040 prefixes of one; not the reviewer's files,
+    which were deleted). Opening a file waited 0.4-4 s on `lint_file`, and
+    timers per phase put most of it in `ext_calls` and `ext_globals`: each
+    lookup of a global walked every file of the Lua state (692 lookups
+    times 9,190 files for one open). The cost followed the files sharing
+    the state, not the session: 3 ms with 51 files, 43-91 ms in
+    `tgiann-npc-life` (678 files, the largest resource of B-E), the same
+    open repeated 300 times stayed flat. Fixed at the root: the workspace
+    keeps, per global, the files that define it or a field of it or bind a
+    class to it (`global_owners`, kept by `insert` / `forget` beside
+    `classes`), and a lookup reads only those, plus the edited file's
+    overlay; a plugin's lazy fields still get every file. The heavy opens
+    went from 1.8-2.5 s to 0.27-0.44 s; A-E at hint level, both modes, no
+    line changes; test `global_fields_follow_the_files_that_define_them`.
+    What is left per open is the file's own lint and the load order, which
+    is read again for the whole resource (25 ms of `tgiann-npc-life`'s
+    80 ms, 0.25 s at 9,190 files): kept, as no real resource comes near.
+  - A file opened in the editor under another case (`UTILS.tlua` for
+    `utils.tlua`, Windows) renamed its module, so `./utils` imports failed:
+    a file already indexed keeps the path the disk walk gave it
+    (`a_module_opened_in_another_case_keeps_its_name`).
+  - Lua 5.1 has no empty statement, so the build's `;` would not parse
+    there. That target does not exist here: the tool knows CfxLua 5.4 and
+    5.5 only (`LuaVersion`; any other `runtime.version` reads as 5.4), where
+    `;` alone is a statement, and `build` parses its own output before
+    writing it.
+  - Corpora A to E against the binary before these fixes: default mode no
+    line changes; strict only 2 `no-unknown` gone in E (`ox_inventory`, the
+    `error()` narrowing above).
+
+- G2 (fixed by 2026-12-13, test `class_with_a_parent_of_another_file`). A
+  class whose parent another file declares is checked against a basic type
+  (`---@class Mgr : OxClass` assigned to an `integer`). A parent declared
+  nowhere is `undefined-doc-class` already; the class is then left
+  unchecked against basic types, as the parent may be one.
+- G3 (fixed 2026-12-13, test `parameters_typed_by_their_context`). A doc
+  block right above a function passed as an argument types its parameters
+  (the comments are the argument list's tokens, read by `argument_tags`);
+  a declared event's handler gets `undefined-field` on its parameters in
+  `.lua` too (the field check gets the declared events in a file that names
+  one); a parameter typed by a `fun(...)` it is passed as was already
+  checked. Opening the check in more files found a fault it had in every
+  file it ran on: `local x = false` then `x and x.y` reported `y` (in D,
+  `lumilandemotes` +15 with `--strict` while the declarations reached every
+  file). The literal was widened to `boolean`, which `x and` narrows to
+  `true`; LuaLS narrows the literal away and reports nothing. Now
+  `read_type` narrows the declaration's `false` as the literal and shows
+  what is left as `boolean` (test `field_read_behind_a_false_local`, run
+  against LuaLS 3.19.2 on the same probe: `x and x.y` silent, `x.y` on a
+  `false` or a number reported, by both); hover stays `boolean` (test
+  `false_local_hover`).
+- G5 (fixed 2026-12-13, test `inline_type_names`). `x as` ending the line
+  (before the end of the file or a name or keyword) is a cast with its type
+  missing: `MISS_TYPE` at `as` (so `cfx-lua-ls build` fails there instead
+  of erasing it; test `casts`), and completion offers types; `x as` newline
+  `(y)` stays Lua, a call of `as`. Superset over A-E after it: 15,875
+  files, 0 differences.
+- G8 (fixed 2026-12-13, test `field_read_after_a_write_in_its_block`). A
+  field read takes the last write that always runs before it (a statement of
+  a block holding the read, same function) and the writes between them;
+  when those give nothing known, every write of the file, as LuaLS reads
+  a field (`integer|unknown`, LuaLS case common 336).
+- G9 (fixed 2026-12-13, test `inject_field_on_a_returned_shape`). A shape
+  any doc gives (a `---@return` read through `pcall` and `ipairs`, this
+  file's or another's) takes no new field; a constructor is a `table` and
+  takes any. A-E after G2-G9: +2 in A and +6 in B, all `inject-field` on
+  shapes a `---@type` or `---@return` gives, each read: fields the code
+  adds and the doc lacks (`prompt_prison_escape` `cleanupTimer`,
+  `unscrewed`, `lastUnscrewedCount`; prp-bridge `ptfxAsset`, `ptfx`, the
+  same file in A and B); C, D, E and every `--strict` run but those 0.
+  LuaLS 3.19.2 on the G9 probe gives the same `inject-field` at the same
+  place. `check` of A: 8.52 / 8.00 s for 4c84765, 8.54 / 8.44 s after.
+  Editor gate on A, the two builds run in turn on a machine with other
+  work: 4c84765 87.8, 91.3, 91.6, 92.3, 95.8, 99.9 ms; after 86.4, 88.6,
+  90.0, 94.6, 99.1, 100.3, 103.8, 108.8, 111.4 ms (0 bad in every run).
+  The gate's highest median swings by 20 ms on this machine. The same
+  slowest positions timed call by call inside the gate's own warm loop
+  (completion, hover, signature, definition, medians summed over the six
+  positions both builds ranked slowest): 516.6 ms before, 513.7 ms after,
+  and `at_probe` on all of A at four of them shows no difference either.
+  Final, after the last change, the two builds in turn under the same load
+  (the game client open): 4c84765 102.3, 90.1, 94.3 ms; after 90.7, 89.5,
+  90.9 ms, 0 bad. `migrate` on fresh copies of D and E after it: `check`
+  before and after the same in each file (codes per file, lines move with
+  the docs: D 1,588, E 1,962 warnings), 0 unsafe; formatter on the 2,141
+  migrated files: 1 left alone, ranges 10,623 ok, 77 refused, 0 break the
+  file, as at T6.
+  A-E after the last change, against 4c84765's: A +2, B +6 (the
+  `inject-field` lines above), D `--strict` +2, all else 0. The two in D are
+  `no-unknown` on `local options = x` in `lumilandemotes`, inside `if x and
+  x.ExitEmote`, where `x` is `local x = false` given an untyped value in
+  another function: its type is not known, which the check now says
+  instead of the `boolean` it assumed before.
+- G6 (fixed 2026-12-13). `token_at` gives a token at every offset, next to
+  an empty node too (test `a_token_at_every_offset`); rowan's `prev_token` /
+  `next_token` stop at an empty node (`function f(): end`, `else end`), so
+  `cfx_lua_syntax::prev_token` / `next_token` step over it and every caller
+  uses them; `doc_complete::inline_type` no longer walks back by offset.
+  Rowan's `first_token` / `last_token` also stop at an empty first or last
+  child: measured over D and its migrated copy, in files without syntax
+  errors that is only an `else` / `elseif` clause's last token and a file's
+  first token when it starts with comments, which no caller asks for;
+  `cfx_lua_syntax::first_token` / `last_token` give them when needed.
+
+- G4 (fixed 2026-12-13). In a large file `undefined-field` stopped where the
+  flow budget ran out (`FLOW_BUDGET`, shared by the file's field reads): a
+  typo on a documented class at the end of `ox_inventory`
+  `modules/inventory/server.lua` (2,764 lines) was not reported. Now each
+  read and each check has its own budget (the lint walk gives each node a
+  fresh one, the whole-file checks each item), with a total of 4,000,000
+  statements a file (`FLOW_TOTAL`, for obfuscated one-line files); a type
+  worked out while a budget ran out is not cached, and a check whose budget
+  ran out reports nothing (no answer from a half-followed flow) and the
+  file gets one `flow-budget` notice there. The probe's end typo is
+  reported. With the per-file budget 14 files of A-E ran out (A 2, B 3, C 4
+  obfuscated, D 5: NativeUI x3, `tabSettings.lua`, `game.lua`); with this
+  change none does, default or `--strict` (`flow-budget` at `--level
+  information`: 0 in each corpus), and the notice is tested on a read that
+  walks back over 25,000 statements.
+  Corpora A-E: default unchanged; under `cfx.strict` D +72 (NativeUI x3,
+  24 each: `tonumber(...)` and `math.round` results used where nil fails,
+  as everywhere else under strict) and A +3 (not read). `check` time
+  (alternating with the build before, x3): A 8.3 s both, D 21.7 → 22.1 s,
+  C 3.8 → 4.0 s; hot editor gate alternating with the build before, with
+  the FiveM client running: 108.4 / 105.2 ms before, 103.2 / 93.3 ms after.
+
+- G7 (fixed 2026-12-13). `inject-field` on a value of another file's class
+  (`---@param c Conv` then `c.noGain = true`) gave nothing. Every class is
+  now checked where it is written through, as LuaLS does; a field counts as
+  defined when the class declares it or a file of the resource (or of one it
+  names) writes it on the class's own table: a `---@class` local, or a global
+  path such as `Framework.Player` (`field_written_on_a_class_global_elsewhere_is_no_injection`).
+  On the corpora, per resource against LuaLS with the resources it names:
+  every new line of B and E, and of D's `tgiann-npc-life`, `tgiann-event` and
+  `tgiann-motel`, is one LuaLS gives. D's `tgiann-phone-apps` adds 38 that
+  LuaLS cannot give: the values come from `exports['tgiann-phone-lib']`,
+  which only we type (as with the export calls of 2026-12-08). Found on the
+  way and fixed: a `---@overload fun(self: C, ...)` of a `function C:m()`
+  in another file was dropped for `obj:m(...)` (its `self` was not taken
+  by the receiver, `method_overload_of_another_file_takes_the_receiver_as_self`);
+  `need-check-nil` on `x.f = v` (LuaLS checks reads and calls only; still
+  checked under `cfx.strict`); `need-check-nil` skipped the second of
+  `local r, l = f(), g()` after a test of the first (the sibling rule is for
+  locals one call gives values to; `tgiann-hold-hands` `armPose.lua:54:32`,
+  `need_check_nil_on_each_local_of_a_list`). Corpus A's sources are not read
+  (owner rule), so its lines are checked from our output alone (2026-12-13):
+  its 15 default `inject-field` lines are 2 of `prp-bridge` (the same
+  lines in B, read there), 12 `VehicleProperties` fields in `qbx_core`'s
+  bridge, a class of ox_lib (read in D) that declares none of them, and 1
+  `steam` on Qbox's `PlayerEntity`, whose class is not read. Both are the
+  same rule, a field set on a reference to a declared class, which a probe
+  built from the message gives in LuaLS too, column for column. 13 of A's
+  57 `inject-field` / `need-check-nil` lines have the same file, code and
+  message in B to E; 88 of `prp-horde`'s 97 strict lines are
+  `fivem/backtick-hash`, which the text proves. Six `need-check-nil` lines
+  are in two of our own scripts (`tgiann-ambulance` `condom` and `teeth`,
+  `tgiann-npc-core` `queue`) whose only copy of those files is in A: B and
+  C hold `tgiann-ambulance` without them, D and E neither script. With the
+  owner's leave (2026-12-13) they were read in A. None is a bug at run
+  time, and none is a fault of the tool: each value is nullable by its
+  type and safe only through something types cannot carry. `finish` and
+  `consume` read a player that `validate` proved in the same tick (nothing
+  between them yields); `seen[mSrc] = true` is guarded through `xMember`,
+  set only when `mSrc` is (LuaLS reports the same column, probed); two
+  strict lines in `killWave` index `GetNpc(...)` of an index built once
+  from the config. The scripts now state those facts (the failure return
+  of `CondomInstantSurgery`, the existing failure path, `not mSrc`, `npc and
+  npc.coords`), with no
+  change where the code runs; both give no `need-check-nil` in either
+  mode. The rest stand on the rules the per-resource
+  LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
+  no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
+  gives `key`, `kind`, `qty`, `ref`), which any write of the same name
+  anywhere used to hide; two strict `nil` to `ItemInfo` lines went, both
+  after `info and` (false before). One LuaLS line of D's per-resource runs is
+  right to miss: `tgiann-event`'s `constructor`, which ox_lib's `OxClass`
+  declares (LuaLS ran without ox_lib there); `org.circles` is G9.
+
+- G1 (fixed 2026-12-13). A global another file sets to `Class:new()` stayed
+  untyped (`vehicleState` of `tgiann-siren-control`): the index did not tell
+  `obj:m()` from `obj.m()`. A method call is now `Ref::Method`, and a
+  documented method on the object's table or class (parents included) that
+  returns the type its first parameter takes (ox_lib's `---@generic T`,
+  `---@param class T`, `---@return T`) gives the object. Test
+  `method_call_global_takes_the_class_new_gives`; the trial's `lightbar.tlua`
+  callback takes `fun(veh: number, value: any)` from it.
 
 - Translation keys: `ox/missing-locale` (ox_lib JSON), `esx/missing-locale`
   (`Locales['en'] = {...}` and `locales/*.lua` files that return a table),
@@ -888,6 +1378,14 @@ error ("invalid UTF-8 code").
   for every asset position. Five corpora: 0 new findings, same check time.
 
 ## Design decisions
+
+- **Dot folders are not scanned** (2026-12-13). `.git`, `.vscode`, `.claude`
+  and every other folder whose name starts with a dot hold tools, not
+  resources: `walk`, `stamp` and the `.tlua` meta scan skip them
+  (`workspace::skipped_dir`). LuaLS reads them unless the root's
+  `.gitignore` names them; its `useGitIgnore` is not ported on purpose,
+  since the `[tgiann]` repository's `.gitignore` names `[tgiann-lib]`,
+  which would untype every script.
 
 - **Lua 5.4 / CfxLua only.** The CfxLua syntax is taken from
   `ref/cfxlua/lparser.c` and the defines FiveM builds with (`code/vendor/lua.lua`
