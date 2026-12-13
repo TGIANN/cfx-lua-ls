@@ -822,7 +822,7 @@ error ("invalid UTF-8 code").
       parameter typed, and the editor gate stays under 100 ms (88.9 ms).
       Plain `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and
       9.8 s after on a busy machine; measured again on a quiet one
-      (2026-12-13, esx_test `[tgiann]`, 3,779 files, `--all-files --level
+      (2026-12-13, a test server's `[tgiann]`, 3,779 files, `--all-files --level
       warning`, 5 alternating runs, medians): 9.70 s before T2 (30cdc06),
       10.14 s after (f130c1e, +4.5 %), 8.74 s on 1.18.0 (0faebef).
     - Trials: `tgiann-exit-sleeping` and `tgiann-siren-control` too
@@ -1023,7 +1023,7 @@ Everything left, in order; each line is done only with the check it names.
   resources the checked manifests import or depend on and the paths do not
   hold, from the nearest folder named `resources`, as library: their types
   count, their files are not checked. Test `single_resource_reads_its_imports`
-  (without the library the callback is `implicit-any`). esx_test `[tgiann]`:
+  (without the library the callback is `implicit-any`). A test server's `[tgiann]`:
   670 findings → 78; the 50 a whole-server check gives for those files are
   all among them, the other 28 (`fivem/unknown-export`) were there before;
   12.80 s against 8.74 s, the time of a whole-server check (12.5 s).
