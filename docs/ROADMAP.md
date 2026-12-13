@@ -1091,7 +1091,7 @@ These describe finished checks and what they leave out on purpose.
     lookup of a global walked every file of the Lua state (692 lookups
     times 9,190 files for one open). The cost followed the files sharing
     the state, not the session: 3 ms with 51 files, 43-91 ms in
-    `tgiann-npc-life` (678 files, the largest resource of A-E), the same
+    `tgiann-npc-life` (678 files, the largest resource of B-E), the same
     open repeated 300 times stayed flat. Fixed at the root: the workspace
     keeps, per global, the files that define it or a field of it or bind a
     class to it (`global_owners`, kept by `insert` / `forget` beside
