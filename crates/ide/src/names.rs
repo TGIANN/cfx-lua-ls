@@ -430,6 +430,14 @@ impl Walk<'_> {
     }
 }
 
+/// A `.tlua` module's export: a local or local function its own `export`
+/// statement declares (`export local x`, `export function f`), not a name
+/// declared inside it.
+pub(crate) fn exported(root: &SyntaxNode, decl: &Decl) -> bool {
+    matches!(decl.kind, DeclKind::Local | DeclKind::LocalFunction)
+        && root.covering_element(decl.owner).into_node().is_some_and(|s| s.text_range() == decl.owner && child_token(&s, EXPORT_KW).is_some())
+}
+
 fn child_token(n: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
     n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == kind)
 }

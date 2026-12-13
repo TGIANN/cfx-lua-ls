@@ -185,6 +185,9 @@ pub struct Declared {
     /// `declare export 'res'.name(a: T): R`: the resource, the name, the
     /// signature.
     pub exports: Vec<(String, String, crate::luacats::FunType)>,
+    /// What is declared twice with different types, as `tlua::declare_key`
+    /// names it (`event shop:buy`): left out of the lists above.
+    pub conflicts: Vec<String>,
 }
 
 impl Declared {

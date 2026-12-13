@@ -1444,6 +1444,9 @@ impl Workspace {
                 }
             }
         }
+        out.conflicts = events_off.iter().map(|n| format!("event {n}")).collect();
+        out.conflicts.extend(states_off.iter().map(|(b, n)| format!("state {b}.{n}")));
+        out.conflicts.extend(exports_off.iter().map(|(r, n)| format!("export {r}.{n}")));
         out.events.retain(|(n, ..)| !events_off.contains(n));
         out.states.retain(|(b, n, _)| !states_off.iter().any(|(ob, o)| ob == b && o == n));
         out.exports.retain(|(r, n, _)| !exports_off.iter().any(|(or, o)| or == r && o == n));
@@ -1974,7 +1977,18 @@ pub fn lint_file(
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
         globals.extend(ws.ext_global_fields(path, &overlay, &reads));
     }
-    let classes = ws.visible_classes(path, text, &aliases, &calls, &globals);
+    let declared = ws.declared(path, &overlay);
+    // The classes the declarations name (`declare event 'x'(item: Item)`),
+    // which a file sending or handling the event need not name.
+    let classes = if declared.is_empty() {
+        ws.visible_classes(path, text, &aliases, &calls, &globals)
+    } else {
+        let mut named = globals.clone();
+        named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+        named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
+        named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+        ws.visible_classes(path, text, &aliases, &calls, &named)
+    };
     // `.tlua` modules: the imported locals' types, and the problems of the
     // file's imports and exports.
     let tlua_imports = if parse.is_tlua() { crate::tlua_modules::imports(parse, names) } else { Vec::new() };
@@ -2012,7 +2026,6 @@ pub fn lint_file(
             module_problems.push((TextRange::empty(0.into()), "too-many-locals", format!("The main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`.")));
         }
     }
-    let declared = ws.declared(path, &overlay);
     let ctx = Context {
         side: info.side,
         game: info.game,
@@ -2195,7 +2208,7 @@ mod tests {
         write(
             &root,
             "phone/server.tlua",
-            "local p = exports['shop']:getPrice(5)\nlocal g: string = Player(1).state.job.grade\nPlayer(1).state.job = 5\nTriggerClientEvent('shop:bye', -1)\nTriggerEvent('esx:playerLoaded')\nAddEventHandler('playerDropped', function() end)\nprint(p, g)\n",
+            "local p = exports['shop']:getPrice(5)\nlocal g: string = Player(1).state.job.grade\nPlayer(1).state.job = 5\nTriggerClientEvent('shop:bye', -1)\nTriggerEvent('esx:playerLoaded')\nAddEventHandler('playerDropped', function() end)\nprint(p, g)\nlocal buy = 'shop:buy'\nTriggerEvent(buy, 'apple', 'x')\nlocal bye = 'shop:byee'\nTriggerEvent(bye)\n",
         );
         let codes = ["assign-type-mismatch", "param-type-mismatch", "fivem/event-argument-count", "fivem/event-argument-type", "fivem/event-missing-arguments", "undeclared-event", "implicit-any"];
         let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
@@ -2221,9 +2234,27 @@ mod tests {
                 at(1, "param-type-mismatch", "5"),
                 at(2, "assign-type-mismatch", "g: string"),
                 at(3, "assign-type-mismatch", "Player(1).state.job"),
-                at(4, "undeclared-event", "'shop:bye'")
+                at(4, "undeclared-event", "'shop:bye'"),
+                // A name in a local given one string and never written again.
+                at(9, "param-type-mismatch", "'x'"),
+                at(11, "undeclared-event", "bye")
             ]
         );
+        // A name declared twice with different types: an error at both, and
+        // neither is used (the trigger is checked as undeclared, not as
+        // `undeclared-event`).
+        write(&root, "other/fxmanifest.lua", "shared_script 'decl.lua'\n");
+        write(&root, "other/decl.tlua", "declare event 'shop:open'(x: integer)\ndeclare event 'shop:buy'(item: string, amount: integer)\n");
+        write(&root, "phone/server.tlua", "TriggerEvent('shop:open', 'a')\nTriggerEvent('shop:buy', 'apple', 'x')\n");
+        let conflict = ["declaration-conflict", "undeclared-event", "param-type-mismatch"];
+        assert_eq!(coded(&root, "other/decl.tlua", &conflict), [at(1, "declaration-conflict", "'shop:open'")]);
+        assert_eq!(coded(&root, "shop/decl.tlua", &conflict), [at(2, "declaration-conflict", "'shop:open'")]);
+        assert_eq!(coded(&root, "phone/server.tlua", &conflict), [at(2, "param-type-mismatch", "'x'")]);
+        std::fs::remove_dir_all(root.join("other")).unwrap();
+        // A class a declaration names is seen by a sender that never names it.
+        write(&root, "shop/gift.tlua", "interface Gift { id: integer, name: string }\ndeclare event 'shop:gift'(g: Gift)\n");
+        write(&root, "phone/client.lua", "TriggerServerEvent('shop:gift', { id = 1 })\n");
+        assert_eq!(coded(&root, "phone/client.lua", &["missing-fields"]), [at(1, "missing-fields", "{ id = 1 }")]);
         // `undeclared-event` is the strict profile's: not in `.lua`, not with
         // `nostrict`.
         write(&root, "phone/server.tlua", "---@tlua nostrict\nTriggerClientEvent('shop:bye', -1)\n");

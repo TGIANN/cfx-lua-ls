@@ -143,6 +143,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push("need-check-nil", n.text_range(), "Need check nil.".to_string());
             }
         }
+        DECLARE_STAT if !l.ctx.declared.conflicts.is_empty() => {
+            if let Some((key, range)) = crate::tlua::declare_key(n).filter(|(k, _)| l.ctx.declared.conflicts.contains(k)) {
+                l.push("declaration-conflict", range, format!("`{key}` is declared again elsewhere with another type: neither declaration is used."));
+            }
+        }
         _ => {}
     }
 }
@@ -160,12 +165,13 @@ fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
     {
         return;
     }
-    let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).filter(|a| a.kind() == LITERAL_EXPR) else { return };
-    let Some(name) = crate::util::unquote(l.src(arg.text_range()).trim()).map(str::to_string) else { return };
+    let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return };
+    let Some(name) = crate::consts::fixed_string(&l.root, l.names, l.text, &arg) else { return };
     let Some((ns, _)) = name.split_once(':') else { return };
     let prefix = format!("{ns}:");
     let declared: Vec<&str> = l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
-    if declared.is_empty() || declared.contains(&name.as_str()) {
+    // A name declared twice is reported there (`declaration-conflict`).
+    if declared.is_empty() || declared.contains(&name.as_str()) || l.ctx.declared.conflicts.contains(&format!("event {name}")) {
         return;
     }
     let hint = crate::assets::closest(&name, declared.iter().copied()).map(|c| format!(" Did you mean `{c}`?")).unwrap_or_default();
@@ -516,7 +522,8 @@ pub(super) fn unused_functions(l: &mut Linter) {
     for (i, f) in funcs.iter().enumerate() {
         by_decl.entry(f.2).or_default().push(i);
     }
-    let mut roots = vec![false; funcs.len()];
+    // `.tlua` `export function f`: its importers call it.
+    let mut roots: Vec<bool> = funcs.iter().map(|f| l.tlua && crate::names::exported(&root, &n.decls[f.2])).collect();
     let mut links: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
     for r in &n.refs {
         let Target::Decl(d) = r.target else { continue };

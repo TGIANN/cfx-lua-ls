@@ -959,17 +959,23 @@ Everything left, in order; each line is done only with the check it names.
   `declared_events_states_and_exports` (handler types, values sent checked
   as a call's arguments, count and missing arguments with no handler in the
   workspace, state reads, writes and `:set`, an export against its
-  declaration, `undeclared-event` in the strict profile only); LSP test
+  declaration, `undeclared-event` in the strict profile only, a name held
+  in a local, `declaration-conflict` at both declarations, the class a
+  declaration names seen by a sender); LSP test
   `declared_event_hover_and_definition`; `exported_locals_are_used` (an
-  `export local` was `unused-local`, found by the trial). Superset over A-E
-  15,875 files, 0 differences; A-E default / `--strict` 0 differences.
-  `t2gate`: A and D unchanged but armPose (G7), strict profile +141, the
-  48 more all in NativeUI's three copies, which the per-check flow budget
-  (G4) now reaches. Trial: `tgiann-exit-sleeping` declares its 7 net
-  events; built, run on esx_test (logout wrote the sleeping row, login
-  deleted it, no script error either side); 4 of 4 injected errors found
-  (a string for `integer`, a `tostring(id)`, a missing argument, a misspelt
-  name), the `tostring` one after values sent became call arguments.
+  `export local` was `unused-local`, found by the trial; a parameter or loop
+  variable inside an exported function still is). Superset over A-E 15,875
+  files, 0 differences; A-E default / `--strict` 0 differences. `t2gate`: A
+  and D unchanged but armPose (G7), strict profile +141, the 48 more all in
+  NativeUI's three copies, which the per-check flow budget (G4) now
+  reaches. Trial: the three trial scripts declare their net events, build
+  with no code line changed and start on esx_test with no script error; in
+  game exit-sleeping's logout wrote the sleeping row and login deleted it.
+  Injected errors, 7 of 7 found (see TLUA.md "FiveM declarations"); two
+  were missed at first and fixed at the root: a `tostring(id)` (values sent
+  became a call's arguments) and the same through `local removeEvent =
+  '...'` (event names followed through such locals). 6,000 sends, 3,000 of
+  them declared: `check` 280 ms against 225 ms without declarations.
 - [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
   migration check, formatter corpus check.
 - [ ] Open gaps G2, G3, G5, G6, G8, G9 below, each with its probe.
@@ -991,7 +997,8 @@ Everything left, in order; each line is done only with the check it names.
   not have it (a function's own annotations type it); `.lua` keeps it, to be
   fixed at the end. The table field case binds the parameters' types since
   T3 (`field_param_doc_wins_over_the_class`); the call argument case is
-  open.
+  open. The same for a handler typed by `declare event` (`function(item)
+  print(item.nope) end` with `item: Item`), found in T5.
 
 - G5. `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
   a line parses `as` as a name, so no type names are offered until one is

@@ -115,6 +115,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("typed-after-untyped", Some(Severity::Error)),
     ("flow-budget", Some(Severity::Information)),
     ("undeclared-event", Some(Severity::Error)),
+    ("declaration-conflict", Some(Severity::Error)),
     ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
@@ -505,7 +506,7 @@ impl Default for Context<'_> {
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
-        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new() };
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,

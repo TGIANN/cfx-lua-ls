@@ -423,10 +423,15 @@ declare export 'tgiann-shop'.getPrice(item: string): number
   `LocalPlayer.state`), `entity` (`Entity(e).state`) or `global`
   (`GlobalState`); another bag name is a syntax error.
 - **Where they are seen.** In every file of the workspace, `.lua` too: a
-  declaration is a doc, as a `---@class` of another file is. A name declared
-  twice with different types is dropped (neither is used) rather than one
-  picked by load order.
+  declaration is a doc, as a `---@class` of another file is, and so are the
+  classes it names (a sender of `declare event 'x'(item: Item)` need not
+  name `Item` for `missing-fields`). A name declared twice with different
+  types is an error at each declaration (`declaration-conflict`) and
+  neither is used, rather than one picked by load order.
 - **Events.**
+  - The name is a string literal or a local given one and never assigned
+    again (`local addEvent = 'shop:add'`, then `TriggerClientEvent(addEvent,
+    -1, data)`).
   - The handler of `RegisterNetEvent` / `AddEventHandler` /
     `RegisterServerEvent` takes its parameter types from the declaration,
     so it needs no annotation (no `implicit-any`).
@@ -442,7 +447,8 @@ declare export 'tgiann-shop'.getPrice(item: string): number
     declarations but is not one of them is an error (`undeclared-event`,
     with the closest declared name): `'shop:byu'` when `shop:` events are
     declared. A namespace with no declarations is left alone, so framework
-    events (`esx:playerLoaded`) need none.
+    events (`esx:playerLoaded`) need none. A name declared twice is left to
+    `declaration-conflict`.
   - Hover on an event name shows its declaration; go to definition goes to
     it first.
 - **States.** A read (`Player(src).state.job`, `GlobalState.weather`) has the
@@ -455,17 +461,23 @@ declare export 'tgiann-shop'.getPrice(item: string): number
   workspace finds. `fivem/unknown-export` is unchanged: when the resource is
   in the workspace and has no such export the call really fails at run time,
   declared or not.
-- **Not covered.** A library's callbacks (`exports.ox_target:addLocalEntity`
+- **Not covered.** A field of a handler's parameter typed only by the
+  declaration (`function(item) print(item.nope) end`) is not checked against
+  its interface: the open gap G3 (a parameter typed from its context). A
+  library's callbacks (`exports.ox_target:addLocalEntity`
   options' `canInteract` / `onSelect`, `lib.addCommand`) are not events: their
   parameters are typed by the library's docs or by hand. Net event
   parameters a handler annotates itself keep its own types.
-- **Trial (2026-12-13).** `tgiann-exit-sleeping` declares its 7 net events
-  in `shared/type.tlua`; the resource builds to the same `.lua` but the 7
-  erased lines, starts on esx_test, and a logout and login in game wrote
-  and deleted the sleeping row with no script error on either side. Four
-  errors injected in a copy (a string for `integer` from the client, a
-  `tostring(id)` from the server, a missing argument, a misspelt name) are
-  all found.
+- **Trial (2026-12-13).** The three trial scripts declare their net
+  events (`tgiann-exit-sleeping` 7, `tgiann-ped-scale` 1,
+  `tgiann-siren-control` 1); each builds to the same `.lua` but the erased
+  lines (no code line added) and starts on esx_test with no script error;
+  in game, a logout and login wrote and deleted exit-sleeping's row. Errors
+  injected in copies, all found: a string for `integer` from the client, a
+  `tostring(id)` sent through the local holding the event name, a
+  misspelt name in that local, a missing argument, a misspelt literal name
+  (exit-sleeping); `'danger'` for the notify type (ped-scale); a table for
+  the state value (siren-control).
 
 ## Modules (phase T4)
 

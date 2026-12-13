@@ -48,11 +48,7 @@ pub(super) fn names(l: &mut Linter) {
             continue;
         }
         // `.tlua` `export local x` / `export function f`: the importers use it.
-        if l.tlua
-            && l.root.covering_element(decl.range).ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT | FUNCTION_STAT)).is_some_and(|s| {
-                s.children_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia()).is_some_and(|t| t.kind() == EXPORT_KW)
-            })
-        {
+        if l.tlua && crate::names::exported(&l.root, decl) {
             continue;
         }
         // A `---@meta` file declares signatures with empty bodies.

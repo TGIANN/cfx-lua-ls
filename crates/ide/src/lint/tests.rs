@@ -2406,9 +2406,12 @@ local h = {
 #[test]
 fn exported_locals_are_used() {
     // An export is for the importers: not unused in its own module.
-    let src = "export local Db = {}\nfunction Db.save() end\nexport function double(n: integer): integer return n * 2 end\nlocal kept = {}\nfunction kept.f() end\n";
+    // Only the names the `export` statement declares: a parameter or loop
+    // variable inside an exported function is still unused.
+    let src = "export local Db = {}\nfunction Db.save() end\nexport function double(n: integer): integer return n * 2 end\nlocal kept = {}\nfunction kept.f() end\nexport function g(unused: integer) for i = 1, 2 do print(1) end end\nexport local h = function(b: integer) end\n";
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
-    assert_eq!(codes_of(&f, "unused-local"), ["kept", "kept"], "{f:?}");
+    assert_eq!(codes_of(&f, "unused-local"), ["kept", "kept", "unused", "i", "b"], "{f:?}");
+    assert!(codes_of(&f, "unused-function").is_empty(), "{f:?}");
 }
 
 #[test]

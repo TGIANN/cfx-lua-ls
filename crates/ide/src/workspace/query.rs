@@ -2356,6 +2356,7 @@ impl Workspace {
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
         // The file's types, for a name sent with an event: built on first use.
         let event_types = std::cell::OnceCell::new();
+        let declared = std::cell::OnceCell::new();
         // Functions called here that send the NUI page a message, by callee text.
         let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
         let mut translations: Option<Option<usize>> = None;
@@ -2451,7 +2452,7 @@ impl Workspace {
                     if let Some((range, message)) = self.unknown_event_lint(text, names, &n, overlay, &mut handled_events) {
                         push("fivem/unknown-event", range, message, None);
                     }
-                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, config, path) {
+                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, &declared, config, path) {
                         push(code, range, message, None);
                     }
                     if let Some((code, range, message)) = self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
@@ -3485,6 +3486,7 @@ impl Workspace {
         call: &cfx_lua_syntax::SyntaxNode,
         overlay: &api::FileApi,
         types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        declared: &std::cell::OnceCell<api::Declared>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
     ) -> Option<(&'static str, crate::TextRange, String)> {
@@ -3530,10 +3532,16 @@ impl Workspace {
                 _ => return None,
             }
         }
-        let first = values.first().filter(|f| f.kind() == LITERAL_EXPR)?;
-        let shown = crate::util::unquote(text[first.text_range()].trim())?;
-        // `declare event 'x'(a: T)`: the declaration is what the handlers take.
-        let declared = if callback.is_none() { self.declared(path, overlay).events.into_iter().find(|(n, ..)| n == shown).map(|(_, f, _)| f) } else { None };
+        // `declare event 'x'(a: T)`: the declaration is what the handlers
+        // take; its name may be in a local (`local addEvent = 'res:add'`).
+        let first = values.first()?;
+        let named = || crate::consts::fixed_string(&call.ancestors().last()?, names, text, first);
+        let declared_name = callback.is_none().then(named).flatten().filter(|n| declared.get_or_init(|| self.declared(path, overlay)).events.iter().any(|(d, ..)| d == n));
+        let shown: &str = match &declared_name {
+            Some(n) => n,
+            None => crate::util::unquote(text[first.text_range()].trim()).filter(|_| first.kind() == LITERAL_EXPR)?,
+        };
+        let declared = declared_name.as_ref().and_then(|n| declared.get()?.events.iter().find(|(d, ..)| d == n)).map(|(_, f, _)| f.clone());
         let mut found: Option<(usize, usize)> = None;
         // Each handler's `---@param` types from what is sent on (None: a handler
         // that is no documented function of the file).

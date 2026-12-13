@@ -348,6 +348,21 @@ pub(crate) fn generic_names(root: &SyntaxNode) -> Vec<String> {
 /// The `type` aliases of a file: name, generics and type.
 /// The file's `declare` statements; a malformed one (`declare state x.k`
 /// without a type) is left out.
+/// What a `declare` statement declares, as `Declared::conflicts` names it
+/// (`event shop:buy`, `state player.job`, `export res.name`), and the range
+/// of its name.
+pub(crate) fn declare_key(n: &SyntaxNode) -> Option<(String, crate::TextRange)> {
+    let toks: Vec<SyntaxToken> = tokens(n).collect();
+    let string = |i: usize| toks.get(i).filter(|t| t.kind() == STRING).and_then(|t| crate::util::unquote(t.text()));
+    let span = |a: usize, b: usize| Some(crate::TextRange::new(toks.get(a)?.text_range().start(), toks.get(b)?.text_range().end()));
+    match toks.get(1).map(|t| t.kind())? {
+        EVENT_KW => Some((format!("event {}", string(2)?), span(2, 2)?)),
+        STATE_KW => Some((format!("state {}.{}", toks.get(2)?.text(), toks.get(4)?.text()), span(2, 4)?)),
+        EXPORT_KW => Some((format!("export {}.{}", string(2)?, toks.get(4)?.text()), span(2, 4)?)),
+        _ => None,
+    }
+}
+
 pub(crate) fn declarations(root: &SyntaxNode) -> crate::api::Declared {
     let mut out = crate::api::Declared::default();
     for n in root.descendants().filter(|n| n.kind() == DECLARE_STAT) {

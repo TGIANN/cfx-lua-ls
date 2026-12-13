@@ -8113,8 +8113,8 @@ impl<'a> Infer<'a> {
         {
             return None;
         }
-        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|a| a.kind() == LITERAL_EXPR)?;
-        self.decl_events.get(crate::util::unquote(self.text[name.text_range()].trim())?)
+        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
+        self.decl_events.get(&crate::consts::fixed_string(&self.root, self.names, self.text, &name)?)
     }
 
     /// A `TriggerServerEvent` / `TriggerClientEvent` of a `declare event`
@@ -8134,8 +8134,8 @@ impl<'a> Infer<'a> {
         if matches!(self.ref_at(callee.first_token()?.text_range()).map(|r| r.target), Some(Target::Decl(_))) {
             return None;
         }
-        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|a| a.kind() == LITERAL_EXPR)?;
-        Some((self.decl_events.get(crate::util::unquote(self.text[name.text_range()].trim())?)?, skip))
+        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
+        Some((self.decl_events.get(&crate::consts::fixed_string(&self.root, self.names, self.text, &name)?)?, skip))
     }
 
     /// The parameter type the `i`-th argument of a `declared_send` takes.
