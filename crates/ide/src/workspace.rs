@@ -3374,7 +3374,7 @@ Fields.number('z')
     fn typed_globals_are_closed_and_checked_in_every_file() {
         let root = std::env::temp_dir().join(format!("cfx-ws-typedglobals-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'c.lua' }\nclient_scripts { 'b.lua', 'd.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'c.lua', 'e.lua' }\nclient_scripts { 'b.lua', 'd.lua' }\n");
         // An interface given to a global by a `---@type` or by a cast: its
         // fields are checked and it takes no new one, in its file and others.
         let a = "interface Rec { id: integer }\ninterface State {\n    records: table<integer, Rec>,\n    count: integer,\n}\n---@type State\nTyped = { records = {}, count = 0 }\nCast = { records = {}, count = 0 } as State\nTyped.extra0 = 1\nCast.extra1 = 1\n";
@@ -3387,6 +3387,10 @@ Fields.number('z')
         write(&root, "app/c.lua", c);
         let d = "---@type integer\nlocal d1 = G.s\n---@type boolean\nlocal d2 = G.r\n---@type string\nlocal d3 = G.r[1]\nif Cfg.mode == 'x' then print(d1, d2, d3) end\n";
         write(&root, "app/d.lua", d);
+        // A file that sets the global itself, untyped: its writes there see a
+        // `table` and inject nothing (LuaLS), the other files' writes still do.
+        let e = "Typed = {}\nTyped.own = 1\n";
+        write(&root, "app/e.lua", e);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let config = LintConfig::default();
         let found = |file: &str, text: &str| -> Vec<(String, String)> {
@@ -3413,6 +3417,7 @@ Fields.number('z')
                 pair("undefined-field", "recrods"),
             ]
         );
+        assert!(found("e.lua", e).is_empty());
         assert_eq!(found("d.lua", d), [pair("assign-type-mismatch", "d1"), pair("assign-type-mismatch", "d2"), pair("assign-type-mismatch", "d3")]);
         std::fs::remove_dir_all(&root).unwrap();
     }

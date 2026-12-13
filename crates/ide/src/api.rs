@@ -847,14 +847,21 @@ impl Builder<'_> {
         i
     }
 
+    /// A defined value: the type a cast gives it (`G = {...} as T`, as a
+    /// `---@type` above it), else what it is.
+    fn cast_value(&mut self, e: &SyntaxNode) -> Ref {
+        match cast_type(e) {
+            Some(t) => Ref::Doc(t),
+            None => self.reference(e, 0),
+        }
+    }
+
     fn reference(&mut self, e: &SyntaxNode, depth: usize) -> Ref {
         if depth > MAX_DEPTH {
             return Ref::Unknown;
         }
-        if let Some(t) = cast_type(e) {
-            return Ref::Doc(t);
-        }
         match e.kind() {
+            // `v as T`: what `v` is (a definition takes the cast, `cast_value`).
             CAST_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
@@ -917,11 +924,13 @@ impl Builder<'_> {
                         }
                         _ => continue,
                     };
-                    let cast = value.as_ref().and_then(cast_type).is_some();
-                    let value = match value {
-                        Some(v) if !(data && v.kind() == TABLE_EXPR) => self.reference(&v, depth + 1),
+                    let cast = value.as_ref().and_then(cast_type);
+                    let value = match (value, cast.clone()) {
+                        (_, Some(t)) => Ref::Doc(t),
+                        (Some(v), None) if !(data && v.kind() == TABLE_EXPR) => self.reference(&v, depth + 1),
                         _ => Ref::Unknown,
                     };
+                    let cast = cast.is_some();
                     let mut doc = leading_doc(self.text, field.text_range());
                     // `a = {}, ---@type T`: the type after it on its line.
                     if let Some(t) = crate::util::trailing_type_comment(&field) {
@@ -1113,7 +1122,7 @@ impl Builder<'_> {
                 let tags = self.stat_tags(n);
                 for (i, t) in names.iter().enumerate() {
                     let Some(owner) = self.owner_of(t) else { continue };
-                    let mut value = values.get(i).map(|v| self.reference(v, 0)).unwrap_or(Ref::Unknown);
+                    let mut value = values.get(i).map(|v| self.cast_value(v)).unwrap_or(Ref::Unknown);
                     if i == 0 {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
@@ -1132,7 +1141,8 @@ impl Builder<'_> {
                         }
                     }
                     if value != Ref::Unknown {
-                        self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n, false);
+                        let cast = i == 0 && values.first().and_then(cast_type).is_some();
+                        self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n, cast);
                     }
                 }
             }
@@ -1144,7 +1154,7 @@ impl Builder<'_> {
                 let tags = if n.first_token().is_some_and(|t| t.kind() == COMMENT) { self.stat_tags(n) } else { Vec::new() };
                 for (i, t) in targets.iter().enumerate() {
                     let Some((owner, path, offset)) = self.place(t) else { continue };
-                    let mut value = values.get(i).map(|v| self.reference(v, 0)).unwrap_or(Ref::Unknown);
+                    let mut value = values.get(i).map(|v| self.cast_value(v)).unwrap_or(Ref::Unknown);
                     if i == 0 {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);

@@ -2249,6 +2249,24 @@ impl<'a> FileTypes<'a> {
         out
     }
 
+    /// Whether the file sets the global `g` to a value with no type of its own:
+    /// no `---@type` or `---@class` above it and no cast.
+    fn untyped_global_write(&self, g: &str) -> bool {
+        let inf = &self.inf;
+        inf.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &inf.text[r.range] == g).any(|r| {
+            let Some(target) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+            let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT)) else { return false };
+            if stat.kind() == FUNCTION_STAT {
+                return true;
+            }
+            let first = stat.descendants().find(|n| n.kind() == NAME_EXPR || n.kind() == GLOBAL_NAME).is_some_and(|n| n.text_range().contains_range(r.range));
+            let typed = first && stat_tags(inf.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }));
+            let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
+            let cast = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i)).is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some());
+            !typed && !cast
+        })
+    }
+
     /// The table constructor a class-defining statement assigns first.
     fn class_constructor(st: &SyntaxNode) -> Option<SyntaxNode> {
         st.children().find(|c| c.kind() == EXPR_LIST)?.first_child().filter(|v| v.kind() == TABLE_EXPR)
@@ -2380,6 +2398,11 @@ impl<'a> FileTypes<'a> {
             }
             // The object's type where it is written (LuaLS's view there: `x = x or {}`
             // makes it `C|table`, which takes any field).
+            // A global this file sets itself without a type (`G = {}`): its
+            // writes here see a `table` (LuaLS's `skipCheckClass`).
+            if inf.ref_at(o.text_range()).is_some_and(|r| r.target == Target::Global) && self.untyped_global_write(o.text()) {
+                continue;
+            }
             let t = match (object, inf.ref_at(o.text_range()).map(|r| r.target)) {
                 (Some(e), Some(Target::Decl(_) | Target::Global)) => inf.expr_type(e),
                 (None, Some(Target::Decl(d))) => inf.decl_type(d),
