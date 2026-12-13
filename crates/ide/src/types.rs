@@ -2248,7 +2248,12 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn inject_fields(&self) -> Vec<(TextRange, Vec<String>, String, bool)> {
         let inf = &self.inf;
         let mut out = Vec::new();
-        let tables = inf.text.contains("---@type {") || inf.text.contains("---@type{");
+        // A shape a doc gives: this file's (`---@type {`, `---@return {`, an
+        // inline type), or another file's function's return (G9).
+        let shape_doc = inf.text.contains("---@") && inf.text.contains('{');
+        let tables = shape_doc
+            || *inf.inline_types.get_or_init(|| crate::tlua::has_types(&inf.root))
+            || inf.ext_calls.values().flatten().any(|f| f.rets.iter().any(|r| crate::luacats::view(&r.ty).contains('{')));
         // Excess constructor fields, and writes on an `(exact)` class or
         // `interface`: another file's classes too.
         if inf.classes.is_empty() && !tables && inf.ext_classes.is_empty() {
@@ -2379,10 +2384,11 @@ impl<'a> FileTypes<'a> {
                     out.push((f.text_range(), chain, msg, exact));
                 }
                 T::Table(shape) if own.is_none() => {
-                    // Only a shape a doc comment gives: a constructor's shape takes any field.
-                    let Some(Target::Decl(d)) = inf.ref_at(o.text_range()).map(|r| r.target) else { continue };
-                    let doc = inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { tys } if matches!(tys.first(), Some(T::Table(_))))));
-                    if !doc || shape.iter().any(|s| !matches!(s.key, Key::Name(_))) || shape.iter().any(|s| matches!(&s.key, Key::Name(n) if n == f.text())) {
+                    // A shape is a doc's (`---@type`, a `---@return` read through
+                    // `pcall` and `ipairs`, G9): a constructor is a `table`, which
+                    // takes any field.
+                    let Some(Target::Decl(_)) = inf.ref_at(o.text_range()).map(|r| r.target) else { continue };
+                    if shape.iter().any(|s| !matches!(s.key, Key::Name(_))) || shape.iter().any(|s| matches!(&s.key, Key::Name(n) if n == f.text())) {
                         continue;
                     }
                     let view = crate::luacats::view(&T::Table(shape));
@@ -4713,6 +4719,29 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
     crate::tlua::merge(out, n)
 }
 
+/// The doc block right above a call argument (`f(` newline `---@param b Foo`
+/// newline `function(b) end)`): its comments are the argument list's tokens.
+fn argument_tags(text: &str, arg: &SyntaxNode) -> Vec<Tag> {
+    let mut lines = Vec::new();
+    let mut at = arg.prev_sibling_or_token();
+    while let Some(rowan::NodeOrToken::Token(t)) = at {
+        match t.kind() {
+            COMMENT => {
+                if let Some(rest) = text[t.text_range()].strip_prefix("--") {
+                    lines.push((t.text_range().start() + TextSize::from(2), rest));
+                }
+            }
+            // A blank line: the comments above it are not this argument's.
+            WHITESPACE if t.text().matches('\n').count() > 1 => break,
+            WHITESPACE => {}
+            _ => break,
+        }
+        at = t.prev_sibling_or_token();
+    }
+    lines.reverse();
+    crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
+}
+
 /// The class a `---@class` tag of a statement declares.
 /// The last `---@class` of a statement's doc block: the one its variable is.
 fn last_class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
@@ -6511,11 +6540,16 @@ impl<'a> Infer<'a> {
             }
         }
         // `---@param st Sub` above `go = function(st) end` in a table: it wins
-        // over the type the table's class gives the field (LuaLS).
+        // over the type the table's class gives the field (LuaLS). The same
+        // above a function passed as an argument (G3).
         if holder.kind() == FUNCTION_EXPR
-            && let Some(field) = holder.parent().filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED))
+            && let Some(tags) = holder
+                .parent()
+                .filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED))
+                .map(|field| stat_tags(self.text, &field))
+                .or_else(|| holder.parent().filter(|a| a.kind() == ARG_LIST).map(|_| argument_tags(self.text, &holder)))
         {
-            for tag in stat_tags(self.text, &field) {
+            for tag in tags {
                 if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
                     && n == pname
                 {
@@ -7886,6 +7920,41 @@ impl<'a> Infer<'a> {
                 self.path_writes_map().get(&format!("{var}{rest}"))?
             }
         };
+        // The last write that always runs before the read (a statement of a
+        // block holding the read, in the same function) and the writes
+        // between it and the read: what the field holds there (G8).
+        let start = e.text_range().start();
+        let dominates = |w: &SyntaxNode| {
+            let Some(stat) = w.ancestors().find(|a| a.parent().is_some_and(|p| p.kind() == BLOCK)) else { return false };
+            let Some(block) = stat.parent() else { return false };
+            stat.text_range().end() <= start
+                && block.text_range().contains_range(e.text_range())
+                && !e.ancestors().take_while(|a| *a != block).any(|a| a.kind() == FUNC_BODY)
+        };
+        let reaching: Vec<SyntaxNode> = match writes.iter().filter(|w| dominates(w)).max_by_key(|w| w.text_range().start()) {
+            Some(last) => {
+                let from = last.text_range().start();
+                writes
+                    .iter()
+                    .filter(|w| {
+                        let at = w.text_range().start();
+                        at >= from && at < start && w.ancestors().find(|a| a.parent().is_some_and(|p| p.kind() == BLOCK)).is_some_and(|s| s.text_range().end() <= start)
+                    })
+                    .cloned()
+                    .collect()
+            }
+            None => writes.clone(),
+        };
+        // Nothing known from those: every write of the file, as LuaLS reads a
+        // field (`integer|unknown`).
+        match self.writes_type(&reaching) {
+            Some(t) if !has_unknown(&t) => Some(t),
+            _ => self.writes_type(writes),
+        }
+    }
+
+    /// The union of the values `path_write`'s writes give, `nil` left out.
+    fn writes_type(&self, writes: &[SyntaxNode]) -> Option<T> {
         let mut parts = Vec::new();
         for w in writes {
             let stat = w.parent()?.parent()?;

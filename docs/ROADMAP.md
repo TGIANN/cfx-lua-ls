@@ -780,7 +780,7 @@ error ("invalid UTF-8 code").
     (every 3rd resource), 0 panics, 8.6 min; again with the coded kind
     decoded: the same counts, 0 panics, 8.3 min.
 
-- [ ] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
+- [x] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
   `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
   strict profile (spec: `docs/TLUA.md`). Steps T0-T6 there.
   - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions
@@ -1010,48 +1010,45 @@ Everything left, in order; each line is done only with the check it names.
   On the final build: A-E default / `--strict` 0 differences, editor gate
   88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
   3d33c24 (16 lines, all theirs).
-- [ ] Open gaps G2, G3, G5, G8, G9 below, each with its probe.
+- [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
 
 ## Open gaps
 
-- G2. A class whose parent is declared in another file is never reported
-  against a basic type (`---@class Mgr : OxClass` assigned to an
-  `integer`): `class_extends` follows only this file's classes and is
-  unsure past them. LuaLS reports it. Found 2026-12-12.
-
-- G3. A doc block above a function expression inside call arguments or a table
-  field does not bind to it (`AddEventHandler('x',` newline `---@param b Foo`
-  newline `function(b) print(b.y) end)` gives no `undefined-field`; the same
-  above a `local function` does; hover shows only the fields the body reads).
-  LuaLS binds the call argument case. A parameter typed from context
-  (`---@param cb fun(p: Bar)`) hovers as `Bar` but `undefined-field` stays
-  silent on it too. Found 2026-12-12 while specifying `.tlua`. `.tlua` does
-  not have it (a function's own annotations type it); `.lua` keeps it, to be
-  fixed at the end. The table field case binds the parameters' types since
-  T3 (`field_param_doc_wins_over_the_class`); the call argument case is
-  open. The same for a handler typed by `declare event` (`function(item)
-  print(item.nope) end` with `item: Item`), found in T5.
-
-- G5. `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
-  a line parses `as` as a name, so no type names are offered until one is
-  typed. Found 2026-12-12.
-
-- G8. A field written in one branch keeps that value's type after another branch
-  writes it again: `if k == 'a' then d.v = true end if k == 'b' then d.v =
-  tonumber(d.v) f(d.v) end` with `---@param d any` reports `true|number`
-  passed where `integer?` is wanted (`param-type-mismatch`). Found
-  2026-12-12 by the `.tlua` gate (`tgiann-policealert`, `personalList.lua`).
-
-- G9. `inject-field` on a table shape a doc gives through a call: `---@return
-  { id: string }[]` of another file's function, read through `pcall` and
-  `ipairs`, then `org.circles = x` gives nothing; LuaLS gives it
-  (`tgiann-npc-life` `server/shady.lua:85`). The shape check reads only a
-  `---@type` on the local, since a constructor's shape takes any field.
-  Found 2026-12-13.
+None (2026-12-13).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
 These describe finished checks and what they leave out on purpose.
+
+- G2 (fixed by 2026-12-13, test `class_with_a_parent_of_another_file`). A
+  class whose parent another file declares is checked against a basic type
+  (`---@class Mgr : OxClass` assigned to an `integer`). A parent declared
+  nowhere is `undefined-doc-class` already; the class is then left
+  unchecked against basic types, as the parent may be one.
+- G3 (fixed 2026-12-13, test `parameters_typed_by_their_context`). A doc
+  block right above a function passed as an argument types its parameters
+  (the comments are the argument list's tokens, read by `argument_tags`);
+  a declared event's handler gets `undefined-field` on its parameters in
+  `.lua` too (the field check now gets the declarations, in a file that
+  names a declared event); a parameter typed by a `fun(...)` it is passed
+  as was already checked.
+- G5 (fixed 2026-12-13, test `inline_type_names`). `x as` with the line
+  ending there, or a name or keyword on the next line, is a cast with its
+  type missing (that `as` cannot be Lua), so completion offers types.
+  Superset over A-E after it: 15,875 files, 0 differences.
+- G8 (fixed 2026-12-13, test `field_read_after_a_write_in_its_block`). A
+  field read takes the last write that always runs before it (a statement of
+  a block holding the read, same function) and the writes between them;
+  when those give nothing known, every write of the file, as LuaLS reads
+  a field (`integer|unknown`, LuaLS case common 336).
+- G9 (fixed 2026-12-13, test `inject_field_on_a_returned_shape`). A shape
+  any doc gives (a `---@return` read through `pcall` and `ipairs`, this
+  file's or another's) takes no new field; a constructor is a `table` and
+  takes any. A-E after G2-G9: +2 in A and +6 in B, all `inject-field` on
+  shapes a `---@type` or `---@return` gives, each read: fields the code
+  adds and the doc lacks (`prompt_prison_escape` `cleanupTimer`,
+  `unscrewed`, `lastUnscrewedCount`; prp-bridge `ptfxAsset`, `ptfx`, the
+  same file in A and B); C, D, E and every `--strict` run but those 0.
 
 - G6 (fixed 2026-12-13). `token_at` gives a token at every offset, next to
   an empty node too (test `a_token_at_every_offset`); rowan's `prev_token` /

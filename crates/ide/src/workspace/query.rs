@@ -2645,16 +2645,33 @@ impl Workspace {
         // documented function of another file returns (`calls`), a global
         // another file declares (`globals`).
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
-        if text.contains("---@") || parse.is_tlua() || typed_calls || !globals.is_empty() {
+        // A declared event's handler takes its parameters' types (G3), and
+        // the classes they name: in a file that names a declared event.
+        let declared = declared.get_or_init(|| self.declared(path, overlay));
+        let handles = declared.events.iter().any(|(n, ..)| text.contains(n.as_str()));
+        if text.contains("---@") || parse.is_tlua() || typed_calls || !globals.is_empty() || handles {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, globals) };
+            let mut named = globals.to_vec();
+            if handles {
+                named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+            }
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, &named) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
-            let file_types = || crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
+            let file_types = || {
+                crate::types::FileTypes::from_root(parse.syntax(), names, text)
+                    .with_config(config)
+                    .with_classes(&ext)
+                    .with_calls(calls)
+                    .with_globals(globals)
+                    .with_declared(declared)
+                    .with_sql(&sql_column)
+                    .with_methods(&class_method)
+            };
             let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
             let inject_types = file_types();

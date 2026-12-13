@@ -198,7 +198,7 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
     while let Some(lhs) = e
         && p.at_word(Word::As)
         && !p.newline_before()
-        && starts_type(p.nth(1))
+        && (starts_type(p.nth(1)) || unfinished_cast(p))
     {
         let m = lhs.precede(p);
         let a = p.start();
@@ -208,6 +208,13 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
         e = Some(m.complete(p, CAST_EXPR));
     }
     e
+}
+
+/// `x as` with its type not written yet (the line ends there): a cast with the
+/// type missing, as `as` there cannot be Lua (a name standing alone, or before
+/// a name or keyword of the next line), so completion offers types after it.
+fn unfinished_cast(p: &Parser) -> bool {
+    p.nth(1) == EOF || (p.nth_newline(1) && (p.nth(1) == NAME || p.nth(1).is_keyword()))
 }
 
 fn starts_type(kind: SyntaxKind) -> bool {

@@ -509,7 +509,7 @@ mod tests {
     fn inline_type_names() {
         let rec = "interface Rec { a: integer }\n";
         let all = Some(vec!["Rec".to_string(), "string".to_string()]);
-        for at in ["local function h(r: $) end", "local x: string | $", "local x: table<string, $>", "interface B extends $ {}", "interface C {\n    b: $\n}", "local function h(r: Rec): $ end"] {
+        for at in ["local y = r as $", "local y = r as $\nprint(y)", "local function h(r: $) end", "local x: string | $", "local x: table<string, $>", "interface B extends $ {}", "interface C {\n    b: $\n}", "local function h(r: Rec): $ end"] {
             assert_eq!(inline(&format!("{rec}{at}\n")), all, "{at}");
         }
         assert_eq!(inline(&format!("{rec}local function h(r: Re$) end\n")), Some(vec!["Rec".to_string()]));

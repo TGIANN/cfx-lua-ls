@@ -460,10 +460,10 @@ declare export 'tgiann-shop'.getPrice(item: string): number
   workspace finds. `fivem/unknown-export` is unchanged: when the resource is
   in the workspace and has no such export the call really fails at run time,
   declared or not.
-- **Not covered.** A field of a handler's parameter typed only by the
-  declaration (`function(item) print(item.nope) end`) is not checked against
-  its interface: the open gap G3 (a parameter typed from its context). A
-  library's callbacks (`exports.ox_target:addLocalEntity`
+- **Handlers.** A field of a handler's parameter typed by the declaration
+  (`function(item) print(item.nope) end`) is checked against its interface,
+  in `.lua` files too.
+- **Not covered.** A library's callbacks (`exports.ox_target:addLocalEntity`
   options' `canInteract` / `onSelect`, `lib.addCommand`) are not events: their
   parameters are typed by the library's docs or by hand. Net event
   parameters a handler annotates itself keep its own types.

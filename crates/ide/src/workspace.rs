@@ -2586,6 +2586,74 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// G3: a parameter typed by its context: a declared event's handler, a doc
+    /// block above a function passed as an argument.
+    #[test]
+    fn parameters_typed_by_their_context() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-g3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "shop/fxmanifest.lua", "shared_script 'decl.lua'\nserver_script 'server.lua'\nserver_script 'doc.lua'\n");
+        write(&root, "shop/decl.tlua", "interface Item { name: string }\ndeclare event 'shop:add'(item: Item)\n");
+        write(&root, "shop/server.lua", "RegisterNetEvent('shop:add', function(item)\n    print(item.name, item.nope)\nend)\n");
+        write(
+            &root,
+            "shop/doc.lua",
+            "---@class Foo\n---@field y integer\n\nAddEventHandler('x',\n---@param b Foo\nfunction(b) print(b.y, b.nope) end)\n",
+        );
+        let codes = ["undefined-field"];
+        let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
+        assert_eq!(coded(&root, "shop/server.lua", &codes), [at(2, "undefined-field", "nope")]);
+        assert_eq!(coded(&root, "shop/doc.lua", &codes), [at(6, "undefined-field", "nope")]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// G9: a shape a `---@return` gives, read through `pcall` and `ipairs`,
+    /// takes no new field, from this file or another; a constructor's table
+    /// takes any.
+    #[test]
+    fn inject_field_on_a_returned_shape() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-g9-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "org/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\nserver_script 'c.lua'\n");
+        write(&root, "org/a.lua", "---@return { id: string }[]\nfunction GetOrgs() return {} end\n");
+        let read = "local ok, orgs = pcall(GetOrgs)\nif ok then\n    for _, org in ipairs(orgs) do\n        org.circles = 1\n    end\nend\nlocal t = { id = 'a' }\nt.circles = 1\n";
+        write(&root, "org/b.lua", read);
+        let own = read.replace("circles", "rings").replace("GetOrgs", "getOrgs");
+        write(&root, "org/c.lua", &format!("---@return {{ id: string }}[]\nlocal function getOrgs() return {{}} end\n{own}"));
+        let codes = ["inject-field"];
+        let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
+        assert_eq!(coded(&root, "org/b.lua", &codes), [at(4, "inject-field", "circles")]);
+        assert_eq!(coded(&root, "org/c.lua", &codes), [at(6, "inject-field", "rings")]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// G2: a class whose parent another file declares is checked against a
+    /// basic type; with a parent declared nowhere it is left alone (the
+    /// parent is `undefined-doc-class` already).
+    #[test]
+    fn class_with_a_parent_of_another_file() {
+        let base = std::env::temp_dir().join(format!("cfx-ws-g2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let main = "---@class Mgr : OxClass\n---@field name string\n\n---@param m Mgr\nlocal function f(m)\n    ---@type integer\n    local i = m\n    print(i)\nend\nreturn f\n";
+        for (dir, parent) in [("a", "---@class OxClass\n---@field id integer\nOxBase = {}\n"), ("b", "")] {
+            write(&base, &format!("{dir}/app/fxmanifest.lua"), "shared_script 'base.lua'\nserver_script 'main.lua'\n");
+            write(&base, &format!("{dir}/app/base.lua"), parent);
+            write(&base, &format!("{dir}/app/main.lua"), main);
+        }
+        let codes = |dir: &str| -> Vec<&'static str> {
+            let root = base.join(dir);
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let path = root.join("app/main.lua");
+            let p = crate::parse(main);
+            let n = crate::names(&p, main);
+            lint_file(&ws, &path, &p, main, &n, &LintConfig::default()).into_iter().map(|l| l.code).collect()
+        };
+        assert!(codes("a").contains(&"assign-type-mismatch"), "{:?}", codes("a"));
+        let b = codes("b");
+        assert!(b.contains(&"undefined-doc-class") && !b.contains(&"assign-type-mismatch"), "{b:?}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// `cfx-lua-ls meta`: a copy of a resource with its `.tlua` sources gone and
     /// its built files escrowed gives the code that uses it the diagnostics and
     /// export types the sources give.

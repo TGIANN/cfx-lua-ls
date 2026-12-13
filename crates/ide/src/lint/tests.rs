@@ -2644,3 +2644,14 @@ local q = B.make(S)
 "#;
     assert_eq!(only(&codes(src), "assign-type-mismatch"), ["r", "q"]);
 }
+
+/// G8: a field read after a write in the same block holds that write's value
+/// (and those between them), not every value the file writes to it.
+#[test]
+fn field_read_after_a_write_in_its_block() {
+    let src = "---@param n integer?\nlocal function f(n) return n end\n\n---@param d any\n---@param k string\nlocal function g(d, k)\n    if k == 'a' then d.v = true end\n    if k == 'b' then\n        d.v = tonumber(d.v)\n        f(d.v)\n    end\n    d.w = 1\n    if k == 'c' then d.w = true end\n    f(d.w)\nend\nreturn g\n";
+    let found: Vec<(&str, String)> = codes(src).into_iter().filter(|(c, _)| *c == "param-type-mismatch").collect();
+    // `d.v` is `number?` there; `d.w` may still be `true`.
+    assert_eq!(found, [("param-type-mismatch", "d.w".to_string())]);
+}
+
