@@ -3371,6 +3371,27 @@ Fields.number('z')
     }
 
     #[test]
+    fn unknown_callee_returns_unknown_past_the_first() {
+        // A function nothing types (a field copied in a loop, an untyped
+        // table's) may give any number of values: the second is `unknown`, not
+        // nil (LuaLS). A known function's missing values stay nil.
+        let root = std::env::temp_dir().join(format!("cfx-ws-unknowncallee-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua' }\n");
+        let a = "local M = {}\n---@return number x, number y\nfunction M.f() return 1, 2 end\nlocal api = {}\nfor k, v in pairs(M) do api[k] = v end\n---@param s number\nlocal function use(s) return s end\nlocal a, b = api.f()\nlocal t = {}\nlocal c, d = t.g()\nlocal function one() return 1 end\nlocal j, k = one()\nprint(use(a), use(b), use(c), use(d), use(k), j)\n";
+        write(&root, "app/a.lua", a);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse_file(&path, a);
+        let n = crate::names(&p, a);
+        let mut config = LintConfig::default();
+        config.make_strict(false);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &a[l.range]).collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["k"]);
+    }
+
+    #[test]
     fn typed_globals_are_closed_and_checked_in_every_file() {
         let root = std::env::temp_dir().join(format!("cfx-ws-typedglobals-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

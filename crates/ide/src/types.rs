@@ -5186,6 +5186,8 @@ impl<'a> Infer<'a> {
         }
         match non_nil(self.expr_type(&callee)) {
             T::Fun(f) => tail(&f.rets),
+            // A value nothing types may return any number of values (LuaLS).
+            t if is(&t, "unknown") || is(&t, "any") => Some(unknown()),
             _ => None,
         }
     }
