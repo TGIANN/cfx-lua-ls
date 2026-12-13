@@ -1232,13 +1232,17 @@ These describe finished checks and what they leave out on purpose.
   are in two of our own scripts (`tgiann-ambulance` `condom` and `teeth`,
   `tgiann-npc-core` `queue`) whose only copy of those files is in A: B and
   C hold `tgiann-ambulance` without them, D and E neither script. With the
-  owner's leave (2026-12-13) they were read and fixed in A: all six were
-  right. `finish` and `consume` read a player that `validate` had proved in
-  the same tick, now with their own failure path; `seen[mSrc] = true` was
-  guarded only through `xMember` (LuaLS reports the same column, probed),
-  now `not mSrc` is tested. Two strict lines in `killWave` indexed
-  `GetNpc(...)` of an NPC that the panel may delete mid-mission. Both
-  scripts give no `need-check-nil` in either mode now. The rest stand on the rules the per-resource
+  owner's leave (2026-12-13) they were read in A. None is a bug at run
+  time, and none is a fault of the tool: each value is nullable by its
+  type and safe only through something types cannot carry. `finish` and
+  `consume` read a player that `validate` proved in the same tick (nothing
+  between them yields); `seen[mSrc] = true` is guarded through `xMember`,
+  set only when `mSrc` is (LuaLS reports the same column, probed); two
+  strict lines in `killWave` index `GetNpc(...)` of an index built once
+  from the config. The scripts now state those facts (`assert(player)`,
+  the existing failure path, `not mSrc`, `npc and npc.coords`), with no
+  change where the code runs; both give no `need-check-nil` in either
+  mode. The rest stand on the rules the per-resource
   LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
   no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
   gives `key`, `kind`, `qty`, `ref`), which any write of the same name
