@@ -378,7 +378,8 @@ BeginTextCommandThefeedPost('STRING')
 ESX.ShowNotification('hi')
 DisplayHelpTextThisFrame('x', false)
 QBCore.Functions.Progressbar('a', 'b', 1000)
-for _, v in ipairs(GetGamePool('CVehicle')) do print(v) end
+for _, v in ipairs(GetGamePool('CVehicle')) do print(#(GetEntityCoords(v) - vec3(0, 0, 0)) < 5) end
+CreateThread(function() for _, o in ipairs(GetGamePool('CVehicle')) do if GetVehicleClass(o) == 18 then print(o) end end end)
 local players = GetGamePool('CPlayer')
 local pedCount = #GetGamePool('CPed')
 ESX.Game.GetClosestPlayer()
@@ -395,6 +396,7 @@ print(w, other, players, pedCount, h)
     assert_eq!(only(&f, "ox/notify"), ["BeginTextCommandThefeedPost('STRING')", "ESX.ShowNotification('hi')"]);
     assert_eq!(only(&f, "ox/text-ui"), ["DisplayHelpTextThisFrame('x', false)"]);
     assert_eq!(only(&f, "ox/progress"), ["QBCore.Functions.Progressbar('a', 'b', 1000)"]);
+    // A pool searched by distance, not one filtered by class.
     assert_eq!(only(&f, "ox/closest"), ["GetGamePool('CVehicle')", "ESX.Game.GetClosestPlayer()"]);
     // A key mapping, and a control polled in a loop; not a single test outside one.
     assert_eq!(only(&f, "ox/keybind"), ["RegisterKeyMapping('cmd', 'desc', 'keyboard', 'e')", "IsControlJustPressed(0, 38)"]);
