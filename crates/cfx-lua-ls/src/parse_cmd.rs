@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Folders that never hold resource Lua worth analysing.
-const SKIP_DIRS: &[&str] = &["node_modules", ".git", "stream"];
+const SKIP_DIRS: &[&str] = &["node_modules", ".git", "stream", "stream_enhanced"];
 
 fn collect_lua(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_file() {

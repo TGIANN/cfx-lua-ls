@@ -482,6 +482,17 @@ struct StreamFile {
 
 type StreamHits = Vec<(String, AssetType, String)>;
 
+/// A resource's stream folders: `stream/`, and `stream_enhanced/` with the
+/// same files converted for GTA V Enhanced.
+pub const STREAM_DIRS: [&str; 2] = ["stream", "stream_enhanced"];
+
+/// The files of one name to show: a `stream_enhanced/` file is left out when
+/// its resource has a `stream/` file of that name and type (its Legacy copy).
+fn stream_shown(files: &[StreamFile]) -> impl Iterator<Item = &StreamFile> {
+    let enhanced = |f: &StreamFile| !f.rel.starts_with("stream/");
+    files.iter().filter(move |f| !enhanced(f) || !files.iter().any(|g| !enhanced(g) && g.resource == f.resource && g.ty == f.ty))
+}
+
 /// The model and animation files under `dir`, as (lower-case stem, type, path
 /// relative to the resource). `_hi` copies of `.yft` are the high detail LOD of
 /// another model, not a model name.
@@ -536,7 +547,7 @@ fn is_ts_or_page(name: &str) -> bool {
 /// `.vscode`, `.claude`: tools, not resources; LuaLS reads them unless the
 /// root's `.gitignore` names them).
 pub fn skipped_dir(name: &str) -> bool {
-    matches!(name, "node_modules" | "stream") || name.starts_with('.')
+    matches!(name, "node_modules" | "stream" | "stream_enhanced") || name.starts_with('.')
 }
 
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>) {
@@ -723,12 +734,20 @@ impl Workspace {
     /// shadows it nor makes the name a duplicate. Lua files outside a library
     /// resource are left out.
     pub fn scan_with(folders: &[PathBuf], library: &[PathBuf]) -> Workspace {
-        let mut ws = Workspace { folders: folders.to_vec(), library: library.to_vec(), ..Workspace::default() };
+        let mut ws = Workspace { folders: folders.to_vec(), ..Workspace::default() };
         let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
         for f in folders {
             walk(f, &mut manifests, &mut lua, &mut sql);
         }
         ws.add(manifests, lua, sql);
+        ws.add_library(library);
+        ws
+    }
+
+    /// Reads the resources under `library` as [`Workspace::scan_with`] does, into
+    /// a workspace already scanned.
+    pub fn add_library(&mut self, library: &[PathBuf]) {
+        self.library.extend(library.iter().cloned());
         let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
         for f in library {
             walk(f, &mut manifests, &mut lua, &mut sql);
@@ -736,15 +755,19 @@ impl Workspace {
         let mut roots: Vec<PathBuf> = manifests
             .iter()
             .filter_map(|m| m.parent())
-            .filter(|r| r.file_name().is_some_and(|n| !ws.by_name.contains_key(&n.to_string_lossy().to_lowercase())))
+            .filter(|r| r.file_name().is_some_and(|n| !self.by_name.contains_key(&n.to_string_lossy().to_lowercase())))
             .map(Path::to_path_buf)
             .collect();
         roots.dedup();
         manifests.retain(|m| m.parent().is_some_and(|r| roots.iter().any(|k| k == r)));
         lua.retain(|p| roots.iter().any(|r| p.starts_with(r)));
         sql.retain(|p| roots.iter().any(|r| p.starts_with(r)));
-        ws.add(manifests, lua, sql);
-        ws
+        self.add(manifests, lua, sql);
+    }
+
+    /// Resources of the workspace's own folders, library ones left out.
+    pub fn own_resource_count(&self) -> usize {
+        self.resources.iter().filter(|r| !self.library.iter().any(|l| r.root.starts_with(l))).count()
     }
 
     fn add(&mut self, manifests: Vec<PathBuf>, lua: Vec<PathBuf>, sql: Vec<PathBuf>) {
@@ -815,7 +838,9 @@ impl Workspace {
             .copied()
             .map(|id| {
                 let mut out = Vec::new();
-                stream_walk(&self.resources[id].root.join("stream"), "stream", &mut out);
+                for d in STREAM_DIRS {
+                    stream_walk(&self.resources[id].root.join(d), d, &mut out);
+                }
                 (id, out)
             })
             .collect();
@@ -828,7 +853,7 @@ impl Workspace {
         self.read_sql_tables(&ids, &sql);
     }
 
-    /// Reads every resource's `stream/` folder again (the MCP server, which has
+    /// Reads every resource's stream folders again (the MCP server, which has
     /// no file watcher, before it answers about stream files).
     pub fn reindex_stream(&mut self) {
         let ids: Vec<usize> = (0..self.resources.len()).filter(|&id| !self.nested(id)).collect();
@@ -836,7 +861,9 @@ impl Workspace {
             .into_par_iter()
             .map(|id| {
                 let mut out = Vec::new();
-                stream_walk(&self.resources[id].root.join("stream"), "stream", &mut out);
+                for d in STREAM_DIRS {
+                    stream_walk(&self.resources[id].root.join(d), d, &mut out);
+                }
                 (id, out)
             })
             .collect();
@@ -849,11 +876,11 @@ impl Workspace {
     }
 
     /// A model or animation file created (`exists`) or deleted under a
-    /// resource's `stream/` folder; `true` when the index changed.
+    /// resource's stream folder; `true` when the index changed.
     pub fn update_stream(&mut self, path: &Path, exists: bool) -> bool {
         let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) = AssetType::from_path(path) else { return false };
         let Some((resource, rel)) = self.resource_of(path) else { return false };
-        if !rel.starts_with("stream/") || self.nested(resource) {
+        if !STREAM_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/'))) || self.nested(resource) {
             return false;
         }
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return false };
@@ -884,8 +911,7 @@ impl Workspace {
     /// name and type.
     pub fn stream_files(&self, name: &str) -> Vec<(PathBuf, &str, AssetType)> {
         let Some(files) = self.stream.get(&name.to_ascii_lowercase()) else { return Vec::new() };
-        files
-            .iter()
+        stream_shown(files)
             .map(|f| {
                 let r = &self.resources[f.resource];
                 (r.root.join(&*f.rel), r.name.as_str(), f.ty)
@@ -899,7 +925,7 @@ impl Workspace {
         self.stream
             .iter()
             .filter_map(|(n, files)| {
-                let count = files.iter().filter(|f| (f.ty == AssetType::Ycd) == dicts).count();
+                let count = stream_shown(files).filter(|f| (f.ty == AssetType::Ycd) == dicts).count();
                 (count > 0).then_some((n.as_str(), count))
             })
             .collect()
@@ -1870,6 +1896,25 @@ impl Workspace {
         let mut g: Vec<String> = self.files.get(&key(path)).map(|e| e.globals.iter().cloned().collect()).unwrap_or_default();
         g.sort();
         g
+    }
+
+    /// The resources the workspace's manifests import (`@ox_lib/init.lua`) or
+    /// depend on (`dependencies`) that it does not hold, lower case. Server
+    /// constraints such as `/onesync` are not resources.
+    pub fn missing_imports(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for r in &self.resources {
+            let m = &r.manifest;
+            let imports = m.client.iter().chain(&m.server).chain(&m.shared).filter_map(|s| s.strip_prefix('@')?.split('/').next());
+            for name in imports.chain(m.dependencies.iter().map(String::as_str)) {
+                let name = name.trim().to_lowercase();
+                if name.is_empty() || name.starts_with('/') || self.by_name.contains_key(&name) || out.contains(&name) {
+                    continue;
+                }
+                out.push(name);
+            }
+        }
+        out
     }
 
     pub fn resource_count(&self) -> usize {
