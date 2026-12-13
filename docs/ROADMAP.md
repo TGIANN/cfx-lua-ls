@@ -915,7 +915,14 @@ Everything left, in order; each line is done only with the check it names.
   - [x] Rerun A-E default / `--strict`, the `t2gate` and the trial count after
     `signature_mismatch` and the cross-file `(exact)` `inject-field`: A-E 0
     differences both ways (C's paths aside), `t2gate` as before (A and D
-    unchanged, typed 6,538, strict profile +103), 2026-12-13.
+    unchanged, typed 6,538, strict profile +103), 2026-12-13. After G1 and
+    G7 (2026-12-13, against those outputs): every changed line is read in
+    the G7 note; `t2gate` typed 6,543, added 2, removed 87 (the 50 more are
+    the new `inject-field`, which the typed copy's `: any` takes away), strict
+    profile +93: the same 93 lines with 722ac83 (T4 + G1) and with G7, so the
+    10 fewer came with G1, not attributed line by line (no T4-only binary).
+    `check` time A 8.0 s both, D 20.9 s → 21.6 s (alternating, within the
+    noise); hot editor gate 88.7 ms (under 100 ms).
   - [x] Inline-typed callbacks in call arguments (2026-12-13): a callback
     written in the call is reported as `param-type-mismatch`
     (`typed_callback_argument_against_its_parameter`: `table.sort`, a
@@ -1015,7 +1022,16 @@ These describe finished checks and what they leave out on purpose.
   in another file was dropped for `obj:m(...)` (its `self` was not taken
   by the receiver, `method_overload_of_another_file_takes_the_receiver_as_self`);
   `need-check-nil` on `x.f = v` (LuaLS checks reads and calls only; still
-  checked under `cfx.strict`). One LuaLS line of D's per-resource runs is
+  checked under `cfx.strict`); `need-check-nil` skipped the second of
+  `local r, l = f(), g()` after a test of the first (the sibling rule is for
+  locals one call gives values to; `tgiann-hold-hands` `armPose.lua:54:32`,
+  `need_check_nil_on_each_local_of_a_list`). Corpus A's 13 new default (38
+  strict) `inject-field` and 5 `need-check-nil` lines are not compared: A's
+  sources are not read. Under `cfx.strict` D gets 26 more: constructor fields
+  no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
+  gives `key`, `kind`, `qty`, `ref`), which any write of the same name
+  anywhere used to hide; two strict `nil` to `ItemInfo` lines went, both
+  after `info and` (false before). One LuaLS line of D's per-resource runs is
   right to miss: `tgiann-event`'s `constructor`, which ox_lib's `OxClass`
   declares (LuaLS ran without ox_lib there); `org.circles` is G9.
 

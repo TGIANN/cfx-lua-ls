@@ -626,6 +626,11 @@ f(); g()
     let strict = LintConfig { strict: true, ..Default::default() };
     let f = checked_as("a.lua", src, &strict, FileSide::Shared);
     assert_eq!(codes_of(&f, "need-check-nil"), ["a", "b", "c"], "{f:?}");
+    // `.tlua`: its strict profile checks it, `---@tlua nostrict` does not.
+    let tsrc = "local function f(a: table?)\n    a.x = 1\nend\nf()\n";
+    assert_eq!(codes_of(&checked_as("a.tlua", tsrc, &LintConfig::default(), FileSide::Shared), "need-check-nil"), ["a"]);
+    let off = format!("---@tlua nostrict\n{tsrc}");
+    assert!(codes_of(&checked_as("a.tlua", &off, &LintConfig::default(), FileSide::Shared), "need-check-nil").is_empty());
 }
 
 #[test]

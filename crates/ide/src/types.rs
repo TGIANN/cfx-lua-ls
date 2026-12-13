@@ -2855,14 +2855,20 @@ impl<'a> FileTypes<'a> {
         inf.index_may_miss(e)
     }
 
-    /// Whether another name of `d`'s `local a, b = ...` is read in a condition
+    /// Whether another name of `d`'s `local a, b = f()` is read in a condition
     /// (`if`, `elseif`, `while`, `assert`, an `and` / `or` operand) between it
-    /// and `at`.
+    /// and `at`. Only names the same call gives values to: in `local a, b =
+    /// f(), g()` each has its own.
     fn sibling_tested(&self, d: usize, at: &SyntaxNode) -> bool {
         let inf = &self.inf;
         let Some(stat) = inf.decl_stat(d) else { return false };
         let own = inf.names.decls[d].range;
-        let siblings: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).filter(|r| !r.contains_range(own)).collect();
+        let last = stat.children().find(|c| c.kind() == EXPR_LIST).map_or(0, |l| l.children().count()).saturating_sub(1);
+        let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
+        if names.iter().position(|r| r.contains_range(own)).is_none_or(|i| i < last) {
+            return false;
+        }
+        let siblings: Vec<TextRange> = names.iter().enumerate().filter(|&(i, r)| i >= last && !r.contains_range(own)).map(|(_, r)| *r).collect();
         if siblings.is_empty() {
             return false;
         }

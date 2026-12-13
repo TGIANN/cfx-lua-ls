@@ -2107,6 +2107,27 @@ mod tests {
     }
 
     #[test]
+    fn tlua_write_on_another_files_class_is_injection() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-tluainj-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'conv.lua', 'sms.lua' }\n");
+        write(&root, "app/conv.lua", "---@class Conv\n---@field rate number\nlocal Conv = {}\nreturn Conv\n");
+        // A plain (not exact) class of a `.lua` file, written through a typed
+        // `.tlua` parameter: `noGain` is injected, `rate` is declared.
+        let text = "local function f(c: Conv)\n    c.rate = 1\n    c.noGain = true\nend\nreturn f\n";
+        write(&root, "app/sms.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/sms.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "inject-field").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["noGain"], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn field_written_on_a_class_global_elsewhere_is_no_injection() {
         let root = std::env::temp_dir().join(format!("cfx-ws-clsglobal-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -2152,6 +2173,29 @@ mod tests {
             .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
             .collect();
         assert_eq!(lines, [4], "{lines:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn need_check_nil_on_each_local_of_a_list() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ncnlist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'set.lua', 'a.lua' }\n");
+        write(
+            &root,
+            "app/set.lua",
+            "---@class Slot\n---@field h integer\n\n---@class Set\nlocal Set = {}\nSet.__index = Set\n---@return Set\nfunction Set:new() return setmetatable({}, self) end\n---@param hand integer\n---@return Slot|nil\nfunction Set:mySlot(hand) return nil end\n\nLinks = Set:new()\n",
+        );
+        // Both locals of one statement, the second read on the right of `or`
+        // (LuaLS reports both).
+        let text = "local r, l = Links:mySlot(1), Links:mySlot(2)\nlocal x = r.h ~= 1 or l.h ~= 2\nprint(x)\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "need-check-nil").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["r", "l"], "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
