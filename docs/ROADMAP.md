@@ -1078,19 +1078,30 @@ These describe finished checks and what they leave out on purpose.
   - A follow-up review found the module line inserted before the first code
     took over a `---@` block above it; it now starts line 1 (after a BOM
     and a `#!` line).
-  - The reported LSP hang (full CPU after 6-9k `.tlua` files in one session)
-    does not reproduce, on this branch or on the binary before this round:
-    the reviewer's 8,972-file session (one resource) ran to the end on
-    both, every request answered, memory flat at 84-90 MB, and the
-    reviewer's own script finished with 0 errors and no request over its
-    60 s limit. The cost sits in opening a file (the first request after
-    `didOpen` waits for it), not in formatting: 0.2-0.5 s for the 1,040
-    garbled prefix files of one Rust source in that resource, about 0.03 s
-    for the rest. Peaks of 3.8-5.1 s in the long runs did not come back
-    when the same 1,500 files were opened again in a fresh session (max
-    0.47 s); opening one of them 300 times, or 300 of them in a row, keeps
-    its cost flat, so nothing builds up over a session. Other load
-    on the shared machine is the likely cause; it was not isolated.
+  - The reported LSP hang (full CPU after 6-9k `.tlua` files in one
+    session) is no hang: the reviewer's 8,972-file session (one resource)
+    ran to the end on the binaries before and after this round, every
+    request answered, memory flat at 84-90 MB, and the reviewer's own
+    script finished with 0 errors. The slow requests were the server's own
+    work, measured with its CPU time beside the wall time on a set rebuilt
+    by the reviewer's recipe (9,190 files: 50 line-deletion variants of 163
+    repository sources, 1,040 prefixes of one; not the reviewer's files,
+    which were deleted). Opening a file waited 0.4-4 s on `lint_file`, and
+    timers per phase put most of it in `ext_calls` and `ext_globals`: each
+    lookup of a global walked every file of the Lua state (692 lookups
+    times 9,190 files for one open). The cost followed the files sharing
+    the state, not the session: 3 ms with 51 files, 43-91 ms in
+    `tgiann-npc-life` (678 files, the largest resource of A-E), the same
+    open repeated 300 times stayed flat. Fixed at the root: the workspace
+    keeps, per global, the files that define it or a field of it or bind a
+    class to it (`global_owners`, kept by `insert` / `forget` beside
+    `classes`), and a lookup reads only those, plus the edited file's
+    overlay; a plugin's lazy fields still get every file. The heavy opens
+    went from 1.8-2.5 s to 0.27-0.44 s; A-E at hint level, both modes, no
+    line changes; test `global_fields_follow_the_files_that_define_them`.
+    What is left per open is the file's own lint and the load order, which
+    is read again for the whole resource (25 ms of `tgiann-npc-life`'s
+    80 ms, 0.25 s at 9,190 files): kept, as no real resource comes near.
   - A file opened in the editor under another case (`UTILS.tlua` for
     `utils.tlua`, Windows) renamed its module, so `./utils` imports failed:
     a file already indexed keeps the path the disk walk gave it

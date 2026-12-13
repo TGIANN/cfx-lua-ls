@@ -271,6 +271,23 @@ pub struct FileApi {
 }
 
 impl FileApi {
+    /// The globals the file defines, gives a field or binds a class to.
+    pub fn global_owners(&self) -> impl Iterator<Item = &str> {
+        let mut names: Vec<&str> = self
+            .defs
+            .iter()
+            .map(|d| &d.owner)
+            .chain(self.class_binds.iter().map(|(o, _)| o))
+            .filter_map(|o| match o {
+                Owner::Global(n) => Some(n.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter()
+    }
+
     /// The defs attached to an owner.
     pub fn defs_of(&self, owner: &Owner) -> &[Def] {
         let lo = self.defs.partition_point(|d| d.owner < *owner);

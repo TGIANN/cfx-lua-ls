@@ -433,6 +433,9 @@ pub struct Workspace {
     event_strings: HashMap<String, usize>,
     /// Class name to the files that declare it or bind a value to it.
     classes: HashMap<String, Vec<String>>,
+    /// Global name to the files that define it or a field of it, or bind a
+    /// class to it: the only files a lookup of the global reads.
+    pub(crate) global_owners: HashMap<String, HashSet<String>>,
     /// Event name to the files that pass it a handler function.
     event_handler_files: HashMap<String, Vec<String>>,
     /// The files with `.tlua` `declare` statements.
@@ -1003,6 +1006,9 @@ impl Workspace {
                 files.push(k.clone());
             }
         }
+        for n in api.global_owners() {
+            self.global_owners.entry(n.to_string()).or_default().insert(k.clone());
+        }
         for (n, ..) in &api.event_handlers {
             let files = self.event_handler_files.entry(n.clone()).or_default();
             if !files.contains(&k) {
@@ -1108,6 +1114,14 @@ impl Workspace {
     fn forget(&mut self, k: &str, api: &FileApi) {
         if !api.declared.is_empty() {
             self.declaring.retain(|f| f != k);
+        }
+        for n in api.global_owners() {
+            if let Some(files) = self.global_owners.get_mut(n) {
+                files.remove(k);
+                if files.is_empty() {
+                    self.global_owners.remove(n);
+                }
+            }
         }
         for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
             if let Some(files) = self.classes.get_mut(n) {
@@ -2451,6 +2465,33 @@ mod tests {
             found,
             [("unused-local", "missing"), ("import-not-found", "missing"), ("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "n: integer"), ("readonly-import", "double")]
         );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A global's fields come from the files that define them, kept up to
+    /// date as a file changes or goes.
+    #[test]
+    fn global_fields_follow_the_files_that_define_them() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-owners-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'\nshared_script 'b.lua'\nshared_script 'c.lua'\nshared_script 'd.lua'\n");
+        write(&root, "app/a.lua", "Shop = {}\nfunction Shop.buy() return 1 end\n");
+        write(&root, "app/b.lua", "function Shop.sell() return 2 end\n");
+        write(&root, "app/c.lua", "print(Shop)\n");
+        write(&root, "app/d.lua", "print(1)\n");
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let c = root.join("app/c.lua");
+        let fields = |ws: &Workspace| -> Vec<String> {
+            ws.api_members(&c, None, &crate::api::Ref::Global("Shop".into()), &[]).into_iter().map(|m| m.name).collect()
+        };
+        assert_eq!(fields(&ws), ["buy", "sell"]);
+        ws.update(&root.join("app/a.lua"), "Shop = {}\nfunction Shop.rent() return 1 end\n");
+        assert_eq!(fields(&ws), ["rent", "sell"]);
+        ws.remove(&root.join("app/b.lua"));
+        assert_eq!(fields(&ws), ["rent"]);
+        // A file that starts to define one.
+        ws.update(&root.join("app/d.lua"), "function Shop.lend() return 3 end\n");
+        assert_eq!(fields(&ws), ["lend", "rent"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

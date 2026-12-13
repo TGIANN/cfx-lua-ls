@@ -478,6 +478,12 @@ impl<'a> Q<'a> {
 
     /// The files that may define the anchor or its fields, with their state.
     fn anchor_files(&self, a: &Anchor) -> Vec<(&'a str, Cx)> {
+        self.anchor_files_in(a, false)
+    }
+
+    /// `anchor_files`; for a global with `all`, every file of its state, not
+    /// only those the index says define it (what a plugin's lazy fields read).
+    fn anchor_files_in(&self, a: &Anchor, all: bool) -> Vec<(&'a str, Cx)> {
         match &a.base {
             Base::Class { name, res, .. } => self.class_files(name, *res).into_iter().map(|f| (f, self.cx_of(f, FileSide::Unknown))).collect(),
             Base::Local { file, .. } | Base::Table { file, .. } => {
@@ -489,8 +495,16 @@ impl<'a> Q<'a> {
             }
             Base::Global { res, side, name } => {
                 let files = self.state_files(*res, *side);
-                let mut out: Vec<(&str, Cx)> =
-                    files.iter().map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side })).collect();
+                // Only the files that define the global or a field of it, or
+                // bind a class to it, hold its defs; the edited file's index
+                // entry may be older than its overlay.
+                let owners = self.ws.global_owners.get(name.as_str());
+                let edited = self.overlay.map(|o| o.0);
+                let mut out: Vec<(&str, Cx)> = files
+                    .iter()
+                    .filter(|f| all || owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f))
+                    .map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side }))
+                    .collect();
                 // The file being edited, before the index has it (a new, unsaved file).
                 if let Some((k, _)) = self.overlay
                     && !self.ws.files.contains_key(k)
@@ -1305,7 +1319,7 @@ impl<'a> Q<'a> {
             && a.path.is_empty()
             && crate::plugin::hooked(name).next().is_some()
         {
-            let files: Vec<&str> = self.anchor_files(a).into_iter().map(|(f, _)| f).collect();
+            let files: Vec<&str> = self.anchor_files_in(a, true).into_iter().map(|(f, _)| f).collect();
             for p in crate::plugin::hooked(name) {
                 for (module, file) in p.lazy_fields(self, *side, &files) {
                     if !out.iter().any(|m| m.name == module) {
