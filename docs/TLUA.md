@@ -479,7 +479,7 @@ declare export 'tgiann-shop'.getPrice(item: string): number
 - **Trial (2026-12-13).** The three trial scripts declare their net
   events (`tgiann-exit-sleeping` 7, `tgiann-ped-scale` 1,
   `tgiann-siren-control` 1); each builds to the same `.lua` but the erased
-  lines (no code line added) and starts on esx_test with no script error;
+  lines (no code line added) and starts on a test server with no script error;
   in game, a logout and login wrote and deleted exit-sleeping's row. Errors
   injected in copies, all found: a string for `integer` from the client, a
   `tostring(id)` sent through the local holding the event name, a

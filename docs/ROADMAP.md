@@ -868,7 +868,7 @@ error ("invalid UTF-8 code").
       rerun after it on the closing list.
     - Check: `expect_error_silences_the_next_line` (used, other code, stale),
       `strict_errors_stop_the_build` (server root, `@dep` file, silenced
-      count, `nostrict`), `watch_rebuilds_what_another_file_breaks_and_mends`; a trial copy built against esx_test gives the
+      count, `nostrict`), `watch_rebuilds_what_another_file_breaks_and_mends`; a trial copy built against a test server gives the
       2 findings of the full-server check, in 2.4 s.
     - Check: rule tests with negative cases (`tlua_strict_profile`,
       `tlua_implicit_any`, `tlua_context_types_callbacks`); trial run 31 to
@@ -948,7 +948,7 @@ Everything left, in order; each line is done only with the check it names.
   lines kept, live exports, a multi-line import, `export local function`);
   imported values typed from the module (`tlua_imports_carry_their_types`);
   load order, sides, cycles and 200 locals in the editor and the build; A-E
-  default / `--strict` 0 differences. In game on esx_test:
+  default / `--strict` 0 differences. In game on a test server:
   `tgiann-exit-sleeping`'s `SleepDb` exported from `server/database.tlua`
   and imported in `server/main.tlua`: the resource started, a logout wrote
   the sleeping row through it and logging back in deleted it, no script
@@ -969,7 +969,7 @@ Everything left, in order; each line is done only with the check it names.
   and D unchanged but armPose (G7), strict profile +141, the 48 more all in
   NativeUI's three copies, which the per-check flow budget (G4) now
   reaches. Trial: the three trial scripts declare their net events, build
-  with no code line changed and start on esx_test with no script error; in
+  with no code line changed and start on a test server with no script error; in
   game exit-sleeping's logout wrote the sleeping row and login deleted it.
   Injected errors, 7 of 7 found (see TLUA.md "FiveM declarations"); two
   were missed at first and fixed at the root: a `tostring(id)` (values sent
