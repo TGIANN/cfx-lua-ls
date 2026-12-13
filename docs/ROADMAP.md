@@ -1239,8 +1239,9 @@ These describe finished checks and what they leave out on purpose.
   between them yields); `seen[mSrc] = true` is guarded through `xMember`,
   set only when `mSrc` is (LuaLS reports the same column, probed); two
   strict lines in `killWave` index `GetNpc(...)` of an index built once
-  from the config. The scripts now state those facts (`assert(player)`,
-  the existing failure path, `not mSrc`, `npc and npc.coords`), with no
+  from the config. The scripts now state those facts (the failure return
+  of `CondomInstantSurgery`, the existing failure path, `not mSrc`, `npc and
+  npc.coords`), with no
   change where the code runs; both give no `need-check-nil` in either
   mode. The rest stand on the rules the per-resource
   LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
