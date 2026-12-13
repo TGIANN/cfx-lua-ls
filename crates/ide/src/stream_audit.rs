@@ -70,6 +70,9 @@ pub const RULES: [(&str, Severity, &str); 4] = [
 #[derive(Clone)]
 struct FileFacts {
     encrypted: bool,
+    /// The resource version of another build of the game (the problem is the
+    /// warning about it).
+    other_build: bool,
     sizes: Option<(u64, u64)>,
     problem: Option<(&'static str, Severity, String)>,
 }
@@ -113,7 +116,7 @@ fn not_resource(path: &Path) -> Option<String> {
 }
 
 fn facts(path: &Path, ty: AssetType) -> FileFacts {
-    let mut out = FileFacts { encrypted: false, sizes: None, problem: None };
+    let mut out = FileFacts { encrypted: false, other_build: false, sizes: None, problem: None };
     let unreadable = |why: String| Some(("stream/unreadable", Severity::Error, format!("The game cannot load this file: {why}.")));
     let Ok(file) = std::fs::File::open(path) else {
         out.problem = unreadable("it cannot be opened".into());
@@ -129,6 +132,7 @@ fn facts(path: &Path, ty: AssetType) -> FileFacts {
             return out;
         }
         Ok(Err(Skip::Version { found, expected })) => {
+            out.other_build = true;
             out.problem = Some((
                 "stream/unreadable",
                 Severity::Warning,
@@ -199,32 +203,43 @@ fn walk(dir: &Path, out: &mut Vec<(PathBuf, AssetType)>) {
     }
 }
 
-/// Audits the `stream/` folder of every resource of the workspace.
+/// Audits the stream folders (`stream/`, `stream_enhanced/`) of every resource
+/// of the workspace.
 pub fn audit(ws: &Workspace) -> Report {
     let mut files: Vec<(PathBuf, AssetType, &str)> = Vec::new();
+    // Whether each file is in `stream_enhanced/`.
+    let mut enhanced: Vec<bool> = Vec::new();
     for (name, root) in ws.resource_roots() {
-        let mut found = Vec::new();
-        walk(&root.join("stream"), &mut found);
-        files.extend(found.into_iter().map(|(p, ty)| (p, ty, name)));
+        for dir in crate::workspace::STREAM_DIRS {
+            let mut found = Vec::new();
+            walk(&root.join(dir), &mut found);
+            enhanced.extend(std::iter::repeat_n(dir != "stream", found.len()));
+            files.extend(found.into_iter().map(|(p, ty)| (p, ty, name)));
+        }
     }
     let facts: Vec<FileFacts> = files.par_iter().map(|(p, ty, _)| cached(p, *ty)).collect();
     let mut report = Report { files: files.len(), ..Report::default() };
-    for ((path, _, resource), f) in files.iter().zip(&facts) {
+    for (i, ((path, _, resource), f)) in files.iter().zip(&facts).enumerate() {
         report.encrypted += usize::from(f.encrypted);
         if let Some((v, p)) = f.sizes {
             report.virtual_bytes += v;
             report.physical_bytes += p;
         }
-        if let Some((code, severity, message)) = &f.problem {
+        // `stream_enhanced/` holds files made for Enhanced: their version is right.
+        if let Some((code, severity, message)) = &f.problem
+            && !(enhanced[i] && f.other_build)
+        {
             report.findings.push(Finding { code, severity: *severity, path: path.clone(), resource: resource.to_string(), message: message.clone() });
         }
     }
     // The same file name (with its extension, any case) in two places: one
-    // finding per name, on its first file.
-    let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+    // finding per name, on its first file. A `stream_enhanced/` file is the
+    // Enhanced copy of its `stream/` namesake, compared only with other
+    // `stream_enhanced/` files.
+    let mut by_name: HashMap<(String, bool), Vec<usize>> = HashMap::new();
     for (i, (path, ..)) in files.iter().enumerate() {
         if let Some(n) = path.file_name() {
-            by_name.entry(n.to_string_lossy().to_ascii_lowercase()).or_default().push(i);
+            by_name.entry((n.to_string_lossy().to_ascii_lowercase(), enhanced[i])).or_default().push(i);
         }
     }
     for list in by_name.values_mut().filter(|l| l.len() > 1) {
@@ -353,6 +368,44 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].message.contains("`ghostcar`") && !found[0].message.contains("adder"), "{}", found[0].message);
         assert!(found[0].path.ends_with("data/a/vehicles.meta"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stream_enhanced_is_the_enhanced_copy() {
+        let root = std::env::temp_dir().join(format!("cfx-stream-enhanced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let write = |rel: &str, bytes: &[u8]| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, bytes).unwrap();
+        };
+        // A drawable header with a version Legacy drawables do not have.
+        let mut other = b"RSC7".to_vec();
+        for v in [170u32, 0, 0] {
+            other.extend_from_slice(&v.to_le_bytes());
+        }
+        write("props/fxmanifest.lua", b"");
+        write("props/stream/prop_a.ydr", &other);
+        write("props/stream_enhanced/prop_a.ydr", &other);
+        write("props/stream_enhanced/prop_b.ydr", b"RSC7");
+        write("more/fxmanifest.lua", b"");
+        write("more/stream_enhanced/prop_b.ydr", b"RSC7xx");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let report = audit(&ws);
+        assert_eq!(report.files, 4);
+        let at = |f: &Finding| f.path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        let list: Vec<(String, &str)> = report.findings.iter().map(|f| (at(f), f.code)).collect();
+        // The other build's version is reported in `stream/` only.
+        assert!(list.contains(&("props/stream/prop_a.ydr".into(), "stream/unreadable")), "{list:?}");
+        assert!(!list.iter().any(|(p, c)| p == "props/stream_enhanced/prop_a.ydr" && *c == "stream/unreadable"), "{list:?}");
+        // `stream/` and `stream_enhanced/` copies of one file are not duplicates;
+        // two `stream_enhanced/` files of one name are.
+        let dups: Vec<&String> = list.iter().filter(|(_, c)| *c == "stream/duplicate").map(|(p, _)| p).collect();
+        assert_eq!(dups.len(), 1, "{list:?}");
+        assert!(dups[0].ends_with("stream_enhanced/prop_b.ydr"), "{list:?}");
+        // A model only in `stream_enhanced/` is known.
+        assert_eq!(ws.stream_files("prop_b").len(), 2);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

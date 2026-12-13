@@ -485,6 +485,10 @@ type StreamHits = Vec<(String, AssetType, String)>;
 /// The model and animation files under `dir`, as (lower-case stem, type, path
 /// relative to the resource). `_hi` copies of `.yft` are the high detail LOD of
 /// another model, not a model name.
+/// A resource's stream folders: `stream/`, and `stream_enhanced/` with the
+/// same files converted for GTA V Enhanced.
+pub const STREAM_DIRS: [&str; 2] = ["stream", "stream_enhanced"];
+
 fn stream_walk(dir: &Path, rel: &str, out: &mut StreamHits) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
@@ -536,7 +540,7 @@ fn is_ts_or_page(name: &str) -> bool {
 /// `.vscode`, `.claude`: tools, not resources; LuaLS reads them unless the
 /// root's `.gitignore` names them).
 pub fn skipped_dir(name: &str) -> bool {
-    matches!(name, "node_modules" | "stream") || name.starts_with('.')
+    matches!(name, "node_modules" | "stream" | "stream_enhanced") || name.starts_with('.')
 }
 
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>) {
@@ -827,7 +831,9 @@ impl Workspace {
             .copied()
             .map(|id| {
                 let mut out = Vec::new();
-                stream_walk(&self.resources[id].root.join("stream"), "stream", &mut out);
+                for d in STREAM_DIRS {
+                    stream_walk(&self.resources[id].root.join(d), d, &mut out);
+                }
                 (id, out)
             })
             .collect();
@@ -840,7 +846,7 @@ impl Workspace {
         self.read_sql_tables(&ids, &sql);
     }
 
-    /// Reads every resource's `stream/` folder again (the MCP server, which has
+    /// Reads every resource's stream folders again (the MCP server, which has
     /// no file watcher, before it answers about stream files).
     pub fn reindex_stream(&mut self) {
         let ids: Vec<usize> = (0..self.resources.len()).filter(|&id| !self.nested(id)).collect();
@@ -848,7 +854,9 @@ impl Workspace {
             .into_par_iter()
             .map(|id| {
                 let mut out = Vec::new();
-                stream_walk(&self.resources[id].root.join("stream"), "stream", &mut out);
+                for d in STREAM_DIRS {
+                    stream_walk(&self.resources[id].root.join(d), d, &mut out);
+                }
                 (id, out)
             })
             .collect();
@@ -861,11 +869,11 @@ impl Workspace {
     }
 
     /// A model or animation file created (`exists`) or deleted under a
-    /// resource's `stream/` folder; `true` when the index changed.
+    /// resource's stream folder; `true` when the index changed.
     pub fn update_stream(&mut self, path: &Path, exists: bool) -> bool {
         let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) = AssetType::from_path(path) else { return false };
         let Some((resource, rel)) = self.resource_of(path) else { return false };
-        if !rel.starts_with("stream/") || self.nested(resource) {
+        if !STREAM_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/'))) || self.nested(resource) {
             return false;
         }
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return false };

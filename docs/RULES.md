@@ -346,7 +346,9 @@ files (`init.lua`, `lua/`) are left alone.
 
 Not lint: `cfx-lua-ls stream <folder>`, the editor command "CfxLua: Check
 Stream Folders" (findings in the Problems panel on the stream files) and the MCP
-`stream_audit` tool check every resource's `stream/` folder on request. Only the
+`stream_audit` tool check every resource's `stream/` and `stream_enhanced/`
+folders on request (a `stream_enhanced/` file is compared only with other
+`stream_enhanced/` files, and the Enhanced file version is expected there). Only the
 header and the system pages of each file are read; escrow files are counted.
 The table is `RULES` in `crates/ide/src/stream_audit.rs`.
 

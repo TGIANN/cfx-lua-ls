@@ -1027,6 +1027,14 @@ Everything left, in order; each line is done only with the check it names.
   670 findings → 78; the 50 a whole-server check gives for those files are
   all among them, the other 28 (`fivem/unknown-export`) were there before;
   11.7 s against 8.74 s, about the time of a whole-server check (12.5 s); `stream` reads only the paths it is given.
+- [x] `stream_enhanced/` (2026-12-13): the model index, the file watcher and the
+  stream audit read it next to `stream/`. Its files are the Enhanced copies of
+  the `stream/` ones: their own resource version (159 for a drawable, against
+  165) is not reported, and they are compared for duplicates only with each
+  other. Test `stream_enhanced_is_the_enhanced_copy`; on a test server's
+  `[tgiann]` (7,953 stream files, 3,271 Enhanced drawables) no version warning,
+  the new findings are the duplicates and broken files the `stream/` copies
+  already had.
 
 ## Open gaps
 
