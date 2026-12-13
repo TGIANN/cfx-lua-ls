@@ -122,7 +122,12 @@ fn relative(path: &Path, base: &Path) -> String {
 pub(crate) fn load(paths: &[PathBuf]) -> (Workspace, Vec<PathBuf>) {
     let folders: Vec<PathBuf> = paths.iter().filter(|p| p.is_dir()).cloned().collect();
     let mut ws = Workspace::scan(&folders);
+    let library = server_library(&ws, &folders);
+    if !library.is_empty() {
+        ws = Workspace::scan_with(&folders, &library);
+    }
     let mut files = ws.lua_files();
+    files.retain(|f| !library.iter().any(|l| f.starts_with(l)));
     for p in paths.iter().filter(|p| p.is_file()) {
         ws.ensure(p);
         if let Ok(text) = std::fs::read_to_string(p) {
@@ -133,6 +138,48 @@ pub(crate) fn load(paths: &[PathBuf]) -> (Workspace, Vec<PathBuf>) {
     files.sort();
     files.dedup();
     (ws, files)
+}
+
+/// The resources the checked ones import or depend on but the paths do not
+/// hold (`@ox_lib/init.lua` when one resource is checked), from the server
+/// folder around them (the nearest folder named `resources`). They are read as
+/// library, as the editor reads them with the server folder open, so their types
+/// reach the checked files; their own files are not checked.
+fn server_library(ws: &Workspace, folders: &[PathBuf]) -> Vec<PathBuf> {
+    let wanted = ws.missing_imports();
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let mut roots: Vec<PathBuf> = folders
+        .iter()
+        .filter_map(|f| {
+            let f = std::path::absolute(f).ok()?;
+            f.ancestors().find(|a| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("resources"))).map(Path::to_path_buf)
+        })
+        .collect();
+    roots.sort();
+    roots.dedup();
+    let mut found = Vec::new();
+    for root in &roots {
+        find_resources(root, &wanted, &mut found);
+    }
+    found
+}
+
+fn find_resources(dir: &Path, wanted: &[String], found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if wanted.contains(&name) && (path.join("fxmanifest.lua").is_file() || path.join("__resource.lua").is_file()) {
+            found.push(path);
+        } else if !cfx_lua_ide::workspace::skipped_dir(&name) {
+            find_resources(&path, wanted, found);
+        }
+    }
 }
 
 /// The text with the quick fixes of the lints at `min` or above applied (those
@@ -502,6 +549,33 @@ mod tests {
         let c = Coverage { locals: 8, unknown: 2, resources: Vec::new() };
         assert_eq!(c.percent(), 75.0);
         assert_eq!(Coverage { locals: 0, unknown: 0, resources: Vec::new() }.percent(), 100.0);
+    }
+
+    /// One resource checked alone: the library it imports, found in the server
+    /// folder around it, types its callbacks; the library's files are not checked.
+    #[test]
+    fn single_resource_reads_its_imports() {
+        let root = std::env::temp_dir().join(format!("cfx-check-imports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let lib = root.join("resources/[libs]/lib1");
+        let app = root.join("resources/[scripts]/app");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(lib.join("fxmanifest.lua"), "server_script 'init.lua'\n").unwrap();
+        std::fs::write(lib.join("init.lua"), "---@param cb fun(source: number)\nfunction Lib1Add(cb) end\n").unwrap();
+        std::fs::write(app.join("fxmanifest.lua"), "server_scripts { '@lib1/init.lua', 's.lua' }\n").unwrap();
+        let text = "Lib1Add(function(source) print(source + 1) end)\n";
+        std::fs::write(app.join("s.tlua"), text).unwrap();
+        let mut config = crate::config::Diagnostics::default();
+        crate::config::apply(&mut config, &json!({ "cfx.strict": true }));
+        let codes = |ws: &Workspace| diagnose(ws, &app.join("s.tlua"), text, &config).into_iter().map(|f| f.code).collect::<Vec<_>>();
+        // Without the library the callback's parameter has no type.
+        assert!(codes(&Workspace::scan(std::slice::from_ref(&app))).iter().any(|c| c == "implicit-any"));
+        let (ws, files) = load(std::slice::from_ref(&app));
+        assert_eq!(ws.resource_count(), 2);
+        assert!(files.iter().all(|f| f.starts_with(&app)), "{files:?}");
+        assert!(!codes(&ws).iter().any(|c| c == "implicit-any"), "{:?}", codes(&ws));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

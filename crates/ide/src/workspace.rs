@@ -1872,6 +1872,25 @@ impl Workspace {
         g
     }
 
+    /// The resources the workspace's manifests import (`@ox_lib/init.lua`) or
+    /// depend on (`dependencies`) that it does not hold, lower case. Server
+    /// constraints such as `/onesync` are not resources.
+    pub fn missing_imports(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for r in &self.resources {
+            let m = &r.manifest;
+            let imports = m.client.iter().chain(&m.server).chain(&m.shared).filter_map(|s| s.strip_prefix('@')?.split('/').next());
+            for name in imports.chain(m.dependencies.iter().map(String::as_str)) {
+                let name = name.trim().to_lowercase();
+                if name.is_empty() || name.starts_with('/') || self.by_name.contains_key(&name) || out.contains(&name) {
+                    continue;
+                }
+                out.push(name);
+            }
+        }
+        out
+    }
+
     pub fn resource_count(&self) -> usize {
         self.resources.len()
     }
