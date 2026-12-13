@@ -937,7 +937,9 @@ Everything left, in order; each line is done only with the check it names.
   - [x] `local f: fun(): A, B = g` (2026-12-13): `fun-return-local` (warning)
     on a capitalised or built-in-named local after a `fun` type with returns;
     test `tlua_local_lists`.
-  - [ ] A visible notice when the flow budget runs out (with G4).
+  - [x] A visible notice when the flow budget runs out (with G4,
+    2026-12-13): `flow-budget` (information), once a file, where the first
+    check was skipped; tests `flow_budget_is_per_check`.
 - [x] T4 `import` / `export` (2026-12-13): parser (`from` and the string on
   the line, as `as`); superset check over A-E 15,873 files, 0 differences
   (no `.lua` reads otherwise, so no collision); the build's rewrites with
@@ -953,7 +955,7 @@ Everything left, in order; each line is done only with the check it names.
 - [ ] T5 `declare event` / `state` / `export`: rule tests, trial set run.
 - [ ] T6 `---@meta` emit, `migrate`, VS Code grammar, formatter on `.tlua`:
   migration check, formatter corpus check.
-- [ ] Open gaps G2-G9 below, each with its probe.
+- [ ] Open gaps G2, G3, G5, G6, G8, G9 below, each with its probe.
 
 ## Open gaps
 
@@ -973,13 +975,6 @@ Everything left, in order; each line is done only with the check it names.
   fixed at the end. The table field case binds the parameters' types since
   T3 (`field_param_doc_wins_over_the_class`); the call argument case is
   open.
-
-- G4. In a large file `undefined-field` stops where the flow budget runs out
-  (`FLOW_BUDGET`, shared by the file's field reads): a typo on a documented
-  class at the top of `ox_inventory/modules/inventory/server.lua` (2,764
-  lines) is reported, the same at its end is not. LuaLS has no budget. A
-  budget per read (or per function) instead of per file would check the
-  whole file; measure the corpora's time first. Found 2026-12-12.
 
 - G5. `.tlua` completion after `as` with nothing typed yet: `x as` at the end of
   a line parses `as` as a name, so no type names are offered until one is
@@ -1006,6 +1001,25 @@ Everything left, in order; each line is done only with the check it names.
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
 These describe finished checks and what they leave out on purpose.
+
+- G4 (fixed 2026-12-13). In a large file `undefined-field` stopped where the
+  flow budget ran out (`FLOW_BUDGET`, shared by the file's field reads): a
+  typo on a documented class at the end of `ox_inventory`
+  `modules/inventory/server.lua` (2,764 lines) was not reported. Now each
+  read and each check has its own budget (the lint walk gives each node a
+  fresh one, the whole-file checks each item), with a total of 4,000,000
+  statements a file (`FLOW_TOTAL`, for obfuscated one-line files); a type
+  worked out while a budget ran out is not cached, and a check whose budget
+  ran out reports nothing (no answer from a half-followed flow) and the
+  file gets one `flow-budget` notice there. The probe's end typo is
+  reported; files the notice falls on today: A 2, B 3 (two obfuscated), C 4
+  (all obfuscated), D 5 (NativeUI x3, `tabSettings.lua`, `game.lua`), E 0.
+  Corpora A-E: default unchanged; under `cfx.strict` D +72 (NativeUI x3,
+  24 each: `tonumber(...)` and `math.round` results used where nil fails,
+  as everywhere else under strict) and A +3 (not read). `check` time
+  (alternating with the build before, x3): A 8.3 s both, D 21.7 → 22.1 s,
+  C 3.8 → 4.0 s; hot editor gate alternating with the build before, with
+  the FiveM client running: 108.4 / 105.2 ms before, 103.2 / 93.3 ms after.
 
 - G7 (fixed 2026-12-13). `inject-field` on a value of another file's class
   (`---@param c Conv` then `c.noGain = true`) gave nothing. Every class is

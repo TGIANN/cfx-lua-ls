@@ -113,6 +113,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("import-order", Some(Severity::Error)),
     ("too-many-locals", Some(Severity::Error)),
     ("typed-after-untyped", Some(Severity::Error)),
+    ("flow-budget", Some(Severity::Information)),
     ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
@@ -786,6 +787,10 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                     }
                     _ => {}
                 }
+                // Each node's checks with their own flow budget.
+                if let Some(t) = l.types.get() {
+                    t.fresh_flow();
+                }
                 luals::node(&mut l, &n);
                 flow::node(&mut l, &n);
                 fivem::node(&mut l, &n);
@@ -794,6 +799,9 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
                 }
                 style::node(&mut l, &n);
                 framework::node(&mut l, &n);
+                if let Some(t) = l.types.get() {
+                    t.check_done(n.first_token().map_or(n.text_range(), |t| t.text_range()));
+                }
             }
             WalkEvent::Leave(NodeOrToken::Node(n)) => match n.kind() {
                 WHILE_STAT | REPEAT_STAT | FUNC_BODY => {
@@ -815,10 +823,16 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
             WalkEvent::Leave(NodeOrToken::Token(_)) => {}
         }
     }
+    if let Some(at) = l.types.get().and_then(|t| t.skipped_at()) {
+        l.push("flow-budget", at, FLOW_BUDGET_NOTE.to_string());
+    }
     let mut out = suppress(parse, text, l.out);
     out.sort_by_key(|d| (d.range.start(), d.range.end()));
     out
 }
+
+/// `flow-budget`: where a check gave up following the flow.
+pub(crate) const FLOW_BUDGET_NOTE: &str = "Type checks skipped here: following the flow to this point took too long (the flow budget ran out), so a check that needs narrowing is not made.";
 
 fn is_for_body(block: &SyntaxNode) -> bool {
     block.parent().is_some_and(|p| matches!(p.kind(), NUMERIC_FOR_STAT | GENERIC_FOR_STAT))

@@ -2007,6 +2007,9 @@ pub fn lint_file(
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
     }
+    // One `flow-budget` notice a file: the first place.
+    let mut told = false;
+    lints.retain(|l| l.code != "flow-budget" || !std::mem::replace(&mut told, true));
     crate::lint::expect_errors(text, parse, lints, config)
 }
 
@@ -2173,6 +2176,34 @@ mod tests {
             .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
             .collect();
         assert_eq!(lines, [4], "{lines:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn flow_budget_is_per_check() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-budget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'x.lua' }\n");
+        let head = "---@class P\n---@field a integer\n\n---@param p P\nlocal function f(p)\n    local v\n";
+        let ws_lints = |text: &str| {
+            write(&root, "app/x.lua", text);
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &root.join("app/x.lua"), &p, text, &n, &LintConfig::default())
+                .into_iter()
+                .filter(|l| matches!(l.code, "undefined-field" | "flow-budget"))
+                .map(|l| (l.code, text[..l.range.start().into()].lines().count()))
+                .collect::<Vec<_>>()
+        };
+        // 400 reads, each walking back over the ones before it: more than one
+        // budget in all, each within its own. The typo at the end is found.
+        let many = format!("{head}{}    return p.lable\nend\nreturn f\n", "    v = p.a\n".repeat(400));
+        assert_eq!(ws_lints(&many), [("undefined-field", 407)]);
+        // One read walking back over more than a budget: no answer from a
+        // half-followed flow, a notice there instead.
+        let long = format!("{head}{}    return p.lable\nend\nreturn f\n", "    v = 1\n".repeat(25_000));
+        assert_eq!(ws_lints(&long), [("flow-budget", 25_007)]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

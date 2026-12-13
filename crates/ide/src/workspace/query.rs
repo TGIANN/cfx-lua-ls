@@ -2645,9 +2645,8 @@ impl Workspace {
             let file_types = || crate::types::FileTypes::from_root(parse.syntax(), names, text).with_config(config).with_classes(&ext).with_calls(calls).with_globals(globals).with_sql(&sql_column).with_methods(&class_method);
             let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
-            // Each its own flow budget: typing every field read of a large file
-            // must not leave the writes unchecked.
-            let injected = file_types().inject_fields();
+            let inject_types = file_types();
+            let injected = inject_types.inject_fields();
             // Field names other files of the resource, or of the resources it
             // names, write (`AdminPanel.schema = x`).
             let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
@@ -2728,10 +2727,14 @@ impl Workspace {
                     push("inject-field", range, message, None);
                 }
             }
-            for (range, owner, message) in file_types().invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
+            let invisible_types = file_types();
+            for (range, owner, message) in invisible_types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
                 if q.class_files(&owner, cx.res).iter().all(|f| *f == k.as_str()) {
                     push("invisible", range, message, None);
                 }
+            }
+            if let Some(at) = [&types, &inject_types, &invisible_types].iter().filter_map(|t| t.skipped_at()).min_by_key(|r| r.start()) {
+                push("flow-budget", at, crate::lint::FLOW_BUDGET_NOTE.to_string(), None);
             }
         }
         // invisible, `package`: a field of a class declared in another file that

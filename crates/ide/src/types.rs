@@ -21,6 +21,10 @@ mod hover;
 
 const MAX_DEPTH: usize = 40;
 const FLOW_BUDGET: usize = 20_000;
+/// The statements the flow walk may look at in a whole file, all reads and
+/// checks together: past it each read keeps what it has (an obfuscated
+/// one-line file has millions of reads).
+const FLOW_TOTAL: usize = 4_000_000;
 
 /// One `return` of a function, for two of its positions: whether the
 /// tested one is truthy, whether the other is set (None: not known), and
@@ -246,6 +250,10 @@ struct Infer<'a> {
     flow_budget: Cell<usize>,
     /// The flow budget ran out: later answers may miss a narrowing.
     exhausted: Cell<bool>,
+    /// What is left of `FLOW_TOTAL`.
+    flow_total: Cell<usize>,
+    /// The first read or check skipped because its budget ran out.
+    skipped_at: Cell<Option<TextRange>>,
     /// `function a.b()` / `function a:b()` / `function f()` of the file by
     /// name (`a.b`, `f`), first one kept: its body.
     functions: std::cell::OnceCell<HashMap<String, SyntaxNode>>,
@@ -1901,6 +1909,7 @@ impl<'a> FileTypes<'a> {
                 })
             })
         };
+        let mut item = None;
         for n in root.descendants() {
             let (object, field) = match n.kind() {
                 INDEX_EXPR if n.parent().is_none_or(|p| p.kind() != VAR_LIST) => match (n.first_child(), crate::lint::field_name(&n)) {
@@ -1917,7 +1926,7 @@ impl<'a> FileTypes<'a> {
             if n.children_with_tokens().any(|c| c.kind() == QUESTION) {
                 continue;
             }
-            if inf.exhausted.get() {
+            if !inf.next_item(&mut out, &mut item, n.text_range()) {
                 return out;
             }
             // `X.C` on an `---@enum X` without `C`.
@@ -2024,6 +2033,7 @@ impl<'a> FileTypes<'a> {
                 out.push((field.text_range(), names));
             }
         }
+        inf.end_items(&mut out, item);
         out
     }
 
@@ -2206,6 +2216,23 @@ impl<'a> FileTypes<'a> {
     /// `interface`.) The caller checks no other file declares the chain; for
     /// those two kinds, that the files declaring it can be read, as for
     /// undefined-field.
+    /// A new flow budget for the next check (see `Infer::fresh_flow`).
+    pub(crate) fn fresh_flow(&self) {
+        self.inf.fresh_flow();
+    }
+
+    /// A check at `at` is done: if its budget ran out, the place is noted.
+    pub(crate) fn check_done(&self, at: TextRange) {
+        if self.inf.exhausted.get() {
+            self.inf.gave_up(at);
+        }
+    }
+
+    /// The first place a check was skipped because its flow budget ran out.
+    pub(crate) fn skipped_at(&self) -> Option<TextRange> {
+        self.inf.skipped_at.get()
+    }
+
     pub(crate) fn inject_fields(&self) -> Vec<(TextRange, Vec<String>, String, bool)> {
         let inf = &self.inf;
         let mut out = Vec::new();
@@ -2250,9 +2277,10 @@ impl<'a> FileTypes<'a> {
         // `cfx.strict`: a constructor given where classes are expected
         // (`---@type C`, a parameter, a field), not a class's own table: a
         // named field none of them has (TypeScript's excess property check).
+        let mut table_item = None;
         if inf.ts_strict.get() {
             for table in inf.root.descendants().filter(|n| n.kind() == TABLE_EXPR && !own_tables.contains(n)) {
-                if inf.exhausted.get() {
+                if !inf.next_item(&mut out, &mut table_item, table.text_range()) {
                     return out;
                 }
                 let classes: Vec<String> = match inf.expected_type(&table).map(non_nil) {
@@ -2285,8 +2313,10 @@ impl<'a> FileTypes<'a> {
                 }
             }
         }
+        let mut item = None;
+        inf.end_items(&mut out, table_item);
         for (o, f, method, object) in &writes {
-            if inf.exhausted.get() {
+            if !inf.next_item(&mut out, &mut item, f.text_range()) {
                 return out;
             }
             let own = self.token_class(o, &globals);
@@ -2349,6 +2379,7 @@ impl<'a> FileTypes<'a> {
                 _ => {}
             }
         }
+        inf.end_items(&mut out, item);
         out
     }
 
@@ -2374,6 +2405,7 @@ impl<'a> FileTypes<'a> {
         }
         let globals = self.global_classes();
         let table_fields = if named { self.class_table_fields(&globals) } else { HashMap::new() };
+        let mut item = None;
         for n in inf.root.descendants() {
             let (object, field) = match n.kind() {
                 INDEX_EXPR => match (n.first_child(), crate::lint::field_name(&n)) {
@@ -2386,7 +2418,7 @@ impl<'a> FileTypes<'a> {
                 },
                 _ => continue,
             };
-            if inf.exhausted.get() {
+            if !inf.next_item(&mut out, &mut item, n.text_range()) {
                 return out;
             }
             let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
@@ -2432,6 +2464,7 @@ impl<'a> FileTypes<'a> {
                 out.push((field.text_range(), owner, message));
             }
         }
+        inf.end_items(&mut out, item);
         out
     }
 
@@ -2440,6 +2473,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn class_field_uses(&self) -> Vec<(TextRange, String, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
+        let mut item = None;
         for n in inf.root.descendants() {
             let (object, field) = match n.kind() {
                 INDEX_EXPR => match (n.first_child(), crate::lint::field_name(&n)) {
@@ -2452,13 +2486,14 @@ impl<'a> FileTypes<'a> {
                 },
                 _ => continue,
             };
-            if inf.exhausted.get() {
+            if !inf.next_item(&mut out, &mut item, n.text_range()) {
                 break;
             }
             if let T::Name(class) = non_nil(inf.expr_type(&object)) {
                 out.push((field.text_range(), class, field.text().to_string()));
             }
         }
+        inf.end_items(&mut out, item);
         out
     }
 
@@ -2475,13 +2510,14 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn unnecessary_asserts(&self) -> Vec<(TextRange, Option<String>)> {
         let inf = &self.inf;
         let mut out = Vec::new();
+        let mut item = None;
         for call in inf.root.descendants().filter(|c| c.kind() == CALL_EXPR) {
             let Some(callee) = call.first_child() else { continue };
             if inf.builtin(&callee) != "assert" {
                 continue;
             }
             let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { continue };
-            if inf.exhausted.get() {
+            if !inf.next_item(&mut out, &mut item, call.text_range()) {
                 break;
             }
             match arg.kind() {
@@ -2495,6 +2531,7 @@ impl<'a> FileTypes<'a> {
                 _ => {}
             }
         }
+        inf.end_items(&mut out, item);
         out
     }
 
@@ -4683,6 +4720,47 @@ fn token_kind_type(t: &SyntaxToken) -> Option<T> {
 }
 
 impl<'a> Infer<'a> {
+    /// A new flow budget for the next read or check; none once `FLOW_TOTAL`
+    /// is spent (then the answer is false: stop).
+    fn fresh_flow(&self) -> bool {
+        if self.flow_total.get() == 0 {
+            self.exhausted.set(true);
+            return false;
+        }
+        self.flow_budget.set(FLOW_BUDGET);
+        self.exhausted.set(false);
+        true
+    }
+
+    /// The item a whole-file check is on, each with its own budget: what the
+    /// one before gave is dropped if its budget ran out (its answers may miss
+    /// a narrowing), and the place noted for the `flow-budget` notice. False:
+    /// the file's total is spent.
+    fn next_item<X>(&self, out: &mut Vec<X>, item: &mut Option<(usize, TextRange)>, at: TextRange) -> bool {
+        self.end_items(out, item.take());
+        if !self.fresh_flow() {
+            return false;
+        }
+        *item = Some((out.len(), at));
+        true
+    }
+
+    fn end_items<X>(&self, out: &mut Vec<X>, item: Option<(usize, TextRange)>) {
+        if let Some((mark, at)) = item
+            && self.exhausted.get()
+        {
+            out.truncate(mark);
+            self.gave_up(at);
+        }
+    }
+
+    /// The first place a check was skipped for its budget.
+    fn gave_up(&self, at: TextRange) {
+        if self.skipped_at.get().is_none() {
+            self.skipped_at.set(Some(at));
+        }
+    }
+
     fn new(root: SyntaxNode, names: &'a Names, text: &'a str) -> Infer<'a> {
         // A class declared in several blocks of the file is one class.
         let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::new();
@@ -4712,6 +4790,8 @@ impl<'a> Infer<'a> {
         }
         Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
+            flow_total: Cell::new(FLOW_TOTAL),
+            skipped_at: Cell::new(None),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
@@ -4974,7 +5054,13 @@ impl<'a> Infer<'a> {
         let t = self.deeper(|| self.decl_type_inner(d));
         // `---@type _, number`: LuaLS gives `_` no type.
         let t = if is(&t, "_") { unknown() } else { t };
-        self.decls.borrow_mut().insert(d, Some(t.clone()));
+        // An answer the budget cut short is not kept: a later read with its
+        // own budget works it out again.
+        if self.exhausted.get() {
+            self.decls.borrow_mut().remove(&d);
+        } else {
+            self.decls.borrow_mut().insert(d, Some(t.clone()));
+        }
         t
     }
 
@@ -5070,12 +5156,13 @@ impl<'a> Infer<'a> {
                     }
                     let mut prev = node.prev_sibling();
                     while let Some(s) = prev {
-                        let b = self.flow_budget.get();
-                        if b == 0 {
+                        let (b, total) = (self.flow_budget.get(), self.flow_total.get());
+                        if b == 0 || total == 0 {
                             self.exhausted.set(true);
                             break 'walk self.decl_type(d);
                         }
                         self.flow_budget.set(b - 1);
+                        self.flow_total.set(total - 1);
                         // A `do ... end` block runs straight through: its statements, last first.
                         let mut stats = vec![s.clone()];
                         while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
@@ -7429,7 +7516,11 @@ impl<'a> Infer<'a> {
         }
         self.globals.borrow_mut().insert(global.to_string(), None);
         let t = self.global_type_inner(global);
-        self.globals.borrow_mut().insert(global.to_string(), Some(t.clone()));
+        if self.exhausted.get() {
+            self.globals.borrow_mut().remove(global);
+        } else {
+            self.globals.borrow_mut().insert(global.to_string(), Some(t.clone()));
+        }
         t
     }
 
@@ -10012,7 +10103,11 @@ impl<'a> Infer<'a> {
             self.depth.set(d);
             t
         };
-        self.bodies.borrow_mut().insert(key, Some(t.clone()));
+        if self.exhausted.get() {
+            self.bodies.borrow_mut().remove(&key);
+        } else {
+            self.bodies.borrow_mut().insert(key, Some(t.clone()));
+        }
         t
     }
 
