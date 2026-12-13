@@ -1395,6 +1395,19 @@ mod tests {
         (c.items.into_iter().map(|i| i.label).collect(), c.incomplete)
     }
 
+    /// `local x = false` keeps the literal for narrowing (`x and x.y` leaves
+    /// nothing), and hovers as LuaLS shows it.
+    #[test]
+    fn false_local_hover() {
+        for src in ["local x$ = false\n", "local x = false\nprint(x$)\n", "local x = false\nlocal function f() print(x$) end\n"] {
+            let (t, o) = at(src);
+            let p = parse(&t);
+            let n = names(&p, &t);
+            let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+            assert!(h.contains("x: boolean = false"), "{src:?} => {h}");
+        }
+    }
+
     #[test]
     fn hovers() {
         let (t, o) = at("local p = GetEntity$Coords(PlayerPedId())\n");

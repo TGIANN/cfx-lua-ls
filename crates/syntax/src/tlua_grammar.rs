@@ -200,10 +200,16 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
         && !p.newline_before()
         && (starts_type(p.nth(1)) || unfinished_cast(p))
     {
+        // The type follows `as` on its line: `x as` ending the line has none.
+        let unfinished = p.nth(1) == EOF || p.nth_newline(1);
         let m = lhs.precede(p);
         let a = p.start();
         p.bump_as(AS_KW);
-        ty(p);
+        if unfinished {
+            p.error("MISS_TYPE", "expected a type");
+        } else {
+            ty(p);
+        }
         a.complete(p, AS_TYPE);
         e = Some(m.complete(p, CAST_EXPR));
     }

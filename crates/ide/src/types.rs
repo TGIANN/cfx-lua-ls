@@ -79,14 +79,14 @@ enum Effect {
 /// Without nil and `false` (`boolean` is `true`).
 fn truthy(t: T) -> T {
     match non_nil(t) {
-        T::Union(parts) => union(
-            parts
-                .into_iter()
-                .filter(|p| !matches!(p, T::Bool(false)))
-                .map(|p| if is(&p, "boolean") { T::Bool(true) } else { p })
-                .collect(),
-        ),
+        T::Union(parts) => {
+            let kept: Vec<T> = parts.into_iter().filter(|p| !matches!(p, T::Bool(false))).map(|p| if is(&p, "boolean") { T::Bool(true) } else { p }).collect();
+            // Nothing left (`false|nil`): no value gets there, as `Effect::Never`.
+            if kept.is_empty() { unknown() } else { union(kept) }
+        }
         t if is(&t, "boolean") => T::Bool(true),
+        // `local x = false`, `x and x.y`: no value gets there (LuaLS reports nothing).
+        T::Bool(false) => unknown(),
         t => t,
     }
 }
@@ -5206,6 +5206,8 @@ impl<'a> Infer<'a> {
         // the outermost such function.
         let mut closure = false;
         let mut outer: Option<TextRange> = None;
+        // The base is the declaration's value (not a later write's).
+        let mut from_decl = true;
         let base = 'walk: loop {
             let Some(parent) = node.parent() else { break self.decl_type(d) };
             match parent.kind() {
@@ -5230,7 +5232,10 @@ impl<'a> Infer<'a> {
                         }
                         for st in &stats {
                             match self.stat_effect(st, d) {
-                                Some(Effect::Set(t)) => break 'walk t,
+                                Some(Effect::Set(t)) => {
+                                    from_decl = self.decl_stat(d).as_ref() == Some(st);
+                                    break 'walk t;
+                                }
                                 Some(x) => effects.push(x),
                                 None => {}
                             }
@@ -5342,6 +5347,10 @@ impl<'a> Infer<'a> {
         // In a closure, a local declared without a value is what its first
         // write in the declaring function gives (LuaLS).
         let base = if closure && is(&base, UNSET) { self.first_write(d) } else { base };
+        // `local x = false`: narrowed as the literal (`x and x.y` leaves
+        // nothing, as LuaLS), shown as `boolean`.
+        let false_init = from_decl && self.false_init(d);
+        let base = if false_init { T::Bool(false) } else { base };
         // A closure runs later: it also sees what other functions write
         // (`local pos = 0`, `pos = GetEntityCoords(ped)` in a handler) and
         // what its own function writes after it.
@@ -5359,7 +5368,26 @@ impl<'a> Infer<'a> {
         for x in effects.into_iter().rev() {
             t = self.apply_effect(t, x);
         }
+        if false_init {
+            t = union(members_of(&t).into_iter().map(|m| if m == T::Bool(false) { name("boolean") } else { m }).collect());
+        }
         if is(&t, UNSET) { unknown() } else { t }
+    }
+
+    /// `local x = false`: the declaration of local `d` gives it the literal.
+    fn false_init(&self, d: usize) -> bool {
+        let decl = &self.names.decls[d];
+        if decl.kind != DeclKind::Local {
+            return false;
+        }
+        let Some(stat) = self.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
+        let locals: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).map(|t| t.text_range()).collect();
+        let Some(i) = locals.iter().position(|r| *r == decl.range) else { return false };
+        stat.children()
+            .find(|c| c.kind() == EXPR_LIST)
+            .and_then(|l| l.children().nth(i))
+            .is_some_and(|v| v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == FALSE_KW))
+            && stat_tags(self.text, &stat).iter().all(|t| !matches!(t, Tag::Type { .. } | Tag::Class { .. }))
     }
 
     /// Local type `t` after effect `x` (see [`Effect`]).

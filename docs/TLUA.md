@@ -218,7 +218,10 @@ everywhere). Following the way 5.5's `global` is read:
 - `declare` only at the start of a statement, followed by `event`, `state` or
   `export` in one of the forms of "FiveM declarations".
 - `as` is a cast when it follows a complete expression on the same line and a
-  type follows it.
+  type follows it on that line. `x as` ending the line, before the end of the
+  file or a name or keyword (which Lua could not read after a lone `as`
+  either), is a cast with its type missing: an error at `as`, and completion
+  offers types there.
 
 Measured over corpora A-E (15,873 files, comments and strings removed):
 `type` at a statement start followed by `Name =` / `Name <`: 0. `declare` and

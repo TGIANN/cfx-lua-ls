@@ -2607,6 +2607,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// With `cfx.strict`, a field read on a boolean or number is reported (as
+    /// LuaLS), but not behind `x and` on a `local x = false`, which leaves
+    /// nothing (LuaLS: the literal is narrowed away), in a closure too. The
+    /// file names a declared event, so the check runs on it.
+    #[test]
+    fn field_read_behind_a_false_local() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-false-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "ev/fxmanifest.lua", "shared_script 'shared/t.tlua'\n");
+        write(&root, "ev/shared/t.tlua", "interface Pub {\n    id: integer\n}\n\ndeclare event 'ev:add'(data: Pub)\n");
+        write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\n");
+        let text = "local C = false\nif C and C.E then end\nprint(C.F)\nlocal N = 1\nprint(N.G)\nfunction A()\n    if C and C.H then print(C.I) end\nend\nfunction B(x)\n    C = x.Opt\nend\n-- ev:add\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let config = LintConfig { strict: true, ..Default::default() };
+        let lints = lint_file(&ws, &root.join("app/c.lua"), &p, text, &n, &config);
+        let found: Vec<&str> = lints.iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["F", "G"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// G9: a shape a `---@return` gives, read through `pcall` and `ipairs`,
     /// takes no new field, from this file or another; a constructor's table
     /// takes any.

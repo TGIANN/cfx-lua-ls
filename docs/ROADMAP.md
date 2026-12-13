@@ -1029,13 +1029,23 @@ These describe finished checks and what they leave out on purpose.
   block right above a function passed as an argument types its parameters
   (the comments are the argument list's tokens, read by `argument_tags`);
   a declared event's handler gets `undefined-field` on its parameters in
-  `.lua` too (the field check now gets the declarations, in a file that
-  names a declared event); a parameter typed by a `fun(...)` it is passed
-  as was already checked.
-- G5 (fixed 2026-12-13, test `inline_type_names`). `x as` with the line
-  ending there, or a name or keyword on the next line, is a cast with its
-  type missing (that `as` cannot be Lua), so completion offers types.
-  Superset over A-E after it: 15,875 files, 0 differences.
+  `.lua` too (the field check gets the declared events in a file that names
+  one); a parameter typed by a `fun(...)` it is passed as was already
+  checked. Opening the check in more files found a fault it had in every
+  file it ran on: `local x = false` then `x and x.y` reported `y` (in D,
+  `lumilandemotes` +15 with `--strict` while the declarations reached every
+  file). The literal was widened to `boolean`, which `x and` narrows to
+  `true`; LuaLS narrows the literal away and reports nothing. Now
+  `read_type` narrows the declaration's `false` as the literal and shows
+  what is left as `boolean` (test `field_read_behind_a_false_local`, run
+  against LuaLS 3.19.2 on the same probe: `x and x.y` silent, `x.y` on a
+  `false` or a number reported, by both); hover stays `boolean` (test
+  `false_local_hover`).
+- G5 (fixed 2026-12-13, test `inline_type_names`). `x as` ending the line
+  (before the end of the file or a name or keyword) is a cast with its type
+  missing: `MISS_TYPE` at `as` (so `cfx-lua-ls build` fails there, line 2 of
+  the probe, instead of erasing it), and completion offers types. Superset
+  over A-E after it: 15,875 files, 0 differences.
 - G8 (fixed 2026-12-13, test `field_read_after_a_write_in_its_block`). A
   field read takes the last write that always runs before it (a statement of
   a block holding the read, same function) and the writes between them;
@@ -1049,12 +1059,22 @@ These describe finished checks and what they leave out on purpose.
   adds and the doc lacks (`prompt_prison_escape` `cleanupTimer`,
   `unscrewed`, `lastUnscrewedCount`; prp-bridge `ptfxAsset`, `ptfx`, the
   same file in A and B); C, D, E and every `--strict` run but those 0.
-  Editor gate on A after G2-G9, run right after 4c84765's in one sitting:
-  88.6 ms against 87.8 ms (under 100 ms, 0 bad). Earlier single runs gave
-  the new build 94.6-108.8 ms where 4c84765 gave 91.3-91.5 ms; those
-  slowest positions timed one by one (`at_probe`, all of A, both builds)
-  show no difference, the new build as fast or faster at each.
-
+  LuaLS 3.19.2 on the G9 probe gives the same `inject-field` at the same
+  place. `check` of A: 8.52 / 8.00 s for 4c84765, 8.54 / 8.44 s after.
+  Editor gate on A, the two builds run in turn on a machine with other
+  work: 4c84765 87.8, 91.3, 91.6, 92.3, 95.8, 99.9 ms; after 86.4, 88.6,
+  90.0, 94.6, 99.1, 100.3, 103.8, 108.8, 111.4 ms (0 bad in every run).
+  The gate's highest median swings by 20 ms on this machine. The same
+  slowest positions timed call by call inside the gate's own warm loop
+  (completion, hover, signature, definition, medians summed over the six
+  positions both builds ranked slowest): 516.6 ms before, 513.7 ms after,
+  and `at_probe` on all of A at four of them shows no difference either.
+  A-E after the last change, against 4c84765's: A +2, B +6 (the
+  `inject-field` lines above), D `--strict` +2, all else 0. The two in D are
+  `no-unknown` on `local options = x` in `lumilandemotes`, inside `if x and
+  x.ExitEmote`, where `x` is `local x = false` given an untyped value in
+  another function: its type is not known, which the check now says
+  instead of the `boolean` it assumed before.
 - G6 (fixed 2026-12-13). `token_at` gives a token at every offset, next to
   an empty node too (test `a_token_at_every_offset`); rowan's `prev_token` /
   `next_token` stop at an empty node (`function f(): end`, `else end`), so
