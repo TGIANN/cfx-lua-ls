@@ -1169,8 +1169,8 @@ These describe finished checks and what they leave out on purpose.
   message in B to E; 88 of `prp-horde`'s 97 strict lines are
   `fivem/backtick-hash`, which the text proves. Six `need-check-nil` lines
   are in two of our own scripts (`tgiann-ambulance` `condom` and `teeth`,
-  `tgiann-npc-core` `queue`) whose only copy is in A: B and C hold older
-  copies without those files, D and E none, and A is not edited from here
+  `tgiann-npc-core` `queue`) whose only copy of those files is in A: B and
+  C hold `tgiann-ambulance` without them, D and E neither script, and A is not edited from here
   (owner rule, 2026-12-11). The rest stand on the rules the per-resource
   LuaLS runs above check. Under `cfx.strict` D gets 26 more: constructor fields
   no class declares (`NailsPendingAction` takes `started`, `seconds`; a call
