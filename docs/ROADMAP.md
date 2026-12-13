@@ -843,7 +843,8 @@ error ("invalid UTF-8 code").
       declared types the code does not keep (`tgiann-nails` `NailsZone?`
       into `NailsZone`, `ox_lib` a function into `__index: table`): what
       files without a computed write got before.
-  - [ ] T3: strict profile and contextual typing built (2026-12-12): the
+  - [x] T3: strict profile and contextual typing built (2026-12-12; closed
+    2026-12-13, every item below ticked): the
     profile per `.tlua` file (`for_file`), `implicit-any`, callback parameter
     types from library overloads and generics, native callbacks, plugins
     (`callback_type`) and optional / union `fun` fields. 2026-12-13:
@@ -1012,8 +1013,11 @@ These describe finished checks and what they leave out on purpose.
   worked out while a budget ran out is not cached, and a check whose budget
   ran out reports nothing (no answer from a half-followed flow) and the
   file gets one `flow-budget` notice there. The probe's end typo is
-  reported; files the notice falls on today: A 2, B 3 (two obfuscated), C 4
-  (all obfuscated), D 5 (NativeUI x3, `tabSettings.lua`, `game.lua`), E 0.
+  reported. With the per-file budget 14 files of A-E ran out (A 2, B 3, C 4
+  obfuscated, D 5: NativeUI x3, `tabSettings.lua`, `game.lua`); with this
+  change none does, default or `--strict` (`flow-budget` at `--level
+  information`: 0 in each corpus), and the notice is tested on a read that
+  walks back over 25,000 statements.
   Corpora A-E: default unchanged; under `cfx.strict` D +72 (NativeUI x3,
   24 each: `tonumber(...)` and `math.round` results used where nil fails,
   as everywhere else under strict) and A +3 (not read). `check` time
