@@ -809,19 +809,24 @@ error ("invalid UTF-8 code").
     - Check: `.lua` output of corpora A and D byte-identical; corpus D as
       typed `.tlua` gives the plain diagnostics but for what `any` silences;
       trial: `tgiann-ped-scale` written in `.tlua` (branch `tlua-trial` of its
-      repo, not pushed) checks clean and builds to the same code.
+      repo, merged into its main 2026-12-13) checks clean and builds to the
+      same code.
     - Speed, measured 2026-12-12 at one position of a 150 KB file
       (`NativeUI.lua`, 3,942 lines) with every local and parameter `any` and
       every function `...`: signature help 17 ms plain, 50 ms with the same
       types as `---@` comments, 80 ms as inline types; hover 51 / 90 / 110
       ms. Most of it is the typed path, which comments pay too; the 30 ms
-      `.tlua` adds on top is not explained yet (computing the inline tags
-      is not it: computed and dropped, the time is that of no tags). Plain
-      `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and 9.8 s
-      after, with a spread of 2 s on a busy machine: to measure again on a
-      quiet one.
+      `.tlua` adds on top is not explained (computing the inline tags is not
+      it: computed and dropped, the time is that of no tags). Left as is
+      (2026-12-13): it is the worst case, a 150 KB file with every local and
+      parameter typed, and the editor gate stays under 100 ms (88.9 ms).
+      Plain `.lua`: `check` on A, 5 runs each, median 9.3 s before T2 and
+      9.8 s after on a busy machine; measured again on a quiet one
+      (2026-12-13, esx_test `[tgiann]`, 3,779 files, `--all-files --level
+      warning`, 5 alternating runs, medians): 9.70 s before T2 (30cdc06),
+      10.14 s after (f130c1e, +4.5 %), 8.74 s on 1.18.0 (0faebef).
     - Trials: `tgiann-exit-sleeping` and `tgiann-siren-control` too
-      (branch `tlua-trial` of each, not pushed): the same code built, the
+      (branch `tlua-trial` of each, merged into main 2026-12-13): the same code built, the
       same diagnostics. Injected errors: 7 of 7 and 4 of 5 caught, the same
       in `.tlua` and in the `---@` `.lua` (the fifth reads `config`, which
       no doc types), after the field fixes below.
@@ -1011,6 +1016,17 @@ Everything left, in order; each line is done only with the check it names.
   88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
   3d33c24 (16 lines, all theirs).
 - [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
+- [x] `check` of one resource reads what it imports (2026-12-13). A
+  resource checked alone saw no `@ox_lib/init.lua`: a strict `.tlua` file
+  had `implicit-any` on callbacks ox_lib types (11 in the three trial
+  scripts). `check` (and `build`, `stream`, the MCP tool) now reads the
+  resources the checked manifests import or depend on and the paths do not
+  hold, from the nearest folder named `resources`, as library: their types
+  count, their files are not checked. Test `single_resource_reads_its_imports`
+  (without the library the callback is `implicit-any`). esx_test `[tgiann]`:
+  670 findings → 78; the 50 a whole-server check gives for those files are
+  all among them, the other 28 (`fivem/unknown-export`) were there before;
+  12.80 s against 8.74 s, the time of a whole-server check (12.5 s).
 
 ## Open gaps
 
