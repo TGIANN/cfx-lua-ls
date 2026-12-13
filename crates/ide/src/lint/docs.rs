@@ -163,6 +163,8 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("readonly-import", "A `.tlua` imported name assigned: an import is read-only, as in TypeScript; the module may export a function that sets it."),
     ("misplaced-export", "A `.tlua` `export` or `import` inside a function or block, or `export function` on a field or method (`export function M.f`): only a plain name at the top of a module."),
     ("import-order", "A `.tlua` import of a module that does not run before the importing file on a side the file runs on: not listed for that side, or listed after it (two modules importing each other is one). Modules load in fxmanifest.lua order."),
+    ("typed-after-untyped", "A `.tlua` local list with a typed local after an untyped one (`local a, b: T`): a local list is typed only up to its first local without a type, so the later type would be dropped."),
+    ("fun-return-local", "A `.tlua` local list where a local whose name looks like a type (capitalised, or a built-in type name) follows a local typed `fun(...): R`: the `fun` type returns one value there, so `local f: fun(): A, B = g` declares `B` as a second local. `(fun(): A, B)` gives two returns."),
     ("too-many-locals", "A `.tlua` file whose main chunk declares more than Lua's 200 locals, imports counted: `import * as m` takes one for a whole module."),
     ("unused-expect-error", "`---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included."),
     (

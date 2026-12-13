@@ -76,7 +76,7 @@ in the same workspace, or every problem shows twice.
 [State bags](#state-bags) ·
 [Natives](#natives) ·
 [Types](#types-close-to-typescript) ·
-[164 rules](#164-rules)
+[166 rules](#166-rules)
 
 ### Your workspace is the library
 
@@ -240,9 +240,9 @@ function (typed from the file), **Generate class** on a table constructor, and
 `---@field`, `---@cast` or `if not x then return end` for the findings they
 answer. A mistyped type name (`---@param ok booleanab`) gets a "did you mean".
 
-### 164 rules
+### 166 rules
 
-Every LuaLS diagnostic, plus 101 of its own, reported as you type:
+Every LuaLS diagnostic, plus 103 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 

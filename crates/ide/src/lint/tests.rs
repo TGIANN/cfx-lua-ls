@@ -2399,6 +2399,19 @@ local h = {
 }
 
 #[test]
+fn tlua_local_lists() {
+    let src = "local a: string, b, c: number = 'x', 1, 2\nlocal f: fun(): string, Item = print, 1\nlocal g: (fun(): string, number) = print\nlocal h: fun(): string, count = print, 1\nlocal i: string, j: number = 'x', 1\nprint(a, b, c, f, Item, g, h, count, i, j)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    // The type after an untyped local; a capitalised local after a `fun`
+    // type (a lower-case one is a plain second local); parentheses and
+    // fully typed lists are fine.
+    assert_eq!(codes_of(&f, "typed-after-untyped"), [": number"], "{f:?}");
+    assert_eq!(codes_of(&f, "fun-return-local"), ["Item"], "{f:?}");
+    // `.lua` has no inline types.
+    assert!(codes_of(&checked_as("a.lua", "local a, B = 1, 2\nprint(a, B)\n", &LintConfig::default(), FileSide::Shared), "fun-return-local").is_empty());
+}
+
+#[test]
 fn typed_callback_argument_against_its_parameter() {
     let src = r#"interface Foo { n: integer }
 local xs: Foo[] = {}

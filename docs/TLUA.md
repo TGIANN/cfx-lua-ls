@@ -191,8 +191,9 @@ phase T1.
   parameter list, or `local f: fun(): A, g = ...`, would read the next name as
   a second return. A function head has no such limit:
   `function f(): A, B?`. `local f: fun(): A, B = g` therefore declares two
-  locals, `f` and `B`; LuaCATS writers write exactly this, so T3 reports a
-  local whose name looks like a type there, and `migrate` (T6) writes the
+  locals, `f` and `B`; LuaCATS writers write exactly this, so
+  `fun-return-local` reports a local whose name looks like a type there
+  (capitalised or a built-in type name), and `migrate` (T6) writes the
   parentheses.
 - **Members need no separator.** In a table type and an interface body, `,`
   and `;` between members are optional, one member per line as in a TypeScript
@@ -297,7 +298,8 @@ the readers share, not at each reader.
   names `undefined-doc-name` with "did you mean", `x as T` is a `T`.
 - `local a, b: T`: `---@type` lists locals in order, so the lowered tag takes
   the typed locals up to the first one without a type; a typed local after
-  an untyped one is not typed yet (T3 reports it).
+  an untyped one is not typed: `typed-after-untyped` reports it (an error,
+  so the build stops rather than drop the type).
 - A type name gives what it gives in a comment, in the same functions
   (`workspace/query/refs.rs`, `assist.rs`, `doc_complete.rs`): hover,
   definition, references, rename (an interface member is a class field),

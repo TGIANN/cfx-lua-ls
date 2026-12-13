@@ -9,6 +9,38 @@ use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::SyntaxNode;
 use std::collections::HashMap;
 
+/// `.tlua` local lists (`docs/TLUA.md`, Grammar notes): a type after an
+/// untyped local is not read (`---@type` lists the locals in order), and in
+/// `local f: fun(): A, B = g` the `fun` returns one value, so `B` is a second
+/// local.
+fn local_list(l: &mut Linter, n: &SyntaxNode) {
+    let mut untyped: Option<String> = None;
+    let mut previous: Option<crate::luacats::DocType> = None;
+    for local in n.children().filter(|c| c.kind() == LOCAL_NAME) {
+        let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let annotation = crate::tlua::annotation(&local).map(|(t, _)| t);
+        match (&annotation, &untyped) {
+            (Some(_), Some(first)) => {
+                let range = local.children().find(|c| c.kind() == TYPE_ANNOT).map_or(local.text_range(), |a| a.text_range());
+                l.push(
+                    "typed-after-untyped",
+                    range,
+                    format!("`{}` is typed after `{first}`, which is not: a local list is typed only up to its first local without a type. Type `{first}` too, or declare `{}` in its own `local`.", name.text(), name.text()),
+                );
+            }
+            (Some(_), None) => {}
+            (None, _) => {
+                let looks_like_type = name.text().starts_with(|c: char| c.is_ascii_uppercase()) || matches!(name.text(), "any" | "boolean" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata");
+                if looks_like_type && matches!(&previous, Some(crate::luacats::DocType::Fun(f)) if !f.rets.is_empty()) {
+                    l.push("fun-return-local", name.text_range(), format!("`{}` is a second local here: a `fun` type in a local list returns one value. For more, write the type in parentheses: `(fun(): A, {})`.", name.text(), name.text()));
+                }
+                untyped.get_or_insert_with(|| name.text().to_string());
+            }
+        }
+        previous = annotation;
+    }
+}
+
 pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     match n.kind() {
         BLOCK if n.parent().is_some_and(|p| matches!(p.kind(), FUNC_BODY | SOURCE_FILE)) => unreachable(l, n),
@@ -78,6 +110,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         LOCAL_STAT => {
+            if l.tlua {
+                local_list(l, n);
+            }
             close_non_object(l, n);
             for (range, got, want) in l.types().local_mismatches(n) {
                 l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));

@@ -112,6 +112,8 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("misplaced-export", Some(Severity::Error)),
     ("import-order", Some(Severity::Error)),
     ("too-many-locals", Some(Severity::Error)),
+    ("typed-after-untyped", Some(Severity::Error)),
+    ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),

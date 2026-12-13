@@ -925,10 +925,11 @@ Everything left, in order; each line is done only with the check it names.
   - [x] Workspace test (2026-12-13): `exact_class_of_another_file_takes_no_new_field`
     (`(exact)` class and `.tlua` interface of another file, the `.tlua`
     wording, a `.lua` file without it).
-  - [ ] `local a, b: T`: a type after an untyped name (`---@type` lists the
-    typed ones up to the first untyped).
-  - [ ] `local f: fun(): A, B = g`: report a local whose name looks like a
-    type there (Grammar notes).
+  - [x] `local a, b: T` (2026-12-13): `typed-after-untyped` (error) on a type
+    after an untyped local; test `tlua_local_lists`.
+  - [x] `local f: fun(): A, B = g` (2026-12-13): `fun-return-local` (warning)
+    on a capitalised or built-in-named local after a `fun` type with returns;
+    test `tlua_local_lists`.
   - [ ] A visible notice when the flow budget runs out (with G4).
 - [x] T4 `import` / `export` (2026-12-13): parser (`from` and the string on
   the line, as `as`); superset check over A-E 15,873 files, 0 differences
