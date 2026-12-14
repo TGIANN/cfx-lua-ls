@@ -180,10 +180,13 @@ fn add_server_library(ws: &mut Workspace, folders: &[PathBuf]) {
 }
 
 /// The first folder found for each wanted name (a backup copy elsewhere in the
-/// tree is not read too).
+/// tree is not read too), walking folders in name order so every platform
+/// finds the same one (`read_dir` order is the file system's).
 fn find_resources(dir: &Path, wanted: &[String], found: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
+    let mut entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
