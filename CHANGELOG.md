@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.1](https://github.com/TGIANN/cfx-lua-ls/compare/v1.19.0...v1.19.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* doc binding follows LuaLS, last open gaps ([#43](https://github.com/TGIANN/cfx-lua-ls/issues/43)) ([635a411](https://github.com/TGIANN/cfx-lua-ls/commit/635a411adc85839cff1a612647097586a1af9716))
+
 ## [1.19.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.18.0...v1.19.0) (2026-12-14)
 
 
