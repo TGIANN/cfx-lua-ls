@@ -320,11 +320,9 @@ checking that was considered and rejected:
   `workspace/query.rs`, `workspace/query/refs.rs`; the calls in `library/`
   and the library reads in `types.rs` only see the embedded library). A shadow file would need an offset map through every
   feature that reports a position.
-- The engine does not bind a doc block to a function expression inside call
-  arguments or a table field (2026-12-12: hover on such a parameter shows only
-  the fields the body reads, not the documented class; LuaLS binds the call
-  argument case). That is exactly where event handlers and callbacks are
-  typed.
+- A doc block right above a function expression in a call argument or a table
+  field binds to it (`types.rs` `argument_tags`), as in LuaLS: its parameters
+  get the documented types in checks and hover.
 
 What T2 built (`crates/ide/src/tlua.rs`): the seam sits at the few producers
 the readers share, not at each reader.
@@ -336,8 +334,7 @@ the readers share, not at each reader.
   comment's for the same local, parameter or return list, and the comment's
   description stays.
 - A function's own annotations type it wherever it is: a callback in a call
-  is checked, which `---@param` comments above a call cannot do (see the
-  ROADMAP's open gaps).
+  is checked, as a `---@param` comment right above the argument is.
 - `interface` is a class `---@class (exact)` declares, `type` an alias; other
   files see them as they see comment classes. Inline return types get the
   `---@return` checks (`return-type-mismatch`, `missing-return`, ...), type
@@ -361,7 +358,7 @@ the readers share, not at each reader.
 
 `check` on `.lua` is unchanged by T2: byte-identical output on corpora A and
 D. In the editor `.lua` gains two things LuaLS has: definition on a comment's
-type name, and its hover when the type is declared in another file. The comment binding gap of `.lua` stays in the ROADMAP's open gaps.
+type name, and its hover when the type is declared in another file.
 
 Gate run after each step: every error-free `.lua` of corpus D copied as
 `.tlua` with `: any` on every local and parameter and `: ...` on every
@@ -844,8 +841,8 @@ on such a shape is a strict-profile check, as for any `{ a: T }` shape.
   the input's minus the type nodes (plus the `;` of "Same parse"), so a
   newline-call cannot slip in.
 - **Equivalence (T2).** A `.tlua` fixture and the same code with `---@`
-  comments give the same diagnostics, hovers and completions. Parameters of
-  function expressions are excluded until the bind gap above is fixed.
+  comments give the same diagnostics, hovers and completions, parameters of
+  function expressions in call arguments and table fields included.
 - **Migration (T6).** `cfx-lua-ls migrate` turns `---@` comments into inline
   types where a form exists; the built file's token stream equals the
   original's, comments ignored.

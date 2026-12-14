@@ -1419,6 +1419,26 @@ mod tests {
         assert!(h.contains("a: string[]") && h.contains("b: table<integer, boolean>") && h.contains("c: table") && h.contains("d: string = "), "{h}");
     }
 
+    /// A `---@param` above a function expression in a call argument or a
+    /// table field types its parameter: hover shows the class, not the
+    /// fields the body happens to read.
+    #[test]
+    fn documented_callback_parameter_hovers_its_class() {
+        let base = "---@class Player\n---@field name string\n---@field money integer\nlocal function on(n, cb) return cb end\n";
+        for src in [
+            "on('a',\n---@param p Player\nfunction(p)\n    print(p$)\nend)\n",
+            "on('a', ---@param p Player\nfunction(p)\n    print(p$)\nend)\n",
+            "local t = {\n    ---@param p Player\n    onUse = function(p)\n        return p$\n    end,\n}\n",
+            "on('a',\n---@param p Player\nfunction(p$)\nend)\n",
+        ] {
+            let (t, o) = at(&format!("{base}{src}"));
+            let p = parse(&t);
+            let n = names(&p, &t);
+            let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+            assert!(h.contains("(parameter) p: Player {") && h.contains("money: integer"), "{src:?} => {h}");
+        }
+    }
+
     #[test]
     fn hovers() {
         let (t, o) = at("local p = GetEntity$Coords(PlayerPedId())\n");
