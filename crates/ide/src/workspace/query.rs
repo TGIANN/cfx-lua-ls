@@ -3356,7 +3356,11 @@ impl Workspace {
             match t {
                 DocType::Name(n) => out.push(n),
                 DocType::Generic(n, args) => {
-                    out.push(n);
+                    // `A & B`, `keyof T`, `T['k']`; `Partial<T>` and the
+                    // other utility types are known names.
+                    if !n.starts_with('@') && !crate::luacats::UTILITY_TYPES.contains(&n.as_str()) {
+                        out.push(n);
+                    }
                     args.iter().for_each(|a| walk(a, out));
                 }
                 DocType::Array(i) | DocType::Optional(i) => walk(i, out),

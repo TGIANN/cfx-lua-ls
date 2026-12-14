@@ -2835,3 +2835,14 @@ fn calls_through_a_typed_function_value_are_checked() {
     );
     assert_eq!(only(&f, "param-type-mismatch"), ["'no'", "'s'"]);
 }
+
+#[test]
+fn type_operators_and_utility_types() {
+    // What each stands for: a field's type, a union of names, a merged shape,
+    // a table shape, a filtered union, a function's first return.
+    let f = codes(
+        "---@class Item\n---@field name string\n---@field count integer\n\n---@param p Partial<Item>\nlocal function f(p)\n    ---@type boolean\n    local p1 = p.count\n    print(p1)\nend\n---@type keyof Item\nlocal k1 = 'nmae'\n---@type keyof Item\nlocal k2 = 'name'\n---@type Item['count']\nlocal i1 = 'x'\n---@type Item & { extra: boolean }\nlocal a1 = { name = 'a', count = 1, extra = 1 }\n---@type Record<'a'|'b', number>\nlocal r1 = { a = 1, b = 'x' }\n---@type Exclude<'a'|'b', 'a'>\nlocal e1 = 'a'\n---@type ReturnType<fun(): integer>\nlocal t1 = 'x'\nprint(f, k1, k2, i1, a1, r1, e1, t1)\n",
+    );
+    assert_eq!(only(&f, "assign-type-mismatch"), ["p1", "k1", "i1", "extra", "b", "e1", "t1"]);
+    assert!(only(&f, "undefined-doc-name").is_empty());
+}

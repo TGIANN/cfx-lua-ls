@@ -3606,8 +3606,14 @@ impl<'a> FileTypes<'a> {
                 {
                     return true;
                 }
-                // `---@type Al` with `---@alias Al State`: the class's.
-                match inf.expand_aliases(&non_nil(inf.expr_type(&object)), 0) {
+                // `---@type Al` with `---@alias Al State`: the class's;
+                // `Partial<State>`, `A & B`: the shape they stand for.
+                let ot = inf.expand_aliases(&non_nil(inf.expr_type(&object)), 0);
+                let ot = match &ot {
+                    T::Generic(n, _) if inf.is_type_op(n) => inf.expand(&ot),
+                    _ => ot,
+                };
+                match ot {
                     // A field of the class or of a parent (`Item: Base`).
                     T::Name(c) | T::Generic(c, _) => {
                         let mut stack = vec![c];
@@ -7591,6 +7597,17 @@ impl<'a> Infer<'a> {
         if depth > 8 {
             return None;
         }
+        // `Partial<T>`, `A & B`, `keyof T`: what they stand for.
+        if let T::Generic(n, args) = c
+            && self.is_type_op(n)
+        {
+            return self.cast(&self.type_op(n, args)?, p, depth + 1);
+        }
+        if let T::Generic(n, args) = p
+            && self.is_type_op(n)
+        {
+            return self.cast(c, &self.type_op(n, args)?, depth + 1);
+        }
         // `---@alias`, `---@enum`: their members.
         if let T::Name(n) = c
             && let Some(a) = self.aliases.get(n)
@@ -7817,6 +7834,7 @@ impl<'a> Infer<'a> {
             T::Optional(i) => self.wants_literal(i, depth),
             T::Union(ps) => ps.iter().any(|p| self.wants_literal(p, depth)),
             T::Name(n) if depth < 8 => self.aliases.get(n).is_some_and(|a| self.wants_literal(a, depth + 1)),
+            T::Generic(n, args) if depth < 8 && self.is_type_op(n) => self.type_op(n, args).is_some_and(|a| self.wants_literal(&a, depth + 1)),
             _ => false,
         }
     }
@@ -7837,7 +7855,149 @@ impl<'a> Infer<'a> {
         match t {
             T::Name(n) => self.aliases.get(n).cloned().unwrap_or_else(|| t.clone()),
             T::Optional(inner) => self.expand(inner),
+            T::Generic(n, args) if self.is_type_op(n) => self.type_op(n, args).map(|r| self.expand(&r)).unwrap_or_else(|| t.clone()),
             _ => t.clone(),
+        }
+    }
+
+    /// `A & B`, `keyof T`, `T['k']` and TypeScript's utility types
+    /// (`Partial<T>`), unless a class or alias of that name is declared.
+    fn is_type_op(&self, n: &str) -> bool {
+        n.starts_with('@') || (crate::luacats::UTILITY_TYPES.contains(&n) && self.class_def(n).is_none() && !self.aliases.contains_key(n))
+    }
+
+    /// A type operator as the type it stands for, in the forms the engine
+    /// knows (a table shape, a union, a field's type); None when an operand
+    /// is not known here.
+    fn type_op(&self, n: &str, args: &[T]) -> Option<T> {
+        let d = self.depth.get();
+        if d >= MAX_DEPTH {
+            return None;
+        }
+        self.depth.set(d + 1);
+        let found = self.type_op_inner(n, args);
+        self.depth.set(d);
+        found
+    }
+
+    fn type_op_inner(&self, n: &str, args: &[T]) -> Option<T> {
+        use crate::luacats::{OP_AND, OP_INDEX, OP_KEYOF, TableField};
+        let first = args.first()?;
+        // The string literals of a key type (`'a'|'b'`).
+        let names = |k: &T| -> Option<Vec<String>> {
+            members_of(&self.expand(k))
+                .into_iter()
+                .map(|m| match m {
+                    T::Str(s, _) => Some(s),
+                    _ => None,
+                })
+                .collect()
+        };
+        let shape = |fields: Vec<TableField>| Some(T::Table(fields));
+        let nonempty = |parts: Vec<T>| if parts.is_empty() { name("never") } else { union(parts) };
+        Some(match n {
+            OP_KEYOF => nonempty(
+                self.type_fields(first)?
+                    .into_iter()
+                    .filter_map(|f| match f.key {
+                        Key::Name(k) => Some(T::Str(k, crate::luacats::Quote(false))),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            OP_INDEX => {
+                let mut found = Vec::new();
+                for k in members_of(&self.expand(args.get(1)?)) {
+                    let key = match k {
+                        T::Str(s, _) => Key::Name(s),
+                        k => Key::Index(k),
+                    };
+                    found.push(self.member_of_type(first, &key)?);
+                }
+                nonempty(found)
+            }
+            OP_AND => {
+                let mut out: Vec<TableField> = Vec::new();
+                for a in args {
+                    for f in self.type_fields(a)? {
+                        match out.iter_mut().find(|o| o.key == f.key) {
+                            // Both have it: the narrower type (`string & 'a'` is `'a'`).
+                            Some(o) => {
+                                if self.cast(&f.ty, &o.ty, 0) == Some(true) {
+                                    o.ty = f.ty;
+                                }
+                                o.optional &= f.optional;
+                            }
+                            None => out.push(f),
+                        }
+                    }
+                }
+                return shape(out);
+            }
+            "Partial" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect()),
+            "Required" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f }).collect()),
+            "Readonly" => first.clone(),
+            "Pick" | "Omit" => {
+                let keep = names(args.get(1)?)?;
+                let pick = n == "Pick";
+                return shape(self.type_fields(first)?.into_iter().filter(|f| matches!(&f.key, Key::Name(k) if keep.contains(k)) == pick).collect());
+            }
+            "Record" => match names(first) {
+                Some(keys) => {
+                    let v = args.get(1)?.clone();
+                    return shape(keys.into_iter().map(|k| TableField { key: Key::Name(k), ty: v.clone(), optional: false }).collect());
+                }
+                None => T::Generic("table".to_string(), vec![first.clone(), args.get(1)?.clone()]),
+            },
+            "Exclude" | "Extract" => {
+                let e = args.get(1)?;
+                let keep = n == "Extract";
+                nonempty(members_of(&self.expand(first)).into_iter().filter(|m| (self.cast(m, e, 0) == Some(true)) == keep).collect())
+            }
+            "NonNullable" => non_nil(self.expand(first)),
+            "ReturnType" => match self.expand(first) {
+                T::Fun(f) => f.rets.first().map(|r| r.ty.clone()).unwrap_or_else(|| name("nil")),
+                _ => return None,
+            },
+            "Parameters" => match self.expand(first) {
+                T::Fun(f) => T::Tuple(f.params.iter().map(|p| p.ty.clone().unwrap_or_else(|| name("any"))).collect()),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+
+    /// The named fields of a table shape or a class (parents included, the
+    /// nearest first), for the type operators.
+    fn type_fields(&self, t: &T) -> Option<Vec<crate::luacats::TableField>> {
+        use crate::luacats::TableField;
+        match self.expand(t) {
+            T::Table(fields) => Some(fields),
+            T::Name(c) => {
+                self.class_def(&c)?;
+                let mut out: Vec<TableField> = Vec::new();
+                let mut todo = vec![c];
+                let mut seen = std::collections::HashSet::new();
+                while let Some(c) = todo.pop() {
+                    if !seen.insert(c.clone()) || seen.len() > 16 {
+                        continue;
+                    }
+                    let Some(def) = self.class_def(&c) else { continue };
+                    for f in &def.fields {
+                        if out.iter().any(|o| matches!(&o.key, Key::Name(k) if *k == f.name)) {
+                            continue;
+                        }
+                        let (ty, optional) = match &f.ty {
+                            T::Optional(inner) => ((**inner).clone(), true),
+                            ty => (ty.clone(), false),
+                        };
+                        out.push(TableField { key: Key::Name(f.name.clone()), ty, optional });
+                    }
+                    todo.extend(def.parents.iter().rev().cloned());
+                }
+                Some(out)
+            }
+            _ => None,
         }
     }
 
@@ -9217,6 +9377,7 @@ impl<'a> Infer<'a> {
 
     fn member_of_type_inner(&self, t: &T, key: &Key) -> Option<T> {
         match t {
+            T::Generic(n, args) if self.is_type_op(n) => self.member_of_type(&self.type_op(n, args)?, key),
             T::Optional(inner) => self.member_of_type(inner, key),
             T::Union(parts) => {
                 let found: Vec<T> = parts.iter().filter_map(|p| self.member_of_type(p, key)).collect();

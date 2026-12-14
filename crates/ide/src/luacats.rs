@@ -259,6 +259,7 @@ fn lex(s: &str) -> Lexed {
                     b'-' => "-",
                     b'.' => ".",
                     b'@' => "@",
+                    b'&' => "&",
                     _ => "?other",
                 };
                 let len = utf8_len(c);
@@ -341,7 +342,7 @@ impl<'a> P<'a> {
         let mut parts = Vec::new();
         // A leading `|` (multi-line alias style) is allowed.
         self.eat("|");
-        while let Some(u) = self.unit() {
+        while let Some(u) = self.intersection() {
             parts.push(u);
             if !self.eat("|") {
                 break;
@@ -359,6 +360,23 @@ impl<'a> P<'a> {
         Some(t)
     }
 
+    /// `A & B & C`: tighter than `|`, as in TypeScript.
+    fn intersection(&mut self) -> Option<DocType> {
+        let first = self.unit()?;
+        let mut parts = vec![first];
+        while self.sym("&") && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("{" | "(" | "["))) {
+            self.i += 1;
+            parts.push(self.unit()?);
+        }
+        Some(if parts.len() == 1 { parts.pop()? } else { DocType::Generic(OP_AND.to_string(), parts) })
+    }
+
+    /// The next token starts right where the last one ended (`T['k']`, not
+    /// `T ['k']`, which may be a description).
+    fn adjacent(&self) -> bool {
+        self.i > 0 && self.toks.get(self.i).map(|t| t.1) == self.toks.get(self.i - 1).map(|t| t.2)
+    }
+
     fn unit(&mut self) -> Option<DocType> {
         if self.depth >= MAX_DEPTH {
             return None;
@@ -371,6 +389,11 @@ impl<'a> P<'a> {
 
     fn unit_inner(&mut self) -> Option<DocType> {
         let mut t = match self.peek()? {
+            // `keyof T`: the names of `T`'s fields.
+            Tok::Name(n) if n == "keyof" && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("{" | "("))) => {
+                self.i += 1;
+                DocType::Generic(OP_KEYOF.to_string(), vec![self.unit()?])
+            }
             Tok::Name(n) if n == "fun" && matches!(self.peek_at(1), Some(Tok::Sym("(" | "<"))) => {
                 self.i += 1;
                 self.fun(false)?
@@ -460,8 +483,20 @@ impl<'a> P<'a> {
             self.eat(">");
             t = DocType::Generic(n, args);
         }
-        while self.eat("[]") {
-            t = DocType::Array(Box::new(t));
+        loop {
+            if self.eat("[]") {
+                t = DocType::Array(Box::new(t));
+            } else if self.sym("[") && self.adjacent() && !matches!(self.peek_at(1), Some(Tok::Sym("]"))) {
+                // `T['k']`, `T[K]`: the type of that field.
+                self.i += 1;
+                let key = self.ty()?;
+                if !self.eat("]") {
+                    return None;
+                }
+                t = DocType::Generic(OP_INDEX.to_string(), vec![t, key]);
+            } else {
+                break;
+            }
         }
         Some(t)
     }
@@ -1112,6 +1147,16 @@ pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
     })
 }
 
+/// Type operators, kept as a `Generic` under a name no doc can write.
+pub const OP_AND: &str = "@and";
+pub const OP_KEYOF: &str = "@keyof";
+pub const OP_INDEX: &str = "@index";
+
+/// TypeScript's utility types the engine expands (`Partial<T>`); a class of
+/// the same name wins over them.
+pub const UTILITY_TYPES: &[&str] =
+    &["Partial", "Required", "Readonly", "Pick", "Omit", "Record", "Exclude", "Extract", "NonNullable", "ReturnType", "Parameters"];
+
 pub fn view(t: &DocType) -> String {
     let mut s = String::new();
     write_view(t, &mut s, 0);
@@ -1125,6 +1170,31 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
     }
     match t {
         DocType::Name(n) => s.push_str(n),
+        DocType::Generic(n, args) if n == OP_AND => {
+            for (i, a) in args.iter().enumerate() {
+                if i > 0 {
+                    s.push_str(" & ");
+                }
+                let wrap = matches!(a, DocType::Union(_) | DocType::Optional(_) | DocType::Fun(_));
+                if wrap {
+                    s.push('(');
+                }
+                write_view(a, s, depth + 1);
+                if wrap {
+                    s.push(')');
+                }
+            }
+        }
+        DocType::Generic(n, args) if n == OP_KEYOF && args.len() == 1 => {
+            s.push_str("keyof ");
+            write_view(&args[0], s, depth + 1);
+        }
+        DocType::Generic(n, args) if n == OP_INDEX && args.len() == 2 => {
+            write_view(&args[0], s, depth + 1);
+            s.push('[');
+            write_view(&args[1], s, depth + 1);
+            s.push(']');
+        }
         DocType::Generic(n, args) => {
             s.push_str(n);
             s.push('<');
@@ -1378,5 +1448,20 @@ mod tests {
         let _ = parse_block(&deep, TextSize::from(0));
         let deep = format!("---@type {}x{}\n", "(".repeat(5_000), ")".repeat(5_000));
         let _ = parse_block(&deep, TextSize::from(0));
+    }
+
+    #[test]
+    fn type_operators() {
+        // `&` binds tighter than `|`; `keyof` takes one unit; `T['k']` only
+        // with no space before `[` (after one it is the description).
+        let v = |s: &str| view(&parse_type(s).unwrap());
+        assert_eq!(v("A & B | C"), "A & B|C");
+        assert_eq!(v("keyof Item"), "keyof Item");
+        assert_eq!(v("Item['count']"), "Item['count']");
+        assert_eq!(v("Item[K][]"), "Item[K][]");
+        assert_eq!(v("Partial<Item>"), "Partial<Item>");
+        assert!(matches!(parse_type("A & B"), Some(DocType::Generic(n, a)) if n == OP_AND && a.len() == 2));
+        let (tags, _) = parse_block("---@return string [1] the name\n", TextSize::from(0));
+        assert!(tags.iter().any(|t| matches!(&t.tag, Tag::Return { rets, .. } if rets[0].ty == DocType::Name("string".into()))));
     }
 }
