@@ -229,7 +229,7 @@ and they work the way TypeScript's `strict` does:
 | unreachable code | after `do return end`, an `if` whose every branch returns, `error()` |
 | `noImplicitAny` | `no-unknown`: a value whose type cannot be inferred |
 
-TypeScript's type operators work in every mode, in `---@` types and in `.tlua`: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>` and the other utility types, `readonly` fields, `satisfies`, `as const` and `x!`. The full list, with what is left out and why, is in [docs/TLUA.md](docs/TLUA.md#typescript-parity).
+TypeScript's type operators work in every mode, in `---@` types and in `.tlua`: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>` and the other utility types, `readonly` fields and `as const`; `.tlua` adds `satisfies`, `x!` and `v is T` predicates. The full list, with what is left out and why, is in [docs/TLUA.md](docs/TLUA.md#typescript-parity).
 
 Some mistakes are caught in every mode: a comparison that can never hold
 (`kind == 'bike'` where `kind` is `'car'|'boat'`, `type(x) == 'tabel'`), and

@@ -251,6 +251,14 @@ everywhere). Following the way 5.5's `global` is read:
   either), is a cast with its type missing: an error at `as`, and completion
   offers types there. Before anything else (`x as` newline `(y)`) it stays
   Lua, a call of `as`.
+- `satisfies` is read as `as` is, and only with its type on the line.
+- In a type: `keyof` before a name, `{` or `(`; `typeof` before a name on the
+  same line; `readonly` before a field's key (`readonly: T` names a field);
+  `v is T` and `asserts v is T` as a function's first return type, on one
+  line, and not before `(` (`function f(): T is(x)` is a return type and a
+  call of `is`).
+- `x!` takes nil from a value on the line it ends on. `!` is no CfxLua symbol,
+  so this reads no Lua differently; any other `!` is a syntax error.
 
 Measured over corpora A-E (15,873 files, comments and strings removed):
 `type` at a statement start followed by `Name =` / `Name <`: 0. `declare` and
