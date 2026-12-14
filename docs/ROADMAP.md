@@ -1017,20 +1017,28 @@ Everything left, in order; each line is done only with the check it names.
   3d33c24 (16 lines, all theirs).
 - [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
 - [x] Doc binding and the last three open gaps, each probed against LuaLS
-  3.19.2 with a test (2026-12-14). A doc block above a statement binds to a
-  function argument that starts on the statement's first line
-  (`statement_line_tags`). `G = L`, with `L` a local of its own `---@type`,
-  types `G` in other files like a `---@type` on `G` (`Def::cast`); a global
-  given a documented parameter still is not (LuaLS types it too). A
-  `---@type` after the block's last `---@class` makes the variable a value of
-  that type, not the class's table (`luacats::typed_after_class`, read by the
-  index and the file checks alike). `{} --[[@as T]]` asks for T's
-  missing fields. On the way: `members_of` opened `(A|B)?` only one level, so
+  3.19.2 with a test (2026-12-14). One resolver, `docbind.rs`, binds a doc
+  block's `---@param` and `---@return` lines for the types and the doc lints
+  (LuaLS `bindDocWithSources`): to the functions starting on the line after
+  the block, at any depth, each `---@param p` once, to the first of them with
+  a `p` (tests `doc_params_bind_the_next_line_s_functions`, the audit's
+  probes line by line). It replaced three rules that disagreed (the
+  argument's block, the statement's first function on any line, the lint's
+  first function of the statement); a vararg function takes only
+  `---@param ...`. `G = L`, with `L` a local of its own `---@type`, types `G`
+  in other files like a `---@type` on `G` (`Def::cast`); a global given a
+  documented parameter still is not (LuaLS types it too). What a block makes
+  its variable is one answer, `luacats::own`: a `---@type` after the last
+  `---@class` makes a value of that type (a reference), not the class's
+  table, for every reader (the index's class placements, field writes,
+  assigned values, path classes). `{} --[[@as T]]` asks for T's missing
+  fields. On the way: `members_of` opened `(A|B)?` only one level, so
   `x or nil` with `x: (string|false)?` kept `false`. A-E against 1.19.0:
-  54 strict `no-unknown` on callback parameters and 3 strict
-  `cast-local-type` on `T?` locals set to nil gone; 12 new findings, each a
-  documented callback parameter now checked (LuaLS gives the same where it
-  can resolve the call) or one partial row cast `--[[@as Row]]`.
+  75 strict `no-unknown` on callback parameters (a block above
+  `return function(ctx)` binds too) and 3 strict `cast-local-type` on `T?`
+  locals set to nil gone; 12 new findings, each a documented callback
+  parameter now checked (LuaLS gives the same where it can resolve the call)
+  or one partial row cast `--[[@as Row]]`. Editor gate 67.9 ms.
 - [x] `check` of one resource reads what it imports (2026-12-13). A
   resource checked alone saw no `@ox_lib/init.lua`: a strict `.tlua` file
   had `implicit-any` on callbacks ox_lib types (11 in the three trial
@@ -1056,6 +1064,9 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
+- A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
+  `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
+  reports it. Only a plain name's writes are (2026-12-14).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1163,7 +1174,7 @@ These describe finished checks and what they leave out on purpose.
   unchecked against basic types, as the parent may be one.
 - G3 (fixed 2026-12-13, test `parameters_typed_by_their_context`). A doc
   block right above a function passed as an argument types its parameters
-  (the comments are the argument list's tokens, read by `argument_tags`);
+  (the line after the block, `docbind.rs`);
   a declared event's handler gets `undefined-field` on its parameters in
   `.lua` too (the field check gets the declared events in a file that names
   one); a parameter typed by a `fun(...)` it is passed as was already

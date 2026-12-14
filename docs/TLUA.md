@@ -320,13 +320,14 @@ checking that was considered and rejected:
   `workspace/query.rs`, `workspace/query/refs.rs`; the calls in `library/`
   and the library reads in `types.rs` only see the embedded library). A shadow file would need an offset map through every
   feature that reports a position.
-- A doc block right above a function expression in a call argument or a table
-  field binds to it (`types.rs` `argument_tags`), and so does the block above
-  a statement whose first line the function starts on
-  (`---@param p Player` above `RegisterNetEvent('x', function(p)`,
-  `statement_line_tags`), as in LuaLS: its parameters get the documented
-  types in checks and hover. A function that starts on a later line of the
-  statement is not the block's, in LuaLS either.
+- A doc block binds to the functions that start on the line right after it,
+  at any depth, as LuaLS binds it (`docbind.rs`, read by the types and the
+  doc lints alike): a `---@param p` to the first function on that line with
+  a parameter `p` (`---@param p Player` above
+  `RegisterNetEvent('x', function(p)`, above `go = function(p)` in a table,
+  above a call argument), a `---@return` to the first function there. A
+  function that starts on a later line is not the block's; its
+  `---@param` lines are `undefined-doc-param`.
 
 What T2 built (`crates/ide/src/tlua.rs`): the seam sits at the few producers
 the readers share, not at each reader.

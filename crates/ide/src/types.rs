@@ -5083,41 +5083,6 @@ pub(crate) fn cast_after(e: &SyntaxNode) -> Option<T> {
     })
 }
 
-/// The doc block right above a call argument (`f(` newline `---@param b Foo`
-/// newline `function(b) end)`): its comments are the argument list's tokens.
-fn argument_tags(text: &str, arg: &SyntaxNode) -> Vec<Tag> {
-    let mut lines = Vec::new();
-    let mut at = arg.prev_sibling_or_token();
-    while let Some(rowan::NodeOrToken::Token(t)) = at {
-        match t.kind() {
-            COMMENT => {
-                if let Some(rest) = text[t.text_range()].strip_prefix("--") {
-                    lines.push((t.text_range().start() + TextSize::from(2), rest));
-                }
-            }
-            // A blank line: the comments above it are not this argument's.
-            WHITESPACE if t.text().matches('\n').count() > 1 => break,
-            WHITESPACE => {}
-            _ => break,
-        }
-        at = t.prev_sibling_or_token();
-    }
-    lines.reverse();
-    crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
-}
-
-/// The doc block above the statement (or table field) a function argument
-/// starts on the first line of: LuaLS binds a block to every function that
-/// starts on the line after it (`---@param p T` above `on('x', function(p)`).
-fn statement_line_tags(text: &str, f: &SyntaxNode) -> Vec<Tag> {
-    let Some(st) = f.ancestors().skip(1).find(|n| n.kind().attaches_comments()) else { return Vec::new() };
-    let Some(first) = st.children_with_tokens().find(|e| !matches!(e.kind(), COMMENT | WHITESPACE)) else { return Vec::new() };
-    if text[TextRange::new(first.text_range().start(), f.text_range().start())].contains('\n') {
-        return Vec::new();
-    }
-    stat_tags(text, &st)
-}
-
 /// The class a `---@class` tag of a statement declares.
 /// The last `---@class` of a statement's doc block: the one its variable is.
 fn last_class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
@@ -5394,12 +5359,10 @@ impl<'a> Infer<'a> {
         let i = list.children().position(|c| c == *target)?;
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         if i == 0 {
-            for tag in stat_tags(self.text, &stat) {
-                match tag {
-                    Tag::Class { name: c, .. } => return Some(name(&c)),
-                    Tag::Type { tys } if !tys.is_empty() => return Some(tys[0].clone()),
-                    _ => {}
-                }
+            match crate::luacats::own(&stat_tags(self.text, &stat)) {
+                Some(crate::luacats::Own::Class(c)) => return Some(name(c)),
+                Some(crate::luacats::Own::Type(tys)) => return Some(tys[0].clone()),
+                None => {}
             }
         }
         // `cfx.noUncheckedIndexedAccess`: `v = map[k]` may be nil.
@@ -6627,11 +6590,11 @@ impl<'a> Infer<'a> {
             }
             let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
             let Some(i) = names.iter().position(|n| self.text[n.text_range()].split_whitespace().next() == Some(x)) else { continue };
-            if let Some(t) = stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
-                Tag::Type { tys } => tys.into_iter().nth(i),
-                Tag::Class { name: c, .. } if i == 0 => Some(name(&c)),
+            if let Some(t) = match crate::luacats::own(&stat_tags(self.text, &stat)) {
+                Some(crate::luacats::Own::Type(tys)) => tys.get(i).cloned(),
+                Some(crate::luacats::Own::Class(c)) if i == 0 => Some(name(c)),
                 _ => None,
-            }) && !is(&t, "const")
+            } && !is(&t, "const")
                 && !matches!(&t, T::Generic(n, a) if n == crate::luacats::OP_TYPEOF && a.first().is_some_and(|p| matches!(p, T::Name(p) if p.split('.').next() == Some(x))))
             {
                 return Some(t);
@@ -7117,30 +7080,19 @@ impl<'a> Infer<'a> {
             .children()
             .find(|c| c.kind() == PARAM_LIST)
             .and_then(|l| l.children().filter(|p| p.kind() == PARAM).position(|p| p.first_token().as_ref() == Some(tok)));
-        // `---@param x integer` above `local arr = f(function (x) end)`: the
-        // statement's first function takes its `---@param`s.
-        if stat.is_none()
-            && holder.kind() == FUNCTION_EXPR
-            && let Some(st) = holder.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))
-            && st.descendants().find(|n| n.kind() == FUNCTION_EXPR).as_ref() == Some(&holder)
-        {
-            for tag in stat_tags(self.text, &st) {
-                if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
-                    && n == pname
-                {
-                    return Some(if optional { T::Optional(Box::new(t)) } else { t });
-                }
+        // The `---@param` LuaLS binds to this function: the block above the
+        // line its `function` starts on (a statement, a table field, a call
+        // argument), the first function there with this parameter. It wins
+        // over the type a table's class gives the field.
+        for tag in crate::docbind::function_tags(&self.root, self.text, &body) {
+            if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
+                && n == pname
+            {
+                return Some(if optional { T::Optional(Box::new(t)) } else { t });
             }
         }
         if let Some(stat) = &stat {
             let tags = stat_tags(self.text, stat);
-            for tag in &tags {
-                if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
-                    && n == pname
-                {
-                    return Some(if *optional { T::Optional(Box::new(t.clone())) } else { t.clone() });
-                }
-            }
             // `---@type fun(x: number)` on the function.
             for tag in &tags {
                 if let Tag::Type { tys } = tag
@@ -7167,31 +7119,6 @@ impl<'a> Infer<'a> {
                     .collect();
                 if !from.is_empty() {
                     return Some(union(from));
-                }
-            }
-        }
-        // `---@param st Sub` above `go = function(st) end` in a table: it wins
-        // over the type the table's class gives the field (LuaLS). The same
-        // above a function passed as an argument (G3), and above the statement
-        // when the function starts on its first line.
-        if holder.kind() == FUNCTION_EXPR
-            && let Some(tags) = holder
-                .parent()
-                .filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED))
-                .map(|field| stat_tags(self.text, &field))
-                .or_else(|| {
-                    holder.parent().filter(|a| a.kind() == ARG_LIST).map(|_| {
-                        let mut tags = argument_tags(self.text, &holder);
-                        tags.extend(statement_line_tags(self.text, &holder));
-                        tags
-                    })
-                })
-        {
-            for tag in tags {
-                if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
-                    && n == pname
-                {
-                    return Some(if optional { T::Optional(Box::new(t)) } else { t });
                 }
             }
         }
@@ -8734,11 +8661,9 @@ impl<'a> Infer<'a> {
 
     /// The `---@class` on an `a.b = v` of the file.
     fn path_class(&self, path: &str) -> Option<String> {
-        self.path_writes_map().get(path)?.iter().find_map(|w| {
-            stat_tags(self.text, &w.parent()?.parent()?).into_iter().find_map(|t| match t {
-                Tag::Class { name: c, .. } => Some(c),
-                _ => None,
-            })
+        self.path_writes_map().get(path)?.iter().find_map(|w| match crate::luacats::own(&stat_tags(self.text, &w.parent()?.parent()?))? {
+            crate::luacats::Own::Class(c) => Some(c.to_string()),
+            crate::luacats::Own::Type(_) => None,
         })
     }
 
@@ -8823,11 +8748,8 @@ impl<'a> Infer<'a> {
         let mut parts = Vec::new();
         for w in writes {
             let stat = w.parent()?.parent()?;
-            if let Some(c) = stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
-                Tag::Class { name: c, .. } => Some(c),
-                _ => None,
-            }) {
-                return Some(name(&c));
+            if let Some(crate::luacats::Own::Class(c)) = crate::luacats::own(&stat_tags(self.text, &stat)) {
+                return Some(name(c));
             }
             let v = if w.kind() == FUNC_NAME { name("function") } else { self.assigned_value(w)? };
             if !is(&v, "nil") {
@@ -11130,11 +11052,10 @@ impl<'a> Infer<'a> {
             .iter()
             .filter_map(|v| {
                 let st = v.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
-                stat_tags(self.text, &st).into_iter().find_map(|t| match t {
-                    Tag::Type { tys } => tys.into_iter().next(),
-                    Tag::Class { name: c, .. } => Some(name(&c)),
-                    _ => None,
-                })
+                match crate::luacats::own(&stat_tags(self.text, &st))? {
+                    crate::luacats::Own::Type(tys) => tys.first().cloned(),
+                    crate::luacats::Own::Class(c) => Some(name(c)),
+                }
             })
             .collect();
         if !typed.is_empty() {

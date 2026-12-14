@@ -540,9 +540,10 @@ fn doc_rules_beyond_luals() {
     // `---` lines inside a long string are text (they once built a reversed range).
     let f = codes("local s = [[\n---@param x integer\n---@field y integer\n]]\nprint(s)\n");
     assert!(f.iter().all(|(c, _)| !c.contains("doc")), "{f:?}");
-    // `self` of a method, `...`.
-    let f = codes("T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param any string\nlocal function v(...) end\nv()\n");
-    assert!(only(&f, "undefined-doc-param").is_empty(), "{f:?}");
+    // `self` of a method, `...`; another name on a vararg function names
+    // nothing (LuaLS).
+    let f = codes("T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param ... string\nlocal function v(...) end\nv()\n---@param any string\nlocal function w(...) end\nw()\n");
+    assert_eq!(only(&f, "undefined-doc-param"), ["any"], "{f:?}");
 }
 
 #[test]

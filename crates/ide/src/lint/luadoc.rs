@@ -137,11 +137,17 @@ fn group(l: &mut Linter, g: &DocGroup, fields: &mut HashMap<String, Vec<(String,
     returns(l, g);
 }
 
-/// The function a doc group sits on: the first one starting in the statement
-/// or table field after it.
+/// The functions starting on the line after a doc group, in order: its
+/// `---@return` binds the first, a `---@param p` the first with a `p`
+/// (`docbind`, LuaLS).
+fn line_functions(l: &Linter, g: &DocGroup) -> Vec<SyntaxNode> {
+    let Some((_, from)) = bound_item(l, g.end) else { return Vec::new() };
+    crate::docbind::line_functions(&l.root, crate::docbind::line_of(l.text, from))
+}
+
+/// The function a doc group's `---@return` lines describe.
 fn bound_function(l: &Linter, g: &DocGroup) -> Option<SyntaxNode> {
-    let (item, from) = bound_item(l, g.end)?;
-    item.descendants().find(|d| d.kind() == FUNC_BODY && d.text_range().start() >= from)
+    line_functions(l, g).into_iter().next()
 }
 
 /// A return the caller can count on: not optional, not nil-able, not `any`.
@@ -422,23 +428,11 @@ fn params(l: &mut Linter, g: &DocGroup) {
             l.push("duplicate-doc-param", *range, format!("Duplicate params `{name}`."));
         }
     }
-    // The function the group binds: the first one starting in the statement or
-    // table field after it. Without one the params describe nothing.
-    let bound = bound_item(l, g.end);
-    let body = bound.as_ref().and_then(|(item, from)| item.descendants().find(|d| d.kind() == FUNC_BODY && d.text_range().start() >= *from));
-    let params: Vec<String> = body
-        .as_ref()
-        .and_then(|b| b.children().find(|c| c.kind() == PARAM_LIST))
-        .map(|p| p.children().filter(|c| c.kind() == PARAM).map(|c| crate::util::param_name(&c)).collect())
-        .unwrap_or_default();
-    // `...` takes any name.
-    if params.iter().any(|p| p == "...") {
-        return;
-    }
-    let method = body.as_ref().and_then(|b| b.parent()).is_some_and(|f| f.children().any(|c| c.kind() == FUNC_NAME && l.src(c.text_range()).contains(':')));
+    // Each binds the first function on the line after the group with that
+    // parameter; without one it describes nothing.
+    let funcs = line_functions(l, g);
     for (name, range) in &docs {
-        let known = params.iter().any(|p| p == name) || (*name == "self" && method);
-        if !known {
+        if crate::docbind::param_binder(&funcs, name).is_none() {
             l.push("undefined-doc-param", *range, format!("Undefined param `{name}`."));
         }
     }

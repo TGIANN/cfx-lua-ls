@@ -90,7 +90,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `ambiguity-1` | `a + b or 0`, `a or 0 + 1`: `or` binds looser than arithmetic and `..`; unlike LuaLS `a or "text" .. b` is left alone | W | |
 | `duplicate-doc-field` | a `---@field` key given twice for one class in the file; `fun` fields are overloads and may repeat | W | |
 | `duplicate-doc-param` | a `---@param` name given twice in one doc block | W | |
-| `undefined-doc-param` | a `---@param` naming no parameter of the function the block sits on (`self` counts for `function t:m()`), or a block on a statement without a function | W | |
+| `undefined-doc-param` | a `---@param` naming no parameter of any function that starts on the line after the block (each binds the first function there with that parameter; `self` counts for `function t:m()`, a vararg function takes only `---@param ...`), or a block with no function on that line | W | |
 | `doc-field-no-class` | a `---@field` in a doc block without a `---@class` above it | W | |
 | `unknown-cast-variable` | `---@cast x` where no local `x` is visible and no global `x` is known | W | |
 | `import-not-found` | A `.tlua` `import` whose path names no `.tlua` file of the resource (relative to the importing file: `./x`, `../shared/x`), or a name the module does not export. ([TLUA.md](TLUA.md), "Modules") | E | |
