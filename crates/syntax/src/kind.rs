@@ -77,6 +77,8 @@ pub enum SyntaxKind {
     CARET,     // ^
     HASH,      // #
     AMP,       // &
+    /// `.tlua` only: the `!` of `x!`.
+    BANG,
     TILDE,     // ~
     PIPE,      // |
     SHL,       // <<
@@ -238,6 +240,8 @@ pub enum SyntaxKind {
     TYPE_KEYOF,
     /// `T['k']`, `T[K]`
     TYPE_INDEX,
+    /// `.tlua`: `x!`, the value with nil taken away.
+    NON_NULL_EXPR,
 
     ERROR,
 

@@ -2708,7 +2708,7 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         match e.kind() {
             FUNCTION_EXPR => self.function_async(e),
-            PAREN_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
+            PAREN_EXPR | NON_NULL_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
             NAME_EXPR | INDEX_EXPR => {
                 if let Some(h) = self.callee_body(e).and_then(|b| b.parent()) {
                     return self.function_async(&h);
@@ -3570,7 +3570,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn doc_typed_value(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match e.kind() {
-            PAREN_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
+            PAREN_EXPR | NON_NULL_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
             CAST_EXPR => true,
             NAME_EXPR => {
                 let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
@@ -7571,7 +7571,7 @@ impl<'a> Infer<'a> {
     fn constructor(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             TABLE_EXPR => Some(e.clone()),
-            PAREN_EXPR => self.constructor(&e.first_child()?),
+            PAREN_EXPR | NON_NULL_EXPR => self.constructor(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 let Target::Decl(d) = self.ref_at(tok.text_range())?.target else { return None };
@@ -8094,6 +8094,8 @@ impl<'a> Infer<'a> {
             FUNCTION_EXPR => name("function"),
             VARARG_EXPR => self.vararg_type(e),
             PAREN_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
+            // `.tlua` `x!`: nil taken away.
+            NON_NULL_EXPR => e.first_child().map_or_else(unknown, |c| non_nil(self.expr_type(&c))),
             // `.tlua`: `x as T` is a `T`, as `x --[[@as T]]`.
             CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
                 Some(t) => t,

@@ -20,7 +20,7 @@ fn build(src: &str) -> String {
 
 /// The tree as (depth-first) node kinds and (kind, text, line) tokens, trivia and
 /// `;` statements left out. With `strip`, the type nodes are skipped and a cast
-/// is replaced by its expression.
+/// (and `x!`) is replaced by its expression.
 fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip_until = None;
@@ -38,7 +38,7 @@ fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
             skip_until = Some(range.end());
             continue;
         }
-        if kind.is_trivia() || (strip && kind == CAST_EXPR) {
+        if kind.is_trivia() || (strip && matches!(kind, CAST_EXPR | NON_NULL_EXPR | BANG)) {
             continue;
         }
         match e {
@@ -102,6 +102,9 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `x!`: the `!` goes, the value stays.
+    assert_eq!(build("local n = t.a!.b + f()! + x!"), "local n = t.a.b + f() + x");
+    assert_eq!(kinds("local n = x!").iter().filter(|&&k| k == NON_NULL_EXPR).count(), 1);
     // A long `keyof` chain stops at the depth guard, not the stack.
     let _ = parse_tlua(&format!("local a: {}T", "keyof ".repeat(100_000)));
 }

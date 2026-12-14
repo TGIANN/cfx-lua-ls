@@ -79,8 +79,8 @@ fn spans(root: &SyntaxNode) -> Vec<(TextRange, SyntaxKind)> {
         let range = if let Some(n) = e.as_node().filter(|n| n.kind().is_erased() || n.kind() == IMPORT_STAT) {
             let Some(start) = n.descendants_with_tokens().filter_map(|t| t.into_token()).find(|t| !t.kind().is_trivia()).map(|t| t.text_range().start()) else { continue };
             (TextRange::new(start, n.text_range().end()), n.kind())
-        } else if let Some(t) = e.as_token().filter(|t| t.kind() == EXPORT_KW) {
-            (t.text_range(), EXPORT_KW)
+        } else if let Some(t) = e.as_token().filter(|t| matches!(t.kind(), EXPORT_KW | BANG)) {
+            (t.text_range(), t.kind())
         } else {
             continue;
         };
@@ -131,7 +131,7 @@ pub(crate) fn mask(text: &str) -> Option<Masked> {
             let mark = format!("{MARK}{}", spans.len());
             let pad = if breaks.is_empty() { original.chars().count().saturating_sub(mark.len() + 2) } else { 0 };
             out.push_str(&format!("{mark}{}{breaks}]]", " ".repeat(pad)));
-            spans.push(Span { original: original.to_string(), fill: None, glue_before: matches!(kind, TYPE_ANNOT | GENERIC_PARAMS), glue_after: kind == GENERIC_PARAMS });
+            spans.push(Span { original: original.to_string(), fill: None, glue_before: matches!(kind, TYPE_ANNOT | GENERIC_PARAMS | BANG), glue_after: kind == GENERIC_PARAMS });
         }
         map.push((start, out.len(), a, b));
         from = b;

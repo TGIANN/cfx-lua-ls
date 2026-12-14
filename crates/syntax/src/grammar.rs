@@ -709,6 +709,12 @@ fn suffixes(p: &mut Parser, mut lhs: CompletedMarker) -> CompletedMarker {
                 call_args(p);
                 m.complete(p, CALL_EXPR)
             }
+            // `.tlua`: `x!` on the line the value ends on.
+            BANG if p.tlua() && !p.newline_before() => {
+                let m = lhs.precede(p);
+                p.bump();
+                m.complete(p, NON_NULL_EXPR)
+            }
             _ => break,
         };
     }

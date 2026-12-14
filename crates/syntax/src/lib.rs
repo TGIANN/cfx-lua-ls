@@ -180,7 +180,19 @@ pub fn parse_dialect(text: &str, tlua: bool) -> Parse {
 }
 
 fn parse_as(text: &str, tlua: bool) -> Parse {
-    let (mut tokens, lex_errors) = lexer::tokenize(text);
+    let (mut tokens, mut lex_errors) = lexer::tokenize(text);
+    // `.tlua`: `x!` (a `!` is no CfxLua symbol, so this takes no Lua away).
+    if tlua && text.contains('!') {
+        let mut at = 0usize;
+        for t in tokens.iter_mut() {
+            let len = usize::from(t.len);
+            if t.kind == SyntaxKind::ERROR_TOKEN && &text[at..at + len] == "!" {
+                t.kind = SyntaxKind::BANG;
+                lex_errors.retain(|e| usize::from(e.range.start()) != at);
+            }
+            at += len;
+        }
+    }
     // The non-trivia tokens: kind, index in `tokens`, the word it is, and (`.tlua`)
     // whether a line break comes before it.
     let mut kinds = Vec::with_capacity(tokens.len());

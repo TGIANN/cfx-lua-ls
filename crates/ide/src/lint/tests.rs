@@ -2601,6 +2601,16 @@ fn tlua_strict_profile() {
 }
 
 #[test]
+fn tlua_non_null_assertion() {
+    let base = LintConfig::default();
+    let src = "local function find(): string?\n    return nil\nend\nlocal a: string = find()\nlocal b: string = find()!\nlocal c = find()!:upper()\nlocal d = find():upper()\nprint(a, b, c, d)\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    // `x!` takes nil away, as `---@cast x -?` does: only `a` and `d` stay.
+    assert_eq!(f.iter().filter(|(c, _, _)| *c == "assign-type-mismatch").count(), 1, "{f:?}");
+    assert_eq!(codes_of(&f, "need-check-nil").len(), 1, "{f:?}");
+}
+
+#[test]
 fn tlua_implicit_any() {
     let base = LintConfig::default();
     let src = r#"local function f(x, _, ...) return x end

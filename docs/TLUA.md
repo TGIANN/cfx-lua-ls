@@ -784,7 +784,7 @@ access, utility types, type predicates or `satisfies`).
 | `keyof T` | `keyof T` | `---@type keyof T` | built: the union of `T`'s field names |
 | indexed access `T['k']`, `T[K]` | `T['k']` (`[` on the type's line) | `---@type T['k']` (no space before `[`) | built |
 | utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` is `T` until `readonly` is checked |
-| non-null assertion `x!` | `x!` | `---@cast x -?` | open |
+| non-null assertion `x!` | `x!` (on the line the value ends on) | `---@cast x -?` | built: the value's type without `nil`; the build drops the `!` (no Lua symbol, so no `.lua` reads differently) |
 | `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | open |
 | `readonly` members | `readonly x: T` | `---@field readonly x T`? | open |
 | type predicates `v is T`, `asserts v is T` | `(v: any): v is T` | `---@return v is T`? | open (a function's guard is already inferred from its body) |
