@@ -2643,6 +2643,18 @@ fn type_predicates() {
 }
 
 #[test]
+fn typeof_types() {
+    let tlua = "---@tlua nostrict\nlocal Defaults = { name = 'shop', price = 5, sub = { deep = true } }\nConfig = { radius = 2.5 }\nlocal function apply(c: typeof Defaults)\n    local n: boolean = c.price\n    print(n)\nend\nlocal s: typeof Defaults.sub = { deep = 1 }\nlocal g: typeof Config = { radius = 'far' }\nprint(apply, s, g)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
+    // Read by the type: not unused.
+    assert!(codes_of(&f, "unused-local").is_empty(), "{f:?}");
+    let lua = codes("local Shop = { open = true, slots = 4 }\n---@param s typeof Shop\nlocal function f(s)\n    ---@type string\n    local x = s.slots\n    print(x)\nend\nprint(f)\n");
+    assert_eq!(only(&lua, "assign-type-mismatch"), ["x"]);
+    assert!(only(&lua, "undefined-doc-name").is_empty() && only(&lua, "unused-local").is_empty());
+}
+
+#[test]
 fn readonly_fields() {
     let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
     let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);

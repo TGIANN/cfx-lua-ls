@@ -44,6 +44,7 @@ const cases = [
   ['function id<T>(x: T): T return x end', ['<T>=meta.type.parameters', ':=punctuation.separator.type', 'T=entity.name.type', ':=punctuation.separator.type', 'T=entity.name.type']],
   ['local n: integer = 1', [':=punctuation.separator.type', 'integer=entity.name.type']],
   ['local k: keyof Item = \'a\'', [':=punctuation.separator.type', 'keyof=keyword.operator.type', 'Item=entity.name.type']],
+  ['local c: typeof Config = v', [':=punctuation.separator.type', 'typeof=keyword.operator.type', 'Config=entity.name.type']],
   ['local function f(k: keyof Item) end', [':=punctuation.separator.type', 'keyof=keyword.operator.type', 'Item=entity.name.type']],
   ['local function f(a?: number, ...: any) end', ['?:=punctuation.separator.type', 'number=entity.name.type', ':=punctuation.separator.type', 'any=entity.name.type']],
   ['local it = json.decode(s) as Item', ['as=keyword.operator.cast', 'Item=entity.name.type']],

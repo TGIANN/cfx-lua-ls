@@ -790,7 +790,7 @@ access, utility types, type predicates or `satisfies`).
 | type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument, to `T` when true and away from `T` when false; without one, the guard is still inferred from a one-`return` body |
 | `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body) |
 | generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |
-| `typeof x` in a type | `typeof x` | `---@type typeof x`? | open |
+| `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields) or a global the file writes; a local read only by `typeof` is not unused |
 | `as const`, `const` type parameters | `as const` | none | open |
 | `unknown` used without narrowing | strict profile | | open (LuaLS is silent on `.lua`) |
 | `noUncheckedIndexedAccess` | strict profile | | open |

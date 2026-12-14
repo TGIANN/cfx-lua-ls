@@ -323,6 +323,16 @@ fn intersection(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
 fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     let m = p.start();
     let kind = match p.current() {
+        // `typeof x.y`: a value's type, by its name (on one line).
+        NAME if p.at_word(Word::Typeof) && p.nth(1) == NAME && !p.nth_newline(1) => {
+            p.bump();
+            p.bump();
+            while p.at(DOT) && p.nth(1) == NAME && !p.newline_before() {
+                p.bump();
+                p.bump();
+            }
+            TYPE_TYPEOF
+        }
         // `keyof T`: the names of `T`'s fields.
         NAME if p.at_word(Word::Keyof) && matches!(p.nth(1), NAME | L_CURLY | L_PAREN) => {
             p.bump();

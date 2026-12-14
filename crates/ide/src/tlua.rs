@@ -42,6 +42,7 @@ pub(crate) fn doc_type(n: &SyntaxNode) -> Option<DocType> {
         TYPE_FUN => fun(n),
         TYPE_INTERSECTION => DocType::Generic(crate::luacats::OP_AND.to_string(), n.children().filter_map(|c| doc_type(&c)).collect()),
         TYPE_KEYOF => DocType::Generic(crate::luacats::OP_KEYOF.to_string(), vec![first(n)?]),
+        TYPE_TYPEOF => DocType::Generic(crate::luacats::OP_TYPEOF.to_string(), vec![DocType::Name(tokens(n).skip(1).map(|t| t.text().to_string()).collect())]),
         // `v is T`: `v`'s index among the function's parameters.
         TYPE_PREDICATE => {
             let toks: Vec<SyntaxToken> = tokens(n).collect();

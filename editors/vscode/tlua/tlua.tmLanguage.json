@@ -63,7 +63,7 @@
       }
     },
     "localAnnotation": {
-      "match": "\\b(local)\\s+([A-Za-z_]\\w*)\\s*(:)(?!:)\\s*(?:(keyof)\\s+)?([A-Za-z_][\\w.]*)",
+      "match": "\\b(local)\\s+([A-Za-z_]\\w*)\\s*(:)(?!:)\\s*(?:(keyof|typeof)\\s+)?([A-Za-z_][\\w.]*)",
       "captures": {
         "1": { "name": "keyword.local.lua" },
         "2": { "name": "variable.other.lua" },
@@ -73,7 +73,7 @@
       }
     },
     "paramAnnotation": {
-      "match": "(?<=[(,])\\s*([A-Za-z_]\\w*|\\.\\.\\.)\\s*(\\??:)\\s*(?:(keyof)\\s+)?([A-Za-z_][\\w.]*)(?=[^()]*\\))",
+      "match": "(?<=[(,])\\s*([A-Za-z_]\\w*|\\.\\.\\.)\\s*(\\??:)\\s*(?:(keyof|typeof)\\s+)?([A-Za-z_][\\w.]*)(?=[^()]*\\))",
       "captures": {
         "1": { "name": "variable.parameter.function.lua" },
         "2": { "name": "punctuation.separator.type.tlua" },

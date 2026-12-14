@@ -246,6 +246,8 @@ pub enum SyntaxKind {
     SATISFIES_EXPR,
     /// `.tlua`: `v is T`, a function's return that says `v` is a `T`.
     TYPE_PREDICATE,
+    /// `.tlua`: `typeof x`, `typeof Config.sub`: the type of a value.
+    TYPE_TYPEOF,
 
     ERROR,
 

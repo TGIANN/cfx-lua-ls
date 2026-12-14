@@ -6471,6 +6471,51 @@ impl<'a> Infer<'a> {
         effect.filter(|f| matches!(f, Effect::Narrow(_) | Effect::Exclude(_) | Effect::Truthy | Effect::NonNil | Effect::Then(_) | Effect::Any(_)))
     }
 
+    /// The type of the value a `typeof x` names: a local of the file's top
+    /// level (its doc type, else its value's), else a global. None when unknown.
+    fn value_type_by_name(&self, x: &str) -> Option<T> {
+        let block = self.root.children().find(|c| c.kind() == BLOCK)?;
+        for stat in block.children().filter(|s| s.kind() == LOCAL_STAT) {
+            let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
+            let Some(i) = names.iter().position(|n| self.text[n.text_range()].split_whitespace().next() == Some(x)) else { continue };
+            if let Some(t) = stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
+                Tag::Type { tys } => tys.into_iter().nth(i),
+                Tag::Class { name: c, .. } if i == 0 => Some(name(&c)),
+                _ => None,
+            }) {
+                return Some(t);
+            }
+            let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
+            return self.value_shape(&value, 0);
+        }
+        let write = self.names.refs.iter().find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x)?;
+        let e = crate::util::token_at(&self.root, write.range.start()).and_then(|t| t.parent())?;
+        match self.write_value(&e) {
+            Some(value) => self.value_shape(&value, 0),
+            None => Some(self.global_type(x)).filter(|t| !has_unknown(t)),
+        }
+    }
+
+    /// A value's type as `typeof` gives it: a table constructor as its shape
+    /// (field values widened, `{ n = 5 }` is `{ n: integer }`), anything else
+    /// as the engine types it.
+    fn value_shape(&self, v: &SyntaxNode, depth: usize) -> Option<T> {
+        if v.kind() != TABLE_EXPR || depth > 8 {
+            let t = self.expr_type(v);
+            // `true` / `false` as `boolean`, as the literals of a mutable field.
+            let t = if is(&t, "true") || is(&t, "false") { name("boolean") } else { t };
+            return Some(t).filter(|t| !has_unknown(t));
+        }
+        let mut fields = Vec::new();
+        for f in v.children().filter(|f| f.kind() == FIELD_NAMED) {
+            let Some(key) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+            let Some(value) = f.children().last() else { continue };
+            let ty = self.value_shape(&value, depth + 1).map_or_else(unknown, |t| widen_deep(&t));
+            fields.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty, optional: false });
+        }
+        Some(T::Table(fields))
+    }
+
     /// The parameter a return type says something of, and its type: `v is T`
     /// (`.tlua`), `TypeGuard<T>` (EmmyLua's, of the first parameter).
     fn predicate(&self, r: &T) -> Option<(usize, T)> {
@@ -7998,7 +8043,7 @@ impl<'a> Infer<'a> {
     }
 
     fn type_op_inner(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
-        use crate::luacats::{OP_AND, OP_ASSERTS, OP_INDEX, OP_IS, OP_KEYOF, OP_READONLY, TableField};
+        use crate::luacats::{OP_AND, OP_ASSERTS, OP_INDEX, OP_IS, OP_KEYOF, OP_READONLY, OP_TYPEOF, TableField};
         let first = args.first()?;
         // The string literals of a key type (`'a'|'b'`).
         let names = |k: &T| -> Option<Vec<String>> {
@@ -8054,6 +8099,15 @@ impl<'a> Infer<'a> {
             "Partial" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect()),
             "Required" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f }).collect()),
             OP_READONLY => first.clone(),
+            OP_TYPEOF => {
+                let T::Name(path) = first else { return None };
+                let mut parts = path.split('.');
+                let mut t = self.value_type_by_name(parts.next()?)?;
+                for p in parts {
+                    t = self.member_of_type(&t, &Key::Name(p.to_string()))?;
+                }
+                t
+            }
             // A type predicate is the `boolean` the function returns.
             OP_IS | "TypeGuard" => name("boolean"),
             OP_ASSERTS => name("nil"),

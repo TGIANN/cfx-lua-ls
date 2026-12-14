@@ -24,6 +24,7 @@ pub(super) fn names(l: &mut Linter) {
             }
         }
     }
+    let mut typeof_names: Option<Vec<String>> = None;
     for (d, decl) in n.decls.iter().enumerate() {
         match decl.kind {
             DeclKind::Local | DeclKind::LocalFunction | DeclKind::Param | DeclKind::ForVar => {}
@@ -45,6 +46,10 @@ pub(super) fn names(l: &mut Linter) {
         }
         let (strong, weak) = reads[d];
         if strong || (weak && decl.value != Value::Table) || has_class_doc(l, decl.owner) {
+            continue;
+        }
+        // `typeof x` in a type reads it (a top-level local).
+        if decl.kind == DeclKind::Local && typeof_names.get_or_insert_with(|| typeof_heads(l)).contains(&decl.name) && top_level(l, decl) {
             continue;
         }
         // `.tlua` `export local x` / `export function f`: the importers use it.
@@ -475,4 +480,39 @@ fn count_down(l: &mut Linter, stat: &SyntaxNode) {
             }
         }
     }
+}
+
+/// The first names of the `typeof x.y` types in the file: `.tlua` inline
+/// types and doc comments.
+fn typeof_heads(l: &Linter) -> Vec<String> {
+    let mut out = Vec::new();
+    for t in l.root.descendants_with_tokens().filter_map(|e| e.into_token()) {
+        let words: Vec<&str> = if t.kind() == cfx_lua_syntax::SyntaxKind::COMMENT && t.text().contains("typeof") {
+            t.text().split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).collect()
+        } else if t.parent().is_some_and(|p| p.kind() == cfx_lua_syntax::SyntaxKind::TYPE_TYPEOF) && t.text() == "typeof" {
+            let next = t.parent().and_then(|p| p.children_with_tokens().filter_map(|e| e.into_token()).find(|x| x.kind() == cfx_lua_syntax::SyntaxKind::NAME && x.text() != "typeof"));
+            if let Some(n) = next {
+                out.push(n.text().to_string());
+            }
+            continue;
+        } else {
+            continue;
+        };
+        for w in words.windows(2).filter(|w| w[0] == "typeof") {
+            let head = w[1].split('.').next().unwrap_or_default();
+            if !head.is_empty() {
+                out.push(head.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// A local of the file's top level.
+fn top_level(l: &Linter, decl: &crate::names::Decl) -> bool {
+    crate::util::token_at(&l.root, decl.range.start())
+        .and_then(|t| t.parent_ancestors().find(|a| a.kind() == cfx_lua_syntax::SyntaxKind::LOCAL_STAT))
+        .and_then(|s| s.parent())
+        .and_then(|b| b.parent())
+        .is_some_and(|f| f.kind() == cfx_lua_syntax::SyntaxKind::SOURCE_FILE)
 }

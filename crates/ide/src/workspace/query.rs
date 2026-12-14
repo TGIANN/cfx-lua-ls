@@ -3355,6 +3355,8 @@ impl Workspace {
         fn walk<'t>(t: &'t DocType, out: &mut Vec<&'t str>) {
             match t {
                 DocType::Name(n) => out.push(n),
+                // `typeof x`: `x` is a value, not a type.
+                DocType::Generic(n, _) if n == crate::luacats::OP_TYPEOF => {}
                 DocType::Generic(n, args) => {
                     // `A & B`, `keyof T`, `T['k']`; `Partial<T>` and the
                     // other utility types are known names.

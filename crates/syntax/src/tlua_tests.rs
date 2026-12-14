@@ -102,6 +102,9 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `typeof x.y`; `typeof` alone stays a name.
+    assert_eq!(build("local c: typeof Config.sub = v\nlocal typeof = 1"), "local c = v\nlocal typeof = 1");
+    assert_eq!(kinds("local c: typeof Config.sub").iter().filter(|&&k| k == TYPE_TYPEOF).count(), 1);
     // `v is T` as a return type; `T is(x)` and `T is = 1` stay Lua after the type.
     assert_eq!(build("local function f(v: any): v is Item return v end"), "local function f(v) return v end");
     assert_eq!(kinds("local function f(v: any): v is Item return v end").iter().filter(|&&k| k == TYPE_PREDICATE).count(), 1);

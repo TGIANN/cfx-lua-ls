@@ -43,6 +43,7 @@ pub(crate) enum Word {
     Readonly,
     Is,
     Asserts,
+    Typeof,
 }
 
 impl Word {
@@ -69,6 +70,7 @@ impl Word {
             "readonly" => Word::Readonly,
             "is" => Word::Is,
             "asserts" => Word::Asserts,
+            "typeof" => Word::Typeof,
             _ => Word::None,
         }
     }

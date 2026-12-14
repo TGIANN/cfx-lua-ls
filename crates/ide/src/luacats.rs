@@ -389,6 +389,11 @@ impl<'a> P<'a> {
 
     fn unit_inner(&mut self) -> Option<DocType> {
         let mut t = match self.peek()? {
+            // `typeof x.y`: a value's type.
+            Tok::Name(n) if n == "typeof" && matches!(self.peek_at(1), Some(Tok::Name(_))) => {
+                self.i += 1;
+                DocType::Generic(OP_TYPEOF.to_string(), vec![DocType::Name(self.name()?)])
+            }
             // `keyof T`: the names of `T`'s fields.
             Tok::Name(n) if n == "keyof" && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("{" | "("))) => {
                 self.i += 1;
@@ -1156,6 +1161,8 @@ pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
 /// Type operators, kept as a `Generic` under a name no doc can write.
 pub const OP_AND: &str = "@and";
 pub const OP_KEYOF: &str = "@keyof";
+/// `typeof x.y`: the value's path as a `Name`.
+pub const OP_TYPEOF: &str = "@typeof";
 pub const OP_INDEX: &str = "@index";
 /// A `readonly` field's type: the type itself to every reader, a write is
 /// reported.
@@ -1211,6 +1218,10 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             } else {
                 s.push_str("boolean");
             }
+        }
+        DocType::Generic(n, args) if n == OP_TYPEOF && args.len() == 1 => {
+            s.push_str("typeof ");
+            write_view(&args[0], s, depth + 1);
         }
         DocType::Generic(n, args) if n == OP_KEYOF && args.len() == 1 => {
             s.push_str("keyof ");
