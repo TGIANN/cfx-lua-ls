@@ -40,6 +40,12 @@ pub(crate) fn doc_type(n: &SyntaxNode) -> Option<DocType> {
                 .collect(),
         ),
         TYPE_FUN => fun(n),
+        TYPE_INTERSECTION => DocType::Generic(crate::luacats::OP_AND.to_string(), n.children().filter_map(|c| doc_type(&c)).collect()),
+        TYPE_KEYOF => DocType::Generic(crate::luacats::OP_KEYOF.to_string(), vec![first(n)?]),
+        TYPE_INDEX => {
+            let mut parts = n.children().filter_map(|c| doc_type(&c));
+            DocType::Generic(crate::luacats::OP_INDEX.to_string(), vec![parts.next()?, parts.next()?])
+        }
         _ => return None,
     })
 }
@@ -300,6 +306,10 @@ pub(crate) fn type_name_uses(root: &SyntaxNode) -> Vec<(cfx_lua_syntax::TextRang
             let toks: Vec<SyntaxToken> = tokens(&n).collect();
             let range = toks.first()?.text_range().cover(toks.last()?.text_range());
             let name: String = toks.iter().map(|t| t.text()).collect();
+            // `Partial<T>` and the other utility types: built in.
+            if crate::luacats::UTILITY_TYPES.contains(&name.as_str()) && n.children().any(|c| c.kind() == TYPE_ARGS) {
+                return None;
+            }
             Some((range, name, n.parent().is_some_and(|p| p.kind() == INTERFACE_EXTENDS)))
         })
         .collect()

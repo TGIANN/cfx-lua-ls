@@ -93,6 +93,18 @@ fn type_expressions() {
 }
 
 #[test]
+fn type_operators() {
+    // `&` tighter than `|`, `keyof T`, `T['k']` on the line the type ends on.
+    assert_eq!(build("local a: A & B | C, b: keyof Item, c: Item['count'][] = 1"), "local a, b, c = 1");
+    let k = kinds("local a: A & { x: B } & C");
+    assert_eq!(k.iter().filter(|&&k| k == TYPE_INTERSECTION).count(), 1);
+    assert_eq!(kinds("local a: keyof Item").iter().filter(|&&k| k == TYPE_KEYOF).count(), 1);
+    assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
+    // A parenthesised cast keeps a bitwise `&` after it.
+    assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+}
+
+#[test]
 fn closing_angles_split() {
     // `>>`, `>=`, `>>=` are one lexer token: the generic list takes the `>`.
     assert_eq!(build("local m: Map<T>= v"), "local m= v");

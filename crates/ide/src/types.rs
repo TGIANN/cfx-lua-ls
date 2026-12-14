@@ -7601,12 +7601,12 @@ impl<'a> Infer<'a> {
         if let T::Generic(n, args) = c
             && self.is_type_op(n)
         {
-            return self.cast(&self.type_op(n, args)?, p, depth + 1);
+            return self.cast(&self.type_op(n, args, depth + 1)?, p, depth + 1);
         }
         if let T::Generic(n, args) = p
             && self.is_type_op(n)
         {
-            return self.cast(c, &self.type_op(n, args)?, depth + 1);
+            return self.cast(c, &self.type_op(n, args, depth + 1)?, depth + 1);
         }
         // `---@alias`, `---@enum`: their members.
         if let T::Name(n) = c
@@ -7834,7 +7834,7 @@ impl<'a> Infer<'a> {
             T::Optional(i) => self.wants_literal(i, depth),
             T::Union(ps) => ps.iter().any(|p| self.wants_literal(p, depth)),
             T::Name(n) if depth < 8 => self.aliases.get(n).is_some_and(|a| self.wants_literal(a, depth + 1)),
-            T::Generic(n, args) if depth < 8 && self.is_type_op(n) => self.type_op(n, args).is_some_and(|a| self.wants_literal(&a, depth + 1)),
+            T::Generic(n, args) if depth < 8 && self.is_type_op(n) => self.type_op(n, args, 0).is_some_and(|a| self.wants_literal(&a, depth + 1)),
             _ => false,
         }
     }
@@ -7855,7 +7855,7 @@ impl<'a> Infer<'a> {
         match t {
             T::Name(n) => self.aliases.get(n).cloned().unwrap_or_else(|| t.clone()),
             T::Optional(inner) => self.expand(inner),
-            T::Generic(n, args) if self.is_type_op(n) => self.type_op(n, args).map(|r| self.expand(&r)).unwrap_or_else(|| t.clone()),
+            T::Generic(n, args) if self.is_type_op(n) => self.type_op(n, args, 0).map(|r| self.expand(&r)).unwrap_or_else(|| t.clone()),
             _ => t.clone(),
         }
     }
@@ -7869,18 +7869,20 @@ impl<'a> Infer<'a> {
     /// A type operator as the type it stands for, in the forms the engine
     /// knows (a table shape, a union, a field's type); None when an operand
     /// is not known here.
-    fn type_op(&self, n: &str, args: &[T]) -> Option<T> {
+    /// `depth`: the cast depth of the caller, which the casts inside go on
+    /// from (they never restart at 0).
+    fn type_op(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
         let d = self.depth.get();
-        if d >= MAX_DEPTH {
+        if d >= MAX_DEPTH || depth > 8 {
             return None;
         }
         self.depth.set(d + 1);
-        let found = self.type_op_inner(n, args);
+        let found = self.type_op_inner(n, args, depth);
         self.depth.set(d);
         found
     }
 
-    fn type_op_inner(&self, n: &str, args: &[T]) -> Option<T> {
+    fn type_op_inner(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
         use crate::luacats::{OP_AND, OP_INDEX, OP_KEYOF, TableField};
         let first = args.first()?;
         // The string literals of a key type (`'a'|'b'`).
@@ -7923,7 +7925,7 @@ impl<'a> Infer<'a> {
                         match out.iter_mut().find(|o| o.key == f.key) {
                             // Both have it: the narrower type (`string & 'a'` is `'a'`).
                             Some(o) => {
-                                if self.cast(&f.ty, &o.ty, 0) == Some(true) {
+                                if self.cast(&f.ty, &o.ty, depth + 1) == Some(true) {
                                     o.ty = f.ty;
                                 }
                                 o.optional &= f.optional;
@@ -7952,7 +7954,7 @@ impl<'a> Infer<'a> {
             "Exclude" | "Extract" => {
                 let e = args.get(1)?;
                 let keep = n == "Extract";
-                nonempty(members_of(&self.expand(first)).into_iter().filter(|m| (self.cast(m, e, 0) == Some(true)) == keep).collect())
+                nonempty(members_of(&self.expand(first)).into_iter().filter(|m| (self.cast(m, e, depth + 1) == Some(true)) == keep).collect())
             }
             "NonNullable" => non_nil(self.expand(first)),
             "ReturnType" => match self.expand(first) {
@@ -9377,7 +9379,7 @@ impl<'a> Infer<'a> {
 
     fn member_of_type_inner(&self, t: &T, key: &Key) -> Option<T> {
         match t {
-            T::Generic(n, args) if self.is_type_op(n) => self.member_of_type(&self.type_op(n, args)?, key),
+            T::Generic(n, args) if self.is_type_op(n) => self.member_of_type(&self.type_op(n, args, 0)?, key),
             T::Optional(inner) => self.member_of_type(inner, key),
             T::Union(parts) => {
                 let found: Vec<T> = parts.iter().filter_map(|p| self.member_of_type(p, key)).collect();

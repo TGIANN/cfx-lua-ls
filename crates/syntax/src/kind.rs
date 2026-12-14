@@ -232,6 +232,12 @@ pub enum SyntaxKind {
     TYPE_TUPLE,
     /// `(T)`
     TYPE_PAREN,
+    /// `A & B`
+    TYPE_INTERSECTION,
+    /// `keyof T`
+    TYPE_KEYOF,
+    /// `T['k']`, `T[K]`
+    TYPE_INDEX,
 
     ERROR,
 

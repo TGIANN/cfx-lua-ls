@@ -262,17 +262,17 @@ fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     let mut t = if p.at(PIPE) {
         let m = p.start();
         p.bump();
-        unit(p, false);
+        intersection(p, false);
         while p.eat(PIPE) {
-            unit(p, false);
+            intersection(p, false);
         }
         m.complete(p, TYPE_UNION)
     } else {
-        let first = unit(p, multi_return)?;
+        let first = intersection(p, multi_return)?;
         if p.at(PIPE) {
             let m = first.precede(p);
             while p.eat(PIPE) {
-                unit(p, false);
+                intersection(p, false);
             }
             m.complete(p, TYPE_UNION)
         } else {
@@ -287,9 +287,29 @@ fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     Some(t)
 }
 
+/// `A & B & C`: tighter than `|`, as in TypeScript.
+fn intersection(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
+    let first = unit(p, multi_return)?;
+    if !(p.at(AMP) && starts_type(p.nth(1))) {
+        return Some(first);
+    }
+    let m = first.precede(p);
+    while p.at(AMP) && starts_type(p.nth(1)) {
+        p.bump();
+        unit(p, false);
+    }
+    Some(m.complete(p, TYPE_INTERSECTION))
+}
+
 fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     let m = p.start();
     let kind = match p.current() {
+        // `keyof T`: the names of `T`'s fields.
+        NAME if p.at_word(Word::Keyof) && matches!(p.nth(1), NAME | L_CURLY | L_PAREN) => {
+            p.bump();
+            unit(p, false);
+            TYPE_KEYOF
+        }
         NAME if p.at_word(Word::Fun) && matches!(p.nth(1), L_PAREN | LT) => {
             p.bump();
             fun_rest(p, multi_return);
@@ -353,13 +373,24 @@ fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     Some(array_suffix(p, t))
 }
 
-/// `T[]`, `T[][]`.
+/// `T[]`, `T[][]`, and `T['k']` / `T[K]` (the type of that field) with `[`
+/// on the line the type ends on.
 fn array_suffix(p: &mut Parser, mut t: CompletedMarker) -> CompletedMarker {
-    while p.at(L_BRACK) && p.nth(1) == R_BRACK {
-        let m = t.precede(p);
-        p.bump();
-        p.bump();
-        t = m.complete(p, TYPE_ARRAY);
+    while p.at(L_BRACK) {
+        if p.nth(1) == R_BRACK {
+            let m = t.precede(p);
+            p.bump();
+            p.bump();
+            t = m.complete(p, TYPE_ARRAY);
+        } else if !p.newline_before() {
+            let m = t.precede(p);
+            p.bump();
+            union(p, false);
+            p.expect(R_BRACK);
+            t = m.complete(p, TYPE_INDEX);
+        } else {
+            break;
+        }
     }
     t
 }
