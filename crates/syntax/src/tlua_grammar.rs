@@ -307,7 +307,11 @@ fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
         // `keyof T`: the names of `T`'s fields.
         NAME if p.at_word(Word::Keyof) && matches!(p.nth(1), NAME | L_CURLY | L_PAREN) => {
             p.bump();
-            unit(p, false);
+            // Under the depth guard: `keyof keyof ...` nests.
+            if p.enter() {
+                unit(p, false);
+                p.leave();
+            }
             TYPE_KEYOF
         }
         NAME if p.at_word(Word::Fun) && matches!(p.nth(1), L_PAREN | LT) => {

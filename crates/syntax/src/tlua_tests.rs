@@ -102,6 +102,8 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // A long `keyof` chain stops at the depth guard, not the stack.
+    let _ = parse_tlua(&format!("local a: {}T", "keyof ".repeat(100_000)));
 }
 
 #[test]
