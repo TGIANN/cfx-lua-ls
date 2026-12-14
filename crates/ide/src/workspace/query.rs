@@ -200,7 +200,7 @@ pub(crate) type RawExports = (usize, Vec<Member>, Vec<FileSide>, bool);
 type StateFiles<'a> = Rc<Vec<&'a str>>;
 
 /// `Workspace::class_method` answers of one file, by (class, method).
-pub(crate) type MethodMemo = HashMap<(String, String), Option<Vec<FunType>>>;
+pub(crate) type MethodMemo = HashMap<(String, String, bool), Option<Vec<FunType>>>;
 
 /// One member while it is being collected.
 /// One file's arity checks: locals assigned after their declaration, and what
@@ -2323,10 +2323,11 @@ impl Workspace {
     }
 
     /// The signatures of method `m` of class `class` that other files write
-    /// (`function C:m()` on the table `---@class C` names), shaped for a `:`
-    /// call from the file at `path`: for a value of the class the file holds
-    /// in a way `ext_calls` cannot key (a local inside a function, a parameter).
-    fn class_method(&self, path: &Path, class: &str, m: &str, strict: bool) -> Option<Vec<FunType>> {
+    /// (`function C:m()` or `function C.m()` on the table `---@class C`
+    /// names), shaped for a `:` call (`method_call`) or a `.` call from the
+    /// file at `path`: for a value of the class the file holds in a way
+    /// `ext_calls` cannot key (a local inside a function, a parameter).
+    fn class_method(&self, path: &Path, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
         let (k, cx) = self.query_cx(path);
         let q = Q::new(self, None);
         q.budget.set(BUDGET);
@@ -2340,17 +2341,17 @@ impl Workspace {
             }
         }
         let mut funs = self.signatures(&q, &k, &cx, &r, &defs, strict)?;
-        shift_self(&mut funs, defs.first()?.0.method, true);
+        shift_self(&mut funs, defs.first()?.0.method, method_call);
         Some(funs)
     }
 
     /// `class_method`, each (class, method) asked once per file.
-    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, class: &str, m: &str, strict: bool) -> Option<Vec<FunType>> {
-        let k = (class.to_string(), m.to_string());
+    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
+        let k = (class.to_string(), m.to_string(), method_call);
         if let Some(v) = memo.borrow().get(&k) {
             return v.clone();
         }
-        let v = self.class_method(path, class, m, strict);
+        let v = self.class_method(path, class, m, method_call, strict);
         memo.borrow_mut().insert(k, v.clone());
         v
     }
@@ -2705,7 +2706,7 @@ impl Workspace {
             let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &aliases, calls, &named) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
-            let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
+            let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, c, m, call, config.strict);
             let file_types = || {
                 crate::types::FileTypes::from_root(parse.syntax(), names, text)
                     .with_config(config)

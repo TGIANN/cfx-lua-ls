@@ -2147,7 +2147,7 @@ pub fn lint_file(
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let methods = std::cell::RefCell::new(HashMap::new());
-    let class_method = |c: &str, m: &str| ws.class_method_cached(&methods, path, c, m, config.strict);
+    let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, c, m, call, config.strict);
     let aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
@@ -2633,6 +2633,25 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "n: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A value of a class another file binds to a local takes the class's
+    /// functions written there with `.` as well as its `:` methods.
+    #[test]
+    fn dot_functions_of_a_class_of_another_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-dot-class-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\n");
+        write(&root, "app/a.lua", "---@class C\nlocal C = {}\n---@return number\nfunction C.get() return 1 end\n---@return number\nfunction C:name() return 2 end\nreturn C\n");
+        let text = "---@param x C\nlocal function f(x)\n    ---@type string\n    local s = x.get()\n    ---@type string\n    local t = x:name()\n    print(s, t)\nend\nprint(f)\n";
+        write(&root, "app/b.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
+        assert_eq!(found.len(), 2, "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

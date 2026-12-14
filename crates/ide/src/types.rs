@@ -351,7 +351,7 @@ fn numeric_member(t: &T) -> Option<bool> {
 pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 
 /// The signatures other files give a method of a class: `(class, method)`.
-pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str) -> Option<Vec<FunType>> + 'a;
+pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str, bool) -> Option<Vec<FunType>> + 'a;
 
 struct Infer<'a> {
     text: &'a str,
@@ -10379,14 +10379,20 @@ impl<'a> Infer<'a> {
         self.ext_method_funs(call, &callee)
     }
 
-    /// `v:m()` on a value of one class another file declares and writes `m`
-    /// on (or on a parent), which the file neither declares nor gives `m` itself.
-    fn ext_method_funs(&self, call: &SyntaxNode, object: &SyntaxNode) -> Option<Vec<FunType>> {
+    /// `v:m()` or `v.f()` on a value of one class another file declares and
+    /// writes `m` / `f` on (or on a parent), which the file neither declares
+    /// nor gives the function itself.
+    fn ext_method_funs(&self, call: &SyntaxNode, callee: &SyntaxNode) -> Option<Vec<FunType>> {
         let lookup = self.class_method?;
-        if call.kind() != METHOD_CALL_EXPR {
+        let method_call = call.kind() == METHOD_CALL_EXPR;
+        let (object, m) = if method_call {
+            (callee.clone(), crate::api::method_name(call)?)
+        } else if callee.kind() == INDEX_EXPR {
+            (callee.first_child()?, crate::lint::field_name(callee)?)
+        } else {
             return None;
-        }
-        let m = crate::api::method_name(call)?;
+        };
+        let object = &object;
         let T::Name(class) = non_nil(self.expr_type(object)) else { return None };
         // A class of this file goes on to its parents of other files
         // (`---@class Mgr : OxClass` and `Mgr:new()`).
@@ -10400,7 +10406,7 @@ impl<'a> Infer<'a> {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
             }
-            if let Some(funs) = lookup(&c, m.text()) {
+            if let Some(funs) = lookup(&c, m.text(), method_call) {
                 return Some(funs);
             }
             if let Some(def) = self.classes.get(&c).or_else(|| self.ext_classes.get(&c)) {
