@@ -783,10 +783,10 @@ access, utility types, type predicates or `satisfies`).
 | intersection `A & B` | `A & B` | `---@type A & B` | built: the fields of both, a field in both gets the narrower type |
 | `keyof T` | `keyof T` | `---@type keyof T` | built: the union of `T`'s field names |
 | indexed access `T['k']`, `T[K]` | `T['k']` (`[` on the type's line) | `---@type T['k']` (no space before `[`) | built |
-| utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` is `T` until `readonly` is checked |
+| utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` makes every field `readonly` |
 | non-null assertion `x!` | `x!` (on the line the value ends on) | `---@cast x -?` | built: the value's type without `nil`; the build drops the `!` (no Lua symbol, so no `.lua` reads differently) |
 | `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | built: `v` is checked against `T` (a table field by field, a function as a callback typed by `T`) and keeps its own type |
-| `readonly` members | `readonly x: T` | `---@field readonly x T`? | open |
+| `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write; the function that makes the table fills it (an untyped local set to `{}` or `setmetatable(...)`) |
 | type predicates `v is T`, `asserts v is T` | `(v: any): v is T` | `---@return v is T`? | open (a function's guard is already inferred from its body) |
 | generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |
 | `typeof x` in a type | `typeof x` | `---@type typeof x`? | open |

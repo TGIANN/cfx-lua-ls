@@ -102,6 +102,8 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `readonly x: T`, after a visibility too; `readonly: T` names a field.
+    assert_eq!(build("interface A {\n    readonly id: integer\n    private readonly s: string\n    readonly: boolean\n}\nlocal t: { readonly x: number } = v"), "\n\n\n\n\nlocal t = v");
     // `v satisfies T`: the type goes; `satisfies` alone stays a name.
     assert_eq!(build("local c = { a = 1 } satisfies Conf\nlocal satisfies = 1"), "local c = { a = 1 }\nlocal satisfies = 1");
     assert_eq!(kinds("local c = v satisfies T").iter().filter(|&&k| k == SATISFIES_EXPR).count(), 1);

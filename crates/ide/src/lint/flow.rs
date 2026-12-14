@@ -86,6 +86,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             for (range, code, msg) in l.types().assign_mismatches(n) {
                 l.push(code, range, msg);
             }
+            for (range, field) in l.types().readonly_writes(n) {
+                l.push("type/readonly-write", range, format!("Cannot assign to `{field}`: it is a read-only field."));
+            }
         }
         FUNCTION_STAT | FUNCTION_EXPR => {
             if let Some((range, got, want)) = l.types().signature_mismatch(n) {

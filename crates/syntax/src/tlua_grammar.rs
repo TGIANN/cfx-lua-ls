@@ -488,7 +488,9 @@ fn type_field(p: &mut Parser, interface: bool) -> bool {
     let key_follows = |p: &Parser, n: usize| matches!(p.nth(n), COLON | QUESTION);
     let m = p.start();
     let visibility = interface && p.at_word(Word::Visibility) && !key_follows(p, 1);
-    let at = usize::from(visibility);
+    // `readonly x: T` (after the visibility); `readonly: T` names a field.
+    let readonly = p.nth_word(usize::from(visibility), Word::Readonly) && !key_follows(p, usize::from(visibility) + 1);
+    let at = usize::from(visibility) + usize::from(readonly);
     let key = match p.nth(at) {
         NAME | STRING | NUMBER | L_BRACK => true,
         // A keyword names a field only right before its `:` (`end: number`).
@@ -500,6 +502,9 @@ fn type_field(p: &mut Parser, interface: bool) -> bool {
         return false;
     }
     if visibility {
+        p.bump();
+    }
+    if readonly {
         p.bump();
     }
     if p.eat(L_BRACK) {

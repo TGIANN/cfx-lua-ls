@@ -2622,6 +2622,16 @@ fn tlua_satisfies() {
 }
 
 #[test]
+fn readonly_fields() {
+    let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    // The constructor fills `id`; `a.id` and `p.x` are writes.
+    assert_eq!(codes_of(&f, "type/readonly-write").len(), 2, "{f:?}");
+    let lua = codes("---@class Item\n---@field count integer\n\n---@param it Readonly<Item>\nlocal function use(it)\n    it.count = 1\nend\n---@type { readonly id: integer, n: integer }\nlocal t = { id = 1, n = 1 }\nt.id = 2\nt.n = 2\nprint(use, t)\n");
+    assert_eq!(only(&lua, "type/readonly-write"), ["it.count", "t.id"]);
+}
+
+#[test]
 fn tlua_implicit_any() {
     let base = LintConfig::default();
     let src = r#"local function f(x, _, ...) return x end

@@ -579,6 +579,11 @@ impl<'a> P<'a> {
             }
             // `(f: fun(): number)`: a field in parentheses (its type may hold `,`).
             let paren = self.eat("(");
+            // `readonly x: T`; `readonly: T` names a field.
+            let readonly = matches!(self.peek(), Some(Tok::Name(n)) if n == "readonly") && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("[")));
+            if readonly {
+                self.i += 1;
+            }
             let key = if self.eat("[") {
                 let k = self.ty()?;
                 self.eat("]");
@@ -591,6 +596,7 @@ impl<'a> P<'a> {
                 return None;
             }
             let ty = self.ty()?;
+            let ty = if readonly { DocType::Generic(OP_READONLY.to_string(), vec![ty]) } else { ty };
             if paren && !self.eat(")") {
                 return None;
             }
@@ -1151,6 +1157,9 @@ pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
 pub const OP_AND: &str = "@and";
 pub const OP_KEYOF: &str = "@keyof";
 pub const OP_INDEX: &str = "@index";
+/// A `readonly` field's type: the type itself to every reader, a write is
+/// reported.
+pub const OP_READONLY: &str = "@readonly";
 
 /// TypeScript's utility types the engine expands (`Partial<T>`); a class of
 /// the same name wins over them.
@@ -1185,6 +1194,7 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
                 }
             }
         }
+        DocType::Generic(n, args) if n == OP_READONLY && args.len() == 1 => write_view(&args[0], s, depth + 1),
         DocType::Generic(n, args) if n == OP_KEYOF && args.len() == 1 => {
             s.push_str("keyof ");
             write_view(&args[0], s, depth + 1);
@@ -1298,6 +1308,9 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             for (i, f) in fields.iter().enumerate() {
                 if i > 0 {
                     s.push_str(", ");
+                }
+                if matches!(&f.ty, DocType::Generic(n, _) if n == OP_READONLY) {
+                    s.push_str("readonly ");
                 }
                 match &f.key {
                     Key::Name(n) => s.push_str(n),
@@ -1460,6 +1473,8 @@ mod tests {
         assert_eq!(v("Item['count']"), "Item['count']");
         assert_eq!(v("Item[K][]"), "Item[K][]");
         assert_eq!(v("Partial<Item>"), "Partial<Item>");
+        // `readonly x: T` in a table type; `readonly: T` names a field.
+        assert_eq!(v("{ readonly id: integer, readonly: boolean }"), "{ readonly id: integer, readonly: boolean }");
         assert!(matches!(parse_type("A & B"), Some(DocType::Generic(n, a)) if n == OP_AND && a.len() == 2));
         let (tags, _) = parse_block("---@return string [1] the name\n", TextSize::from(0));
         assert!(tags.iter().any(|t| matches!(&t.tag, Tag::Return { rets, .. } if rets[0].ty == DocType::Name("string".into()))));

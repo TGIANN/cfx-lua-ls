@@ -226,6 +226,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     // Readability and naming
     ("type/no-overlap", Some(Severity::Warning)),
     ("type/bad-operand", Some(Severity::Warning)),
+    ("type/readonly-write", Some(Severity::Warning)),
     ("type/format-argument", Some(Severity::Warning)),
     ("type/and-falsy-or", Some(Severity::Warning)),
     ("style/redundant-boolean-return", Some(Severity::Hint)),

@@ -40,6 +40,7 @@ pub(crate) enum Word {
     Visibility,
     Keyof,
     Satisfies,
+    Readonly,
 }
 
 impl Word {
@@ -63,6 +64,7 @@ impl Word {
             "private" | "protected" | "package" => Word::Visibility,
             "keyof" => Word::Keyof,
             "satisfies" => Word::Satisfies,
+            "readonly" => Word::Readonly,
             _ => Word::None,
         }
     }

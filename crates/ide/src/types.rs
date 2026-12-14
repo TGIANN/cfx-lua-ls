@@ -139,6 +139,30 @@ fn bool_union(parts: Vec<T>) -> T {
     union(parts)
 }
 
+/// The value inside `(v)`, `v as T`, `v!` and `v satisfies T`.
+fn unwrap_value(v: SyntaxNode) -> SyntaxNode {
+    match v.kind() {
+        PAREN_EXPR | CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => match v.first_child() {
+            Some(inner) => unwrap_value(inner),
+            None => v,
+        },
+        _ => v,
+    }
+}
+
+/// `T` as a `readonly` field's type.
+fn readonly(t: T) -> T {
+    if is_readonly(&t) { t } else { T::Generic(crate::luacats::OP_READONLY.to_string(), vec![t]) }
+}
+
+fn is_readonly(t: &T) -> bool {
+    match t {
+        T::Generic(n, _) => n == crate::luacats::OP_READONLY,
+        T::Optional(inner) => is_readonly(inner),
+        _ => false,
+    }
+}
+
 /// The `T` of `v satisfies T`.
 fn satisfies_type(e: &SyntaxNode) -> Option<T> {
     e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c)))
@@ -3837,6 +3861,40 @@ impl<'a> FileTypes<'a> {
     /// The values of `---@type T` `local x = v` that surely do not fit:
     /// (the name, its type, the declared one). The values checked are those
     /// of `assign_mismatches`.
+    /// Writes to a `readonly` field: (target, field). The function that
+    /// makes the table may fill it: a write through a local of the same
+    /// function that no type annotation types, set to a table constructor or
+    /// a `setmetatable` call (a cast of one too), is not one.
+    pub(crate) fn readonly_writes(&self, stat: &SyntaxNode) -> Vec<(TextRange, String)> {
+        let inf = &self.inf;
+        let Some(vars) = stat.children().find(|c| c.kind() == VAR_LIST) else { return Vec::new() };
+        let scope = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let mut out = Vec::new();
+        for var in vars.children().filter(|v| v.kind() == INDEX_EXPR) {
+            let (Some(obj), Some(field)) = (var.first_child(), crate::lint::field_name(&var)) else { continue };
+            let key = Key::Name(field.text().to_string());
+            if !inf.readonly_member(&inf.expr_type(&obj), &key) {
+                continue;
+            }
+            let making = if obj.kind() == NAME_EXPR
+                && let Some(Target::Decl(d)) = obj.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                && let Some(decl) = inf.decl_stat(d)
+                && scope(&decl) == scope(stat)
+                && !stat_tags(inf.text, &decl).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+                && let Some(value) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).map(unwrap_value)
+                && (value.kind() == TABLE_EXPR || (value.kind() == CALL_EXPR && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
+            {
+                true
+            } else {
+                false
+            };
+            if !making {
+                out.push((var.text_range(), field.text().to_string()));
+            }
+        }
+        out
+    }
+
     /// `v satisfies T` where `v` does not fit `T`: (got, want). A table
     /// constructor is checked field by field as any table with an expected
     /// type (`field_mismatches`, `missing_fields`).
@@ -7909,7 +7967,7 @@ impl<'a> Infer<'a> {
     }
 
     fn type_op_inner(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
-        use crate::luacats::{OP_AND, OP_INDEX, OP_KEYOF, TableField};
+        use crate::luacats::{OP_AND, OP_INDEX, OP_KEYOF, OP_READONLY, TableField};
         let first = args.first()?;
         // The string literals of a key type (`'a'|'b'`).
         let names = |k: &T| -> Option<Vec<String>> {
@@ -7964,7 +8022,11 @@ impl<'a> Infer<'a> {
             }
             "Partial" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect()),
             "Required" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f }).collect()),
-            "Readonly" => first.clone(),
+            OP_READONLY => first.clone(),
+            "Readonly" => match self.type_fields(first) {
+                Some(fields) => return shape(fields.into_iter().map(|f| TableField { ty: readonly(f.ty), ..f }).collect()),
+                None => first.clone(),
+            },
             "Pick" | "Omit" => {
                 let keep = names(args.get(1)?)?;
                 let pick = n == "Pick";
@@ -9403,6 +9465,32 @@ impl<'a> Infer<'a> {
         }
         self.depth.set(d + 1);
         let found = self.member_of_type_inner(t, key);
+        self.depth.set(d);
+        // A `readonly` field reads as its type.
+        found.map(|f| match f {
+            T::Generic(n, mut args) if n == crate::luacats::OP_READONLY && args.len() == 1 => args.remove(0),
+            T::Optional(inner) => match *inner {
+                T::Generic(n, mut args) if n == crate::luacats::OP_READONLY && args.len() == 1 => T::Optional(Box::new(args.remove(0))),
+                inner => T::Optional(Box::new(inner)),
+            },
+            f => f,
+        })
+    }
+
+    /// Whether `key` of a `t` is a `readonly` field (of a table shape, a
+    /// class or its parents, any member of a union).
+    pub(crate) fn readonly_member(&self, t: &T, key: &Key) -> bool {
+        let d = self.depth.get();
+        if d >= MAX_DEPTH {
+            return false;
+        }
+        self.depth.set(d + 1);
+        let found = match t {
+            T::Generic(n, args) if self.is_type_op(n) => self.type_op(n, args, 0).is_some_and(|t| self.readonly_member(&t, key)),
+            T::Optional(inner) => self.readonly_member(inner, key),
+            T::Union(parts) => parts.iter().any(|p| self.readonly_member(p, key)),
+            _ => self.type_fields(t).is_some_and(|fields| fields.iter().any(|f| f.key == *key && is_readonly(&f.ty))),
+        };
         self.depth.set(d);
         found
     }

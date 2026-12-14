@@ -75,7 +75,8 @@ fn literal(n: &SyntaxNode) -> Option<DocType> {
     })
 }
 
-/// A `TYPE_FIELD`: its visibility (interfaces), key, `?` and type.
+/// A `TYPE_FIELD`: its visibility (interfaces), key, `?` and type (a
+/// `readonly` field's under `@readonly`).
 fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
     if n.kind() != TYPE_FIELD {
         return None;
@@ -84,20 +85,19 @@ fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
     let toks: Vec<SyntaxToken> = tokens(n).collect();
     let optional = toks.iter().any(|t| t.kind() == QUESTION);
     let bracket = toks.iter().any(|t| t.kind() == L_BRACK);
-    // The tokens before the key's `?` / `:` (or `[`): `[visibility] key`.
+    // The tokens before the key's `?` / `:` (or `[`): `[visibility] [readonly] key`.
     let head: Vec<&SyntaxToken> = toks.iter().take_while(|t| !matches!(t.kind(), QUESTION | COLON | L_BRACK)).collect();
-    let visibility = if head.len() > usize::from(!bracket) {
-        match head[0].text() {
-            "private" => Some(Visibility::Private),
-            "protected" => Some(Visibility::Protected),
-            "package" => Some(Visibility::Package),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let modifiers = &head[..head.len().saturating_sub(usize::from(!bracket))];
+    let visibility = modifiers.iter().find_map(|t| match t.text() {
+        "private" => Some(Visibility::Private),
+        "protected" => Some(Visibility::Protected),
+        "package" => Some(Visibility::Package),
+        _ => None,
+    });
+    let readonly = modifiers.iter().any(|t| t.text() == "readonly");
+    let wrap = |ty: DocType| if readonly { DocType::Generic(crate::luacats::OP_READONLY.to_string(), vec![ty]) } else { ty };
     let (key, ty) = if bracket {
-        (Key::Index(doc_type(types.first()?)?), doc_type(types.get(1)?)?)
+        (Key::Index(doc_type(types.first()?)?), wrap(doc_type(types.get(1)?)?))
     } else {
         let k = head.last()?;
         let key = match k.kind() {
@@ -105,7 +105,7 @@ fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
             NUMBER => Key::Index(DocType::Int(k.text().parse().ok()?)),
             _ => Key::Name(k.text().to_string()),
         };
-        (key, doc_type(types.first()?)?)
+        (key, wrap(doc_type(types.first()?)?))
     };
     Some((visibility, key, optional, ty))
 }
