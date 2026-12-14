@@ -1030,8 +1030,9 @@ Everything left, in order; each line is done only with the check it names.
   documented parameter still is not (LuaLS types it too). What a block makes
   its variable is one answer, `luacats::own`: a `---@type` after the last
   `---@class` makes a value of that type (a reference), not the class's
-  table, for every reader (the index's class placements, field writes,
-  assigned values, path classes). `{} --[[@as T]]` asks for T's missing
+  table, and of stacked `---@class` lines only the last binds the variable,
+  for every reader (the index's declarations and class placements, field
+  writes, assigned values, path classes, `local` mismatches). `{} --[[@as T]]` asks for T's missing
   fields. On the way: `members_of` opened `(A|B)?` only one level, so
   `x or nil` with `x: (string|false)?` kept `false`. A-E against 1.19.0:
   75 strict `no-unknown` on callback parameters (a block above
@@ -1064,6 +1065,9 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
+- A call of a documented function field of a table constructor
+  (`t = { ---@param p number` / `fn = function(p) end }`, then `t.fn("s")`)
+  gets no `param-type-mismatch`; LuaLS reports it (2026-12-14).
 - A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
   `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
   reports it. Only a plain name's writes are (2026-12-14).

@@ -1313,7 +1313,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn hover_fields(&self, d: usize, shown: Option<&str>, row: Option<T>) -> Option<Vec<String>> {
         let inf = &self.inf;
         let mut shape = Shape::default();
-        let own = inf.decl_stat(d).and_then(|s| last_class_tag(inf.text, &s));
+        let own = inf.decl_stat(d).and_then(|s| class_tag(inf.text, &s));
         self.local_shape(d, &mut shape, None);
         self.metatable_shape(d, &mut shape);
         let mut t = inf.expand_aliases(&non_nil(inf.decl_type(d)), 0);
@@ -4018,14 +4018,12 @@ impl<'a> FileTypes<'a> {
         let mut out = Vec::new();
         let tags = stat_tags(inf.text, stat);
         // `---@class B` above `local b = a`: `b` is a `B`.
-        let class = tags.iter().find_map(|t| match t {
-            Tag::Class { name, generics, .. } if generics.is_empty() => Some(name.clone()),
-            _ => None,
-        });
-        let Some(tys) = tags.into_iter().find_map(|t| match t {
-            Tag::Type { tys } => Some(tys),
-            _ => None,
-        }) else {
+        let (class, tys) = match crate::luacats::own(&tags) {
+            Some(crate::luacats::Own::Class(c)) => (tags.iter().any(|t| matches!(t, Tag::Class { name, generics, .. } if name == c && generics.is_empty())).then(|| c.to_string()), None),
+            Some(crate::luacats::Own::Type(tys)) => (None, Some(tys.to_vec())),
+            None => (None, None),
+        };
+        let Some(tys) = tys else {
             let Some(class) = class else { return out };
             let (Some(target), Some(value)) = (stat.children().find(|c| c.kind() == LOCAL_NAME), stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child())) else {
                 return out;
@@ -5085,26 +5083,13 @@ pub(crate) fn cast_after(e: &SyntaxNode) -> Option<T> {
 
 /// The class a `---@class` tag of a statement declares.
 /// The last `---@class` of a statement's doc block: the one its variable is.
-fn last_class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
-    let tags = stat_tags(text, st);
-    if crate::luacats::typed_after_class(&tags) {
-        return None;
-    }
-    tags.into_iter().rev().find_map(|t| match t {
-        Tag::Class { name, .. } => Some(name),
-        _ => None,
-    })
-}
-
+/// Stacked `---@class` lines bind only the last (LuaLS); none when a
+/// `---@type` after it makes the variable a value (`luacats::own`).
 fn class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
-    let tags = stat_tags(text, st);
-    if crate::luacats::typed_after_class(&tags) {
-        return None;
+    match crate::luacats::own(&stat_tags(text, st))? {
+        crate::luacats::Own::Class(c) => Some(c.to_string()),
+        crate::luacats::Own::Type(_) => None,
     }
-    tags.into_iter().find_map(|t| match t {
-        Tag::Class { name, .. } => Some(name),
-        _ => None,
-    })
 }
 
 fn token_kind_type(t: &SyntaxToken) -> Option<T> {
@@ -5498,7 +5483,7 @@ impl<'a> Infer<'a> {
                 let i = locals.iter().position(|t| t.text_range() == decl.range).unwrap_or(0);
                 if i == 0 {
                     // Of several `---@class` lines the last one is the variable's.
-                    if let Some(c) = last_class_tag(self.text, &stat) {
+                    if let Some(c) = class_tag(self.text, &stat) {
                         return name(&c);
                     }
                     for tag in stat_tags(self.text, &stat) {
@@ -7517,10 +7502,8 @@ impl<'a> Infer<'a> {
                 .clone(),
         };
         let tags = stat_tags(self.text, &stat);
-        let class = tags.iter().find_map(|t| match t {
-            Tag::Class { name, .. } => Some(name.clone()),
-            _ => None,
-        })?;
+        let Some(crate::luacats::Own::Class(class)) = crate::luacats::own(&tags) else { return None };
+        let class = class.to_string();
         let f = tags.iter().find_map(|t| match t {
             Tag::Overload(T::Fun(f)) => Some(f.clone()),
             _ => None,

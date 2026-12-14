@@ -242,7 +242,7 @@ impl FileTypes<'_> {
             FIELD_NAMED => {
                 let value = parent.children().last()?;
                 // A `---@class` or `---@type` above the entry gives its type.
-                let doc = super::last_class_tag(inf.text, &parent).map(|c| super::name(&c)).or_else(|| {
+                let doc = super::class_tag(inf.text, &parent).map(|c| super::name(&c)).or_else(|| {
                     super::stat_tags(inf.text, &parent).into_iter().find_map(|t| match t {
                         Tag::Type { tys } => tys.into_iter().next(),
                         _ => None,
@@ -538,7 +538,7 @@ impl FileTypes<'_> {
         if let Some(f) = &fname
             && let [first, _] = func_names(f).as_slice()
             && let Some(Root::Decl(d)) = self.root_of(first)
-            && let Some(c) = self.inf.decl_stat(d).and_then(|s| last_class_tag(self.inf.text, &s))
+            && let Some(c) = self.inf.decl_stat(d).and_then(|s| class_tag(self.inf.text, &s))
         {
             shown = format!("{c}{}", &shown[first.text().len()..]);
         }

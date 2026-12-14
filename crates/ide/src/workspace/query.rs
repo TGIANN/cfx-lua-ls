@@ -7320,6 +7320,23 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Stacked `---@class` lines: only the last binds the variable (LuaLS), so
+    /// its functions are the last class's fields.
+    #[test]
+    fn stacked_classes_bind_the_last() {
+        let root = std::env::temp_dir().join(format!("cfx-stacked-classes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'\n");
+        let a = "---@class M1\n---@class M2\nM = {}\nfunction M.f(a) return a end\nlocal r = M.f(1)\nreturn r\n";
+        write(&root, "app/a.lua", a);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (p, file) = (crate::parse(a), root.join("app").join("a.lua"));
+        let n = crate::names(&p, a);
+        let found = crate::workspace::lint_file(&ws, &file, &p, a, &n, &crate::lint::LintConfig::default());
+        assert!(found.iter().all(|l| l.code != "undefined-field"), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A `---@type` after the block's `---@class` makes the variable a value of
     /// the class, not its table: a field written on it, in its file or another,
     /// is injected (LuaLS). A `---@type` before the `---@class` leaves it the

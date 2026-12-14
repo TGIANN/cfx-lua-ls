@@ -1138,14 +1138,14 @@ impl Builder<'_> {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
                         }
+                        if let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags) {
+                            self.api.class_binds.push((owner.clone(), name.to_string()));
+                            if let Ref::Table(id) = value {
+                                self.api.class_binds.push((Owner::Table(id), name.to_string()));
+                            }
+                        }
                         for tag in &tags {
                             match tag {
-                                Tag::Class { name, .. } if !crate::luacats::typed_after_class(&tags) => {
-                                    self.api.class_binds.push((owner.clone(), name.clone()));
-                                    if let Ref::Table(id) = value {
-                                        self.api.class_binds.push((Owner::Table(id), name.clone()));
-                                    }
-                                }
                                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
                                 _ => {}
                             }
@@ -1170,14 +1170,16 @@ impl Builder<'_> {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
                         }
+                        if path.is_empty()
+                            && let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags)
+                        {
+                            self.api.class_binds.push((owner.clone(), name.to_string()));
+                            if let Ref::Table(id) = value {
+                                self.api.class_binds.push((Owner::Table(id), name.to_string()));
+                            }
+                        }
                         for tag in &tags {
                             match tag {
-                                Tag::Class { name, .. } if path.is_empty() && !crate::luacats::typed_after_class(&tags) => {
-                                    self.api.class_binds.push((owner.clone(), name.clone()));
-                                    if let Ref::Table(id) = value {
-                                        self.api.class_binds.push((Owner::Table(id), name.clone()));
-                                    }
-                                }
                                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
                                 _ => {}
                             }
@@ -1316,14 +1318,13 @@ impl Builder<'_> {
 
     /// A local's `---@class` or `---@type`.
     fn declare(&mut self, d: u32, tags: &[Tag]) {
-        let reference = crate::luacats::typed_after_class(tags);
+        if let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(tags) {
+            self.bound.insert(d, name.to_string());
+            self.api.class_binds.push((Owner::Local(d), name.to_string()));
+            return;
+        }
         for tag in tags {
             match tag {
-                Tag::Class { name, .. } if !reference => {
-                    self.bound.insert(d, name.clone());
-                    self.api.class_binds.push((Owner::Local(d), name.clone()));
-                    return;
-                }
                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => {
                     self.typed.insert(d, tys[0].clone());
                 }
