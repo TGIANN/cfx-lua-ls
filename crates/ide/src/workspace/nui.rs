@@ -444,7 +444,10 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                 }
             }
             "onmessage" => out.handlers_known = false,
-            "fetch" | "post" | "GetParentResourceName" | "axios" if !own_request => out.calls_known = false,
+            // `post` only as a call (`axios.post(`, `$.post(`): a field or a
+            // variable of that name (`res.post`) sends nothing.
+            "post" if !own_request && next_char(b, end).is_some_and(|j| matches!(b[j], b'(' | b'<')) => out.calls_known = false,
+            "fetch" | "GetParentResourceName" | "axios" if !own_request => out.calls_known = false,
             _ => {}
         }
     });
@@ -951,5 +954,9 @@ mod tests {
         assert!(i.handlers_known && !i.payload_known && i.handlers["n"].is_none(), "{i:?}");
         // A request this does not read.
         assert!(!read(&[("src/App.tsx", "fetch(`https://${GetParentResourceName()}/go`);\n")]).calls_known);
+        assert!(!read(&[("src/App.tsx", "axios.post(`https://x/go`, {});\n$.post('https://x/go');\n")]).calls_known);
+        // A field or a variable named `post` is not a request.
+        let i = read(&[("src/hooks.ts", hook), ("src/App.tsx", "const post = res.post;\nconst { post: p } = res;\nfetchNui('go', { id: post.id });\n")]);
+        assert!(i.calls_known, "{i:?}");
     }
 }
