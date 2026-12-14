@@ -957,7 +957,7 @@ function FullyChargeNitrous(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9B8E1BF04B51F2E8)  
 ---For FiveM, use [`GET_GAME_POOL`](#\_0x2B9D4F50).
 ---@param vehArray? integer
----@return integer, integer
+---@return integer[], integer
 function GetAllVehicles(vehArray) end
 
 ---**`VEHICLE` `client`**  
