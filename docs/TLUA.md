@@ -44,8 +44,12 @@ QBCore, tgiann-core) as they are.
   line and every rewritten import end with `;` for the same reason.
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
-- **Only what `DocType` / `Tag` can hold.** No type form is added that the
-  engine has no model for.
+- **Every type form has an engine model and a `.lua` spelling.** A form the
+  engine cannot check is not added, and each `.tlua` form has a `---@`
+  spelling, so `migrate` and `meta` work both ways. (Until 2026-12-14 this
+  read "only what `DocType` / `Tag` can hold"; the owner's TypeScript parity
+  goal widened it: type operators are now `DocType`s the engine expands, see
+  "TypeScript parity".)
 
 ## Example
 
@@ -752,6 +756,58 @@ import * as utils from '../shared/utils'
   an import statement replaced by its `local`, the appended ` __tlua_m.x = x`
   writes, line 1's prefix, and imported reads of live exports through the
   table. Fixtures compare exactly that.
+
+## TypeScript parity
+
+The owner's goal (2026-12-14): `.tlua` and plain Lua typing work like
+TypeScript, with every TypeScript feature that fits Lua. One row per heading
+of the TypeScript handbook and of tsconfig's strict family. Status: **built**;
+**open** (planned, not built yet); **out** (with the reason). The `.lua`
+column is the `---@` spelling; LuaLS and EmmyLua were checked for one first
+(EmmyLua has `A & B` and `---@cast x -nil`; neither has `keyof`, indexed
+access, utility types, type predicates or `satisfies`).
+
+| TypeScript | `.tlua` | `.lua` | status |
+|---|---|---|---|
+| primitives, arrays, `any`, optional / rest parameters | `x: T[]`, `a?: T`, `...: T` | `---@param`, `---@type` | built |
+| object types, optional properties, index signatures, tuples | `{ a?: T, [K]: V }`, `[A, B]` | the same in `---@type` | built |
+| unions, literal types, type aliases, interfaces, `extends` | `type`, `interface` | `---@alias`, `---@class` | built |
+| generic functions, constraints, generic interfaces and aliases | `<T: C>` | `---@generic T: C` | built |
+| `as` casts | `x as T` | `--[[@as T]]`, `---@cast` | built |
+| narrowing: `typeof` (`type(x)`), truthiness, equality, discriminated unions, `assert` | | | built |
+| exhaustiveness | `missing-return` names the unhandled member | | built |
+| `private` / `protected` | `private x: T` | `---@field private x T` | built |
+| `noImplicitAny`, `strictNullChecks`, excess property checks | strict profile | `cfx.strict` | built |
+| contextual typing of callbacks | | | built |
+| `this` parameter | `self` | `---@param self T` | built |
+| intersection `A & B` | `A & B` | `---@type A & B` | built: the fields of both, a field in both gets the narrower type |
+| `keyof T` | `keyof T` | `---@type keyof T` | built: the union of `T`'s field names |
+| indexed access `T['k']`, `T[K]` | `T['k']` (`[` on the type's line) | `---@type T['k']` (no space before `[`) | built |
+| utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` is `T` until `readonly` is checked |
+| non-null assertion `x!` | `x!` | `---@cast x -?` | open |
+| `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | open |
+| `readonly` members | `readonly x: T` | `---@field readonly x T`? | open |
+| type predicates `v is T`, `asserts v is T` | `(v: any): v is T` | `---@return v is T`? | open (a function's guard is already inferred from its body) |
+| generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |
+| `typeof x` in a type | `typeof x` | `---@type typeof x`? | open |
+| `as const`, `const` type parameters | `as const` | none | open |
+| `unknown` used without narrowing | strict profile | | open (LuaLS is silent on `.lua`) |
+| `noUncheckedIndexedAccess` | strict profile | | open |
+| mapped types, conditional types, `infer`, template literal types, `Uppercase` and the other intrinsic string types | | | out: they compute types from types; neither LuaLS nor EmmyLua can spell them, and the utility types above cover the common uses |
+| explicit type arguments `f<string>(x)` | | | out: `f < string > (x)` is valid Lua (two comparisons) |
+| enums, `const enum` | | | out: they emit run-time code; `---@enum` stays a comment |
+| classes, constructors, `abstract`, accessors, `implements` | | | out: Lua has tables, not classes; interfaces cover the type side |
+| `in` / `instanceof` narrowing | | | out: no Lua operator; `type()` and field tests are the Lua forms |
+| `Promise`, `Awaited`, `bigint`, `symbol`, `using`, decorators | | | out: no Lua counterpart (`async fun` covers coroutines) |
+| `strictBindCallApply`, `strictPropertyInitialization`, `noImplicitOverride` | | | out: no `bind`, constructors or `override` in Lua |
+| namespaces, declaration merging, triple-slash directives | | | out: `import` / `export` and the workspace index cover them |
+
+How the operators work: `A & B`, `keyof T` and `T['k']` are kept as a
+`DocType::Generic` under a name no doc can write (`@and`, `@keyof`,
+`@index`), and the utility types under their own names; the engine expands
+each to a table shape, a union or a field's type where an operand is known
+(`types.rs` `type_op`), and leaves it unsure (no finding) where not. `missing-fields`
+on such a shape is a strict-profile check, as for any `{ a: T }` shape.
 
 ## Invariants and checks
 
