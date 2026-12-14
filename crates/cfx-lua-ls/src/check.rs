@@ -280,7 +280,7 @@ pub(crate) fn check_cmd(args: &[String]) {
     // out unless asked for or named on the command line.
     let before = files.len();
     if !all_files {
-        files.retain(|f| paths.contains(f) || ws.info(f).loaded);
+        files.retain(|f| checked(&ws, f, &paths));
     }
     let skipped = before - files.len();
     let folders: Vec<PathBuf> = paths.iter().filter(|p| p.is_dir()).cloned().collect();
@@ -553,6 +553,15 @@ pub(crate) fn stream_cmd(args: &[String]) {
     }
 }
 
+/// Whether `check` lints the file without `--all-files`: one a manifest loads,
+/// one named on the command line, or a `.tlua` of a resource, whose types and
+/// declarations are the resource's even when no manifest line loads its build
+/// (`types/events.tlua`).
+fn checked(ws: &Workspace, f: &Path, paths: &[PathBuf]) -> bool {
+    let info = ws.info(f);
+    paths.iter().any(|p| p == f) || info.loaded || (cfx_lua_ide::is_tlua(f) && info.resource.is_some())
+}
+
 fn stream_usage() -> ! {
     eprintln!("usage: cfx-lua-ls stream <folder>... [--format text|json] [--fail-on error|warning]");
     std::process::exit(2);
@@ -606,6 +615,25 @@ mod tests {
         assert!(!codes(&ws).iter().any(|c| c == "implicit-any"), "{:?}", codes(&ws));
         // `stream` reads only what it is given.
         assert_eq!(load_from(std::slice::from_ref(&app), false).0.resource_count(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A `.tlua` of a resource no manifest line loads is checked (its types are
+    /// the resource's); an unloaded `.lua` is still left out.
+    #[test]
+    fn unloaded_tlua_of_a_resource_is_checked() {
+        let root = std::env::temp_dir().join(format!("cfx-check-unloaded-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("app/types")).unwrap();
+        std::fs::write(root.join("app/fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
+        std::fs::write(root.join("app/c.lua"), "print(1)\n").unwrap();
+        std::fs::write(root.join("app/types/t.tlua"), "interface A {\n    x: number\n}\n").unwrap();
+        std::fs::write(root.join("app/notes.lua"), "print(2)\n").unwrap();
+        let paths = vec![root.clone()];
+        let (ws, files) = load(&paths);
+        let mut kept: Vec<String> = files.iter().filter(|f| checked(&ws, f, &paths)).filter_map(|f| f.file_name()?.to_str().map(str::to_string)).collect();
+        kept.sort();
+        assert_eq!(kept, ["c.lua", "fxmanifest.lua", "t.tlua"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
