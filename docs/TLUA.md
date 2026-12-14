@@ -771,8 +771,10 @@ import * as utils from '../shared/utils'
 ## TypeScript parity
 
 The owner's goal (2026-12-14): `.tlua` and plain Lua typing work like
-TypeScript, with every TypeScript feature that fits Lua. One row per heading
-of the TypeScript handbook and of tsconfig's strict family. Status: **built**;
+TypeScript, with every TypeScript feature that fits Lua. Rows: each page of
+the handbook (its Type Manipulation pages one by one, the type features of
+the others) and each flag `strict` turns on (the list of the tsconfig
+reference, read 2026-12-14). Status: **built**;
 **open** (planned, not built yet); **out** (with the reason). The `.lua`
 column is the `---@` spelling; LuaLS and EmmyLua were checked for one first
 (EmmyLua has `A & B` and `---@cast x -nil`; neither has `keyof`, indexed
@@ -810,6 +812,9 @@ access, utility types, type predicates or `satisfies`).
 | `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields), a global the file writes, or a global another file types (`---@type`, a cast, `as const`); another file's untyped global gives no type (no finding), as everywhere. A local read only by `typeof` is not unused. A rename of the local does not edit the `typeof` |
 | `as const` | `v as const` | `v --[[@as const]]` (ours) | built: a table constructor becomes a shape of `readonly` fields with literal types (a list a tuple), so `(typeof Kinds)[keyof typeof Kinds]` is the union of its values. Other files and `meta` see a global's shape when every value in it is a literal |
 | `const` type parameters | | | out: they only keep literals of an argument when the type is inferred; `as const` at the value does the same |
+| call signatures, `object`, `Function` | `fun(a: T): R` | the same | built (`table` and `function` are the `object` and `Function`) |
+| construct signatures `new (...)` | | | out: Lua has no `new`; a constructor is a function returning the type |
+| `readonly T[]`, readonly tuples | | | out: `table.insert` and `table.remove` take any table, so only `t[i] = v` could be held back; `Readonly<T>` covers named fields |
 | `unknown` used without narrowing | | | out: `unknown` is LuaLS's name for a type the engine could not infer; a declared `unknown` cannot be told from one, so TypeScript's rule would report every value whose type is not known. Strict's `no-unknown` and `any` cover the use |
 | `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true` | the same | built (an option of its own, off by default, as in TypeScript where `strict` does not turn it on) |
 | mapped types, conditional types, `infer`, template literal types, `Uppercase` and the other intrinsic string types | | | out: they compute types from types; neither LuaLS nor EmmyLua can spell them, and the utility types above cover the common uses |

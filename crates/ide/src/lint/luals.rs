@@ -49,7 +49,7 @@ pub(super) fn names(l: &mut Linter) {
             continue;
         }
         // `typeof x` in a type reads it (a top-level local).
-        if decl.kind == DeclKind::Local && typeof_names.get_or_insert_with(|| crate::types::typeof_heads(&l.root)).contains(&decl.name) && top_level(l, decl) {
+        if decl.kind == DeclKind::Local && typeof_names.get_or_insert_with(|| if l.text.contains("typeof") { crate::types::typeof_heads(&l.root) } else { Vec::new() }).contains(&decl.name) && top_level(l, decl) {
             continue;
         }
         // `.tlua` `export local x` / `export function f`: the importers use it.

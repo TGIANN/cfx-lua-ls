@@ -2161,7 +2161,7 @@ pub fn lint_file(
         }
     }
     // A global only a type names (`typeof Config`): its type from other files.
-    for g in crate::types::typeof_heads(&parse.syntax()) {
+    for g in if text.contains("typeof") { crate::types::typeof_heads(&parse.syntax()) } else { Vec::new() } {
         if !file_globals.contains(&g) && !names.decls.iter().any(|d| d.name == g) {
             file_globals.push(g);
         }
