@@ -7846,7 +7846,13 @@ impl<'a> Infer<'a> {
             stat.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
         let i = vars.iter().position(|t| t == tok).unwrap_or(0);
         let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        let Some(call) = exprs.first().map(crate::util::erased_inner) else { return unknown() };
+        // `f()!`, `f() satisfies T`: the iterator call itself; `f() as T` gives
+        // the iterator the cast's type, so it is not looked through.
+        let mut first = exprs.first().cloned();
+        while let Some(e) = first.as_ref().filter(|e| matches!(e.kind(), NON_NULL_EXPR | SATISFIES_EXPR)) {
+            first = e.first_child();
+        }
+        let Some(call) = first else { return unknown() };
         // `for k, v in f, t`: the iterator and its state given directly.
         if exprs.len() >= 2 {
             let Some(info) = self.callee_info(&call) else { return unknown() };
