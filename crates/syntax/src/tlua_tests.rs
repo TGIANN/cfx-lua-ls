@@ -106,6 +106,8 @@ fn type_operators() {
     assert_eq!(build("local function f(v: any): v is Item return v end"), "local function f(v) return v end");
     assert_eq!(kinds("local function f(v: any): v is Item return v end").iter().filter(|&&k| k == TYPE_PREDICATE).count(), 1);
     assert!(kinds("local function f(): T is(x) end").iter().all(|&k| k != TYPE_PREDICATE));
+    assert_eq!(build("local function f(v: any): asserts v is Item end"), "local function f(v) end");
+    assert_eq!(build("local function f(): asserts x = 1 end"), "local function f() x = 1 end");
     assert_eq!(build("local function f(): T is = 1 end"), "local function f() is = 1 end");
     // `readonly x: T`, after a visibility too; `readonly: T` names a field.
     assert_eq!(build("interface A {\n    readonly id: integer\n    private readonly s: string\n    readonly: boolean\n}\nlocal t: { readonly x: number } = v"), "\n\n\n\n\nlocal t = v");

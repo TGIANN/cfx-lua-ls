@@ -1163,6 +1163,9 @@ pub const OP_READONLY: &str = "@readonly";
 /// `.tlua` `v is T`: the index of the parameter, then `T`. A `boolean` to
 /// every reader; a test of a call narrows the argument.
 pub const OP_IS: &str = "@is";
+/// `.tlua` `asserts v is T`: as `OP_IS`, of a function that returns when `v`
+/// is a `T` (and returns nothing).
+pub const OP_ASSERTS: &str = "@asserts";
 
 /// TypeScript's utility types the engine expands (`Partial<T>`); a class of
 /// the same name wins over them.
@@ -1198,6 +1201,7 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             }
         }
         DocType::Generic(n, args) if n == OP_READONLY && args.len() == 1 => write_view(&args[0], s, depth + 1),
+        DocType::Generic(n, args) if n == OP_ASSERTS => s.push_str("nil"),
         // EmmyLua's spelling, of the first parameter; `boolean` of another.
         DocType::Generic(n, args) if n == OP_IS && args.len() == 2 => {
             if args[0] == DocType::Int(0) {

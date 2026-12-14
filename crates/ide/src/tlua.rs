@@ -44,12 +44,15 @@ pub(crate) fn doc_type(n: &SyntaxNode) -> Option<DocType> {
         TYPE_KEYOF => DocType::Generic(crate::luacats::OP_KEYOF.to_string(), vec![first(n)?]),
         // `v is T`: `v`'s index among the function's parameters.
         TYPE_PREDICATE => {
-            let v = tokens(n).find(|t| t.kind() == NAME)?;
+            let toks: Vec<SyntaxToken> = tokens(n).collect();
+            let asserts = toks.len() > 2 && toks[1].kind() == NAME && toks[2].text() == "is";
+            let v = toks.get(usize::from(asserts)).filter(|t| t.kind() == NAME)?;
+            let op = if asserts { crate::luacats::OP_ASSERTS } else { crate::luacats::OP_IS };
             let params = n.ancestors().find(|a| a.kind() == FUNC_BODY)?.children().find(|c| c.kind() == PARAM_LIST)?;
             let names: Vec<String> = params.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token().map(|t| t.text().to_string())).collect();
             match names.iter().position(|p| *p == v.text()) {
-                Some(i) => DocType::Generic(crate::luacats::OP_IS.to_string(), vec![DocType::Int(i as i64), first(n)?]),
-                None => DocType::Name("boolean".to_string()),
+                Some(i) => DocType::Generic(op.to_string(), vec![DocType::Int(i as i64), first(n)?]),
+                None => DocType::Name(if asserts { "nil" } else { "boolean" }.to_string()),
             }
         }
         TYPE_INDEX => {

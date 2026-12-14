@@ -150,6 +150,8 @@ fn required(r: &crate::luacats::FunRet) -> bool {
         match t {
             DocType::Optional(_) => true,
             DocType::Name(n) => matches!(n.as_str(), "nil" | "any" | "unknown" | "void"),
+            // `.tlua` `asserts v is T`: returns nothing.
+            DocType::Generic(n, _) => n == crate::luacats::OP_ASSERTS,
             DocType::Union(ps) => ps.iter().any(nil_able),
             _ => false,
         }

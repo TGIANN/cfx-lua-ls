@@ -2631,6 +2631,11 @@ fn type_predicates() {
     let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
     let got: Vec<String> = lint(&p, tlua, &names(&p, tlua), &ctx).into_iter().filter(|d| d.code == "assign-type-mismatch").map(|d| d.message).collect();
     assert_eq!(got, ["Cannot assign `string` to `integer`.", "Cannot assign `string` to `integer`.", "Cannot assign `integer` to `string`."]);
+    // `asserts v is T`: the argument after the call; no return needed.
+    let asserts = "---@tlua nostrict\ninterface Item {\n    name: string\n}\nlocal function assertItem(v: any): asserts v is Item\n    if type(v) ~= 'table' then error('no') end\nend\nlocal function use(x: Item | string)\n    assertItem(x)\n    local n: integer = x.name\n    print(n)\nend\nprint(use)\n";
+    let f = checked_as("a.tlua", asserts, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["n: integer"], "{f:?}");
+    assert!(codes_of(&f, "missing-return").is_empty(), "{f:?}");
     // EmmyLua's `TypeGuard<T>`, of the first parameter.
     let lua = codes("---@class Car\n---@field speed number\n\n---@param v any\n---@return TypeGuard<Car>\nlocal function isCar(v)\n    return type(v) == 'table'\nend\n---@param x Car|string\nlocal function drive(x)\n    if isCar(x) then\n        ---@type string\n        local s = x.speed\n        print(s)\n    end\nend\nprint(drive)\n");
     assert_eq!(only(&lua, "assign-type-mismatch"), ["s"]);

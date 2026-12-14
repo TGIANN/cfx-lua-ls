@@ -788,7 +788,7 @@ access, utility types, type predicates or `satisfies`).
 | `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | built: `v` is checked against `T` (a table field by field, a function as a callback typed by `T`) and keeps its own type |
 | `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write; the function that makes the table fills it (an untyped local set to `{}` or `setmetatable(...)`) |
 | type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument, to `T` when true and away from `T` when false; without one, the guard is still inferred from a one-`return` body |
-| `asserts v is T` | | | open |
+| `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body) |
 | generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |
 | `typeof x` in a type | `typeof x` | `---@type typeof x`? | open |
 | `as const`, `const` type parameters | `as const` | none | open |

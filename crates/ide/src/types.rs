@@ -6701,6 +6701,16 @@ impl<'a> Infer<'a> {
             CALL_STAT => {
                 let call = s.first_child()?;
                 let callee = call.first_child()?;
+                // `assertItem(x)` with `asserts v is Item`: `x` is one after it.
+                if let Some(T::Generic(n, args)) = self.callee_info(&callee).and_then(|c| c.rets.into_iter().next())
+                    && n == crate::luacats::OP_ASSERTS
+                    && let [T::Int(i), t] = args.as_slice()
+                    && let Some(a) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|l| l.children().nth(usize::try_from(*i).ok()?))
+                    && a.kind() == NAME_EXPR
+                    && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+                {
+                    return Some(Effect::Narrow(t.clone()));
+                }
                 if self.builtin(&callee) == "assert"
                     && let Some(a) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child())
                 {
@@ -7985,7 +7995,7 @@ impl<'a> Infer<'a> {
     }
 
     fn type_op_inner(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
-        use crate::luacats::{OP_AND, OP_INDEX, OP_IS, OP_KEYOF, OP_READONLY, TableField};
+        use crate::luacats::{OP_AND, OP_ASSERTS, OP_INDEX, OP_IS, OP_KEYOF, OP_READONLY, TableField};
         let first = args.first()?;
         // The string literals of a key type (`'a'|'b'`).
         let names = |k: &T| -> Option<Vec<String>> {
@@ -8043,6 +8053,7 @@ impl<'a> Infer<'a> {
             OP_READONLY => first.clone(),
             // A type predicate is the `boolean` the function returns.
             OP_IS | "TypeGuard" => name("boolean"),
+            OP_ASSERTS => name("nil"),
             "Readonly" => match self.type_fields(first) {
                 Some(fields) => return shape(fields.into_iter().map(|f| TableField { ty: readonly(f.ty), ..f }).collect()),
                 None => first.clone(),
