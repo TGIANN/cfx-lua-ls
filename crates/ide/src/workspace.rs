@@ -3374,11 +3374,12 @@ Fields.number('z')
     fn inject_field_follows_the_flow_of_a_typed_global() {
         // A typed global's field writes are checked where the global is a
         // `State` at that point: `G = {}` earlier in the same flow makes it a
-        // `table` (LuaLS), a write later, in another function or inside an
-        // earlier `if` does not; a handler sees the flow where it is written.
+        // `table` (LuaLS), a write later or in another function does not; an
+        // earlier `if` does when each branch that goes on sets it; `G = nil`
+        // gives back `State`; a handler sees the flow where it is written.
         let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua' }\n");
         write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n");
         let files = [
             ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
@@ -3389,7 +3390,11 @@ Fields.number('z')
             ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
             ("h.lua", "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n"),
             ("i.lua", "Typed = {}\nTyped = require 'x'\nTyped.i1 = 1\nTyped = nil\nTyped.i2 = 1\n"),
-            ("j.lua", "Ali.j1 = 1\nTyped = {}\nrepeat Typed = {} until true\nTyped.j2 = 1\n"),
+            ("j.lua", "Ali.j1 = 1\nrepeat Typed = {} until Typed.j2\ndo Typed = {} end\nTyped.j3 = 1\n"),
+            ("k.lua", "if X then Typed = {} elseif Y then error('y') else Typed = {} end\nTyped.k1 = 1\nif X then Typed = nil else Typed = {} end\nTyped.k2 = 1\n"),
+            ("l.lua", "Typed = {}\nif X then Typed = require 'x' end\nTyped.l1 = 1\nlocal function f()\n    if X then Typed = {} end\n    Typed.l2 = 1\nend\n"),
+            // An alias of the class types its reads too.
+            ("m.lua", "---@type string\nlocal m1 = Ali.count\nprint(m1)\n"),
         ];
         for (f, t) in files {
             write(&root, &format!("app/{f}"), t);
@@ -3400,10 +3405,10 @@ Fields.number('z')
             let path = root.join("app").join(f);
             let p = crate::parse_file(&path, text);
             let n = crate::names(&p, text);
-            found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()));
+            found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field" || l.code == "assign-type-mismatch").map(|l| text[l.range].to_string()));
         }
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1"]);
+        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1", "k2", "m1"]);
     }
 
     #[test]

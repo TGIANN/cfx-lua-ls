@@ -6,6 +6,7 @@
 mod docs;
 mod fivem;
 mod flow;
+pub(crate) use flow::block_exits;
 mod framework;
 mod luadoc;
 mod lua55;

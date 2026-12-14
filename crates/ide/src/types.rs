@@ -4729,6 +4729,18 @@ pub(crate) fn doc_aliases(text: &str) -> (HashMap<String, T>, HashMap<String, Ve
     (out, gens)
 }
 
+/// What the statements before a read say about a global (`flow_value`).
+enum Flow {
+    /// No write of it.
+    None,
+    /// A write with its own type, or `function G()`: the declared type alone.
+    Typed,
+    /// A write of a value with no type of its own.
+    Value(T),
+    /// Writes in some branches of an `if`: their values, with what came before.
+    Partial(T),
+}
+
 /// The `---@` tags of the comments a statement starts with.
 fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
     let mut lines = Vec::new();
@@ -8452,9 +8464,13 @@ impl<'a> Infer<'a> {
     /// The type of the value the last write of the global `g` before `e` in
     /// its flow gives it, when that write has no `---@type`, `---@class` or
     /// cast of its own (`G = {}`, `G = require 'x'`): a statement before `e`
-    /// in its block or a block around it. Inside a function the flow goes on
-    /// where the function is written (a handler sees `G = {}` above it). A
-    /// write inside an earlier `if` or loop is passed over, as LuaLS does.
+    /// in its block or a block around it, inside a `do` / `repeat` body, or in
+    /// the branches of an `if` that go on to `e` (a branch that returns or
+    /// raises does not; a branch that leaves it, or no `else`, adds what came
+    /// before the `if`). Inside a function the flow goes on where the function
+    /// is written (a handler sees `G = {}` above it). A write in an earlier
+    /// loop is passed over, and `G = nil` gives back the declared type, as
+    /// LuaLS does.
     fn flow_value(&self, e: &SyntaxNode, g: &str) -> Option<T> {
         let writes = self.global_writes.get_or_init(|| {
             let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
@@ -8464,50 +8480,125 @@ impl<'a> Infer<'a> {
             m
         });
         let writes = writes.get(g)?;
-        let mut anchor = e.clone();
-        loop {
-            let at = anchor.text_range();
-            let func = anchor.ancestors().skip(1).find(|a| a.kind() == FUNC_BODY);
-            let floor = func.as_ref().map_or(TextSize::from(0), |f| f.text_range().start());
-            let before = writes.partition_point(|r| r.start() < at.start());
-            for r in writes[..before].iter().rev() {
-                if r.start() < floor {
-                    break;
-                }
-                let Some(target) = crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent()) else { continue };
-                let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT | FUNC_BODY)) else { continue };
-                // The statement `e` is in (`G = G or {}` reads `G` before its write).
-                if stat.text_range().contains_range(at) {
-                    continue;
-                }
-                // Only a write that always runs before `e`: a statement of a
-                // block around it, or of a `do` / `repeat` body inside one; not
-                // inside an earlier `if`, `while`, `for` or function.
-                let mut meet = stat.parent().filter(|b| b.kind() == BLOCK);
-                while let Some(b) = meet.clone().filter(|b| !b.text_range().contains_range(at)) {
-                    meet = b.parent().filter(|o| matches!(o.kind(), DO_STAT | REPEAT_STAT)).and_then(|o| o.parent()).filter(|b| b.kind() == BLOCK);
-                }
-                let Some(meet) = meet else { continue };
-                if anchor.ancestors().skip(1).take_while(|a| a != &meet).any(|a| a.kind() == FUNC_BODY) {
-                    continue;
-                }
-                if stat.kind() != ASSIGN_STAT && stat.kind() != GLOBAL_STAT {
-                    return None;
-                }
-                let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
-                if i == 0 && stat_tags(self.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
-                    return None;
-                }
-                let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-                let v = values.get(i);
-                if v.is_some_and(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()) {
-                    return None;
-                }
-                let t = self.value_at(&values, i);
-                return (!is(&t, "nil")).then_some(t);
-            }
-            anchor = func?;
+        if writes.first().is_none_or(|w| w.start() >= e.text_range().start()) {
+            return None;
         }
+        let mut inner = e.clone();
+        let mut pending: Vec<T> = Vec::new();
+        for n in e.ancestors().skip(1) {
+            let flow = match n.kind() {
+                BLOCK => {
+                    let stats: Vec<SyntaxNode> = n.children().take_while(|c| c != &inner && !c.text_range().contains_range(inner.text_range())).collect();
+                    self.stats_flow(&stats, g, writes)
+                }
+                // `repeat G = {} until G.x`: the body runs before its condition.
+                REPEAT_STAT if inner.kind() != BLOCK => match n.children().find(|c| c.kind() == BLOCK) {
+                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    None => Flow::None,
+                },
+                _ => Flow::None,
+            };
+            match flow {
+                Flow::None => {}
+                Flow::Typed => return None,
+                Flow::Partial(t) => pending.push(t),
+                Flow::Value(t) => {
+                    pending.push(t);
+                    return Some(union(pending));
+                }
+            }
+            inner = n;
+        }
+        None
+    }
+
+    /// The last write of `g` in `stats`, read from the end (see `flow_value`).
+    fn stats_flow(&self, stats: &[SyntaxNode], g: &str, writes: &[TextRange]) -> Flow {
+        let mut pending: Vec<T> = Vec::new();
+        for stat in stats.iter().rev() {
+            let r = stat.text_range();
+            // Most statements hold no write of `g`.
+            let i = writes.partition_point(|w| w.start() < r.start());
+            if writes.get(i).is_none_or(|w| w.start() >= r.end()) {
+                continue;
+            }
+            let flow = match stat.kind() {
+                ASSIGN_STAT | GLOBAL_STAT => self.write_flow(stat, &writes[i..]),
+                FUNCTION_STAT => match stat.children().find(|c| c.kind() != FUNC_BODY) {
+                    Some(n) if n.text() == g => Flow::Typed,
+                    _ => Flow::None,
+                },
+                DO_STAT | REPEAT_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
+                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    None => Flow::None,
+                },
+                IF_STAT => self.if_flow(stat, g, writes),
+                _ => Flow::None,
+            };
+            match flow {
+                Flow::None => {}
+                Flow::Typed => return Flow::Typed,
+                Flow::Partial(t) => pending.push(t),
+                Flow::Value(t) => {
+                    pending.push(t);
+                    return Flow::Value(union(pending));
+                }
+            }
+        }
+        if pending.is_empty() { Flow::None } else { Flow::Partial(union(pending)) }
+    }
+
+    /// The values the branches of an `if` that go on give `g`: all of it when
+    /// each of them sets it, else a part (what came before adds to it).
+    fn if_flow(&self, stat: &SyntaxNode, g: &str, writes: &[TextRange]) -> Flow {
+        // No `else`: an empty branch that goes on.
+        let mut partial = !stat.children().any(|c| c.kind() == ELSE_CLAUSE);
+        let blocks = std::iter::once(stat.clone())
+            .chain(stat.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)))
+            .filter_map(|c| c.children().find(|b| b.kind() == BLOCK));
+        let mut values = Vec::new();
+        for b in blocks {
+            if crate::lint::block_exits(&b) {
+                continue;
+            }
+            match self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes) {
+                Flow::None => partial = true,
+                Flow::Typed => return Flow::Typed,
+                Flow::Partial(t) => {
+                    partial = true;
+                    values.push(t);
+                }
+                Flow::Value(t) => values.push(t),
+            }
+        }
+        match (values.is_empty(), partial) {
+            (true, _) => Flow::None,
+            (false, true) => Flow::Partial(union(values)),
+            (false, false) => Flow::Value(union(values)),
+        }
+    }
+
+    /// The value an assignment gives `g`, the first of its targets named `g`.
+    fn write_flow(&self, stat: &SyntaxNode, writes: &[TextRange]) -> Flow {
+        let Some(target) = writes
+            .iter()
+            .take_while(|w| w.start() < stat.text_range().end())
+            .filter_map(|w| crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent()))
+            .find(|t| t.parent().and_then(|l| l.parent()).as_ref() == Some(stat) || t.parent().as_ref() == Some(stat))
+        else {
+            return Flow::None;
+        };
+        let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
+        if i == 0 && stat_tags(self.text, stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
+            return Flow::Typed;
+        }
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        if values.get(i).is_some_and(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()) {
+            return Flow::Typed;
+        }
+        // `G = nil`: the declared type again.
+        let t = self.value_at(&values, i);
+        if is(&t, "nil") { Flow::Typed } else { Flow::Value(t) }
     }
 
     /// A global read inside `if X then` / `if type(X) == 'number' then`
