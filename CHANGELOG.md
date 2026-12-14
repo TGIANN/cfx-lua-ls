@@ -1,5 +1,56 @@
 # Changelog
 
+## [1.19.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.18.0...v1.19.0) (2026-12-14)
+
+
+### New Features
+
+* .tlua files get their own icon in VS Code ([4c1e9de](https://github.com/TGIANN/cfx-lua-ls/commit/4c1e9de2536635a485833c1752d42b0df2861d2a))
+* an interface cast types a global in every file ([dc7f5bc](https://github.com/TGIANN/cfx-lua-ls/commit/dc7f5bc1883cda1c8bbbc19ddbd5e4b6ae088ce1))
+* check reads the resources a checked one imports ([a7ceaed](https://github.com/TGIANN/cfx-lua-ls/commit/a7ceaed0e6ffa9343a26629f6b74e83e3f55f78e))
+* **nui:** RegisterNUICallback handlers take the page's types; read NuiCallbacks / NuiMessages; pages outside the resource; calls through fun-typed values are checked ([1a868f8](https://github.com/TGIANN/cfx-lua-ls/commit/1a868f80f18d988288499c09e2099d3b6cd5473b))
+* **nui:** sent NUI and event data is checked by the type engine for any value; table field values too; no duplicate cb finding ([7a218a0](https://github.com/TGIANN/cfx-lua-ls/commit/7a218a004ca0e6bdf280a709175c0c640e3367dd))
+* read stream_enhanced next to stream ([a7ceaed](https://github.com/TGIANN/cfx-lua-ls/commit/a7ceaed0e6ffa9343a26629f6b74e83e3f55f78e))
+* **tlua:** A & B, keyof T and T['k'] in inline types; utility types are built-in names; type operators keep the caller's cast depth ([0593e95](https://github.com/TGIANN/cfx-lua-ls/commit/0593e95d0ba84a71245fefd63b53d16439633ddf))
+* **tlua:** asserts v is T narrows the argument after the call ([a402884](https://github.com/TGIANN/cfx-lua-ls/commit/a402884b5b00cd0be9ac3cc67400e683f1722eba))
+* **tlua:** v satisfies T checks a value against T and keeps its own type ([e3cbfa7](https://github.com/TGIANN/cfx-lua-ls/commit/e3cbfa7dd82682ac6c76eae84260f4c52cd5efbb))
+* **tlua:** x! takes nil away from a value's type; the build and the formatter drop and keep the ! as types ([6a39b3c](https://github.com/TGIANN/cfx-lua-ls/commit/6a39b3c47f9837d10e586d48bd4fa1d24ff6ae71))
+* **types:** A & B, keyof T, T['k'] and TypeScript's utility types in doc types ([d331ff6](https://github.com/TGIANN/cfx-lua-ls/commit/d331ff69a48e7cde0a56601229940708449b2920))
+* **types:** as const gives a value's literal readonly shape; the parity table has no open rows ([494441c](https://github.com/TGIANN/cfx-lua-ls/commit/494441ca4acd0a53344e6aaf76697e889f2056f4))
+* **types:** readonly fields in .tlua and doc table types, Readonly&lt;T&gt;; type/readonly-write reports a write outside the function that makes the table ([1fdf73e](https://github.com/TGIANN/cfx-lua-ls/commit/1fdf73ed5f76c9ca31e73bf82de7878c978d887b))
+* **types:** type predicates, .tlua v is T and EmmyLua's TypeGuard&lt;T&gt;, narrow the tested argument ([ff93c0b](https://github.com/TGIANN/cfx-lua-ls/commit/ff93c0b44aa9b69e1791cdeea1995acfcf57975a))
+* **types:** typeof x in .tlua and doc types, a top-level local or global's type; a local read only by typeof is not unused ([c6bc1d5](https://github.com/TGIANN/cfx-lua-ls/commit/c6bc1d594713cf64000bc41a42d3f7dea3560ea9))
+* **types:** TypeScript-style type forms for .tlua and doc types; NUI types through the type engine ([fc41df4](https://github.com/TGIANN/cfx-lua-ls/commit/fc41df46e43f8780986a9cbcc4915e8aa70142bc))
+
+
+### Bug Fixes
+
+* a call to a value nothing types gives unknown past its first value, not nil ([4e09f2a](https://github.com/TGIANN/cfx-lua-ls/commit/4e09f2a55413290a3ecae3fb05555884fa611cf6))
+* a cast types only what it defines; a file that sets a global untyped writes its fields freely ([7a28515](https://github.com/TGIANN/cfx-lua-ls/commit/7a2851565af08225e2dc9ed3f0d1c9e9433e9db3))
+* a table field's trailing ---[@type](https://github.com/type) and its cast type it ([8db7c97](https://github.com/TGIANN/cfx-lua-ls/commit/8db7c971cdca507a1c14c75002a278fd7876c9cc))
+* a typed global is a table after G = {} only in its flow; review fixes ([11eb27d](https://github.com/TGIANN/cfx-lua-ls/commit/11eb27d726d59dbddc58a9c12e39269989498720))
+* a typed global's flow merges the branches of an if; G = nil gives back the declared type ([e781a94](https://github.com/TGIANN/cfx-lua-ls/commit/e781a9441b51b0e4dc5afea4d3c74215dd749ab2))
+* a typed global's flow: handlers see it where written, any untyped write counts, do/repeat bodies run; aliases resolve ([6166dbb](https://github.com/TGIANN/cfx-lua-ls/commit/6166dbb2b94e40b65ef90f19dbc7de7e4fbdfd05))
+* a weak cast keeps a table's fields; hover keeps a typed field's literal ([e039e58](https://github.com/TGIANN/cfx-lua-ls/commit/e039e5849b344d78ded4247964948109aa25d6df))
+* aliases of classes type globals in every file; tests for casts and the global's flow ([8e3d249](https://github.com/TGIANN/cfx-lua-ls/commit/8e3d249d77089f25faffe8444aeb9ee6cc53c06b))
+* **library:** natives refreshed from docs.fivem.net ([#40](https://github.com/TGIANN/cfx-lua-ls/issues/40)) ([0366976](https://github.com/TGIANN/cfx-lua-ls/commit/03669766a60a97639778b8a27216f3c8ec628014))
+* **nui:** pages outside the resource are found past apostrophes in config comments; object values with comparisons read whole; a once-sent local table checked as its constructor ([6305385](https://github.com/TGIANN/cfx-lua-ls/commit/630538593d5107c544a0c25097c66dd5aa3dfda2))
+* parent class fields keep their type, list constructors bind T[], overloads take their arguments ([e99ac70](https://github.com/TGIANN/cfx-lua-ls/commit/e99ac701d2f493f45c25af2a68a33160f6a5ab8f))
+* review findings in typed globals, NUI types and TypeScript parity ([fa28bf9](https://github.com/TGIANN/cfx-lua-ls/commit/fa28bf9a2f7f4dc307bd3388caaf6ae72bfae75e))
+* **tlua:** a keyof chain stays under the parser's depth guard ([a162789](https://github.com/TGIANN/cfx-lua-ls/commit/a1627895c16b1339d8dc0db4fc6ee3ebe86d56dc))
+* **tlua:** x! and satisfies pass through every value reader; a stray ! is an error; the inline type operators match their doc spellings ([664616d](https://github.com/TGIANN/cfx-lua-ls/commit/664616dc727a87c3d4f135a35e01d84df9e88a91))
+* typed globals and table fields follow their docs and casts ([d0d365e](https://github.com/TGIANN/cfx-lua-ls/commit/d0d365ea255a5ab2e7c0418b6eaf2c4f2e08f9c4))
+* **types:** a for-in iterator cast with as keeps the cast's type ([e56e169](https://github.com/TGIANN/cfx-lua-ls/commit/e56e16955a70b19f7f1ed81bf27548def7f51bfb))
+* **types:** an assigned call keeps its type check through ! and satisfies ([dabbd8d](https://github.com/TGIANN/cfx-lua-ls/commit/dabbd8d50c8db34714007ca203c28e8e6347f853))
+* **types:** typeof and as const reach other files and meta; never, void and if/elseif exhaustiveness; TypeGuard narrows the true branch only; readonly-write is a strict error ([76658ae](https://github.com/TGIANN/cfx-lua-ls/commit/76658aed28f7298e946abe19cf761e07a4db841f))
+* **types:** wrapped calls keep their values' types; global flow stays linear ([bdd1eeb](https://github.com/TGIANN/cfx-lua-ls/commit/bdd1eeb387c2d997de0b6fb6b79f1bfdb6e8a671))
+
+
+### Performance
+
+* **types:** an asserts callee is read only for a call the local is given to ([6186a36](https://github.com/TGIANN/cfx-lua-ls/commit/6186a36f49e29a613cc901d764e0ce0df3ae5b7b))
+* **types:** typeof heads are read only in files that mention typeof; docs: the parity table's scope and the last rows ([4152bb4](https://github.com/TGIANN/cfx-lua-ls/commit/4152bb4ae3c0af2e4b76d67d71884562762cb13e))
+
 ## [1.18.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.17.0...v1.18.0) (2026-12-13)
 
 
