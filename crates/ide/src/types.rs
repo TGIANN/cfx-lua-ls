@@ -4874,13 +4874,15 @@ fn global_field_path(text: &str, names: &Names, e: &SyntaxNode) -> Option<String
 }
 
 /// The global field paths the file reads (`global_field_path`) whose global it
-/// uses without a declared type (`globals`), for `Workspace::ext_global_fields`.
+/// uses without a declared type (`globals`), for `Workspace::ext_global_fields`;
+/// a global typed by a class name too (`---@class M` / `M = {}` in another
+/// file): fields other files write on it need not be in the class.
 pub(crate) fn global_field_reads(parse: &Parse, text: &str, names: &Names, used: &[String], globals: &[(String, T)]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for e in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
         let Some(p) = global_field_path(text, names, &e) else { continue };
         let root = p.split('.').next().unwrap_or_default();
-        if used.iter().any(|u| u == root) && !globals.iter().any(|(g, _)| g == root) && !out.contains(&p) {
+        if used.iter().any(|u| u == root) && !globals.iter().any(|(g, t)| g == root && !matches!(t, T::Name(_))) && !out.contains(&p) {
             out.push(p);
             if out.len() >= 4096 {
                 break;
@@ -10918,12 +10920,21 @@ impl<'a> Infer<'a> {
     fn class_members(&self) -> &HashMap<String, HashMap<String, Vec<SyntaxNode>>> {
         self.class_members.get_or_init(|| {
             let mut out: HashMap<String, HashMap<String, Vec<SyntaxNode>>> = HashMap::new();
-            if !self.text.contains("@class") {
+            // The variables: a local's declaration, a global's name, or a field
+            // of one (`self.Functions = {}`), by `var_path`. A global another
+            // file binds to a class (`---@class M` / `M = {}` there) is that
+            // class's table here too: `function M:f()` of this file is M's.
+            let mut vars: HashMap<String, String> = HashMap::new();
+            for (g, t) in &self.ext_globals {
+                if let T::Name(c) = t
+                    && (self.ext_classes.contains_key(c) || self.classes.contains_key(c))
+                {
+                    vars.insert(g.clone(), c.clone());
+                }
+            }
+            if vars.is_empty() && !self.text.contains("@class") {
                 return out;
             }
-            // The variables: a local's declaration, a global's name, or a field
-            // of one (`self.Functions = {}`), by `var_path`.
-            let mut vars: HashMap<String, String> = HashMap::new();
             for st in self.root.descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT)) {
                 let Some(class) = class_tag(self.text, &st) else { continue };
                 match st.kind() {

@@ -2001,6 +2001,20 @@ impl Workspace {
                     }
                     types.push(t.clone());
                 }
+                // `---@class M` / `M = {}` in another file binds the global
+                // to the class (LuaLS): `self` in `function M:f()` here.
+                for (file, dcx) in q.anchor_files(a) {
+                    if file == k.as_str() {
+                        continue;
+                    }
+                    let Some(api) = q.api(file) else { continue };
+                    for (_, c) in api.class_binds.iter().filter(|(o, _)| matches!(o, api::Owner::Global(n) if n == g)) {
+                        let t = DocType::Name(c.clone());
+                        if !types.contains(&t) && (cx.res == dcx.res || !cx.res.zip(dcx.res).is_some_and(|(h, t2)| self.names_unclear(h, t2, std::slice::from_ref(&t)))) {
+                            types.push(t);
+                        }
+                    }
+                }
             }
             match types.len() {
                 0 => {}
@@ -7334,6 +7348,51 @@ print(t.id, t.name, t.count, t._tag)
         let n = crate::names(&p, a);
         let found = crate::workspace::lint_file(&ws, &file, &p, a, &n, &crate::lint::LintConfig::default());
         assert!(found.iter().all(|l| l.code != "undefined-field"), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `self` in `function M:m()` of another file than `---@class M` /
+    /// `M = {}`: the class (LuaLS binds the global to it), so `self.f` and
+    /// `self:g()` have their documented types.
+    #[test]
+    fn self_of_a_class_global_of_another_file() {
+        let root = std::env::temp_dir().join(format!("cfx-self-class-global-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        let a = "---@class M\n---@field owner string\nM = {}\n---@return string[]\nfunction M:get() return {} end\n---@type boolean|nil\nM.ready = nil\n";
+        let b = "function M:use()\n    ---@type integer\n    local w = self.owner\n    ---@type integer\n    local l = self:get()\n    ---@type integer\n    local r = M.ready\n    return w, l, r\nend\n";
+        write(&root, "app/a.lua", a);
+        write(&root, "app/b.lua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (p, file) = (crate::parse(b), root.join("app").join("b.lua"));
+        let n = crate::names(&p, b);
+        let found = crate::workspace::lint_file(&ws, &file, &p, b, &n, &crate::lint::LintConfig::default());
+        let wrong: Vec<&str> = found.iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &b[l.range]).collect();
+        assert_eq!(wrong, ["w", "l", "r"], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A method written in another file than its class (`---@class M` /
+    /// `M = {}` in a.lua, `function M:size()` in b.lua) returns what its
+    /// `---@return` lines say through a value of the class, both values of
+    /// `---@return integer w, integer h`.
+    #[test]
+    fn method_of_a_class_of_another_file_returns_its_values() {
+        let root = std::env::temp_dir().join(format!("cfx-method-other-file-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        let a = "---@class M\nM = {}\n";
+        let b = "---@param n integer\n---@return integer w, integer h\nfunction M:size(n) return n, n end\n---@param a integer\n---@param b integer\nlocal function take(a, b) print(a, b) end\n---@param s string\nlocal function str(s) print(s) end\n---@param m M\nlocal function f(m)\n    local w, h = m:size(1)\n    take(w, h)\n    str(h)\nend\nreturn f\n";
+        write(&root, "app/a.lua", a);
+        write(&root, "app/b.lua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let (p, file) = (crate::parse(b), root.join("app").join("b.lua"));
+        let n = crate::names(&p, b);
+        let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+        config.make_strict(false);
+        let found = crate::workspace::lint_file(&ws, &file, &p, b, &n, &config);
+        let codes: Vec<(&str, &str, &str)> = found.iter().filter(|l| matches!(l.code, "param-type-mismatch" | "assign-type-mismatch")).map(|l| (l.code, &b[l.range], l.message.as_str())).collect();
+        assert_eq!(codes, [("param-type-mismatch", "h", "Cannot assign `integer` to parameter `string`.")], "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
