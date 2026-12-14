@@ -1039,7 +1039,11 @@ Everything left, in order; each line is done only with the check it names.
   `return function(ctx)` binds too) and 3 strict `cast-local-type` on `T?`
   locals set to nil gone; 12 new findings, each a documented callback
   parameter now checked (LuaLS gives the same where it can resolve the call)
-  or one partial row cast `--[[@as Row]]`. Editor gate 67.9 ms.
+  or one partial row cast `--[[@as Row]]`. `.tlua`: `incomplete-signature-doc`
+  reads inline types as the tags (before, a migrated file lost its findings
+  on functions whose tags all moved inline, 10 in two `.tlua` scripts, and
+  got one on every `return` of a function whose return type moved inline,
+  ~1,050 on a 207-file migration). Editor gate 71.4 ms.
 - [x] `check` of one resource reads what it imports (2026-12-13). A
   resource checked alone saw no `@ox_lib/init.lua`: a strict `.tlua` file
   had `implicit-any` on callbacks ox_lib types (11 in the three trial
