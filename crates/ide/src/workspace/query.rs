@@ -7256,6 +7256,34 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A `---@type` after the block's `---@class` makes the variable a value of
+    /// the class, not its table: a field written on it, in its file or another,
+    /// is injected (LuaLS). A `---@type` before the `---@class` leaves it the
+    /// class's table.
+    #[test]
+    fn type_after_class_is_a_reference() {
+        let root = std::env::temp_dir().join(format!("cfx-type-after-class-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        let a = "---@class XState\n---@field n integer\n---@type XState\nGB = { n = 1 }\n---@type YState\n---@class YState\n---@field n integer\nGY = { n = 1 }\n---@class ZState\n---@field n integer\n---@type ZState\nlocal LZ = { n = 1 }\nLZ.z = 1\nGB.same = 1\nGY.own = 1\n";
+        let b = "GB.k = 1\nGY.k = 1\n";
+        write(&root, "app/a.lua", a);
+        write(&root, "app/b.lua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let injected = |name: &str, text: &str| -> Vec<usize> {
+            let (p, file) = (crate::parse(text), root.join("app").join(name));
+            let n = crate::names(&p, text);
+            crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default())
+                .iter()
+                .filter(|l| l.code == "inject-field")
+                .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+                .collect()
+        };
+        assert_eq!(injected("a.lua", a), [13, 14]);
+        assert_eq!(injected("b.lua", b), [1]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// undefined-field on basic types (a value a doc types; any with
     /// `cfx.strict`), and with `cfx.strict` a field only some classes of a union
     /// have; a computed write elsewhere in the file does not hide either.
