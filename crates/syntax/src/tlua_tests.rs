@@ -107,7 +107,12 @@ fn type_operators() {
     assert_eq!(kinds("local c = v satisfies T").iter().filter(|&&k| k == SATISFIES_EXPR).count(), 1);
     // `x!`: the `!` goes, the value stays.
     assert_eq!(build("local n = t.a!.b + f()! + x!"), "local n = t.a.b + f() + x");
+    assert_eq!(build("f(x)!()"), "f(x)()");
     assert_eq!(kinds("local n = x!").iter().filter(|&&k| k == NON_NULL_EXPR).count(), 1);
+    // A `!` anywhere else is an error, never dropped quietly by the build.
+    for src in ["local a = !x", "if !ok then end", "local c = a != b", "a.b != c", "x = a\n!b"] {
+        err(src);
+    }
     // A long `keyof` chain stops at the depth guard, not the stack.
     let _ = parse_tlua(&format!("local a: {}T", "keyof ".repeat(100_000)));
 }

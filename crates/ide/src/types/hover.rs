@@ -68,7 +68,7 @@ impl FileTypes<'_> {
                     fields.push(index_key(&e)?);
                     e = e.first_child()?;
                 }
-                PAREN_EXPR => e = e.first_child()?,
+                PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e = e.first_child()?,
                 _ => return None,
             }
         }

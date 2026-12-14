@@ -2867,3 +2867,13 @@ fn type_operators_and_utility_types() {
     assert_eq!(only(&f, "assign-type-mismatch"), ["p1", "k1", "i1", "extra", "b", "e1", "t1"]);
     assert!(only(&f, "undefined-doc-name").is_empty());
 }
+
+#[test]
+fn tlua_type_operators_match_doc_types() {
+    // The `.tlua` spellings give the same findings, at the same values.
+    let src = "---@tlua nostrict\ninterface Item {\n    name: string\n    count: integer\n}\nlocal function f(p: Partial<Item>)\n    local p1: boolean = p.count\n    print(p1)\nend\nlocal k1: keyof Item = 'nmae'\nlocal k2: keyof Item = 'name'\nlocal i1: Item['count'] = 'x'\nlocal a1: Item & { extra: boolean } = { name = 'a', count = 1, extra = 1 }\nlocal r1: Record<'a' | 'b', number> = { a = 1, b = 'x' }\nlocal e1: Exclude<'a' | 'b', 'a'> = 'a'\nlocal t1: ReturnType<fun(): integer> = 'x'\nprint(f, k1, k2, i1, a1, r1, e1, t1)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    let at = |code: &str| f.iter().filter(|(c, _, _)| *c == code).count();
+    assert_eq!(at("assign-type-mismatch"), 7, "{f:?}");
+    assert_eq!(at("undefined-doc-name"), 0, "{f:?}");
+}

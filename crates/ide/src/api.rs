@@ -624,7 +624,7 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     fn kind(v: &SyntaxNode) -> Option<&'static str> {
         let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
         Some(match v.kind() {
-            PAREN_EXPR => kind(&v.first_child()?)?,
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => kind(&v.first_child()?)?,
             TABLE_EXPR => "table",
             LITERAL_EXPR => match v.first_token()?.kind() {
                 NIL_KW => "nil",
@@ -865,8 +865,9 @@ impl Builder<'_> {
             return Ref::Unknown;
         }
         match e.kind() {
-            // `v as T`: what `v` is (a definition takes the cast, `cast_value`).
-            CAST_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
+            // `v as T`: what `v` is (a definition takes the cast, `cast_value`);
+            // `v!` and `v satisfies T` too.
+            CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
                 match name_target(self.names, t.text_range()) {

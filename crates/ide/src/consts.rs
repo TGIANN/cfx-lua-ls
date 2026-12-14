@@ -257,7 +257,7 @@ impl Cx<'_> {
                     _ => None,
                 }
             }
-            PAREN_EXPR => self.eval(&e.first_child()?, depth + 1),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.eval(&e.first_child()?, depth + 1),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 let r = self.names.refs.iter().find(|r| r.range == tok.text_range())?;
@@ -334,7 +334,7 @@ impl Cx<'_> {
         }
         match e.kind() {
             TABLE_EXPR => Some(e.clone()),
-            PAREN_EXPR => self.table(&e.first_child()?, depth + 1),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.table(&e.first_child()?, depth + 1),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 let r = self.names.refs.iter().find(|r| r.range == tok.text_range())?;

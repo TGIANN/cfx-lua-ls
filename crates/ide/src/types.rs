@@ -3391,7 +3391,7 @@ impl<'a> FileTypes<'a> {
     fn contract_typed(&self, x: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match x.kind() {
-            PAREN_EXPR => x.first_child().is_some_and(|i| self.contract_typed(&i)),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => x.first_child().is_some_and(|i| self.contract_typed(&i)),
             LITERAL_EXPR | FUNCTION_EXPR | TABLE_EXPR => true,
             CALL_EXPR | METHOD_CALL_EXPR => inf.documented_call(x),
             // `if type(f.s) ~= 'table' then f.s = { f.s } end`: the write is not followed.
