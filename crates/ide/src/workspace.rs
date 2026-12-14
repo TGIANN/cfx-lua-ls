@@ -3378,8 +3378,8 @@ Fields.number('z')
         // earlier `if` does not; a handler sees the flow where it is written.
         let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua' }\n");
-        write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua' }\n");
+        write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n");
         let files = [
             ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
             ("c.lua", "B1.c1 = 1\n"),
@@ -3389,6 +3389,7 @@ Fields.number('z')
             ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
             ("h.lua", "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n"),
             ("i.lua", "Typed = {}\nTyped = require 'x'\nTyped.i1 = 1\nTyped = nil\nTyped.i2 = 1\n"),
+            ("j.lua", "Ali.j1 = 1\nTyped = {}\nrepeat Typed = {} until true\nTyped.j2 = 1\n"),
         ];
         for (f, t) in files {
             write(&root, &format!("app/{f}"), t);
@@ -3402,7 +3403,7 @@ Fields.number('z')
             found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()));
         }
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2"]);
+        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1"]);
     }
 
     #[test]

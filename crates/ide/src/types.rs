@@ -3602,7 +3602,8 @@ impl<'a> FileTypes<'a> {
                 {
                     return true;
                 }
-                match non_nil(inf.expr_type(&object)) {
+                // `---@type Al` with `---@alias Al State`: the class's.
+                match inf.expand_aliases(&non_nil(inf.expr_type(&object)), 0) {
                     T::Name(c) | T::Generic(c, _) => inf.class_def(&c).is_some_and(|def| def.fields.iter().any(|f| f.name == field.text())),
                     // A field of a shape a doc gives the object (`state.job.grade`).
                     T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && self.doc_typed_value(&object),

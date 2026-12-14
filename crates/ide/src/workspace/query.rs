@@ -2679,11 +2679,11 @@ impl Workspace {
             if handles {
                 named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
             }
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &[], calls, &named) };
+            let aliases = self.visible_aliases(path);
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &aliases, calls, &named) };
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str| self.class_method_cached(&methods, path, c, m, config.strict);
-            let aliases = self.visible_aliases(path);
             let file_types = || {
                 crate::types::FileTypes::from_root(parse.syntax(), names, text)
                     .with_config(config)

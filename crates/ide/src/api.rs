@@ -2148,6 +2148,24 @@ mod tests {
     }
 
     #[test]
+    fn casts_type_what_they_define() {
+        // A cast on a definition is its type; a cast on `require` in a field
+        // keeps the module, and only a weak cast leaves a table as it is.
+        let a = api("local M = {}\nM.lib = require 'mod.a' --[[@as Narrow]]\nM.t = { x = 1 } --[[@as table]]\nA, B = 1, {} --[[@as State]]\nreturn M\n");
+        let lib = a.defs.iter().find(|d| d.path == ["lib"]).unwrap();
+        assert_eq!(lib.value, Ref::Doc(crate::luacats::DocType::Name("Narrow".into())));
+        assert!(lib.cast);
+        assert!(a.defs.iter().any(|d| d.path == ["t"] && !d.cast && matches!(d.value, Ref::Table(_))));
+        assert!(a.defs.iter().any(|d| d.owner == Owner::Global("B".into()) && d.cast));
+        assert!(a.defs.iter().any(|d| d.owner == Owner::Global("A".into()) && !d.cast));
+        // A local's `require` keeps its module, cast or not: `return lib` is it.
+        let b = api("local lib = require 'mod.a' --[[@as Narrow]]\nreturn lib\n");
+        assert_eq!(b.ret, Some(Ref::Local(0)));
+        let c = api("local lib = require 'mod.a' --[[@as Narrow]]\nlocal M = { lib = lib }\nreturn M\n");
+        assert!(c.defs.iter().any(|d| d.path == ["lib"] && d.value == Ref::Local(0)));
+    }
+
+    #[test]
     fn defs_and_values() {
         let a = api(
             "---Adds money.\n---@deprecated use Pay\nfunction Core.Functions.AddMoney(src, amount) end\nlocal M = {}\nM.x = require 'mod.a'\nlocal T = setmetatable({ a = 1, b = function(y) return y end }, mt)\nreturn M\n",
