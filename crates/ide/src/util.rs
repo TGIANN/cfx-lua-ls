@@ -23,6 +23,52 @@ pub(crate) fn token_at(root: &SyntaxNode, at: TextSize) -> Option<SyntaxToken> {
     }
 }
 
+/// Whether a word character comes before the token on its line: LuaLS takes a
+/// comment as trailing only then (`isTailComment`), so `}, ---@type T` after a
+/// constructor that spans lines types nothing.
+fn word_before_on_line(t: &SyntaxToken) -> bool {
+    let mut at = t.prev_token();
+    while let Some(p) = at {
+        let text = p.text();
+        let line = text.rfind('\n').map_or(text, |i| &text[i + 1..]);
+        if line.chars().any(|c| c.is_alphanumeric() || c == '_') {
+            return true;
+        }
+        if text.contains('\n') {
+            return false;
+        }
+        at = p.prev_token();
+    }
+    false
+}
+
+/// The `---@type` comment after a statement or a table field on its own line
+/// (`local x ---@type T`, `a = {}, ---@type T`): the parser leaves a comment
+/// that does not start its line outside the node, after the field's `,` or
+/// `;`. The last statement of a block leaves it to the block's parent.
+pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
+    let mut at = n.next_sibling_or_token();
+    let mut up = n.clone();
+    while at.is_none()
+        && let Some(p) = up.parent().filter(|p| p.kind() == BLOCK)
+    {
+        at = p.next_sibling_or_token();
+        up = p;
+    }
+    let field = matches!(n.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS);
+    let mut separator = false;
+    while let Some(NodeOrToken::Token(t)) = at {
+        match t.kind() {
+            WHITESPACE if !t.text().contains('\n') => {}
+            COMMA | SEMICOLON if field && !separator => separator = true,
+            COMMENT => return (t.text().starts_with("---") && t.text().contains("@type") && word_before_on_line(&t)).then_some(t),
+            _ => return None,
+        }
+        at = t.next_sibling_or_token();
+    }
+    None
+}
+
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
 /// (`local function` with no body). Walks the green tree: no red nodes are allocated.

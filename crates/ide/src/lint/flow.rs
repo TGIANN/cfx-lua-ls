@@ -352,7 +352,7 @@ fn exits(stat: &SyntaxNode) -> bool {
 
 /// A block that returns, calls `error` / `os.exit` at its own level, or holds a
 /// statement that exits.
-fn block_exits(block: &SyntaxNode) -> bool {
+pub(crate) fn block_exits(block: &SyntaxNode) -> bool {
     stats(block).iter().any(|s| match s.kind() {
         RETURN_STAT => true,
         CALL_STAT => s.first_child().and_then(|c| c.first_child()).is_some_and(|callee| {

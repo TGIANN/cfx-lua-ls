@@ -2075,9 +2075,12 @@ pub fn lint_file(
         }
     }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
+    let mut declared_fields = Vec::new();
     if !info.manifest {
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
-        globals.extend(ws.ext_global_fields(path, &overlay, &reads));
+        let (fields, declared) = ws.ext_global_fields(path, &overlay, &reads);
+        globals.extend(fields);
+        declared_fields = declared;
     }
     let declared = ws.declared(path, &overlay);
     // The classes the declarations name (`declare event 'x'(item: Item)`),
@@ -2146,6 +2149,7 @@ pub fn lint_file(
         classes: &classes,
         calls: &calls,
         globals: &globals,
+        declared_fields: &declared_fields,
         imports: &import_types,
         declared: &declared,
         config,
@@ -3363,6 +3367,159 @@ Fields.number('z')
         let n = crate::names(&p, text);
         let lints = lint_file(&ws, &root.join("app/client/api.lua"), &p, text, &n, &LintConfig::default());
         assert!(!lints.iter().any(|l| l.code == "undefined-global"), "{lints:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn inject_field_follows_the_flow_of_a_typed_global() {
+        // A typed global's field writes are checked where the global is a
+        // `State` at that point: `G = {}` earlier in the same flow makes it a
+        // `table` (LuaLS), a write later or in another function does not; an
+        // earlier `if` does when each branch that goes on sets it; `G = nil`
+        // gives back `State`; a handler sees the flow where it is written.
+        let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua' }\n");
+        write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n");
+        let files = [
+            ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
+            ("c.lua", "B1.c1 = 1\n"),
+            ("d.lua", "Typed.d1 = 1\nTyped = {}\n"),
+            ("e.lua", "Typed = {}\nTyped.e1 = 1\nif Typed then Typed.e2 = 1 end\n"),
+            ("f.lua", "function F()\n    Typed.f1 = 1\nend\nTyped = {}\n"),
+            ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
+            ("h.lua", "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n"),
+            ("i.lua", "Typed = {}\nTyped = require 'x'\nTyped.i1 = 1\nTyped = nil\nTyped.i2 = 1\n"),
+            ("j.lua", "Ali.j1 = 1\nrepeat Typed = {} until Typed.j2\ndo Typed = {} end\nTyped.j3 = 1\n"),
+            ("k.lua", "if X then Typed = {} elseif Y then error('y') else Typed = {} end\nTyped.k1 = 1\nif X then Typed = nil else Typed = {} end\nTyped.k2 = 1\n"),
+            ("l.lua", "Typed = {}\nif X then Typed = require 'x' end\nTyped.l1 = 1\nlocal function f()\n    if X then Typed = {} end\n    Typed.l2 = 1\nend\n"),
+            // An alias of the class types its reads too.
+            ("m.lua", "---@type string\nlocal m1 = Ali.count\nprint(m1)\n"),
+        ];
+        for (f, t) in files {
+            write(&root, &format!("app/{f}"), t);
+        }
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let mut found = Vec::new();
+        for (f, text) in files {
+            let path = root.join("app").join(f);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field" || l.code == "assign-type-mismatch").map(|l| text[l.range].to_string()));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1", "k2", "m1"]);
+    }
+
+    #[test]
+    fn unknown_callee_returns_unknown_past_the_first() {
+        // A function nothing types (a field copied in a loop, an untyped
+        // table's) may give any number of values: the second is `unknown`, not
+        // nil (LuaLS). A known function's missing values stay nil.
+        let root = std::env::temp_dir().join(format!("cfx-ws-unknowncallee-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua' }\n");
+        let a = "local M = {}\n---@return number x, number y\nfunction M.f() return 1, 2 end\nlocal api = {}\nfor k, v in pairs(M) do api[k] = v end\n---@param s number\nlocal function use(s) return s end\nlocal a, b = api.f()\nlocal t = {}\nlocal c, d = t.g()\nlocal function one() return 1 end\nlocal j, k = one()\n---@type function\nlocal fn\nlocal m, o = fn()\nprint(use(a), use(b), use(c), use(d), use(k), j, m, use(o))\n-- A comment after a constructor's closing line is not its field's type (LuaLS).\nlocal L = {\n    one = 'x', ---@type number\n    multi = {\n        1,\n    }, ---@type number\n}\nprint(use(L.one), use(L.multi))\n";
+        write(&root, "app/a.lua", a);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse_file(&path, a);
+        let n = crate::names(&p, a);
+        let mut config = LintConfig::default();
+        config.make_strict(false);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &a[l.range]).collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["k", "L.multi"]);
+    }
+
+    #[test]
+    fn typed_globals_are_closed_and_checked_in_every_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typedglobals-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'c.lua', 'e.lua' }\nclient_scripts { 'b.lua', 'd.lua' }\n");
+        // An interface given to a global by a `---@type` or by a cast: its
+        // fields are checked and it takes no new one, in its file and others.
+        let a = "interface Rec { id: integer }\ninterface State {\n    records: table<integer, Rec>,\n    count: integer,\n}\n---@type State\nTyped = { records = {}, count = 0 }\nCast = { records = {}, count = 0 } as State\nTyped.extra0 = 1\nCast.extra1 = 1\n";
+        write(&root, "app/a.tlua", a);
+        let b = "Typed.extra2 = 1\nfunction Cast.f() end\nlocal c1: string = Cast.count\nlocal c2: string = Cast.records[1].id\nlocal c3: boolean = Cast.records[1]\nlocal c4 = Cast.recrods\nprint(c1, c2, c3, c4)\n";
+        write(&root, "app/b.tlua", b);
+        // Fields typed one by one: read directly too. A field set to a
+        // literal is not declared: `Cfg.mode == 'x'` stays unchecked.
+        let c = "---@class Item\n---@field id integer\n\nG = {\n    s = 'x', ---@type string the name\n    r = {}, ---@type table<integer, Item>\n}\nCfg = { mode = false }\n";
+        write(&root, "app/c.lua", c);
+        let d = "---@type integer\nlocal d1 = G.s\n---@type boolean\nlocal d2 = G.r\n---@type string\nlocal d3 = G.r[1]\nif Cfg.mode == 'x' then print(d1, d2, d3) end\n";
+        write(&root, "app/d.lua", d);
+        // A file that sets the global itself, untyped: its writes there see a
+        // `table` and inject nothing (LuaLS), the other files' writes still do.
+        let e = "Typed = {}\nTyped.own = 1\n";
+        write(&root, "app/e.lua", e);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let config = LintConfig::default();
+        let found = |file: &str, text: &str| -> Vec<(String, String)> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let config = config.for_file(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &config)
+                .into_iter()
+                .filter(|l| matches!(l.code, "inject-field" | "assign-type-mismatch" | "undefined-field" | "type/no-overlap"))
+                .map(|l| (l.code.to_string(), text[l.range].split(':').next().unwrap_or_default().to_string()))
+                .collect()
+        };
+        let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
+        assert_eq!(found("a.tlua", a), [pair("inject-field", "extra0"), pair("inject-field", "extra1")]);
+        assert_eq!(
+            found("b.tlua", b),
+            [
+                pair("inject-field", "extra2"),
+                pair("inject-field", "f"),
+                pair("assign-type-mismatch", "c1"),
+                pair("assign-type-mismatch", "c2"),
+                pair("assign-type-mismatch", "c3"),
+                pair("undefined-field", "recrods"),
+            ]
+        );
+        assert!(found("e.lua", e).is_empty());
+        assert_eq!(found("d.lua", d), [pair("assign-type-mismatch", "d1"), pair("assign-type-mismatch", "d2"), pair("assign-type-mismatch", "d3")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn declared_types_of_table_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-fieldtypes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'c.tlua' }\nclient_scripts { 'b.lua', 'd.tlua' }\n");
+        // A field's type: a `---@type` above it, one after it on its line
+        // (after the comma, or before the `}`), a cast; on a global table and
+        // a local one, read in the same file and in another.
+        let fields = "    ---@type table<integer, Rec>\n    lead = {},\n    trail = {}, ---@type table<integer, Rec> every record (carried or not)\n    cast = {} --[[@as table<integer, Rec>]],\n    last = {} ---@type table<integer, Rec> the rest: few\n";
+        let a = format!(
+            "---@class Rec\n---@field id integer\n\nG = {{\n{fields}}}\nlocal L = {{\n{fields}}}\n\n---@type string\nlocal g1 = G.lead[1].id\n---@type string\nlocal g2 = G.trail[1].id\n---@type string\nlocal g3 = G.cast[1].id\n---@type string\nlocal g4 = G.last[1].id\n---@type string\nlocal l1 = L.lead[1].id\n---@type string\nlocal l2 = L.trail[1].id\n---@type string\nlocal l3 = L.cast[1].id\n---@type string\nlocal l4 = L.last[1].id\nprint(g1, g2, g3, g4, l1, l2, l3, l4)\n"
+        );
+        write(&root, "app/a.lua", &(a.clone() + "W = { inner = 1 } --[[@as table]]\n"));
+        let b = "---@type string\nlocal o1 = G.lead[1].id\n---@type string\nlocal o2 = G.trail[1].id\n---@type string\nlocal o3 = G.cast[1].id\n---@type string\nlocal o4 = G.last[1].id\nprint(o1, o2, o3, o4)\n";
+        write(&root, "app/b.lua", b);
+        let c = "T = {\n    cast = {} as table<integer, Rec>,\n    plain = {},\n}\nlocal t1: string = T.cast[1].id\nprint(t1)\n";
+        write(&root, "app/c.tlua", c);
+        let d = "local t2: string = T.cast[1].id\nlocal t3: string = T.plain[1]\nprint(t2, t3)\n";
+        write(&root, "app/d.tlua", d);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let config = LintConfig::default();
+        let mismatched = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let config = config.for_file(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| text[l.range].split(':').next().unwrap_or_default().to_string()).collect()
+        };
+        assert_eq!(mismatched("a.lua", &(a.clone() + "W = { inner = 1 } --[[@as table]]\n")), ["g1", "g2", "g3", "g4", "l1", "l2", "l3", "l4"]);
+        assert_eq!(mismatched("b.lua", b), ["o1", "o2", "o3", "o4"]);
+        assert_eq!(mismatched("c.tlua", c), ["t1"]);
+        // `plain` has no declared type: nothing to check.
+        assert_eq!(mismatched("d.tlua", d), ["t2"]);
+        // A cast that says less than the value keeps the table's fields.
+        let members = ws.api_members(&root.join("app/b.lua"), None, &crate::api::Ref::Global("W".into()), &[]);
+        assert!(members.iter().any(|m| m.name == "inner"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -1038,7 +1038,9 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-None (2026-12-13).
+- A global set from a typed local (`---@type State local L = {}`, then `G = L`) is not typed `State` in other files: `ext_globals` takes only a `---@type` or a cast on the global's own write. LuaLS types it and reports `G.k = 1` as inject-field (2026-12-14).
+- `---@class X` with `---@type X` in the same comment block above `G = {...}`: here `G` is the class's own table (it takes new fields), while LuaLS lets the `---@type` win and reports fields written on `G` in other files. A blank line between the two gives LuaLS's result (2026-12-14).
+- `.lua` `{} --[[@as State]]` misses LuaLS's `missing-fields`; `.tlua` `as` leaves them out on purpose (TLUA.md), the Lua comment cast should not (2026-12-14).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 

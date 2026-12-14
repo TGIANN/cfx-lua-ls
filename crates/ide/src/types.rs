@@ -255,6 +255,9 @@ struct Infer<'a> {
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
+    /// The field paths of `ext_globals` a `---@type` or a cast declares
+    /// (`Config.mode`), not a written value's type.
+    declared_fields: std::collections::HashSet<String>,
     /// `.tlua` imports: the type of each imported local, by the start of its
     /// name, from the module that exports it (`with_imports`).
     ext_imports: HashMap<TextSize, T>,
@@ -285,6 +288,8 @@ struct Infer<'a> {
     inline_types: std::cell::OnceCell<bool>,
     /// `a.b.c = v` targets of the file by their path (`a.b.c`), in order.
     path_writes: std::cell::OnceCell<HashMap<String, Vec<SyntaxNode>>>,
+    /// Where the file writes each global, in order.
+    global_writes: std::cell::OnceCell<HashMap<String, Vec<TextRange>>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
@@ -587,6 +592,8 @@ struct ShapeEntry {
     class: Option<String>,
     /// Typed by a `---@field`.
     declared: bool,
+    /// Values whose field's own `---@type` gives the type: shown, not typed.
+    typed_values: Vec<SyntaxNode>,
 }
 
 #[derive(Default)]
@@ -627,7 +634,8 @@ impl Shape {
             }
             types.retain(|t| !is(t, "unknown") || false);
             let ty = if types.is_empty() { unknown() } else { union(types) };
-            let literal = crate::consts::literals_shown(&inf.root, inf.names, inf.text, &e.values);
+            let shown: Vec<SyntaxNode> = e.values.iter().chain(&e.typed_values).cloned().collect();
+            let literal = crate::consts::literals_shown(&inf.root, inf.names, inf.text, &shown);
             // `T?` shows as an optional key (`f?: file*`).
             let (ty, optional) = match ty {
                 T::Optional(i) => (*i, true),
@@ -830,6 +838,12 @@ impl<'a> FileTypes<'a> {
     /// Types other files declare for globals (see `Infer::ext_globals`).
     pub(crate) fn with_globals(mut self, ext: &[(String, T)]) -> FileTypes<'a> {
         self.inf.ext_globals.extend(ext.iter().cloned());
+        self
+    }
+
+    /// See `Infer::declared_fields`.
+    pub(crate) fn with_declared_fields(mut self, paths: &[String]) -> FileTypes<'a> {
+        self.inf.declared_fields.extend(paths.iter().cloned());
         self
     }
 
@@ -1328,7 +1342,13 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
-            if let Some(v) = value {
+            if f.kind() != FIELD_POS
+                && let Some(t) = field_doc_type(self.inf.text, &f)
+            {
+                let entry = shape.entry(key);
+                entry.types.push(t);
+                entry.typed_values.extend(value);
+            } else if let Some(v) = value {
                 shape.entry(key).values.push(v);
             }
         }
@@ -2362,12 +2382,26 @@ impl<'a> FileTypes<'a> {
             }
             // The object's type where it is written (LuaLS's view there: `x = x or {}`
             // makes it `C|table`, which takes any field).
-            let t = match (object, inf.ref_at(o.text_range()).map(|r| r.target)) {
-                (Some(e), Some(Target::Decl(_))) => inf.expr_type(e),
+            let target = inf.ref_at(o.text_range()).map(|r| r.target);
+            // A global no class or shape types (its cached type) has nothing to
+            // check: its writes skip the read at the write.
+            if target == Some(Target::Global)
+                && !members_of(&inf.expand_aliases(&non_nil(inf.global_type(o.text())), 0)).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
+            {
+                continue;
+            }
+            let t = match (object, target) {
+                (Some(e), Some(Target::Decl(_) | Target::Global)) => inf.expr_type(e),
                 (None, Some(Target::Decl(d))) => inf.decl_type(d),
+                // `function G.f()` on a global `---@type C` (or a cast) gives.
+                (None, Some(Target::Global)) => match o.parent() {
+                    Some(n) => inf.global_read(&n, o.text()),
+                    None => inf.global_type(o.text()),
+                },
                 _ => continue,
             };
-            let t = match non_nil(t) {
+            // `---@type Al` with `---@alias Al State`: the class.
+            let t = match inf.expand_aliases(&non_nil(t), 0) {
                 T::Union(parts) => {
                     let parts: Vec<T> = parts.into_iter().filter(|p| !is(p, "nil") && !matches!(p, T::Bool(false)) && !is(p, "false")).collect();
                     if parts.len() != 1 {
@@ -3544,14 +3578,32 @@ impl<'a> FileTypes<'a> {
                 !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d))
             }
             INDEX_EXPR => {
-                let (Some(object), Some(field)) = (e.first_child(), crate::lint::field_name(e)) else { return false };
+                let Some(object) = e.first_child() else { return false };
+                // `t[k]` of a `table<K, V>`, `V[]` or `{ [K]: V }` a doc gives.
+                let Some(field) = crate::lint::field_name(e) else {
+                    return table_like(&non_nil(inf.expr_type(&object))) && self.doc_typed_value(&object);
+                };
                 // `Player(src).state.job` with `declare state player.job: T`.
                 if let Some(bag) = crate::api::state_family(inf.text, &object)
                     && inf.decl_states.contains_key(&(bag.to_string(), field.text().to_string()))
                 {
                     return true;
                 }
-                match non_nil(inf.expr_type(&object)) {
+                // A global table's field a `---@type` or a cast declares.
+                if global_field_path(inf.text, inf.names, e).is_some_and(|p| inf.declared_fields.contains(&p)) {
+                    return true;
+                }
+                // A constructor field with its own `---@type` or a cast.
+                if let Some(ctor) = inf.constructor(&object)
+                    && ctor.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
+                        f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field.text())
+                            && (field_doc_type(inf.text, &f).is_some() || f.children().last().is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some()))
+                    })
+                {
+                    return true;
+                }
+                // `---@type Al` with `---@alias Al State`: the class's.
+                match inf.expand_aliases(&non_nil(inf.expr_type(&object)), 0) {
                     T::Name(c) | T::Generic(c, _) => inf.class_def(&c).is_some_and(|def| def.fields.iter().any(|f| f.name == field.text())),
                     // A field of a shape a doc gives the object (`state.job.grade`).
                     T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && self.doc_typed_value(&object),
@@ -4677,6 +4729,18 @@ pub(crate) fn doc_aliases(text: &str) -> (HashMap<String, T>, HashMap<String, Ve
     (out, gens)
 }
 
+/// What the statements before a read say about a global (`flow_value`).
+enum Flow {
+    /// No write of it.
+    None,
+    /// A write with its own type, or `function G()`: the declared type alone.
+    Typed,
+    /// A write of a value with no type of its own.
+    Value(T),
+    /// Writes in some branches of an `if`: their values, with what came before.
+    Partial(T),
+}
+
 /// The `---@` tags of the comments a statement starts with.
 fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
     let mut lines = Vec::new();
@@ -4693,28 +4757,9 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
             _ => break,
         }
     }
-    // `local x ---@type T`: a `---@type` after the statement on its line.
-    let mut at = n.next_sibling_or_token();
-    // The last statement of a block leaves its line's comment to the parent.
-    let mut up = n.clone();
-    while at.is_none()
-        && let Some(p) = up.parent().filter(|p| p.kind() == BLOCK)
-    {
-        at = p.next_sibling_or_token();
-        up = p;
-    }
-    while let Some(rowan::NodeOrToken::Token(t)) = at {
-        match t.kind() {
-            WHITESPACE if !t.text().contains('\n') => at = t.next_sibling_or_token(),
-            COMMENT => {
-                let line = &text[t.text_range()];
-                if line.starts_with("---") && line.contains("@type") {
-                    lines.push((t.text_range().start() + TextSize::from(2), &line[2..]));
-                }
-                break;
-            }
-            _ => break,
-        }
+    // `local x ---@type T`, `a = {}, ---@type T`: after it on its line.
+    if let Some(t) = crate::util::trailing_type_comment(n) {
+        lines.push((t.text_range().start() + TextSize::from(2), &text[t.text_range()][2..]));
     }
     let mut out: Vec<Tag> = Vec::new();
     for t in crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag) {
@@ -4734,6 +4779,33 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
     }
     // `.tlua`: the statement's inline types.
     crate::tlua::merge(out, n)
+}
+
+/// A table field's own `---@type` (above it, or after it on its line): its
+/// type whatever the value (LuaLS).
+fn field_doc_type(text: &str, field: &SyntaxNode) -> Option<T> {
+    stat_tags(text, field).into_iter().find_map(|t| match t {
+        Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
+}
+
+/// `expr --[[@as T]]`.
+pub(crate) fn cast_after(e: &SyntaxNode) -> Option<T> {
+    let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
+    while let Some(tok) = &t {
+        if tok.kind() != WHITESPACE {
+            break;
+        }
+        t = cfx_lua_syntax::next_token(tok);
+    }
+    let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
+    let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;
+    let (tags, _) = crate::luacats::parse_block(&format!("---@type {}", inner.trim()), TextSize::from(0));
+    tags.into_iter().find_map(|t| match t.tag {
+        Tag::Type { tys } => tys.into_iter().next(),
+        _ => None,
+    })
 }
 
 /// The doc block right above a call argument (`f(` newline `---@param b Foo`
@@ -4864,14 +4936,14 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(),
+            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
@@ -5118,6 +5190,13 @@ impl<'a> Infer<'a> {
         }
         match non_nil(self.expr_type(&callee)) {
             T::Fun(f) => tail(&f.rets),
+            // A value nothing types, or a bare `function` (not the library's,
+            // whose returns are listed), may return any number of values (LuaLS).
+            t if members_of(&t).iter().any(|m| is(m, "unknown") || is(m, "any") || is(m, "function"))
+                && crate::library::library().get(&self.text[callee.text_range()]).is_empty() =>
+            {
+                Some(unknown())
+            }
             _ => None,
         }
     }
@@ -7745,22 +7824,8 @@ impl<'a> Infer<'a> {
         t
     }
 
-    /// `expr --[[@as T]]`.
     fn cast_after(&self, e: &SyntaxNode) -> Option<T> {
-        let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
-        while let Some(tok) = &t {
-            if tok.kind() != WHITESPACE {
-                break;
-            }
-            t = cfx_lua_syntax::next_token(tok);
-        }
-        let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
-        let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;
-        let (tags, _) = crate::luacats::parse_block(&format!("---@type {}", inner.trim()), TextSize::from(0));
-        tags.into_iter().find_map(|t| match t.tag {
-            Tag::Type { tys } => tys.into_iter().next(),
-            _ => None,
-        })
+        cast_after(e)
     }
 
     fn expr_type_inner(&self, e: &SyntaxNode) -> T {
@@ -8355,6 +8420,9 @@ impl<'a> Infer<'a> {
                         }
                         _ => false,
                     };
+                    if hit && let Some(t) = field_doc_type(self.text, &f) {
+                        return t;
+                    }
                     if hit && let Some(v) = value {
                         return self.expr_type(&v);
                     }
@@ -8393,11 +8461,156 @@ impl<'a> Infer<'a> {
             && crate::library::library().get(&self.text[e.text_range()]).is_empty()
     }
 
+    /// The type of the value the last write of the global `g` before `e` in
+    /// its flow gives it, when that write has no `---@type`, `---@class` or
+    /// cast of its own (`G = {}`, `G = require 'x'`): a statement before `e`
+    /// in its block or a block around it, inside a `do` / `repeat` body, or in
+    /// the branches of an `if` that go on to `e` (a branch that returns or
+    /// raises does not; a branch that leaves it, or no `else`, adds what came
+    /// before the `if`). Inside a function the flow goes on where the function
+    /// is written (a handler sees `G = {}` above it). A write in an earlier
+    /// loop is passed over, and `G = nil` gives back the declared type, as
+    /// LuaLS does.
+    fn flow_value(&self, e: &SyntaxNode, g: &str) -> Option<T> {
+        let writes = self.global_writes.get_or_init(|| {
+            let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
+            for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write) {
+                m.entry(self.text[r.range].to_string()).or_default().push(r.range);
+            }
+            m
+        });
+        let writes = writes.get(g)?;
+        if writes.first().is_none_or(|w| w.start() >= e.text_range().start()) {
+            return None;
+        }
+        let mut inner = e.clone();
+        let mut pending: Vec<T> = Vec::new();
+        for n in e.ancestors().skip(1) {
+            let flow = match n.kind() {
+                BLOCK => {
+                    let stats: Vec<SyntaxNode> = n.children().take_while(|c| c != &inner && !c.text_range().contains_range(inner.text_range())).collect();
+                    self.stats_flow(&stats, g, writes)
+                }
+                // `repeat G = {} until G.x`: the body runs before its condition.
+                REPEAT_STAT if inner.kind() != BLOCK => match n.children().find(|c| c.kind() == BLOCK) {
+                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    None => Flow::None,
+                },
+                _ => Flow::None,
+            };
+            match flow {
+                Flow::None => {}
+                Flow::Typed => return None,
+                Flow::Partial(t) => pending.push(t),
+                Flow::Value(t) => {
+                    pending.push(t);
+                    return Some(union(pending));
+                }
+            }
+            inner = n;
+        }
+        None
+    }
+
+    /// The last write of `g` in `stats`, read from the end (see `flow_value`).
+    fn stats_flow(&self, stats: &[SyntaxNode], g: &str, writes: &[TextRange]) -> Flow {
+        let mut pending: Vec<T> = Vec::new();
+        for stat in stats.iter().rev() {
+            let r = stat.text_range();
+            // Most statements hold no write of `g`.
+            let i = writes.partition_point(|w| w.start() < r.start());
+            if writes.get(i).is_none_or(|w| w.start() >= r.end()) {
+                continue;
+            }
+            let flow = match stat.kind() {
+                ASSIGN_STAT | GLOBAL_STAT => self.write_flow(stat, &writes[i..]),
+                FUNCTION_STAT => match stat.children().find(|c| c.kind() != FUNC_BODY) {
+                    Some(n) if n.text() == g => Flow::Typed,
+                    _ => Flow::None,
+                },
+                DO_STAT | REPEAT_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
+                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    None => Flow::None,
+                },
+                IF_STAT => self.if_flow(stat, g, writes),
+                _ => Flow::None,
+            };
+            match flow {
+                Flow::None => {}
+                Flow::Typed => return Flow::Typed,
+                Flow::Partial(t) => pending.push(t),
+                Flow::Value(t) => {
+                    pending.push(t);
+                    return Flow::Value(union(pending));
+                }
+            }
+        }
+        if pending.is_empty() { Flow::None } else { Flow::Partial(union(pending)) }
+    }
+
+    /// The values the branches of an `if` that go on give `g`: all of it when
+    /// each of them sets it, else a part (what came before adds to it).
+    fn if_flow(&self, stat: &SyntaxNode, g: &str, writes: &[TextRange]) -> Flow {
+        // No `else`: an empty branch that goes on.
+        let mut partial = !stat.children().any(|c| c.kind() == ELSE_CLAUSE);
+        let blocks = std::iter::once(stat.clone())
+            .chain(stat.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)))
+            .filter_map(|c| c.children().find(|b| b.kind() == BLOCK));
+        let mut values = Vec::new();
+        for b in blocks {
+            if crate::lint::block_exits(&b) {
+                continue;
+            }
+            match self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes) {
+                Flow::None => partial = true,
+                Flow::Typed => return Flow::Typed,
+                Flow::Partial(t) => {
+                    partial = true;
+                    values.push(t);
+                }
+                Flow::Value(t) => values.push(t),
+            }
+        }
+        match (values.is_empty(), partial) {
+            (true, _) => Flow::None,
+            (false, true) => Flow::Partial(union(values)),
+            (false, false) => Flow::Value(union(values)),
+        }
+    }
+
+    /// The value an assignment gives `g`, the first of its targets named `g`.
+    fn write_flow(&self, stat: &SyntaxNode, writes: &[TextRange]) -> Flow {
+        let Some(target) = writes
+            .iter()
+            .take_while(|w| w.start() < stat.text_range().end())
+            .filter_map(|w| crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent()))
+            .find(|t| t.parent().and_then(|l| l.parent()).as_ref() == Some(stat) || t.parent().as_ref() == Some(stat))
+        else {
+            return Flow::None;
+        };
+        let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
+        if i == 0 && stat_tags(self.text, stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
+            return Flow::Typed;
+        }
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        if values.get(i).is_some_and(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()) {
+            return Flow::Typed;
+        }
+        // `G = nil`: the declared type again.
+        let t = self.value_at(&values, i);
+        if is(&t, "nil") { Flow::Typed } else { Flow::Value(t) }
+    }
+
     /// A global read inside `if X then` / `if type(X) == 'number' then`
     /// (`~=` too): its type narrowed by the conditions around it, when the
     /// block does not set it before the read.
     fn global_read(&self, e: &SyntaxNode, g: &str) -> T {
         let mut t = self.global_type(g);
+        // Set earlier in the flow to a value with no type of its own (`G =
+        // {}`): that value's type too (LuaLS: a `table` takes any field).
+        if let Some(v) = self.flow_value(e, g) {
+            t = union(vec![t, v]);
+        }
         // The runtime sets `source` to a net event's sender (a number) while a
         // handler runs; the library leaves it unknown.
         if g == "source" && has_unknown(&t) && self.in_event_handler(e) {
