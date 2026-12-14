@@ -6446,6 +6446,11 @@ impl<'a> Infer<'a> {
         let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
         let k = args.iter().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))?;
         let callee = call.first_child()?;
+        // A declared predicate (`.tlua` `v is T`, EmmyLua's `TypeGuard<T>`):
+        // what it says, `T` when true and not `T` when false.
+        if let Some((i, t)) = self.callee_info(&callee).and_then(|c| c.rets.first().and_then(|r| self.predicate(r))) {
+            return (i == k).then_some(if truth { Effect::Narrow(t) } else { Effect::Exclude(t) });
+        }
         // A function of another file: the guard its summary holds.
         let Some(body) = self.function_body(&callee) else {
             let key = format!("{} guard", ext_call_key(self.text, call)?);
@@ -6464,6 +6469,19 @@ impl<'a> Infer<'a> {
         self.depth.set(depth);
         // Only what holds of any value: a type, truthiness.
         effect.filter(|f| matches!(f, Effect::Narrow(_) | Effect::Exclude(_) | Effect::Truthy | Effect::NonNil | Effect::Then(_) | Effect::Any(_)))
+    }
+
+    /// The parameter a return type says something of, and its type: `v is T`
+    /// (`.tlua`), `TypeGuard<T>` (EmmyLua's, of the first parameter).
+    fn predicate(&self, r: &T) -> Option<(usize, T)> {
+        match r {
+            T::Generic(n, args) if n == crate::luacats::OP_IS => match args.as_slice() {
+                [T::Int(i), t] => Some((usize::try_from(*i).ok()?, t.clone())),
+                _ => None,
+            },
+            T::Generic(n, args) if n == "TypeGuard" && self.is_type_op(n) => Some((0, args.first()?.clone())),
+            _ => None,
+        }
     }
 
     /// `type(x)` (or a local holding it) compared with a string: that string.
@@ -7967,7 +7985,7 @@ impl<'a> Infer<'a> {
     }
 
     fn type_op_inner(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
-        use crate::luacats::{OP_AND, OP_INDEX, OP_KEYOF, OP_READONLY, TableField};
+        use crate::luacats::{OP_AND, OP_INDEX, OP_IS, OP_KEYOF, OP_READONLY, TableField};
         let first = args.first()?;
         // The string literals of a key type (`'a'|'b'`).
         let names = |k: &T| -> Option<Vec<String>> {
@@ -8023,6 +8041,8 @@ impl<'a> Infer<'a> {
             "Partial" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect()),
             "Required" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f }).collect()),
             OP_READONLY => first.clone(),
+            // A type predicate is the `boolean` the function returns.
+            OP_IS | "TypeGuard" => name("boolean"),
             "Readonly" => match self.type_fields(first) {
                 Some(fields) => return shape(fields.into_iter().map(|f| TableField { ty: readonly(f.ty), ..f }).collect()),
                 None => first.clone(),

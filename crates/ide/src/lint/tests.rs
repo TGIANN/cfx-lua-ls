@@ -2622,6 +2622,22 @@ fn tlua_satisfies() {
 }
 
 #[test]
+fn type_predicates() {
+    let tlua = "---@tlua nostrict\ninterface Item {\n    name: string\n}\nlocal function isItem(v: any): v is Item\n    return type(v) == 'table'\nend\nlocal function second(a: any, v: string | integer): v is integer\n    return a ~= nil and math.type(v) == 'integer'\nend\nlocal function use(x: Item | string, y: string | integer)\n    if isItem(x) then\n        local n: integer = x.name\n        print(n)\n    else\n        local s: integer = x\n        print(s)\n    end\n    if second(1, y) then\n        local z: string = y\n        print(z)\n    end\nend\nprint(use)\n";
+    // `string` in both branches of `x`, `integer` for `y`: each narrowed.
+    let p = crate::parse_file(std::path::Path::new("a.tlua"), tlua);
+    let base = LintConfig::default();
+    let config = base.for_file(&p, tlua);
+    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
+    let got: Vec<String> = lint(&p, tlua, &names(&p, tlua), &ctx).into_iter().filter(|d| d.code == "assign-type-mismatch").map(|d| d.message).collect();
+    assert_eq!(got, ["Cannot assign `string` to `integer`.", "Cannot assign `string` to `integer`.", "Cannot assign `integer` to `string`."]);
+    // EmmyLua's `TypeGuard<T>`, of the first parameter.
+    let lua = codes("---@class Car\n---@field speed number\n\n---@param v any\n---@return TypeGuard<Car>\nlocal function isCar(v)\n    return type(v) == 'table'\nend\n---@param x Car|string\nlocal function drive(x)\n    if isCar(x) then\n        ---@type string\n        local s = x.speed\n        print(s)\n    end\nend\nprint(drive)\n");
+    assert_eq!(only(&lua, "assign-type-mismatch"), ["s"]);
+    assert!(only(&lua, "undefined-doc-name").is_empty());
+}
+
+#[test]
 fn readonly_fields() {
     let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
     let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);

@@ -244,6 +244,8 @@ pub enum SyntaxKind {
     NON_NULL_EXPR,
     /// `.tlua`: `v satisfies T`, the value checked against `T`, its own type kept.
     SATISFIES_EXPR,
+    /// `.tlua`: `v is T`, a function's return that says `v` is a `T`.
+    TYPE_PREDICATE,
 
     ERROR,
 

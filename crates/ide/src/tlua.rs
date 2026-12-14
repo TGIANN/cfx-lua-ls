@@ -42,6 +42,16 @@ pub(crate) fn doc_type(n: &SyntaxNode) -> Option<DocType> {
         TYPE_FUN => fun(n),
         TYPE_INTERSECTION => DocType::Generic(crate::luacats::OP_AND.to_string(), n.children().filter_map(|c| doc_type(&c)).collect()),
         TYPE_KEYOF => DocType::Generic(crate::luacats::OP_KEYOF.to_string(), vec![first(n)?]),
+        // `v is T`: `v`'s index among the function's parameters.
+        TYPE_PREDICATE => {
+            let v = tokens(n).find(|t| t.kind() == NAME)?;
+            let params = n.ancestors().find(|a| a.kind() == FUNC_BODY)?.children().find(|c| c.kind() == PARAM_LIST)?;
+            let names: Vec<String> = params.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token().map(|t| t.text().to_string())).collect();
+            match names.iter().position(|p| *p == v.text()) {
+                Some(i) => DocType::Generic(crate::luacats::OP_IS.to_string(), vec![DocType::Int(i as i64), first(n)?]),
+                None => DocType::Name("boolean".to_string()),
+            }
+        }
         TYPE_INDEX => {
             let mut parts = n.children().filter_map(|c| doc_type(&c));
             DocType::Generic(crate::luacats::OP_INDEX.to_string(), vec![parts.next()?, parts.next()?])

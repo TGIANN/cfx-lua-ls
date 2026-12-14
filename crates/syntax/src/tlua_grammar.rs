@@ -17,10 +17,20 @@ pub(crate) fn type_annot(p: &mut Parser) {
 }
 
 /// `: R1, R2?` after a parameter list. A function body never starts with `,`.
+/// The first may be a type predicate, `v is T` on one line (`T is(x)` stays a
+/// return type and a call of `is`).
 pub(crate) fn return_annot(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    ty(p);
+    if p.at(NAME) && p.nth_word(1, Word::Is) && !p.nth_newline(1) && !p.nth_newline(2) && p.nth(2) != L_PAREN && starts_type(p.nth(2)) {
+        let pm = p.start();
+        p.bump();
+        p.bump();
+        ty(p);
+        pm.complete(p, TYPE_PREDICATE);
+    } else {
+        ty(p);
+    }
     while p.eat(COMMA) {
         ty(p);
     }

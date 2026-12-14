@@ -41,6 +41,7 @@ pub(crate) enum Word {
     Keyof,
     Satisfies,
     Readonly,
+    Is,
 }
 
 impl Word {
@@ -65,6 +66,7 @@ impl Word {
             "keyof" => Word::Keyof,
             "satisfies" => Word::Satisfies,
             "readonly" => Word::Readonly,
+            "is" => Word::Is,
             _ => Word::None,
         }
     }

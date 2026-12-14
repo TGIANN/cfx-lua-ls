@@ -102,6 +102,11 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `v is T` as a return type; `T is(x)` and `T is = 1` stay Lua after the type.
+    assert_eq!(build("local function f(v: any): v is Item return v end"), "local function f(v) return v end");
+    assert_eq!(kinds("local function f(v: any): v is Item return v end").iter().filter(|&&k| k == TYPE_PREDICATE).count(), 1);
+    assert!(kinds("local function f(): T is(x) end").iter().all(|&k| k != TYPE_PREDICATE));
+    assert_eq!(build("local function f(): T is = 1 end"), "local function f() is = 1 end");
     // `readonly x: T`, after a visibility too; `readonly: T` names a field.
     assert_eq!(build("interface A {\n    readonly id: integer\n    private readonly s: string\n    readonly: boolean\n}\nlocal t: { readonly x: number } = v"), "\n\n\n\n\nlocal t = v");
     // `v satisfies T`: the type goes; `satisfies` alone stays a name.
