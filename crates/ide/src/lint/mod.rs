@@ -392,6 +392,7 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "redundant-parameter",
     "redundant-return-value",
     "return-type-mismatch",
+    "type/readonly-write",
     "undefined-doc-name",
     "undefined-field",
     "undefined-global",

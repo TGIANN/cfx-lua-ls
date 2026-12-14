@@ -2160,6 +2160,12 @@ pub fn lint_file(
             file_globals.push(g.to_string());
         }
     }
+    // A global only a type names (`typeof Config`): its type from other files.
+    for g in crate::types::typeof_heads(&parse.syntax()) {
+        if !file_globals.contains(&g) && !names.decls.iter().any(|d| d.name == g) {
+            file_globals.push(g);
+        }
+    }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
     let mut declared_fields = Vec::new();
     if !info.manifest {
@@ -3523,6 +3529,51 @@ Fields.number('z')
         let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &a[l.range]).collect();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(found, ["k", "L.multi"]);
+    }
+
+    #[test]
+    fn meta_writes_an_as_const_global_as_its_shape() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-metaconst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'\n");
+        write(&root, "app/a.tlua", "Kinds = { car = 'car', n = 1 } as const\nLoose = { at = os.time() } as const\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let files = crate::tlua_meta::meta_files(&ws, &root.join("app"));
+        let text = files.first().map(|f| f.text.as_str()).unwrap_or_default();
+        assert!(text.contains("---@type { readonly car: 'car', readonly n: 1 }\nKinds = nil"), "{text}");
+        // A value that is not a literal: set, with no type (never `const`).
+        assert!(!text.contains("const") && text.contains("Kinds = nil\n\nLoose = nil"), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn typeof_and_as_const_reach_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "app/a.tlua", "interface Conf { radius: number }\n---@type Conf\nConfig = { radius = 2.5 }\nKinds = { car = 'car', boat = 'boat' } as const\n");
+        // A global named only in a type, and an `as const` global.
+        let b = "local g: typeof Config = { radius = 'far' }\nlocal k: (typeof Kinds)[keyof typeof Kinds] = 'plane'\nlocal ok: (typeof Kinds)[keyof typeof Kinds] = 'boat'\nKinds.car = 'x'\nprint(g, k, ok)\n";
+        write(&root, "app/b.tlua", b);
+        let c = "---@type typeof Config\nlocal c = { radius = 'near' }\nprint(c)\n";
+        write(&root, "app/c.lua", c);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let config = LintConfig::default();
+        let found = |file: &str, text: &str| -> Vec<(String, String)> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let config = config.for_file(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &config)
+                .into_iter()
+                .filter(|l| matches!(l.code, "assign-type-mismatch" | "type/readonly-write" | "undefined-global"))
+                .map(|l| (l.code.to_string(), text[l.range].split([':', ' ']).next().unwrap_or_default().to_string()))
+                .collect()
+        };
+        let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
+        assert_eq!(found("b.tlua", b), [pair("assign-type-mismatch", "radius"), pair("assign-type-mismatch", "k"), pair("type/readonly-write", "Kinds.car")]);
+        assert_eq!(found("c.lua", c), [pair("assign-type-mismatch", "radius")]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -547,8 +547,12 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
         CAST_EXPR => e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
         _ => crate::types::cast_after(e),
     };
-    // `as const` keeps the value's own type.
-    t.filter(|t| strong_type(t) && *t != crate::luacats::DocType::Name("const".to_string()))
+    // `as const`: the literal shape, when the value is written with literals.
+    if t.as_ref().is_some_and(|t| *t == crate::luacats::DocType::Name("const".to_string())) {
+        let value = if e.kind() == CAST_EXPR { e.first_child()? } else { e.clone() };
+        return crate::types::const_literal_shape(&value, 0);
+    }
+    t.filter(strong_type)
 }
 
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {

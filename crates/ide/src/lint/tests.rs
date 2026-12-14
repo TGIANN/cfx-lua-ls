@@ -2639,6 +2639,10 @@ fn type_predicates() {
     // EmmyLua's `TypeGuard<T>`, of the first parameter.
     let lua = codes("---@class Car\n---@field speed number\n\n---@param v any\n---@return TypeGuard<Car>\nlocal function isCar(v)\n    return type(v) == 'table'\nend\n---@param x Car|string\nlocal function drive(x)\n    if isCar(x) then\n        ---@type string\n        local s = x.speed\n        print(s)\n    end\nend\nprint(drive)\n");
     assert_eq!(only(&lua, "assign-type-mismatch"), ["s"]);
+    // `v is T` takes `T` away in the false branch, as TypeScript does.
+    let tlua = "---@tlua nostrict\nlocal function isA(v: any): v is 'a'\n    return v == 'a'\nend\nlocal function f(x: 'a' | 'b')\n    if not isA(x) then\n        local t: 'b' = x\n        print(t)\n    end\nend\nprint(f)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
     assert!(only(&lua, "undefined-doc-name").is_empty());
 }
 
@@ -2652,6 +2656,15 @@ fn typeof_types() {
     let lua = codes("local Shop = { open = true, slots = 4 }\n---@param s typeof Shop\nlocal function f(s)\n    ---@type string\n    local x = s.slots\n    print(x)\nend\nprint(f)\n");
     assert_eq!(only(&lua, "assign-type-mismatch"), ["x"]);
     assert!(only(&lua, "undefined-doc-name").is_empty() && only(&lua, "unused-local").is_empty());
+}
+
+#[test]
+fn never_and_void() {
+    // What an exhaustive check leaves is `never`; a member it misses is not.
+    let tlua = "---@tlua nostrict\nlocal function all(v: 'a' | 'b'): number\n    if v == 'a' then return 1 elseif v == 'b' then return 2 end\n    local n: never = v\n    return n\nend\nlocal function some(v: 'a' | 'b'): number\n    if v == 'a' then return 1 end\n    local n: never = v\n    return n\nend\nlocal function fail(msg: string): never\n    error(msg)\nend\nlocal function done(): void\n    return 1\nend\nlocal x: string = fail('x')\nprint(all, some, done, x)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 1, "{f:?}");
+    assert_eq!(codes_of(&f, "return-type-mismatch").len(), 1, "{f:?}");
 }
 
 #[test]
@@ -2669,10 +2682,13 @@ fn as_const() {
 
 #[test]
 fn readonly_fields() {
-    let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
+    let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nfunction Account.make(id: integer): Account\n    local self: Account = setmetatable({}, Account)\n    self.id = id\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
     let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    // The constructor fills `id`; `a.id` and `p.x` are writes.
-    assert_eq!(codes_of(&f, "type/readonly-write").len(), 2, "{f:?}");
+    // The constructors fill `id` (typed or not); `a.id` and `p.x` are
+    // writes, errors under the strict profile.
+    let ro: Vec<_> = f.iter().filter(|(c, _, _)| *c == "type/readonly-write").collect();
+    assert_eq!(ro.len(), 2, "{f:?}");
+    assert!(ro.iter().all(|(_, _, s)| *s == Severity::Error), "{f:?}");
     let lua = codes("---@class Item\n---@field count integer\n\n---@param it Readonly<Item>\nlocal function use(it)\n    it.count = 1\nend\n---@type { readonly id: integer, n: integer }\nlocal t = { id = 1, n = 1 }\nt.id = 2\nt.n = 2\nprint(use, t)\n");
     assert_eq!(only(&lua, "type/readonly-write"), ["it.count", "t.id"]);
 }

@@ -44,12 +44,14 @@ QBCore, tgiann-core) as they are.
   line and every rewritten import end with `;` for the same reason.
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
-- **Every type form has an engine model and a `.lua` spelling.** A form the
-  engine cannot check is not added, and each `.tlua` form has a `---@`
-  spelling, so `migrate` and `meta` work both ways. (Until 2026-12-14 this
-  read "only what `DocType` / `Tag` can hold"; the owner's TypeScript parity
-  goal widened it: type operators are now `DocType`s the engine expands, see
-  "TypeScript parity".)
+- **Every type form has an engine model.** A form the engine cannot check is
+  not added. A form has a `---@` spelling where LuaLS, EmmyLua or ours has
+  one, so `migrate` and `meta` carry it; the few `.tlua`-only forms (those the
+  `.lua` column of "TypeScript parity" says have none) are checked in the
+  `.tlua` file and `meta` writes them as the nearest type the `.lua` side can
+  hold. (Until 2026-12-14 this read "only what `DocType` / `Tag` can hold";
+  the owner's TypeScript parity goal widened it: type operators are now
+  `DocType`s the engine expands.)
 
 ## Example
 
@@ -380,7 +382,8 @@ no panic, no bad range.
 | assignability | a value that may not fit is an error, not only one that surely does not |
 | `strictNullChecks` | `T` excludes nil, `T?` includes it, and a use of `T?` needs narrowing |
 | excess property checks | `inject-field` / `undefined-field` on interfaces are errors |
-| exhaustiveness | an `if` chain over a literal union that misses a member and has no `else` is an error where a value must be returned |
+| exhaustiveness | an `if` chain over a literal union that misses a member and has no `else` is an error where a value must be returned; `local n: never = v` after the chain is an error while a member is left |
+| `readonly` | a write to a `readonly` field (`type/readonly-write`) is an error |
 | errors stop the emit | any error stops the build for that file |
 
 **Contextual typing.** A function expression passed where a `fun(...)` type is
@@ -786,6 +789,12 @@ access, utility types, type predicates or `satisfies`).
 | exhaustiveness | `missing-return` names the unhandled member | | built |
 | `private` / `protected` | `private x: T` | `---@field private x T` | built |
 | `noImplicitAny`, `strictNullChecks`, excess property checks | strict profile | `cfx.strict` | built |
+| `noImplicitThis` | | | built: `self` is a parameter of `:` methods only; elsewhere it is an undefined global (`undefined-global`, an error under the strict profile) |
+| `strictFunctionTypes` | | | built in part: a callback whose parameter type is unrelated (`fun(x: string)` for `fun(x: number)`) is a mismatch; one with a narrower parameter (`fun(x: integer)` for `fun(x: number)`) is accepted, as LuaLS does |
+| `useUnknownInCatchVariables` | | | out: the error value of `pcall` is `any` in LuaLS's library; typing it `unknown` would report every existing use of `err` |
+| `alwaysStrict`, `strictBuiltinIteratorReturn` | | | out: JavaScript's sloppy mode and iterator protocol have no Lua counterpart |
+| function overloads | `---@overload fun(...)` (a comment) | `---@overload` | built: a call takes the parameters and the return type of the overload its arguments pick |
+| `never`, `void` | `: never`, `: void` | `---@return never`, `---@return void` | built: only `never` fits a `never` (what an exhaustive check leaves is not reported), and a `void` function returns no value (`return-type-mismatch`) |
 | contextual typing of callbacks | | | built |
 | `this` parameter | `self` | `---@param self T` | built |
 | intersection `A & B` | `A & B` | `---@type A & B` | built: the fields of both, a field in both gets the narrower type |
@@ -794,12 +803,12 @@ access, utility types, type predicates or `satisfies`).
 | utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` makes every field `readonly` |
 | non-null assertion `x!` | `x!` (on the line the value ends on) | `---@cast x -?` | built: the value's type without `nil`; the build drops the `!` (no Lua symbol, so no `.lua` reads differently) |
 | `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | built: `v` is checked against `T` (a table field by field, a function as a callback typed by `T`) and keeps its own type |
-| `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write; the function that makes the table fills it (an untyped local set to `{}` or `setmetatable(...)`) |
-| type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument, to `T` when true and away from `T` when false; without one, the guard is still inferred from a one-`return` body |
-| `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body) |
+| `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write (an error under the strict profile); the function that makes the table fills it (a local of that function set to `setmetatable(...)`, or to a table constructor that does not set the field, typed or not). `meta` writes an interface's `readonly` field as a plain `---@field` |
+| type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument to `T` when true; when false, `v is T` takes `T` away (TypeScript) and `TypeGuard<T>` leaves it (EmmyLua narrows only the true branch). Without one, the guard is still inferred from a one-`return` body. `meta` writes `v is T` of the first parameter as `TypeGuard<T>`, of a later one as `boolean` |
+| `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body). `meta` writes it as `---@return nil` |
 | generic parameter defaults `<T = D>` | | | out: a default applies to a type argument left out, and Lua has none to leave out: calls take no type arguments (`f<string>(x)` is a comparison) and a generic class is written with its arguments (`Box<string>`; a bare `Box` reads as `Box<any>`). Neither LuaLS nor EmmyLua has a spelling |
-| `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields) or a global the file writes; a local read only by `typeof` is not unused |
-| `as const` | `v as const` | `v --[[@as const]]` (ours) | built: a table constructor becomes a shape of `readonly` fields with literal types (a list a tuple), so `(typeof Kinds)[keyof typeof Kinds]` is the union of its values |
+| `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields), a global the file writes, or a global another file types (`---@type`, a cast, `as const`); another file's untyped global gives no type (no finding), as everywhere. A local read only by `typeof` is not unused. A rename of the local does not edit the `typeof` |
+| `as const` | `v as const` | `v --[[@as const]]` (ours) | built: a table constructor becomes a shape of `readonly` fields with literal types (a list a tuple), so `(typeof Kinds)[keyof typeof Kinds]` is the union of its values. Other files and `meta` see a global's shape when every value in it is a literal |
 | `const` type parameters | | | out: they only keep literals of an argument when the type is inferred; `as const` at the value does the same |
 | `unknown` used without narrowing | | | out: `unknown` is LuaLS's name for a type the engine could not infer; a declared `unknown` cannot be told from one, so TypeScript's rule would report every value whose type is not known. Strict's `no-unknown` and `any` cover the use |
 | `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true` | the same | built (an option of its own, off by default, as in TypeScript where `strict` does not turn it on) |

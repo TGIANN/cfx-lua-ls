@@ -139,6 +139,61 @@ fn bool_union(parts: Vec<T>) -> T {
     union(parts)
 }
 
+/// The first names of the `typeof x.y` types in the file: `.tlua` inline
+/// types and doc comments.
+pub(crate) fn typeof_heads(root: &SyntaxNode) -> Vec<String> {
+    let mut out = Vec::new();
+    for t in root.descendants_with_tokens().filter_map(|e| e.into_token()) {
+        let words: Vec<&str> = if t.kind() == COMMENT && t.text().contains("typeof") {
+            t.text().split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).collect()
+        } else if t.parent().is_some_and(|p| p.kind() == TYPE_TYPEOF) && t.text() == "typeof" {
+            let next = t.parent().and_then(|p| p.children_with_tokens().filter_map(|e| e.into_token()).find(|x| x.kind() == NAME && x.text() != "typeof"));
+            if let Some(n) = next {
+                out.push(n.text().to_string());
+            }
+            continue;
+        } else {
+            continue;
+        };
+        for w in words.windows(2).filter(|w| w[0] == "typeof") {
+            let head = w[1].split('.').next().unwrap_or_default();
+            if !head.is_empty() {
+                out.push(head.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Whether a table constructor sets the named field (`{ id = 1 }`).
+fn sets_field(table: &SyntaxNode, field: &str) -> bool {
+    table.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field))
+}
+
+/// `v as const` written with literals only, read from the syntax: a table
+/// constructor as a shape of `readonly` literal fields, a list as a tuple. None
+/// when a value is not a literal. Other files see a global's `as const` so.
+pub(crate) fn const_literal_shape(v: &SyntaxNode, depth: usize) -> Option<T> {
+    let v = unwrap_value(v.clone());
+    if v.kind() != TABLE_EXPR {
+        return literal_type(&v);
+    }
+    if depth > 8 {
+        return None;
+    }
+    let fields: Vec<SyntaxNode> = v.children().collect();
+    if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS) {
+        return fields.iter().map(|f| f.first_child().and_then(|x| const_literal_shape(&x, depth + 1))).collect::<Option<Vec<_>>>().map(T::Tuple);
+    }
+    let mut out = Vec::new();
+    for f in &fields {
+        let key = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).filter(|_| f.kind() == FIELD_NAMED)?;
+        let ty = const_literal_shape(&f.children().last()?, depth + 1)?;
+        out.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty: readonly(ty), optional: false });
+    }
+    Some(T::Table(out))
+}
+
 /// `v as const`, `v --[[@as const]]`.
 fn is_const_cast(v: &SyntaxNode) -> bool {
     let cast = match v.kind() {
@@ -3872,8 +3927,9 @@ impl<'a> FileTypes<'a> {
     /// of `assign_mismatches`.
     /// Writes to a `readonly` field: (target, field). The function that
     /// makes the table may fill it: a write through a local of the same
-    /// function that no type annotation types, set to a table constructor or
-    /// a `setmetatable` call (a cast of one too), is not one.
+    /// function set to a `setmetatable` call, or to a table constructor that
+    /// does not set that field (a cast of either too), is not one; `as const`
+    /// makes none.
     pub(crate) fn readonly_writes(&self, stat: &SyntaxNode) -> Vec<(TextRange, String)> {
         let inf = &self.inf;
         let Some(vars) = stat.children().find(|c| c.kind() == VAR_LIST) else { return Vec::new() };
@@ -3889,11 +3945,10 @@ impl<'a> FileTypes<'a> {
                 && let Some(Target::Decl(d)) = obj.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
                 && let Some(decl) = inf.decl_stat(d)
                 && scope(&decl) == scope(stat)
-                && !stat_tags(inf.text, &decl).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
                 && let Some(raw) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child())
                 && !is_const_cast(&raw)
                 && let value = unwrap_value(raw)
-                && (value.kind() == TABLE_EXPR || (value.kind() == CALL_EXPR && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
+                && ((value.kind() == TABLE_EXPR && !sets_field(&value, field.text())) || (value.kind() == CALL_EXPR && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
             {
                 true
             } else {
@@ -6459,10 +6514,14 @@ impl<'a> Infer<'a> {
         let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
         let k = args.iter().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))?;
         let callee = call.first_child()?;
-        // A declared predicate (`.tlua` `v is T`, EmmyLua's `TypeGuard<T>`):
-        // what it says, `T` when true and not `T` when false.
-        if let Some((i, t)) = self.callee_info(&callee).and_then(|c| c.rets.first().and_then(|r| self.predicate(r))) {
-            return (i == k).then_some(if truth { Effect::Narrow(t) } else { Effect::Exclude(t) });
+        // A declared predicate: `T` when true; when false, not `T` for
+        // `.tlua` `v is T` (TypeScript) and nothing for `TypeGuard<T>`
+        // (EmmyLua narrows only the true branch).
+        if let Some(r) = self.callee_info(&callee).and_then(|c| c.rets.into_iter().next())
+            && let Some((i, t)) = self.predicate(&r)
+        {
+            let exact = matches!(&r, T::Generic(n, _) if n == crate::luacats::OP_IS);
+            return (i == k && (truth || exact)).then_some(if truth { Effect::Narrow(t) } else { Effect::Exclude(t) });
         }
         // A function of another file: the guard its summary holds.
         let Some(body) = self.function_body(&callee) else {
@@ -6502,9 +6561,10 @@ impl<'a> Infer<'a> {
             let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
             return self.value_shape(&value, 0);
         }
-        let write = self.names.refs.iter().find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x)?;
-        let e = crate::util::token_at(&self.root, write.range.start()).and_then(|t| t.parent())?;
-        match self.write_value(&e) {
+        // A global this file writes: its value; another file's: its type there.
+        let write = self.names.refs.iter().find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x);
+        let e = write.and_then(|w| crate::util::token_at(&self.root, w.range.start())).and_then(|t| t.parent());
+        match e.and_then(|e| self.write_value(&e)) {
             Some(value) => self.value_shape(&value, 0),
             None => Some(self.global_type(x)).filter(|t| !has_unknown(t)),
         }
@@ -6619,6 +6679,26 @@ impl<'a> Infer<'a> {
         (any && !kept.is_empty()).then_some(Effect::Any(kept))
     }
 
+    /// What `if cond then <block> end` with a `block` that never falls
+    /// through tells of local `d` after it: Some(None) when nothing, None when
+    /// the block falls through.
+    fn leaving_effect(&self, cond: &SyntaxNode, block: &SyntaxNode, d: usize) -> Option<Option<Effect>> {
+        let last = block.children().last()?;
+        let jumps = matches!(last.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT);
+        let stops = last.kind() == CALL_STAT && last.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"));
+        if !jumps && !stops {
+            return None;
+        }
+        if let Some(f) = self.type_effect(cond, d, false).or_else(|| self.field_effect(cond, d, false)) {
+            return Some(Some(f));
+        }
+        match self.checks(cond, d) {
+            Some(false) => Some(Some(self.guard(cond, d))),
+            Some(true) if jumps && cond.kind() == NAME_EXPR && self.condition_alias(cond, d).is_none() => Some(Some(Effect::Falsy)),
+            _ => Some(None),
+        }
+    }
+
     /// What statement `s` does to local `d` (see [`Effect`]).
     fn stat_effect(&self, s: &SyntaxNode, d: usize) -> Option<Effect> {
         let r = s.text_range();
@@ -6674,6 +6754,22 @@ impl<'a> Infer<'a> {
                     matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
                         || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
                 });
+                // `if c1 then return elseif c2 then return end` with no `else`:
+                // after it, as after `if c1 then return end if c2 then return end`.
+                if !simple
+                    && writes.is_empty()
+                    && !s.children().any(|c| c.kind() == ELSE_CLAUSE)
+                    && let Some(steps) = std::iter::once(Some(s.clone()))
+                        .chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE).map(Some))
+                        .map(|clause| {
+                            let clause = clause?;
+                            let block = clause.children().find(|c| c.kind() == BLOCK)?;
+                            self.leaving_effect(&clause.first_child()?, &block, d)
+                        })
+                        .collect::<Option<Vec<_>>>()
+                {
+                    return Some(Effect::Then(steps.into_iter().flatten().collect()));
+                }
                 // `if type(x) ~= 'string' then return end`: a string after it
                 // (`if not name then error() end`: `key` of `local name, key = f()`).
                 if simple
@@ -7884,6 +7980,15 @@ impl<'a> Infer<'a> {
         }
         if is(p, "any") || is(p, "unknown") {
             return Some(true);
+        }
+        // `never` fits everything and takes only itself (what an exhaustive
+        // check leaves is unknown here, so it is not reported); `void` takes
+        // no value.
+        if is(c, "never") {
+            return Some(true);
+        }
+        if is(p, "never") || is(p, "void") {
+            return Some(is(c, "void"));
         }
         match (c, p) {
             (T::Str(a, _), T::Str(b, _)) => return Some(a == b),
@@ -11584,6 +11689,16 @@ mod tests {
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
         super::type_at(&p, &n, &text, crate::TextSize::from(o as u32)).unwrap_or_default()
+    }
+
+    #[test]
+    fn type_guard_false_branch() {
+        // EmmyLua's `TypeGuard<T>` narrows only the true branch; `.tlua`
+        // `v is T` narrows both (see the lint test `type_predicates`).
+        let src = "---@param v any\n---@return TypeGuard<number>\nlocal function isNum(v) return v ~= nil end\n---@param x number|string\nlocal function f(x)\n    if isNum(x) then print(<?x?>) else print(x) end\nend\n";
+        assert_eq!(ty(src), "number");
+        let src = "---@param v any\n---@return TypeGuard<number>\nlocal function isNum(v) return v ~= nil end\n---@param x number|string\nlocal function f(x)\n    if isNum(x) then print(x) else print(<?x?>) end\nend\n";
+        assert_eq!(ty(src), "string|number");
     }
 
     #[test]

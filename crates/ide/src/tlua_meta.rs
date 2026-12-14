@@ -302,6 +302,16 @@ fn globals_text(root: &SyntaxNode, names: &crate::Names, text: &str) -> String {
                     continue;
                 }
                 let Some(ty) = v.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) else { continue };
+                // `as const`: the literal shape (no `---@type` when a value is
+                // not a literal).
+                let ty = if ty == crate::luacats::DocType::Name("const".to_string()) {
+                    match v.first_child().and_then(|x| crate::types::const_literal_shape(&x, 0)) {
+                        Some(t) => t,
+                        None => continue,
+                    }
+                } else {
+                    ty
+                };
                 out.push_str(&format!("\n---@type {}\n{name} = nil\n", view(&ty)));
                 tables.push(name);
             }
