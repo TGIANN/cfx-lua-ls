@@ -536,6 +536,15 @@ pub struct NuiPage {
     /// Other calls that reach a callback, with which string argument is its
     /// name (`useCallback(app, 'x', handler)`: 1); what they send is not read.
     pub other_requests: Vec<(String, u8)>,
+    /// The interface a page declares its callbacks in (`NuiCallbacks`: each
+    /// member `{ data: D; reply: R }`), read whatever hooks the page uses.
+    pub callback_types: Option<String>,
+    /// The interface a page declares its messages in (`NuiMessages`: each
+    /// member the data of the action of its name).
+    pub message_types: Option<String>,
+    /// The member names of a callback's data and reply (`data`, `reply`).
+    pub callback_data: Vec<String>,
+    pub callback_reply: Vec<String>,
 }
 
 /// `"model"`, `"weapon"`... in `assetCalls` / `assetMethods`.
@@ -787,6 +796,7 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                 Some(list) => {
                     for spec in list {
                         let s = |k: &str| spec.get(k).and_then(Value::as_str).map(str::to_string);
+                        let strings = |k: &str| spec.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
                         let (Some(listen), Some(request)) = (s("listen"), s("request")) else {
                             bad("nuiPages: each needs \"listen\" and \"request\"".to_string());
                             continue;
@@ -808,13 +818,17 @@ fn read(out: &mut Data, label: &str, v: &Value, errors: &mut Vec<String>) {
                                 .flatten()
                                 .filter_map(|(k, v)| Some((k.clone(), u8::try_from(v.as_u64()?).ok()?)))
                                 .collect(),
+                            callback_types: s("callbackTypes"),
+                            message_types: s("messageTypes"),
+                            callback_data: strings("callbackData").unwrap_or_else(|| vec!["data".to_string()]),
+                            callback_reply: strings("callbackReply").unwrap_or_else(|| vec!["reply".to_string()]),
                         };
                         if !out.nui_pages.contains(&page) {
                             out.nui_pages.push(page);
                         }
                     }
                 }
-                None => bad("nuiPages: a list of { listen, request, action, data, package, replyType, dataType, nameArg, imported, otherRequests }".to_string()),
+                None => bad("nuiPages: a list of { listen, request, action, data, package, replyType, dataType, nameArg, imported, otherRequests, callbackTypes, messageTypes, callbackData, callbackReply }".to_string()),
             },
             "netArgSinks" => match value.as_array() {
                 Some(list) => out.net_arg_sinks.extend(list.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase)),

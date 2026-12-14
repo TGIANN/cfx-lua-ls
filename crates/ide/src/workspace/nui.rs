@@ -6,7 +6,7 @@
 //! as LuaCATS types; a type this reading does not follow is `any`. The page is
 //! the project folder (with `package.json`) holding the manifest's `ui_page`.
 
-use super::ts::{Tok, fn_params, matching, next_char, skip_string, split_top, string_arg, tokens};
+use super::ts::{Tok, fn_params, matching, next_char, skip_string, skip_template, split_top, string_arg, tokens};
 use crate::luacats::{DocType, Key, Quote, TableField};
 use crate::plugin::NuiPage;
 use std::collections::HashMap;
@@ -33,6 +33,12 @@ pub(crate) struct NuiIndex {
     pub calls_known: bool,
     /// The handlers get the message's data key (the type written is its type).
     pub payload_known: bool,
+    /// The page's own contract, read from its types whatever library it uses:
+    /// `interface NuiCallbacks { name: { data: D; reply: R } }` (`req` /
+    /// `res` too) gives each callback's data and reply.
+    pub contract_callbacks: HashMap<String, (DocType, DocType)>,
+    /// `interface NuiMessages { action: T }`: the data each message carries.
+    pub contract_messages: HashMap<String, DocType>,
 }
 
 /// One call of the page's request function.
@@ -94,6 +100,76 @@ pub(crate) fn page_root(resource: &Path, ui_page: &str) -> Option<PathBuf> {
     None
 }
 
+/// A page project's build config, by its file name (`vite.config.ts`).
+pub(crate) fn is_page_config(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    ["ts", "js", "mts", "mjs", "cts", "cjs"].iter().any(|e| n == format!("vite.config.{e}"))
+}
+
+/// A page project's build config, read once: its folder and the folders
+/// its relative path strings name (`outDir: '../../res/ui/build'`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PageConfig {
+    project: PathBuf,
+    targets: Vec<PathBuf>,
+}
+
+pub(crate) fn read_page_config(cfg: &Path) -> Option<PageConfig> {
+    let project = cfg.parent()?.to_path_buf();
+    let text = strip_comments(&std::fs::read_to_string(cfg).ok()?);
+    let b = text.as_bytes();
+    let mut targets = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !matches!(b[i], b'\'' | b'"' | b'`') {
+            i += 1;
+            continue;
+        }
+        let end = skip_string(b, i);
+        let literal = text.get(i + 1..end.saturating_sub(1)).unwrap_or("");
+        if literal.starts_with("./") || literal.starts_with("../") {
+            targets.push(lexical(&project.join(literal)));
+        }
+        i = end;
+    }
+    Some(PageConfig { project, targets })
+}
+
+/// The project folder of a page kept outside its resource: the one whose
+/// build config names the `ui_page` folder as a relative path.
+pub(crate) fn built_page_root(resource: &Path, ui_page: &str, configs: &[PageConfig]) -> Option<PathBuf> {
+    if ui_page.contains("://") {
+        return None;
+    }
+    let target = lexical(resource.join(ui_page).parent()?);
+    configs.iter().find(|c| c.targets.iter().any(|t| same_path(t, &target))).map(|c| c.project.clone())
+}
+
+/// A path with `.` and `..` resolved by its text.
+fn lexical(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Two paths equal, case left out on Windows and a trailing separator ignored.
+fn same_path(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| {
+        let s = p.to_string_lossy().replace('\\', "/");
+        let s = s.trim_end_matches('/').to_string();
+        if cfg!(windows) { s.to_lowercase() } else { s }
+    };
+    norm(a) == norm(b)
+}
+
 /// Reads the page under `root` by the first library of `pages` its sources
 /// use (two in one page: neither is trusted).
 pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
@@ -106,7 +182,7 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         .filter_map(|f| super::read_capped(&f, 4 << 20).map(|b| (f, String::from_utf8_lossy(&b).into_owned())))
         .collect();
     let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, p, unread)).filter(|i| !i.handlers.is_empty() || !i.requests.is_empty()).collect();
-    match found.len() {
+    let mut out = match found.len() {
         0 => NuiIndex { root: root.to_path_buf(), ..Default::default() },
         1 => found.remove(0),
         _ => {
@@ -115,7 +191,73 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
             i.calls_known = false;
             i
         }
+    };
+    // The page's own contract, by the first library that names one the page
+    // declares: it says every message and callback, whatever hooks call them.
+    let decls = declarations(texts.iter().map(|(_, t)| t.as_str()));
+    for p in pages {
+        let (callbacks, messages, open) = contract(&decls, p);
+        if callbacks.is_empty() && messages.is_empty() {
+            continue;
+        }
+        if out.page.is_none() {
+            out.page = Some(p.clone());
+        }
+        let iface = p.message_types.clone().unwrap_or_default();
+        for (name, t) in &messages {
+            out.handlers.insert(name.clone(), Some((format!("{iface}['{name}']"), t.clone())));
+        }
+        // `[action: string]: T` lets any other message through.
+        if !messages.is_empty() && !open {
+            out.handlers_known = true;
+            out.payload_known = true;
+        }
+        out.contract_callbacks = callbacks;
+        out.contract_messages = messages;
+        break;
     }
+    out
+}
+
+/// The callbacks (data, reply), the messages, and whether the message
+/// interface takes names it does not list (`contract`).
+type Contract = (HashMap<String, (DocType, DocType)>, HashMap<String, DocType>, bool);
+
+/// The page's callback and message interfaces (see `NuiIndex`), by the names
+/// `page` gives them. Data a callback does not take (`void`, `undefined`) is
+/// the empty object the page sends; a reply or message of those types, like
+/// `any` and `unknown`, asks for nothing (`lua_type`). The last value: the
+/// message interface also takes keys it does not name.
+fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
+    let members = |name: Option<&String>| -> (Vec<(String, DocType)>, bool) {
+        let Some(name) = name.filter(|n| matches!(decls.get(n.as_str()), Some(Decl::Interface(..)))) else {
+            return (Vec::new(), false);
+        };
+        match convert(name, decls, &mut Vec::new()) {
+            DocType::Table(fields) => {
+                let open = fields.iter().any(|f| !matches!(f.key, Key::Name(_)));
+                let named = fields.into_iter().filter_map(|f| match f.key {
+                    Key::Name(n) => Some((n, f.ty)),
+                    _ => None,
+                });
+                (named.collect(), open)
+            }
+            _ => (Vec::new(), false),
+        }
+    };
+    let mut callbacks = HashMap::new();
+    for (name, t) in members(page.callback_types.as_ref()).0 {
+        let DocType::Table(parts) = t else { continue };
+        let part = |keys: &[String]| parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone());
+        let data = match part(&page.callback_data) {
+            Some(t) if is_nil(&t) => DocType::Table(Vec::new()),
+            Some(t) => t,
+            None => any(),
+        };
+        callbacks.insert(name, (data, part(&page.callback_reply).filter(|t| !vague(t)).unwrap_or_else(any)));
+    }
+    let (messages, open) = members(page.message_types.as_ref());
+    (callbacks, messages.into_iter().map(|(n, t)| (n, if vague(&t) { any() } else { t })).collect(), open)
 }
 
 fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bool) -> NuiIndex {
@@ -374,7 +516,7 @@ fn payload(text: &str, after: usize) -> Payload {
     let Some(close) = matching(b, open, b'{', b'}') else { return Payload::Unknown };
     let body = strip_comments(&text[open + 1..close]);
     let mut fields = Vec::new();
-    for entry in split_top(&body).into_iter().map(str::trim).filter(|e| !e.is_empty()) {
+    for entry in split_values(&body).into_iter().map(str::trim).filter(|e| !e.is_empty()) {
         // `key: value` or the shorthand `key`; a spread, a computed or quoted
         // key, or a method is not read.
         let (key, value) = match entry.find(':') {
@@ -384,16 +526,54 @@ fn payload(text: &str, after: usize) -> Payload {
         if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$') || key.as_bytes()[0].is_ascii_digit() {
             return Payload::Unknown;
         }
-        let ty = value.and_then(|v| match v.as_bytes().first()? {
-            b'\'' | b'"' | b'`' => Some("string"),
-            b'0'..=b'9' => Some("number"),
-            b'-' if v.as_bytes().get(1).is_some_and(u8::is_ascii_digit) => Some("number"),
-            _ if v == "true" || v == "false" => Some("boolean"),
-            _ => None,
-        });
-        fields.push((key.to_string(), ty));
+        fields.push((key.to_string(), value.and_then(literal_type)));
     }
     Payload::Fields(fields)
+}
+
+/// The type of a value that is one literal and nothing more (`'a'`, `-1.5`,
+/// `true`); `'a'.length` or `0 < n` are not typed.
+fn literal_type(v: &str) -> Option<&'static str> {
+    let b = v.as_bytes();
+    match b.first()? {
+        q @ (b'\'' | b'"') => (b.len() > 1 && b[b.len() - 1] == *q && skip_string(b, 0) == b.len()).then_some("string"),
+        b'`' => (b.len() > 1 && b[b.len() - 1] == b'`' && skip_template(b, 0) == b.len()).then_some("string"),
+        _ if v == "true" || v == "false" => Some("boolean"),
+        _ => {
+            let n = v.strip_prefix('-').unwrap_or(v).as_bytes();
+            (n.first().is_some_and(u8::is_ascii_digit) && n.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_'))).then_some("number")
+        }
+    }
+}
+
+/// The entries of an object literal's body, at its top-level commas: in a
+/// value `<` and `>` compare (`a > b ? x : y`), they open no brackets.
+fn split_values(s: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0i32, 0);
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'\'' | b'"' => {
+                i = skip_string(b, i);
+                continue;
+            }
+            b'`' => {
+                i = skip_template(b, i);
+                continue;
+            }
+            b',' if depth == 0 => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(&s[start..]);
+    out
 }
 
 /// The text without its `//` and `/* */` comments (strings kept).
@@ -446,7 +626,13 @@ pub(super) fn declarations<'a>(texts: impl IntoIterator<Item = &'a str>) -> Hash
 /// `any` / `unknown` / `void`).
 pub(super) fn lua_type(ts: &str, decls: &HashMap<String, Decl>) -> Option<DocType> {
     let t = convert(ts, decls, &mut Vec::new());
-    (!matches!(&t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))).then_some(t)
+    (!vague(&t)).then_some(t)
+}
+
+/// A page type that asks nothing of the Lua side: `any`, `unknown`, and
+/// `void` / `undefined` (read as `nil`).
+fn vague(t: &DocType) -> bool {
+    matches!(t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))
 }
 
 /// `interface Name extends A, B { ... }` / `type Name = ...` after the
@@ -665,7 +851,11 @@ fn object(body: &str, parents: &[String], decls: &HashMap<String, Decl>, seen: &
             fields.push(TableField { key: Key::Index(key), ty: convert(value, decls, seen), optional: true });
             continue;
         }
-        let name_len = m.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '"' || c == '\'')).unwrap_or(m.len());
+        // `'hud:update': T`: a quoted name is read to its closing quote.
+        let name_len = match m.as_bytes().first() {
+            Some(b'"' | b'\'') => skip_string(m.as_bytes(), 0),
+            _ => m.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(m.len()),
+        };
         let name = m[..name_len].trim_matches(['"', '\'']).to_string();
         let rest = m[name_len..].trim_start();
         let (optional, rest) = match rest.strip_prefix('?') {
@@ -708,6 +898,16 @@ mod tests {
 
     fn shown(i: &NuiIndex, action: &str) -> String {
         crate::luacats::view(&i.handlers[action].as_ref().unwrap().1)
+    }
+
+    #[test]
+    fn sent_object_values_compare() {
+        // `>` in a value compares: it opens no bracket, so `v` is read.
+        let text = "send('rotate', { h: a > b ? a > c : undefined, v: `${x > y}`, w: 1 });";
+        let at = text.find("'rotate'").unwrap() + "'rotate'".len();
+        let Payload::Fields(fields) = payload(text, at) else { panic!("not read") };
+        let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["h", "v", "w"]);
     }
 
     #[test]

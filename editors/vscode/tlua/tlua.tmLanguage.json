@@ -63,20 +63,22 @@
       }
     },
     "localAnnotation": {
-      "match": "\\b(local)\\s+([A-Za-z_]\\w*)\\s*(:)(?!:)\\s*([A-Za-z_][\\w.]*)",
+      "match": "\\b(local)\\s+([A-Za-z_]\\w*)\\s*(:)(?!:)\\s*(?:(keyof|typeof)\\s+)?([A-Za-z_][\\w.]*)",
       "captures": {
         "1": { "name": "keyword.local.lua" },
         "2": { "name": "variable.other.lua" },
         "3": { "name": "punctuation.separator.type.tlua" },
-        "4": { "name": "entity.name.type.tlua" }
+        "4": { "name": "keyword.operator.type.tlua" },
+        "5": { "name": "entity.name.type.tlua" }
       }
     },
     "paramAnnotation": {
-      "match": "(?<=[(,])\\s*([A-Za-z_]\\w*|\\.\\.\\.)\\s*(\\??:)\\s*([A-Za-z_][\\w.]*)(?=[^()]*\\))",
+      "match": "(?<=[(,])\\s*([A-Za-z_]\\w*|\\.\\.\\.)\\s*(\\??:)\\s*(?:(keyof|typeof)\\s+)?([A-Za-z_][\\w.]*)(?=[^()]*\\))",
       "captures": {
         "1": { "name": "variable.parameter.function.lua" },
         "2": { "name": "punctuation.separator.type.tlua" },
-        "3": { "name": "entity.name.type.tlua" }
+        "3": { "name": "keyword.operator.type.tlua" },
+        "4": { "name": "entity.name.type.tlua" }
       }
     },
     "returnAnnotation": {
@@ -87,7 +89,7 @@
       }
     },
     "cast": {
-      "match": "(?<=[\\w)\\]}'\"`])(?<!\\b(?:local|return|and|or|not|in|then|do|else|elseif|until|if|while|for|repeat|function|goto|break|end))\\s+(as)\\s+([A-Za-z_][\\w.]*|(?=[{(\\[`'\"]))",
+      "match": "(?<=[\\w)\\]}'\"`])(?<!\\b(?:local|return|and|or|not|in|then|do|else|elseif|until|if|while|for|repeat|function|goto|break|end))\\s+(as|satisfies)\\s+([A-Za-z_][\\w.]*|(?=[{(\\[`'\"]))",
       "captures": {
         "1": { "name": "keyword.operator.cast.tlua" },
         "2": { "name": "entity.name.type.tlua" }

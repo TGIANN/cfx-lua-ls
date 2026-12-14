@@ -86,6 +86,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             for (range, code, msg) in l.types().assign_mismatches(n) {
                 l.push(code, range, msg);
             }
+            for (range, field) in l.types().readonly_writes(n) {
+                l.push("type/readonly-write", range, format!("Cannot assign to `{field}`: it is a read-only field."));
+            }
         }
         FUNCTION_STAT | FUNCTION_EXPR => {
             if let Some((range, got, want)) = l.types().signature_mismatch(n) {
@@ -116,6 +119,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             close_non_object(l, n);
             for (range, got, want) in l.types().local_mismatches(n) {
                 l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
+            }
+        }
+        SATISFIES_EXPR => {
+            if let Some((got, want)) = l.types().satisfies_mismatch(n) {
+                l.push("assign-type-mismatch", n.text_range(), format!("Cannot assign `{got}` to `{want}`."));
             }
         }
         NAME_EXPR if l.types().need_check_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
@@ -524,6 +532,13 @@ pub(super) fn unused_functions(l: &mut Linter) {
     }
     // `.tlua` `export function f`: its importers call it.
     let mut roots: Vec<bool> = funcs.iter().map(|f| l.tlua && crate::names::exported(&root, &n.decls[f.2])).collect();
+    // `typeof f` in a type reads it.
+    if l.text.contains("typeof") {
+        let heads = crate::types::typeof_heads(&root);
+        for (i, f) in funcs.iter().enumerate() {
+            roots[i] |= heads.contains(&n.decls[f.2].name);
+        }
+    }
     let mut links: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
     for r in &n.refs {
         let Target::Decl(d) = r.target else { continue };

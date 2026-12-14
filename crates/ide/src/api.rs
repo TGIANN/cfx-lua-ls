@@ -191,6 +191,10 @@ pub struct Declared {
     /// What is declared twice with different types, as `tlua::declare_key`
     /// names it (`event shop:buy`): left out of the lists above.
     pub conflicts: Vec<String>,
+    /// The NUI callbacks the resource's page requests, as the handler's
+    /// signature (`function(data: D, cb: fun(reply: R))`): set for a client
+    /// file from the page's types, not from a `declare`.
+    pub nui_callbacks: Vec<(String, crate::luacats::FunType)>,
 }
 
 impl Declared {
@@ -543,6 +547,11 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
         CAST_EXPR => e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
         _ => crate::types::cast_after(e),
     };
+    // `as const`: the literal shape, when the value is written with literals.
+    if t.as_ref().is_some_and(|t| *t == crate::luacats::DocType::Name("const".to_string())) {
+        let value = if e.kind() == CAST_EXPR { e.first_child()? } else { e.clone() };
+        return crate::types::const_literal_shape(&value, 0);
+    }
     t.filter(strong_type)
 }
 
@@ -620,7 +629,7 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     fn kind(v: &SyntaxNode) -> Option<&'static str> {
         let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
         Some(match v.kind() {
-            PAREN_EXPR => kind(&v.first_child()?)?,
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => kind(&v.first_child()?)?,
             TABLE_EXPR => "table",
             LITERAL_EXPR => match v.first_token()?.kind() {
                 NIL_KW => "nil",
@@ -861,8 +870,9 @@ impl Builder<'_> {
             return Ref::Unknown;
         }
         match e.kind() {
-            // `v as T`: what `v` is (a definition takes the cast, `cast_value`).
-            CAST_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
+            // `v as T`: what `v` is (a definition takes the cast, `cast_value`);
+            // `v!` and `v satisfies T` too.
+            CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
                 match name_target(self.names, t.text_range()) {
@@ -1617,7 +1627,7 @@ impl Builder<'_> {
                             _ => 3,
                         };
                         let sent = a.get(skip..).unwrap_or_default();
-                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
                         let args = sent
                             .iter()
                             .map(|v| match v {
@@ -1679,7 +1689,7 @@ impl Builder<'_> {
                 };
             }
             let sent = skip.map(|s| a.get(s..).unwrap_or_default()).unwrap_or_default();
-            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
             let args = sent
                 .iter()
                 .map(|v| match v {

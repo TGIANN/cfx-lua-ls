@@ -257,7 +257,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never requests."),
     (
         "fivem/nui-callback-field",
-        "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that none of the NUI page's requests for `'x'` sends (each sends an object literal or names its data type).",
+        "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that the NUI page does not send for `'x'` (its requests each send an object literal or name their data type, or its `NuiCallbacks['x']` gives the data).",
     ),
     (
         "fivem/event-argument-field",
@@ -265,7 +265,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/nui-callback-reply",
-        "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page's requests for `'x'` wait for (`request<Reply>('x')`, all the same).",
+        "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page waits for (its requests' `request<Reply>('x')`, all the same, or `NuiCallbacks['x']['reply']`).",
     ),
     ("fivem/manifest-missing-file", "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource."),
     (
@@ -384,6 +384,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Off by default (several hundred hits per server, mostly loops that run once). `math.floor(x)` (math, string, table, utf8, bit32) called in a `for` loop that never waits: the global and the field are looked up on every iteration; `local floor = math.floor` before the loop. Once per name and loop.",
     ),
     ("perf/runtime-load", "`load` / `loadstring` compiles code at run time."),
+    ("type/readonly-write", "`t.x = v` where `x` is a `readonly` field of `t`'s type (`.tlua` `readonly x: T`, `{ readonly x: T }`, `Readonly<T>`). The function that makes the table may fill it: a write through a local of the same function set to a `setmetatable` call, or to a table constructor that does not set that field, is not reported. TypeScript's read-only property."),
     ("type/no-overlap", "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\"), and a value an earlier test of the same never-written local already ruled out (`elseif kind == 'car'` after `if kind == 'car'`)."),
     ("type/bad-operand", "An operand Lua raises an error on: `'x' .. ok` with a boolean, `#n` with a number, `true + 1`, `n < '3'` (a value whose type is sure; with `cfx.strict` also a string in arithmetic)."),
     ("type/and-falsy-or", "`c and nil or b` (or `and false`): the `and` side is never truthy, so the expression is always `b`, whatever `c` is. The `a and x or y` idiom needs a truthy `x`; use an `if`."),

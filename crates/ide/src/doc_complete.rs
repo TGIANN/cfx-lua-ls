@@ -334,7 +334,7 @@ fn inline_type(root: &SyntaxNode, text: &str, offset: TextSize, cx: FileCtx) -> 
         let in_type = |k| {
             matches!(
                 k,
-                TYPE_ANNOT | TYPE_FIELD | TYPE_FUN_PARAM | TYPE_RETURNS | AS_TYPE | CAST_EXPR | TYPE_UNION | TYPE_ARGS | INTERFACE_EXTENDS | GENERIC_PARAM
+                TYPE_ANNOT | TYPE_FIELD | TYPE_FUN_PARAM | TYPE_RETURNS | AS_TYPE | CAST_EXPR | SATISFIES_EXPR | TYPE_UNION | TYPE_ARGS | INTERFACE_EXTENDS | GENERIC_PARAM
             )
         };
         let opens = matches!(prev.kind(), COLON | AS_KW | EXTENDS_KW | PIPE | LT | COMMA);

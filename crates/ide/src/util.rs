@@ -69,6 +69,32 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
     None
 }
 
+/// A value that passes on every value it gives (`f()`, `...`), also through
+/// the `.tlua` forms the build erases (`f()!`, `f() satisfies T`, `f() as T`);
+/// parentheses keep one value.
+pub(crate) fn multi_value(e: &SyntaxNode) -> bool {
+    matches!(erased_inner(e).kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)
+}
+
+/// What `!`, `satisfies T` and `as T` wrap: they are erased, so a call or `...`
+/// inside still gives all its values; only the first takes the wrapper's type.
+pub(crate) fn erased_inner(e: &SyntaxNode) -> SyntaxNode {
+    match e.kind() {
+        NON_NULL_EXPR | SATISFIES_EXPR | CAST_EXPR => e.first_child().map_or_else(|| e.clone(), |i| erased_inner(&i)),
+        _ => e.clone(),
+    }
+}
+
+/// What `!` and `satisfies T` wrap: they keep the value's own type (`!` only
+/// drops `nil`), so a check that trusts a call's type trusts it through them;
+/// `as T` gives another type and is not looked through.
+pub(crate) fn type_kept(e: &SyntaxNode) -> SyntaxNode {
+    match e.kind() {
+        NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().map_or_else(|| e.clone(), |i| type_kept(&i)),
+        _ => e.clone(),
+    }
+}
+
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
 /// (`local function` with no body). Walks the green tree: no red nodes are allocated.

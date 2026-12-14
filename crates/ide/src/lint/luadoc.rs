@@ -150,6 +150,8 @@ fn required(r: &crate::luacats::FunRet) -> bool {
         match t {
             DocType::Optional(_) => true,
             DocType::Name(n) => matches!(n.as_str(), "nil" | "any" | "unknown" | "void"),
+            // `.tlua` `asserts v is T`: returns nothing.
+            DocType::Generic(n, _) => n == crate::luacats::OP_ASSERTS,
             DocType::Union(ps) => ps.iter().any(nil_able),
             _ => false,
         }
@@ -175,7 +177,12 @@ fn returns(l: &mut Linter, g: &DocGroup) {
                 rets.extend(r.iter().cloned());
             }
             Tag::Type { tys } if tys.len() == 1 => {
-                if let DocType::Fun(f) = &tys[0] {
+                // A function type returning `void` takes a function that
+                // returns anything (TypeScript); only `---@return void` on
+                // the function itself forbids a value.
+                if let DocType::Fun(f) = &tys[0]
+                    && (f.rets.is_empty() || !f.rets.iter().all(|r| matches!(&r.ty, DocType::Name(n) if n == "void")))
+                {
                     declared = true;
                     rets.extend(f.rets.iter().cloned());
                 }
@@ -228,7 +235,7 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
     for ret in own_returns(&block) {
         let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         // A call or `...` last returns an unknown number of values.
-        let open = values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let open = values.last().is_some_and(crate::util::multi_value);
         let count = values.len();
         // Literals and constructors, and names and fields a doc types where
         // none of their members fits (the flow inference may miss a narrowing:

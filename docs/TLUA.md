@@ -44,8 +44,14 @@ QBCore, tgiann-core) as they are.
   line and every rewritten import end with `;` for the same reason.
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
-- **Only what `DocType` / `Tag` can hold.** No type form is added that the
-  engine has no model for.
+- **Every type form has an engine model.** A form the engine cannot check is
+  not added. A form has a `---@` spelling where LuaLS, EmmyLua or ours has
+  one, so `migrate` and `meta` carry it; the few `.tlua`-only forms (those the
+  `.lua` column of "TypeScript parity" says have none) are checked in the
+  `.tlua` file and `meta` writes them as the nearest type the `.lua` side can
+  hold. (Until 2026-12-14 this read "only what `DocType` / `Tag` can hold";
+  the owner's TypeScript parity goal widened it: type operators are now
+  `DocType`s the engine expands.)
 
 ## Example
 
@@ -247,6 +253,14 @@ everywhere). Following the way 5.5's `global` is read:
   either), is a cast with its type missing: an error at `as`, and completion
   offers types there. Before anything else (`x as` newline `(y)`) it stays
   Lua, a call of `as`.
+- `satisfies` is read as `as` is, and only with its type on the line.
+- In a type: `keyof` before a name, `{` or `(`; `typeof` before a name on the
+  same line; `readonly` before a field's key (`readonly: T` names a field);
+  `v is T` and `asserts v is T` as a function's first return type, on one
+  line, and not before `(` (`function f(): T is(x)` is a return type and a
+  call of `is`).
+- `x!` takes nil from a value on the line it ends on. `!` is no CfxLua symbol,
+  so this reads no Lua differently; any other `!` is a syntax error.
 
 Measured over corpora A-E (15,873 files, comments and strings removed):
 `type` at a statement start followed by `Name =` / `Name <`: 0. `declare` and
@@ -368,7 +382,8 @@ no panic, no bad range.
 | assignability | a value that may not fit is an error, not only one that surely does not |
 | `strictNullChecks` | `T` excludes nil, `T?` includes it, and a use of `T?` needs narrowing |
 | excess property checks | `inject-field` / `undefined-field` on interfaces are errors |
-| exhaustiveness | an `if` chain over a literal union that misses a member and has no `else` is an error where a value must be returned |
+| exhaustiveness | an `if` chain over a literal union that misses a member and has no `else` is an error where a value must be returned; `local n: never = v` after the chain is an error while a member is left |
+| `readonly` | a write to a `readonly` field (`type/readonly-write`) is an error |
 | errors stop the emit | any error stops the build for that file |
 
 **Contextual typing.** A function expression passed where a `fun(...)` type is
@@ -752,6 +767,71 @@ import * as utils from '../shared/utils'
   an import statement replaced by its `local`, the appended ` __tlua_m.x = x`
   writes, line 1's prefix, and imported reads of live exports through the
   table. Fixtures compare exactly that.
+
+## TypeScript parity
+
+The owner's goal (2026-12-14): `.tlua` and plain Lua typing work like
+TypeScript, with every TypeScript feature that fits Lua. Rows: each page of
+the handbook (its Type Manipulation pages one by one, the type features of
+the others) and each flag `strict` turns on (the list of the tsconfig
+reference, read 2026-12-14). Status: **built**;
+**open** (planned, not built yet); **out** (with the reason). The `.lua`
+column is the `---@` spelling; LuaLS and EmmyLua were checked for one first
+(EmmyLua has `A & B` and `---@cast x -nil`; neither has `keyof`, indexed
+access, utility types, type predicates or `satisfies`).
+
+| TypeScript | `.tlua` | `.lua` | status |
+|---|---|---|---|
+| primitives, arrays, `any`, optional / rest parameters | `x: T[]`, `a?: T`, `...: T` | `---@param`, `---@type` | built |
+| object types, optional properties, index signatures, tuples | `{ a?: T, [K]: V }`, `[A, B]` | the same in `---@type` | built |
+| unions, literal types, type aliases, interfaces, `extends` | `type`, `interface` | `---@alias`, `---@class` | built |
+| generic functions, constraints, generic interfaces and aliases | `<T: C>` | `---@generic T: C` | built |
+| `as` casts | `x as T` | `--[[@as T]]`, `---@cast` | built |
+| narrowing: `typeof` (`type(x)`), truthiness, equality, discriminated unions, `assert` | | | built |
+| exhaustiveness | `missing-return` names the unhandled member | | built |
+| `private` / `protected` | `private x: T` | `---@field private x T` | built |
+| `noImplicitAny`, `strictNullChecks`, excess property checks | strict profile | `cfx.strict` | built |
+| `noImplicitThis` | | | built: `self` is a parameter of `:` methods only; elsewhere it is an undefined global (`undefined-global`, an error under the strict profile) |
+| `strictFunctionTypes` | | | built in part: a callback whose parameter type is unrelated (`fun(x: string)` for `fun(x: number)`) is a mismatch; one with a narrower parameter (`fun(x: integer)` for `fun(x: number)`) is accepted, as LuaLS does |
+| `useUnknownInCatchVariables` | | | out: the error value of `pcall` is `any` in LuaLS's library; typing it `unknown` would report every existing use of `err` |
+| `alwaysStrict`, `strictBuiltinIteratorReturn` | | | out: JavaScript's sloppy mode and iterator protocol have no Lua counterpart |
+| function overloads | `---@overload fun(...)` (a comment) | `---@overload` | built: a call takes the parameters and the return type of the overload its arguments pick |
+| `never`, `void` | `: never`, `: void` | `---@return never`, `---@return void` | built: only `never` fits a `never` (what an exhaustive check leaves is not reported), and a function declared `void` returns no value (`return-type-mismatch`); a function type returning `void` (`fun(): void`, a `---@type fun(): void` value) takes a function that returns anything, as in TypeScript |
+| contextual typing of callbacks | | | built |
+| `this` parameter | `self` | `---@param self T` | built |
+| intersection `A & B` | `A & B` | `---@type A & B` | built: the fields of both, a field in both gets the narrower type |
+| `keyof T` | `keyof T` | `---@type keyof T` | built: the union of `T`'s field names |
+| indexed access `T['k']`, `T[K]` | `T['k']` (`[` on the type's line) | `---@type T['k']` (no space before `[`) | built |
+| utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` makes every field `readonly` |
+| non-null assertion `x!` | `x!` (on the line the value ends on) | `---@cast x -?` | built: the value's type without `nil`; the build drops the `!` (no Lua symbol, so no `.lua` reads differently) |
+| `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | built: `v` is checked against `T` (a table field by field, a function as a callback typed by `T`) and keeps its own type |
+| `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write (an error under the strict profile); the function that makes the table fills it (a local of that function set to `setmetatable(...)`, or to a table constructor that does not set the field, typed or not). `meta` writes an interface's `readonly` field as a plain `---@field` |
+| type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument to `T` when true; when false, `v is T` takes `T` away (TypeScript) and `TypeGuard<T>` leaves it (EmmyLua narrows only the true branch). Without one, the guard is still inferred from a one-`return` body. `meta` writes `v is T` of the first parameter as `TypeGuard<T>`, of a later one as `boolean` |
+| `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body). `meta` writes it as `---@return nil` |
+| generic parameter defaults `<T = D>` | | | out: a default applies to a type argument left out, and Lua has none to leave out: calls take no type arguments (`f<string>(x)` is a comparison) and a generic class is written with its arguments (`Box<string>`; a bare `Box` reads as `Box<any>`). Neither LuaLS nor EmmyLua has a spelling |
+| `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields), a global the file writes, or a global another file types (`---@type`, a cast, `as const`); another file's untyped global gives no type (no finding), as everywhere. A function (`local function f`, `function F`, `local f = function`) gives its signature, so `ReturnType<typeof f>` works. A local or local function read only by `typeof` (in a type or a `---@` comment) is not unused. A rename of the local does not edit the `typeof` |
+| `as const` | `v as const` | `v --[[@as const]]` (ours) | built: a table constructor becomes a shape of `readonly` fields with literal types (a list a tuple), so `(typeof Kinds)[keyof typeof Kinds]` is the union of its values. Other files and `meta` see a global's shape when every value in it is a literal (`-1` is one; a fractional number is `number`; a positional value next to named ones is `[n]`) |
+| `const` type parameters | | | out: they only keep literals of an argument when the type is inferred; `as const` at the value does the same |
+| call signatures, `object`, `Function` | `fun(a: T): R` | the same | built (`table` and `function` are the `object` and `Function`) |
+| construct signatures `new (...)` | | | out: Lua has no `new`; a constructor is a function returning the type |
+| `readonly T[]`, readonly tuples | | | out: `table.insert` and `table.remove` take any table, so only `t[i] = v` could be held back; `Readonly<T>` covers named fields |
+| `unknown` used without narrowing | | | out: `unknown` is LuaLS's name for a type the engine could not infer; a declared `unknown` cannot be told from one, so TypeScript's rule would report every value whose type is not known. Strict's `no-unknown` and `any` cover the use |
+| `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true` | the same | built (an option of its own, off by default, as in TypeScript where `strict` does not turn it on) |
+| mapped types, conditional types, `infer`, template literal types, `Uppercase` and the other intrinsic string types | | | out: they compute types from types; neither LuaLS nor EmmyLua can spell them, and the utility types above cover the common uses |
+| explicit type arguments `f<string>(x)` | | | out: `f < string > (x)` is valid Lua (two comparisons) |
+| enums, `const enum` | | | out: they emit run-time code; `---@enum` stays a comment |
+| classes, constructors, `abstract`, accessors, `implements` | | | out: Lua has tables, not classes; interfaces cover the type side |
+| `in` / `instanceof` narrowing | | | out: no Lua operator; `type()` and field tests are the Lua forms |
+| `Promise`, `Awaited`, `bigint`, `symbol`, `using`, decorators | | | out: no Lua counterpart (`async fun` covers coroutines) |
+| `strictBindCallApply`, `strictPropertyInitialization`, `noImplicitOverride` | | | out: no `bind`, constructors or `override` in Lua |
+| namespaces, declaration merging, triple-slash directives | | | out: `import` / `export` and the workspace index cover them |
+
+How the operators work: `A & B`, `keyof T` and `T['k']` are kept as a
+`DocType::Generic` under a name no doc can write (`@and`, `@keyof`,
+`@index`), and the utility types under their own names; the engine expands
+each to a table shape, a union or a field's type where an operand is known
+(`types.rs` `type_op`), and leaves it unsure (no finding) where not. `missing-fields`
+on such a shape is a strict-profile check, as for any `{ a: T }` shape.
 
 ## Invariants and checks
 

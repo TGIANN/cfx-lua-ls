@@ -226,6 +226,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     // Readability and naming
     ("type/no-overlap", Some(Severity::Warning)),
     ("type/bad-operand", Some(Severity::Warning)),
+    ("type/readonly-write", Some(Severity::Warning)),
     ("type/format-argument", Some(Severity::Warning)),
     ("type/and-falsy-or", Some(Severity::Warning)),
     ("style/redundant-boolean-return", Some(Severity::Hint)),
@@ -391,6 +392,7 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "redundant-parameter",
     "redundant-return-value",
     "return-type-mismatch",
+    "type/readonly-write",
     "undefined-doc-name",
     "undefined-field",
     "undefined-global",
@@ -516,7 +518,7 @@ impl Default for Context<'_> {
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
-        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new() };
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new(), nui_callbacks: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,

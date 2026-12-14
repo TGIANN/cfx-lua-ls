@@ -234,6 +234,8 @@ mod tests {
         // Type statements and modules as written, the Lua around them formatted.
         let src = "import { a } from './m'\ninterface Shop {\n    id:  integer\n}\nexport  function  buy(s: Shop)  return a(s)  end\n";
         assert_eq!(f(src).unwrap(), "import { a } from './m'\ninterface Shop {\n    id:  integer\n}\nexport function buy(s: Shop) return a(s) end\n");
+        // `x!` stays on its value.
+        assert_eq!(f("local  n=find()!:upper( )..t.a!.b\n").unwrap(), "local n = find()!:upper() .. t.a!.b\n");
         // A type statement a `(` follows: left alone.
         assert_eq!(f("f()\ntype X = Y\n(g)()\n"), None);
         // Idempotent.

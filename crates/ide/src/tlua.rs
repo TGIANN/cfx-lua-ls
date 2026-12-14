@@ -13,7 +13,7 @@ fn tokens(n: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
 
 /// Whether the tree writes any type inline: a `.tlua` file that uses them.
 pub(crate) fn has_types(root: &SyntaxNode) -> bool {
-    root.descendants().any(|n| matches!(n.kind(), TYPE_ANNOT | INTERFACE_STAT | TYPE_ALIAS_STAT | CAST_EXPR))
+    root.descendants().any(|n| matches!(n.kind(), TYPE_ANNOT | INTERFACE_STAT | TYPE_ALIAS_STAT | CAST_EXPR | SATISFIES_EXPR))
 }
 
 /// The type a type node writes.
@@ -40,6 +40,26 @@ pub(crate) fn doc_type(n: &SyntaxNode) -> Option<DocType> {
                 .collect(),
         ),
         TYPE_FUN => fun(n),
+        TYPE_INTERSECTION => DocType::Generic(crate::luacats::OP_AND.to_string(), n.children().filter_map(|c| doc_type(&c)).collect()),
+        TYPE_KEYOF => DocType::Generic(crate::luacats::OP_KEYOF.to_string(), vec![first(n)?]),
+        TYPE_TYPEOF => DocType::Generic(crate::luacats::OP_TYPEOF.to_string(), vec![DocType::Name(tokens(n).skip(1).map(|t| t.text().to_string()).collect())]),
+        // `v is T`: `v`'s index among the function's parameters.
+        TYPE_PREDICATE => {
+            let toks: Vec<SyntaxToken> = tokens(n).collect();
+            let asserts = toks.len() > 2 && toks[1].kind() == NAME && toks[2].text() == "is";
+            let v = toks.get(usize::from(asserts)).filter(|t| t.kind() == NAME)?;
+            let op = if asserts { crate::luacats::OP_ASSERTS } else { crate::luacats::OP_IS };
+            let params = n.ancestors().find(|a| a.kind() == FUNC_BODY)?.children().find(|c| c.kind() == PARAM_LIST)?;
+            let names: Vec<String> = params.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token().map(|t| t.text().to_string())).collect();
+            match names.iter().position(|p| *p == v.text()) {
+                Some(i) => DocType::Generic(op.to_string(), vec![DocType::Int(i as i64), first(n)?]),
+                None => DocType::Name(if asserts { "nil" } else { "boolean" }.to_string()),
+            }
+        }
+        TYPE_INDEX => {
+            let mut parts = n.children().filter_map(|c| doc_type(&c));
+            DocType::Generic(crate::luacats::OP_INDEX.to_string(), vec![parts.next()?, parts.next()?])
+        }
         _ => return None,
     })
 }
@@ -69,7 +89,8 @@ fn literal(n: &SyntaxNode) -> Option<DocType> {
     })
 }
 
-/// A `TYPE_FIELD`: its visibility (interfaces), key, `?` and type.
+/// A `TYPE_FIELD`: its visibility (interfaces), key, `?` and type (a
+/// `readonly` field's under `@readonly`).
 fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
     if n.kind() != TYPE_FIELD {
         return None;
@@ -78,20 +99,19 @@ fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
     let toks: Vec<SyntaxToken> = tokens(n).collect();
     let optional = toks.iter().any(|t| t.kind() == QUESTION);
     let bracket = toks.iter().any(|t| t.kind() == L_BRACK);
-    // The tokens before the key's `?` / `:` (or `[`): `[visibility] key`.
+    // The tokens before the key's `?` / `:` (or `[`): `[visibility] [readonly] key`.
     let head: Vec<&SyntaxToken> = toks.iter().take_while(|t| !matches!(t.kind(), QUESTION | COLON | L_BRACK)).collect();
-    let visibility = if head.len() > usize::from(!bracket) {
-        match head[0].text() {
-            "private" => Some(Visibility::Private),
-            "protected" => Some(Visibility::Protected),
-            "package" => Some(Visibility::Package),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let modifiers = &head[..head.len().saturating_sub(usize::from(!bracket))];
+    let visibility = modifiers.iter().find_map(|t| match t.text() {
+        "private" => Some(Visibility::Private),
+        "protected" => Some(Visibility::Protected),
+        "package" => Some(Visibility::Package),
+        _ => None,
+    });
+    let readonly = modifiers.iter().any(|t| t.text() == "readonly");
+    let wrap = |ty: DocType| if readonly { DocType::Generic(crate::luacats::OP_READONLY.to_string(), vec![ty]) } else { ty };
     let (key, ty) = if bracket {
-        (Key::Index(doc_type(types.first()?)?), doc_type(types.get(1)?)?)
+        (Key::Index(doc_type(types.first()?)?), wrap(doc_type(types.get(1)?)?))
     } else {
         let k = head.last()?;
         let key = match k.kind() {
@@ -99,7 +119,7 @@ fn field(n: &SyntaxNode) -> Option<(Option<Visibility>, Key, bool, DocType)> {
             NUMBER => Key::Index(DocType::Int(k.text().parse().ok()?)),
             _ => Key::Name(k.text().to_string()),
         };
-        (key, doc_type(types.first()?)?)
+        (key, wrap(doc_type(types.first()?)?))
     };
     Some((visibility, key, optional, ty))
 }
@@ -300,6 +320,10 @@ pub(crate) fn type_name_uses(root: &SyntaxNode) -> Vec<(cfx_lua_syntax::TextRang
             let toks: Vec<SyntaxToken> = tokens(&n).collect();
             let range = toks.first()?.text_range().cover(toks.last()?.text_range());
             let name: String = toks.iter().map(|t| t.text()).collect();
+            // `Partial<T>` and the other utility types: built in.
+            if crate::luacats::UTILITY_TYPES.contains(&name.as_str()) && n.children().any(|c| c.kind() == TYPE_ARGS) {
+                return None;
+            }
             Some((range, name, n.parent().is_some_and(|p| p.kind() == INTERFACE_EXTENDS)))
         })
         .collect()

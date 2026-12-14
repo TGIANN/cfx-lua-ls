@@ -126,7 +126,8 @@ fn flatten(root: &GreenNodeData) -> Vec<Piece<'_>> {
                 }
                 stack.push((children, erased || starts, starts.then_some(kind)));
             }
-            Some(NodeOrToken::Token(token)) => out.push(piece(token, erased)),
+            // The `!` of `x!`.
+            Some(NodeOrToken::Token(token)) => out.push(piece(token, erased || kind_of(token.kind()) == BANG)),
             None => {
                 let (_, _, started) = stack.pop().expect("frame");
                 if let Some(kind) = started

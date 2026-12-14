@@ -17,10 +17,27 @@ pub(crate) fn type_annot(p: &mut Parser) {
 }
 
 /// `: R1, R2?` after a parameter list. A function body never starts with `,`.
+/// The first may be a type predicate, `v is T` or `asserts v is T` on one
+/// line (`T is(x)` stays a return type and a call of `is`).
 pub(crate) fn return_annot(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    ty(p);
+    let predicate = |p: &Parser, at: usize| {
+        p.nth(at) == NAME && p.nth_word(at + 1, Word::Is) && !p.nth_newline(at + 1) && !p.nth_newline(at + 2) && p.nth(at + 2) != L_PAREN && starts_type(p.nth(at + 2))
+    };
+    let asserts = p.at_word(Word::Asserts) && !p.nth_newline(1) && predicate(p, 1);
+    if asserts || predicate(p, 0) {
+        let pm = p.start();
+        if asserts {
+            p.bump();
+        }
+        p.bump();
+        p.bump();
+        ty(p);
+        pm.complete(p, TYPE_PREDICATE);
+    } else {
+        ty(p);
+    }
     while p.eat(COMMA) {
         ty(p);
     }
@@ -191,17 +208,19 @@ pub(crate) fn interface_stat(p: &mut Parser) {
     m.complete(p, INTERFACE_STAT);
 }
 
-/// `expr as T`, any number of times. The cast binds looser than any operator and
-/// is read only when `as` is on the line the expression ends on and a type
-/// follows it: `x` / newline / `as(y)` stays a call of `as`, as in Lua.
+/// `expr as T` and `expr satisfies T`, any number of times. The cast binds
+/// looser than any operator and is read only when `as` is on the line the
+/// expression ends on and a type follows it: `x` / newline / `as(y)` stays a
+/// call of `as`, as in Lua.
 pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<CompletedMarker> {
     while let Some(lhs) = e
-        && p.at_word(Word::As)
+        && (p.at_word(Word::As) || p.at_word(Word::Satisfies))
         && !p.newline_before()
         && ((!p.nth_newline(1) && starts_type(p.nth(1))) || unfinished_cast(p))
     {
         // The type follows `as` on its line: `x as` ending the line has none.
         let unfinished = p.nth(1) == EOF || p.nth_newline(1);
+        let kind = if p.at_word(Word::As) { CAST_EXPR } else { SATISFIES_EXPR };
         let m = lhs.precede(p);
         let a = p.start();
         p.bump_as(AS_KW);
@@ -211,7 +230,7 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
             ty(p);
         }
         a.complete(p, AS_TYPE);
-        e = Some(m.complete(p, CAST_EXPR));
+        e = Some(m.complete(p, kind));
     }
     e
 }
@@ -262,17 +281,17 @@ fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     let mut t = if p.at(PIPE) {
         let m = p.start();
         p.bump();
-        unit(p, false);
+        intersection(p, false);
         while p.eat(PIPE) {
-            unit(p, false);
+            intersection(p, false);
         }
         m.complete(p, TYPE_UNION)
     } else {
-        let first = unit(p, multi_return)?;
+        let first = intersection(p, multi_return)?;
         if p.at(PIPE) {
             let m = first.precede(p);
             while p.eat(PIPE) {
-                unit(p, false);
+                intersection(p, false);
             }
             m.complete(p, TYPE_UNION)
         } else {
@@ -287,9 +306,43 @@ fn union_inner(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     Some(t)
 }
 
+/// `A & B & C`: tighter than `|`, as in TypeScript.
+fn intersection(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
+    let first = unit(p, multi_return)?;
+    if !(p.at(AMP) && starts_type(p.nth(1))) {
+        return Some(first);
+    }
+    let m = first.precede(p);
+    while p.at(AMP) && starts_type(p.nth(1)) {
+        p.bump();
+        unit(p, false);
+    }
+    Some(m.complete(p, TYPE_INTERSECTION))
+}
+
 fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     let m = p.start();
     let kind = match p.current() {
+        // `typeof x.y`: a value's type, by its name (on one line).
+        NAME if p.at_word(Word::Typeof) && p.nth(1) == NAME && !p.nth_newline(1) => {
+            p.bump();
+            p.bump();
+            while p.at(DOT) && p.nth(1) == NAME && !p.newline_before() {
+                p.bump();
+                p.bump();
+            }
+            TYPE_TYPEOF
+        }
+        // `keyof T`: the names of `T`'s fields.
+        NAME if p.at_word(Word::Keyof) && matches!(p.nth(1), NAME | L_CURLY | L_PAREN) => {
+            p.bump();
+            // Under the depth guard: `keyof keyof ...` nests.
+            if p.enter() {
+                unit(p, false);
+                p.leave();
+            }
+            TYPE_KEYOF
+        }
         NAME if p.at_word(Word::Fun) && matches!(p.nth(1), L_PAREN | LT) => {
             p.bump();
             fun_rest(p, multi_return);
@@ -353,13 +406,24 @@ fn unit(p: &mut Parser, multi_return: bool) -> Option<CompletedMarker> {
     Some(array_suffix(p, t))
 }
 
-/// `T[]`, `T[][]`.
+/// `T[]`, `T[][]`, and `T['k']` / `T[K]` (the type of that field) with `[`
+/// on the line the type ends on.
 fn array_suffix(p: &mut Parser, mut t: CompletedMarker) -> CompletedMarker {
-    while p.at(L_BRACK) && p.nth(1) == R_BRACK {
-        let m = t.precede(p);
-        p.bump();
-        p.bump();
-        t = m.complete(p, TYPE_ARRAY);
+    while p.at(L_BRACK) {
+        if p.nth(1) == R_BRACK {
+            let m = t.precede(p);
+            p.bump();
+            p.bump();
+            t = m.complete(p, TYPE_ARRAY);
+        } else if !p.newline_before() {
+            let m = t.precede(p);
+            p.bump();
+            union(p, false);
+            p.expect(R_BRACK);
+            t = m.complete(p, TYPE_INDEX);
+        } else {
+            break;
+        }
     }
     t
 }
@@ -451,7 +515,9 @@ fn type_field(p: &mut Parser, interface: bool) -> bool {
     let key_follows = |p: &Parser, n: usize| matches!(p.nth(n), COLON | QUESTION);
     let m = p.start();
     let visibility = interface && p.at_word(Word::Visibility) && !key_follows(p, 1);
-    let at = usize::from(visibility);
+    // `readonly x: T` (after the visibility); `readonly: T` names a field.
+    let readonly = p.nth_word(usize::from(visibility), Word::Readonly) && !key_follows(p, usize::from(visibility) + 1);
+    let at = usize::from(visibility) + usize::from(readonly);
     let key = match p.nth(at) {
         NAME | STRING | NUMBER | L_BRACK => true,
         // A keyword names a field only right before its `:` (`end: number`).
@@ -463,6 +529,9 @@ fn type_field(p: &mut Parser, interface: bool) -> bool {
         return false;
     }
     if visibility {
+        p.bump();
+    }
+    if readonly {
         p.bump();
     }
     if p.eat(L_BRACK) {

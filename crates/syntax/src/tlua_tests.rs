@@ -20,7 +20,7 @@ fn build(src: &str) -> String {
 
 /// The tree as (depth-first) node kinds and (kind, text, line) tokens, trivia and
 /// `;` statements left out. With `strip`, the type nodes are skipped and a cast
-/// is replaced by its expression.
+/// (and `x!`) is replaced by its expression.
 fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip_until = None;
@@ -38,7 +38,7 @@ fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
             skip_until = Some(range.end());
             continue;
         }
-        if kind.is_trivia() || (strip && kind == CAST_EXPR) {
+        if kind.is_trivia() || (strip && matches!(kind, CAST_EXPR | SATISFIES_EXPR | NON_NULL_EXPR | BANG)) {
             continue;
         }
         match e {
@@ -90,6 +90,43 @@ fn type_expressions() {
     let k = kinds("local c: fun(cb: fun(): A, b: B)");
     assert_eq!(k.iter().filter(|&&k| k == TYPE_FUN_PARAM).count(), 2);
     assert_eq!(k.iter().filter(|&&k| k == TYPE_RETURNS).count(), 1);
+}
+
+#[test]
+fn type_operators() {
+    // `&` tighter than `|`, `keyof T`, `T['k']` on the line the type ends on.
+    assert_eq!(build("local a: A & B | C, b: keyof Item, c: Item['count'][] = 1"), "local a, b, c = 1");
+    let k = kinds("local a: A & { x: B } & C");
+    assert_eq!(k.iter().filter(|&&k| k == TYPE_INTERSECTION).count(), 1);
+    assert_eq!(kinds("local a: keyof Item").iter().filter(|&&k| k == TYPE_KEYOF).count(), 1);
+    assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
+    // A parenthesised cast keeps a bitwise `&` after it.
+    assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `typeof x.y`; `typeof` alone stays a name.
+    assert_eq!(build("local c: typeof Config.sub = v\nlocal typeof = 1"), "local c = v\nlocal typeof = 1");
+    assert_eq!(kinds("local c: typeof Config.sub").iter().filter(|&&k| k == TYPE_TYPEOF).count(), 1);
+    // `v is T` as a return type; `T is(x)` and `T is = 1` stay Lua after the type.
+    assert_eq!(build("local function f(v: any): v is Item return v end"), "local function f(v) return v end");
+    assert_eq!(kinds("local function f(v: any): v is Item return v end").iter().filter(|&&k| k == TYPE_PREDICATE).count(), 1);
+    assert!(kinds("local function f(): T is(x) end").iter().all(|&k| k != TYPE_PREDICATE));
+    assert_eq!(build("local function f(v: any): asserts v is Item end"), "local function f(v) end");
+    assert_eq!(build("local function f(): asserts x = 1 end"), "local function f() x = 1 end");
+    assert_eq!(build("local function f(): T is = 1 end"), "local function f() is = 1 end");
+    // `readonly x: T`, after a visibility too; `readonly: T` names a field.
+    assert_eq!(build("interface A {\n    readonly id: integer\n    private readonly s: string\n    readonly: boolean\n}\nlocal t: { readonly x: number } = v"), "\n\n\n\n\nlocal t = v");
+    // `v satisfies T`: the type goes; `satisfies` alone stays a name.
+    assert_eq!(build("local c = { a = 1 } satisfies Conf\nlocal satisfies = 1"), "local c = { a = 1 }\nlocal satisfies = 1");
+    assert_eq!(kinds("local c = v satisfies T").iter().filter(|&&k| k == SATISFIES_EXPR).count(), 1);
+    // `x!`: the `!` goes, the value stays.
+    assert_eq!(build("local n = t.a!.b + f()! + x!"), "local n = t.a.b + f() + x");
+    assert_eq!(build("f(x)!()"), "f(x)()");
+    assert_eq!(kinds("local n = x!").iter().filter(|&&k| k == NON_NULL_EXPR).count(), 1);
+    // A `!` anywhere else is an error, never dropped quietly by the build.
+    for src in ["local a = !x", "if !ok then end", "local c = a != b", "a.b != c", "x = a\n!b"] {
+        err(src);
+    }
+    // A long `keyof` chain stops at the depth guard, not the stack.
+    let _ = parse_tlua(&format!("local a: {}T", "keyof ".repeat(100_000)));
 }
 
 #[test]

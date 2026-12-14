@@ -68,7 +68,7 @@ impl FileTypes<'_> {
                     fields.push(index_key(&e)?);
                     e = e.first_child()?;
                 }
-                PAREN_EXPR => e = e.first_child()?,
+                PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e = e.first_child()?,
                 _ => return None,
             }
         }
@@ -469,7 +469,7 @@ impl FileTypes<'_> {
         let list = call.children().find(|c| c.kind() == ARG_LIST)?;
         let args: Vec<SyntaxNode> = list.children().collect();
         let n = if args.is_empty() && list.children_with_tokens().any(|t| matches!(t.kind(), STRING | LONG_STRING)) { 1 } else { args.len() };
-        let spread = args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let spread = args.last().is_some_and(crate::util::multi_value);
         let (amin, amax) = if spread { (n - 1, usize::MAX) } else { (n, n) };
         // (fewest, most) arguments a parameter list takes; trailing optional
         // ones may be left out.
