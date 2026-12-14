@@ -85,6 +85,16 @@ pub(crate) fn erased_inner(e: &SyntaxNode) -> SyntaxNode {
     }
 }
 
+/// What `!` and `satisfies T` wrap: they keep the value's own type (`!` only
+/// drops `nil`), so a check that trusts a call's type trusts it through them;
+/// `as T` gives another type and is not looked through.
+pub(crate) fn type_kept(e: &SyntaxNode) -> SyntaxNode {
+    match e.kind() {
+        NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().map_or_else(|| e.clone(), |i| type_kept(&i)),
+        _ => e.clone(),
+    }
+}
+
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
 /// (`local function` with no body). Walks the green tree: no red nodes are allocated.

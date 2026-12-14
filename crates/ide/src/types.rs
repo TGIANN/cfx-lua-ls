@@ -3856,7 +3856,7 @@ impl<'a> FileTypes<'a> {
             // `n and tostring(n)` is (`string?` when `n` may be nil).
             let Some(value) = values.get(i).filter(|v| !(i + 1 == values.len() && vars.len() > values.len() && matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR))) else { continue };
             let and = var.kind() == NAME_EXPR && value.kind() == BINARY_EXPR && value.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW);
-            let plain = matches!(value.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
+            let plain = matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
                 || and
                 || inf.fixed_doc_local(value)
                 || (inf.table_shape.get() && value.kind() == NAME_EXPR);
@@ -3997,7 +3997,7 @@ impl<'a> FileTypes<'a> {
         if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) {
             return None;
         }
-        let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || self.inf.fixed_doc_local(&value);
+        let plain = matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || self.inf.fixed_doc_local(&value);
         if plain {
             self.value_mismatch(&value, &want)
         } else if self.doc_typed_value(&value) {
@@ -4042,7 +4042,7 @@ impl<'a> FileTypes<'a> {
         let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for ((name, value), want) in names.iter().zip(&values).zip(&tys) {
-            let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
+            let plain = matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
             if !plain && !self.doc_typed_value(value) {
                 continue;
             }
@@ -4258,7 +4258,7 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
-            if !matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) && !inf.fixed_doc_local(&value) {
+            if !matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) && !inf.fixed_doc_local(&value) {
                 continue;
             }
             let Some(want) = inf.member_of_type(&outer, &key) else { continue };
@@ -7848,11 +7848,7 @@ impl<'a> Infer<'a> {
         let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         // `f()!`, `f() satisfies T`: the iterator call itself; `f() as T` gives
         // the iterator the cast's type, so it is not looked through.
-        let mut first = exprs.first().cloned();
-        while let Some(e) = first.as_ref().filter(|e| matches!(e.kind(), NON_NULL_EXPR | SATISFIES_EXPR)) {
-            first = e.first_child();
-        }
-        let Some(call) = first else { return unknown() };
+        let Some(call) = exprs.first().map(crate::util::type_kept) else { return unknown() };
         // `for k, v in f, t`: the iterator and its state given directly.
         if exprs.len() >= 2 {
             let Some(info) = self.callee_info(&call) else { return unknown() };

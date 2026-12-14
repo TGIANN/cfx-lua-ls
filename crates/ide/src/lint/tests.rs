@@ -2973,6 +2973,10 @@ fn erased_wrappers_pass_every_value() {
     let f = checked_as("a.tlua", typed, &LintConfig::default(), FileSide::Shared);
     // `u(b)` and the `!` loop; `as any` gives the iterator its own type.
     assert_eq!(codes_of(&f, "param-type-mismatch").len(), 2, "{f:?}");
+    // Assigned: `!` and `satisfies` keep the call's type (`!` without `nil`).
+    let assigned = "local function g(): integer return 1 end\nlocal function m(): string? return nil end\nlocal a: string = g()!\nlocal b: string = g() satisfies integer\nlocal c: string = m()!\nprint(a, b, c)\n";
+    let f = checked_as("a.tlua", assigned, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 2, "{f:?}");
 }
 
 #[test]
