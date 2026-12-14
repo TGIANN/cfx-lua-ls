@@ -144,7 +144,7 @@ fn bool_union(parts: Vec<T>) -> T {
 pub(crate) fn typeof_heads(root: &SyntaxNode) -> Vec<String> {
     let mut out = Vec::new();
     for t in root.descendants_with_tokens().filter_map(|e| e.into_token()) {
-        let words: Vec<&str> = if t.kind() == COMMENT && t.text().contains("typeof") {
+        let words: Vec<&str> = if t.kind() == COMMENT && t.text().starts_with("---") && t.text().contains("typeof") {
             t.text().split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).collect()
         } else if t.parent().is_some_and(|p| p.kind() == TYPE_TYPEOF) && t.text() == "typeof" {
             let next = t.parent().and_then(|p| p.children_with_tokens().filter_map(|e| e.into_token()).find(|x| x.kind() == NAME && x.text() != "typeof"));
@@ -176,7 +176,7 @@ fn sets_field(table: &SyntaxNode, field: &str) -> bool {
 pub(crate) fn const_literal_shape(v: &SyntaxNode, depth: usize) -> Option<T> {
     let v = unwrap_value(v.clone());
     if v.kind() != TABLE_EXPR {
-        return literal_type(&v);
+        return const_literal(&v);
     }
     if depth > 8 {
         return None;
@@ -186,12 +186,38 @@ pub(crate) fn const_literal_shape(v: &SyntaxNode, depth: usize) -> Option<T> {
         return fields.iter().map(|f| f.first_child().and_then(|x| const_literal_shape(&x, depth + 1))).collect::<Option<Vec<_>>>().map(T::Tuple);
     }
     let mut out = Vec::new();
+    let mut pos = 0;
     for f in &fields {
-        let key = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).filter(|_| f.kind() == FIELD_NAMED)?;
+        let key = const_key(f, &mut pos)?;
         let ty = const_literal_shape(&f.children().last()?, depth + 1)?;
-        out.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty: readonly(ty), optional: false });
+        out.push(crate::luacats::TableField { key, ty: readonly(ty), optional: false });
     }
     Some(T::Table(out))
+}
+
+/// A field's key in an `as const` shape: its name, or `[n]` for the n-th
+/// positional value (`{ 'a', x = 1 }` is `{ [1]: 'a', x: 1 }`).
+fn const_key(f: &SyntaxNode, pos: &mut i64) -> Option<Key> {
+    match f.kind() {
+        FIELD_POS => {
+            *pos += 1;
+            Some(Key::Index(T::Int(*pos)))
+        }
+        FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| Key::Name(t.text().to_string())),
+        _ => None,
+    }
+}
+
+/// A literal as `as const` keeps it: `-1` too, a fractional number as `number`.
+fn const_literal(v: &SyntaxNode) -> Option<T> {
+    if v.kind() == UNARY_EXPR && v.first_token().is_some_and(|t| t.kind() == MINUS) {
+        return match const_literal(&v.first_child()?)? {
+            T::Int(i) => i.checked_neg().map(T::Int),
+            t if is(&t, "number") => Some(t),
+            _ => None,
+        };
+    }
+    literal_type(v).or_else(|| (v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number")))
 }
 
 /// `v as const`, `v --[[@as const]]`.
@@ -1688,7 +1714,7 @@ impl<'a> FileTypes<'a> {
     /// included: (the class, the missing names).
     pub(crate) fn missing_fields(&self, table: &SyntaxNode) -> Option<(String, Vec<String>)> {
         let inf = &self.inf;
-        if inf.exhausted.get() {
+        if inf.exhausted.get() || inf.nui_reply_value(table) {
             return None;
         }
         let want = non_nil(inf.expected_type(table)?);
@@ -1758,9 +1784,9 @@ impl<'a> FileTypes<'a> {
             for k in 0..params.len() {
                 match args.get(k) {
                     // `f(g())`: the rest may be anything.
-                    Some(a) if k + 1 == args.len() && matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) => open[k] = true,
+                    Some(a) if k + 1 == args.len() && crate::util::multi_value(a) => open[k] = true,
                     Some(a) => seen[k].push(widen_deep(&inf.expr_type(a))),
-                    None if args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) => open[k] = true,
+                    None if args.last().is_some_and(crate::util::multi_value) => open[k] = true,
                     None => short[k] = true,
                 }
             }
@@ -2069,7 +2095,8 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
-            if n.children_with_tokens().any(|c| c.kind() == QUESTION) {
+            // A NUI handler's `data`: `fivem/nui-callback-field`.
+            if n.children_with_tokens().any(|c| c.kind() == QUESTION) || inf.nui_handler_param(&object) == Some(0) {
                 continue;
             }
             if !inf.next_item(&mut out, &mut item, n.text_range()) {
@@ -3280,7 +3307,7 @@ impl<'a> FileTypes<'a> {
             }
             convs.push(conv);
         }
-        let open = args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let open = args.last().is_some_and(crate::util::multi_value);
         if args.len() < convs.len() && !open {
             let n = convs.len();
             out.push((call.text_range(), format!("The format takes {n} value{}, {} given: Lua raises an error.", if n == 1 { "" } else { "s" }, args.len())));
@@ -3372,7 +3399,7 @@ impl<'a> FileTypes<'a> {
         if !inf.ts_strict.get() || e.parent().is_some_and(|p| p.kind() == VAR_LIST) {
             return None;
         }
-        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR && inf.nui_handler_param(o) != Some(0))?;
         let (key, range) = match crate::lint::field_name(e) {
             Some(f) => (f.text().to_string(), f.text_range()),
             None => {
@@ -3787,7 +3814,7 @@ impl<'a> FileTypes<'a> {
         if fractional_literal(e) && float_misfits(want) && !inf.number_to_integer.get() {
             return Some(("number".to_string(), crate::luacats::view(want)));
         }
-        if inf.cast(&got, want, 0) != Some(false) {
+        if inf.can_cast(&got, want) != Some(false) {
             return None;
         }
         Some((crate::luacats::view(&got), crate::luacats::view(want)))
@@ -3818,7 +3845,7 @@ impl<'a> FileTypes<'a> {
             {
                 // A declared `number` may be fractional: it does not fit `integer`.
                 let float = is(got, "number") && float_misfits(&want) && !inf.number_to_integer.get();
-                if (float || inf.cast(got, &want, 0) == Some(false)) && !inf.exhausted.get() {
+                if (float || inf.can_cast(got, &want) == Some(false)) && !inf.exhausted.get() {
                     let (got, want) = (crate::luacats::view(got), crate::luacats::view(&want));
                     out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
                 }
@@ -4151,6 +4178,9 @@ impl<'a> FileTypes<'a> {
     /// `{ x: T, [1]: U }`): (where, its type, the declared one). `{ v }` is
     /// `[1] = v`; the values checked are those of `assign_mismatches`.
     pub(crate) fn field_mismatches(&self, table: &SyntaxNode) -> Vec<(TextRange, String, String)> {
+        if self.inf.nui_reply_value(table) {
+            return Vec::new();
+        }
         match self.inf.expected_type(table) {
             Some(outer) => self.field_mismatches_against(table, &outer),
             None => Vec::new(),
@@ -4169,6 +4199,11 @@ impl<'a> FileTypes<'a> {
         let tok = e.first_token().filter(|_| e.kind() == NAME_EXPR)?;
         let Target::Decl(d) = inf.ref_at(tok.text_range())?.target else { return None };
         if inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))) {
+            return None;
+        }
+        // `---@cast data T` types it too.
+        let cast = |t: &SyntaxToken| t.kind() == COMMENT && t.text().trim_start_matches('-').trim_start().strip_prefix("@cast").and_then(|r| r.split_whitespace().next()) == Some(tok.text());
+        if inf.text.contains("@cast") && inf.root.descendants_with_tokens().filter_map(|x| x.into_token()).any(|t| cast(&t)) {
             return None;
         }
         let mut refs = inf.names.refs.iter().filter(|r| r.target == Target::Decl(d));
@@ -4263,7 +4298,7 @@ impl<'a> FileTypes<'a> {
     /// Whether a declared type surely does not fit another: (both shown).
     pub(crate) fn type_mismatch(&self, got: &T, want: &T) -> Option<(String, String)> {
         let inf = &self.inf;
-        if has_unknown(got) || has_unknown(want) || mentions_any(want) || inf.cast(got, want, 0) != Some(false) || inf.exhausted.get() {
+        if has_unknown(got) || has_unknown(want) || mentions_any(want) || inf.can_cast(got, want) != Some(false) || inf.exhausted.get() {
             return None;
         }
         Some((crate::luacats::view(got), crate::luacats::view(want)))
@@ -4285,7 +4320,11 @@ impl<'a> FileTypes<'a> {
         let got = inf.expr_type(arg);
         let taken = body.and_then(|b| inf.doc_stat_of(&b)).is_some_and(|st| {
             stat_tags(inf.text, &st).into_iter().any(|t| match t {
-                Tag::Overload(T::Fun(f)) => f.params.get(i).is_some_and(|p| p.ty.as_ref().is_none_or(|w| inf.cast(&got, w, 0) != Some(false))),
+                // A `:` call passes the object as the overload's `self`.
+                Tag::Overload(T::Fun(f)) => {
+                    let skip = usize::from(call.kind() != CALL_EXPR && f.params.first().is_some_and(|p| p.name == "self"));
+                    f.params.get(i + skip).is_some_and(|p| p.ty.as_ref().is_none_or(|w| inf.can_cast(&got, w) != Some(false)))
+                }
                 _ => false,
             })
         });
@@ -4299,6 +4338,9 @@ impl<'a> FileTypes<'a> {
         }
         let call = arg.parent()?.parent()?;
         let mut callee = call.first_child()?;
+        if inf.nui_handler_param(&callee) == Some(1) {
+            return None;
+        }
         // `pcall(f, a)`: `a` against `f`'s parameters (not `f` itself).
         if let Some((f, _, shift)) = pcall_target(inf.text, &call).filter(|_| matches!(inf.builtin(&callee).as_ref(), "pcall" | "xpcall")) {
             let at = arg.parent()?.children().position(|c| c == *arg)?;
@@ -4413,7 +4455,7 @@ impl<'a> FileTypes<'a> {
             let mismatch = !inf.exhausted.get() && self.callback_mismatch(&wf, &gf);
             return mismatch.then(|| (crate::luacats::view(&T::Fun(Box::new(gf))), crate::luacats::view(&non_nil(want))));
         }
-        if inf.exhausted.get() || inf.cast(&got, &want, 0) != Some(false) {
+        if inf.exhausted.get() || inf.can_cast(&got, &want) != Some(false) {
             return None;
         }
         Some((crate::luacats::view(&shown), crate::luacats::view(&want)))
@@ -4502,7 +4544,8 @@ impl<'a> FileTypes<'a> {
                 None => break,
             }
         }
-        want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && inf.cast(&g.ty, &w.ty, 0) == Some(false))
+        // A `void` return takes any (TypeScript: the value is ignored).
+        want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && !is(&w.ty, "void") && inf.cast(&g.ty, &w.ty, 0) == Some(false))
     }
 
     /// A function whose own types (`: T`, `---@param`, `---@return`) do not
@@ -4581,7 +4624,7 @@ impl<'a> FileTypes<'a> {
         let got = inf.expr_type(arg);
         let first = wants.first()?.clone();
         for w in &wants {
-            if has_unknown(w) || mentions_any(w) || inf.cast(&got, w, 0) != Some(false) {
+            if has_unknown(w) || mentions_any(w) || inf.can_cast(&got, w) != Some(false) {
                 return None;
             }
         }
@@ -5408,7 +5451,7 @@ impl<'a> Infer<'a> {
             // values also nil (LuaLS: `unknown|nil`).
             let own: Vec<SyntaxNode> = body.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(&body)).collect();
             let is_open = |r: &SyntaxNode| {
-                r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().last()).is_some_and(|v| matches!(v.kind(), VARARG_EXPR | CALL_EXPR | METHOD_CALL_EXPR))
+                r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().last()).is_some_and(|v| crate::util::multi_value(&v))
             };
             if !own.iter().any(is_open) {
                 return None;
@@ -6547,7 +6590,14 @@ impl<'a> Infer<'a> {
     /// level (its doc type, else its value's), else a global. None when unknown.
     fn value_type_by_name(&self, x: &str) -> Option<T> {
         let block = self.root.children().find(|c| c.kind() == BLOCK)?;
-        for stat in block.children().filter(|s| s.kind() == LOCAL_STAT) {
+        for stat in block.children().filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT)) {
+            // `local function f()`: its signature.
+            if stat.kind() == LOCAL_FUNCTION_STAT {
+                if stat.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == x) {
+                    return self.body_fun(&stat.children().find(|c| c.kind() == FUNC_BODY)?);
+                }
+                continue;
+            }
             let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
             let Some(i) = names.iter().position(|n| self.text[n.text_range()].split_whitespace().next() == Some(x)) else { continue };
             if let Some(t) = stat_tags(self.text, &stat).into_iter().find_map(|t| match t {
@@ -6555,11 +6605,16 @@ impl<'a> Infer<'a> {
                 Tag::Class { name: c, .. } if i == 0 => Some(name(&c)),
                 _ => None,
             }) && !is(&t, "const")
+                && !matches!(&t, T::Generic(n, a) if n == crate::luacats::OP_TYPEOF && a.first().is_some_and(|p| matches!(p, T::Name(p) if p.split('.').next() == Some(x))))
             {
                 return Some(t);
             }
             let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
             return self.value_shape(&value, 0);
+        }
+        // `function F()` of this file: its signature.
+        if let Some(body) = self.file_functions().get(x) {
+            return self.body_fun(body);
         }
         // A global this file writes: its value; another file's: its type there.
         let write = self.names.refs.iter().find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x);
@@ -6570,23 +6625,41 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// A function's signature as a `fun(...)` type, from its docs or inline
+    /// types (None for a generic one).
+    fn body_fun(&self, body: &SyntaxNode) -> Option<T> {
+        let info = self.body_info(body);
+        if !info.generics.is_empty() {
+            return None;
+        }
+        let names = body.children().find(|c| c.kind() == PARAM_LIST).map(|l| l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).map(|t| t.text().to_string()).collect()).unwrap_or_else(Vec::new);
+        let params = names
+            .into_iter()
+            .zip(info.params)
+            .map(|(n, ty)| crate::luacats::FunParam { optional: matches!(ty, Some(T::Optional(_))), name: n, ty })
+            .collect();
+        let rets = info.rets.into_iter().map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect();
+        Some(T::Fun(Box::new(FunType { params, rets, is_async: false })))
+    }
+
     /// `v as const`: a table constructor as a shape of `readonly` fields that
     /// keep their literal types (`{ kind = 'car' }` is `{ readonly kind: 'car' }`),
     /// a list as a tuple; any other value as the engine types it.
     fn const_shape(&self, v: &SyntaxNode, depth: usize) -> T {
         let v = unwrap_value(v.clone());
         if v.kind() != TABLE_EXPR || depth > 8 {
-            return literal_type(&v).unwrap_or_else(|| self.expr_type_inner(&v));
+            return const_literal(&v).unwrap_or_else(|| self.expr_type_inner(&v));
         }
         let fields: Vec<SyntaxNode> = v.children().collect();
         if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS) {
             return T::Tuple(fields.iter().filter_map(|f| f.first_child()).map(|x| self.const_shape(&x, depth + 1)).collect());
         }
         let mut out = Vec::new();
-        for f in fields.iter().filter(|f| f.kind() == FIELD_NAMED) {
-            let Some(key) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let mut pos = 0;
+        for f in &fields {
+            let Some(key) = const_key(f, &mut pos) else { continue };
             let Some(value) = f.children().last() else { continue };
-            out.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty: readonly(self.const_shape(&value, depth + 1)), optional: false });
+            out.push(crate::luacats::TableField { key, ty: readonly(self.const_shape(&value, depth + 1)), optional: false });
         }
         T::Table(out)
     }
@@ -6598,6 +6671,11 @@ impl<'a> Infer<'a> {
         // `as const` keeps its literals.
         if v.kind() == CAST_EXPR || cast_after(v).is_some() {
             return Some(self.expr_type(v)).filter(|t| !has_unknown(t));
+        }
+        if v.kind() == FUNCTION_EXPR
+            && let Some(t) = v.children().find(|c| c.kind() == FUNC_BODY).and_then(|b| self.body_fun(&b))
+        {
+            return Some(t);
         }
         if v.kind() != TABLE_EXPR || depth > 8 {
             let t = self.expr_type(v);
@@ -7888,6 +7966,15 @@ impl<'a> Infer<'a> {
     /// Whether a value of type `c` fits where `p` is declared, in LuaLS's order
     /// (`vm.isSubType`, default settings): `None` when it cannot be told here
     /// (a type declared in another file, a generic, an alias, `fun` shapes).
+    /// LuaLS `vm.canCastType`, what the type mismatch rules ask: `cast`, and
+    /// a declaration that is only `nil` takes any value.
+    fn can_cast(&self, c: &T, p: &T) -> Option<bool> {
+        if members_of(p).iter().all(|m| is(m, "nil")) {
+            return Some(true);
+        }
+        self.cast(c, p, 0)
+    }
+
     fn cast(&self, c: &T, p: &T, depth: usize) -> Option<bool> {
         if depth > 8 {
             return None;
@@ -8159,7 +8246,18 @@ impl<'a> Infer<'a> {
         match t {
             T::Name(n) => self.aliases.get(n).cloned().unwrap_or_else(|| t.clone()),
             T::Optional(inner) => self.expand(inner),
-            T::Generic(n, args) if self.is_type_op(n) => self.type_op(n, args, 0).map(|r| self.expand(&r)).unwrap_or_else(|| t.clone()),
+            // What the operator stands for, expanded under the same depth
+            // guard (`---@type typeof x` above `local x` names itself).
+            T::Generic(n, args) if self.is_type_op(n) => {
+                let d = self.depth.get();
+                if d >= MAX_DEPTH {
+                    return t.clone();
+                }
+                self.depth.set(d + 1);
+                let found = self.type_op(n, args, 0).map(|r| self.expand(&r));
+                self.depth.set(d);
+                found.unwrap_or_else(|| t.clone())
+            }
             _ => t.clone(),
         }
     }
@@ -8917,6 +9015,53 @@ impl<'a> Infer<'a> {
         self.decl_events.get(&crate::consts::fixed_string(&self.root, self.names, self.text, &name)?)
     }
 
+    /// The parameter of a `RegisterNUICallback` handler the page types that
+    /// `e` names (0 `data`, 1 `cb`): `fivem/nui-callback-field` and
+    /// `fivem/nui-callback-reply` report its uses there, naming the request.
+    pub(crate) fn nui_handler_param(&self, e: &SyntaxNode) -> Option<usize> {
+        if self.decl_nui.is_empty() || e.kind() != NAME_EXPR {
+            return None;
+        }
+        let Target::Decl(d) = self.ref_at(e.first_token()?.text_range())?.target else { return None };
+        let decl = &self.names.decls[d];
+        if decl.kind != DeclKind::Param {
+            return None;
+        }
+        let param = crate::util::token_at(&self.root, decl.range.start())?.parent()?;
+        let list = param.parent().filter(|l| l.kind() == PARAM_LIST)?;
+        let func = list.parent()?.parent().filter(|f| f.kind() == FUNCTION_EXPR)?;
+        let args = func.parent().filter(|a| a.kind() == ARG_LIST)?;
+        if args.children().position(|c| c == func) != Some(1) {
+            return None;
+        }
+        self.declared_nui_callback(&args.parent()?)?;
+        // The rules read a parameter the handler never sets.
+        if self.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access != Access::Read) {
+            return None;
+        }
+        list.children().filter(|p| p.kind() == PARAM).position(|p| p == param)
+    }
+
+    /// A table constructor given to a typed `cb(...)` of a NUI handler, or
+    /// inside one (`nui_handler_param`).
+    fn nui_reply_value(&self, table: &SyntaxNode) -> bool {
+        if self.decl_nui.is_empty() {
+            return false;
+        }
+        let mut v = table.clone();
+        while let Some(f) = v.parent().filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_POS | FIELD_INDEXED))
+            && let Some(t) = f.parent().filter(|t| t.kind() == TABLE_EXPR)
+        {
+            v = t;
+        }
+        v.parent()
+            .filter(|a| a.kind() == ARG_LIST && a.children().next().as_ref() == Some(&v))
+            .and_then(|a| a.parent())
+            .filter(|c| c.kind() == CALL_EXPR)
+            .and_then(|c| c.first_child())
+            .is_some_and(|callee| self.nui_handler_param(&callee) == Some(1))
+    }
+
     /// The signature the resource's NUI page gives a `RegisterNUICallback`
     /// handler, by the callback's name.
     pub(crate) fn declared_nui_callback(&self, call: &SyntaxNode) -> Option<&FunType> {
@@ -9063,13 +9208,14 @@ impl<'a> Infer<'a> {
     /// The type of the value the last write of the global `g` before `e` in
     /// its flow gives it, when that write has no `---@type`, `---@class` or
     /// cast of its own (`G = {}`, `G = require 'x'`): a statement before `e`
-    /// in its block or a block around it, inside a `do` / `repeat` body, or in
-    /// the branches of an `if` that go on to `e` (a branch that returns or
-    /// raises does not; a branch that leaves it, or no `else`, adds what came
-    /// before the `if`). Inside a function the flow goes on where the function
-    /// is written (a handler sees `G = {}` above it). A write in an earlier
-    /// loop is passed over, and `G = nil` gives back the declared type, as
-    /// LuaLS does.
+    /// in its block or a block around it, inside a `do` / `repeat` / `for`
+    /// body, or in the branches of an `if` that go on to `e` (a branch that
+    /// returns or raises does not; a branch that leaves it, or no `else`, adds
+    /// what came before the `if`). Inside a function the flow goes on where
+    /// the function is written (a handler sees `G = {}` above it). A write in
+    /// an earlier `while` loop is passed over, and `G = nil` gives back the
+    /// declared type, as LuaLS does. The statements are found from the writes,
+    /// so a read costs what the writes before it do, not the file's length.
     fn flow_value(&self, e: &SyntaxNode, g: &str) -> Option<T> {
         let writes = self.global_writes.get_or_init(|| {
             let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
@@ -9087,7 +9233,16 @@ impl<'a> Infer<'a> {
         for n in e.ancestors().skip(1) {
             let flow = match n.kind() {
                 BLOCK => {
-                    let stats: Vec<SyntaxNode> = n.children().take_while(|c| c != &inner && !c.text_range().contains_range(inner.text_range())).collect();
+                    // The statements before `inner` that hold a write of `g`.
+                    let lo = writes.partition_point(|w| w.start() < n.text_range().start());
+                    let hi = writes.partition_point(|w| w.start() < inner.text_range().start());
+                    let mut stats: Vec<SyntaxNode> = Vec::new();
+                    for w in &writes[lo..hi] {
+                        let Some(s) = crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent_ancestors().find(|a| a.parent().as_ref() == Some(&n))) else { continue };
+                        if s != inner && stats.last() != Some(&s) {
+                            stats.push(s);
+                        }
+                    }
                     self.stats_flow(&stats, g, writes)
                 }
                 // `repeat G = {} until G.x`: the body runs before its condition.
@@ -9127,7 +9282,8 @@ impl<'a> Infer<'a> {
                     Some(n) if n.text() == g => Flow::Typed,
                     _ => Flow::None,
                 },
-                DO_STAT | REPEAT_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
+                // A `for` body counts as run (LuaLS); a `while` one does not.
+                DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
                     Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
                     None => Flow::None,
                 },
@@ -9463,7 +9619,7 @@ impl<'a> Infer<'a> {
             }
             let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
             // `return g()` / `return ...` as the last value: the count is open.
-            if values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) && values.len() <= i.max(j) {
+            if values.last().is_some_and(crate::util::multi_value) && values.len() <= i.max(j) {
                 return None;
             }
             let at = |k: usize| values.get(k);
@@ -10571,7 +10727,7 @@ impl<'a> Infer<'a> {
             }
         }
         // A call or `...` last gives any number of values.
-        let open = args.last().is_some_and(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let open = args.last().is_some_and(crate::util::multi_value);
         let n = args.len();
         let mut found = Vec::new();
         for sig in sigs {
@@ -11195,7 +11351,7 @@ impl<'a> Infer<'a> {
     fn function_body(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             FUNCTION_EXPR => e.children().find(|c| c.kind() == FUNC_BODY),
-            PAREN_EXPR => self.function_body(&e.first_child()?),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.function_body(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 match self.ref_at(tok.text_range())?.target {

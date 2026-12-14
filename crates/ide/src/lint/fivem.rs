@@ -650,7 +650,7 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
         return;
     }
     let first = |f: &SyntaxNode| f.first_child().map(|v| v.kind());
-    if items.first().is_some_and(|f| first(f) == Some(TABLE_EXPR)) || items.last().is_some_and(|f| matches!(first(f), Some(CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR))) {
+    if items.first().is_some_and(|f| first(f) == Some(TABLE_EXPR)) || items.last().and_then(|f| f.first_child()).is_some_and(|v| crate::util::multi_value(&v)) {
         return;
     }
     // A prepared statement counts every `?`; the others a `?` not before

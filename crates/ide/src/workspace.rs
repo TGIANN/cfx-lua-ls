@@ -158,7 +158,7 @@ struct Resource {
 
 /// The NUI page project of a resource's manifest, read by the page libraries
 /// the plugins describe.
-fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage], configs: &[PathBuf]) -> Option<nui::NuiIndex> {
+fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage], configs: &[nui::PageConfig]) -> Option<nui::NuiIndex> {
     if pages.is_empty() {
         return None;
     }
@@ -415,8 +415,8 @@ pub struct Workspace {
     folders: Vec<PathBuf>,
     /// The page projects' build configs (`vite.config.ts`) the scan found: a
     /// page kept outside its resource names the resource's `ui_page` folder
-    /// as its build output.
-    page_configs: Vec<PathBuf>,
+    /// as its build output (read once).
+    page_configs: Vec<nui::PageConfig>,
     /// LuaLS's `Lua.workspace.library`: read for definitions only.
     library: Vec<PathBuf>,
     resources: Vec<Resource>,
@@ -746,7 +746,7 @@ impl Workspace {
         for f in folders {
             walk(f, &mut manifests, &mut lua, &mut sql, &mut pages);
         }
-        ws.page_configs = pages;
+        ws.page_configs = pages.par_iter().filter_map(|p| nui::read_page_config(p)).collect();
         ws.add(manifests, lua, sql);
         ws.add_library(library);
         ws
@@ -2265,13 +2265,6 @@ pub fn lint_file(
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
-        // A NUI callback's `cb` is typed by the page: its own rule names the
-        // request and the reply it waits for, where `param-type-mismatch`
-        // says less.
-        let replies: Vec<crate::TextRange> = lints.iter().filter(|l| l.code == "fivem/nui-callback-reply").map(|l| l.range).collect();
-        if !replies.is_empty() {
-            lints.retain(|l| !(matches!(l.code, "param-type-mismatch" | "missing-fields") && replies.contains(&l.range)));
-        }
     }
     // One `flow-budget` notice a file: the first place.
     let mut told = false;
@@ -3475,10 +3468,12 @@ Fields.number('z')
         // `State` at that point: `G = {}` earlier in the same flow makes it a
         // `table` (LuaLS), a write later or in another function does not; an
         // earlier `if` does when each branch that goes on sets it; `G = nil`
-        // gives back `State`; a handler sees the flow where it is written.
+        // gives back `State`; a handler sees the flow where it is written; a
+        // `for` body counts as run, a `while` one does not. `G = G or {}`
+        // (b1) is reported: LuaLS 3.19.2 gives no stable answer there.
         let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua', 'n.lua', 'o.lua' }\n");
         write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n");
         let files = [
             ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
@@ -3494,6 +3489,8 @@ Fields.number('z')
             ("l.lua", "Typed = {}\nif X then Typed = require 'x' end\nTyped.l1 = 1\nlocal function f()\n    if X then Typed = {} end\n    Typed.l2 = 1\nend\n"),
             // An alias of the class types its reads too.
             ("m.lua", "---@type string\nlocal m1 = Ali.count\nprint(m1)\n"),
+            ("n.lua", "for _ = 1, 3 do Typed = {} end\nTyped.n1 = 1\n"),
+            ("o.lua", "while X do Typed = {} end\nTyped.o1 = 1\n"),
         ];
         for (f, t) in files {
             write(&root, &format!("app/{f}"), t);
@@ -3507,7 +3504,7 @@ Fields.number('z')
             found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field" || l.code == "assign-type-mismatch").map(|l| text[l.range].to_string()));
         }
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1", "k2", "m1"]);
+        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1", "k2", "m1", "o1"]);
     }
 
     #[test]
@@ -3536,13 +3533,15 @@ Fields.number('z')
         let root = std::env::temp_dir().join(format!("cfx-ws-metaconst-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'\n");
-        write(&root, "app/a.tlua", "Kinds = { car = 'car', n = 1 } as const\nLoose = { at = os.time() } as const\n");
+        write(&root, "app/a.tlua", "Kinds = { car = 'car', n = 1 } as const\nLoose = { at = os.time() } as const\nMixed = { 'a', n = -1, f = 1.5 } as const\n");
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let files = crate::tlua_meta::meta_files(&ws, &root.join("app"));
         let text = files.first().map(|f| f.text.as_str()).unwrap_or_default();
         assert!(text.contains("---@type { readonly car: 'car', readonly n: 1 }\nKinds = nil"), "{text}");
         // A value that is not a literal: set, with no type (never `const`).
-        assert!(!text.contains("const") && text.contains("Kinds = nil\n\nLoose = nil"), "{text}");
+        assert!(!text.contains("const") && text.contains("Mixed = nil\n\nLoose = nil"), "{text}");
+        // A negative number is a literal; a positional value is `[n]`.
+        assert!(text.contains("---@type { readonly [1]: 'a', readonly n: -1, readonly f: number }\nMixed = nil"), "{text}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

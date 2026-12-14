@@ -49,7 +49,7 @@ pub(super) fn names(l: &mut Linter) {
             continue;
         }
         // `typeof x` in a type reads it (a top-level local).
-        if decl.kind == DeclKind::Local && typeof_names.get_or_insert_with(|| if l.text.contains("typeof") { crate::types::typeof_heads(&l.root) } else { Vec::new() }).contains(&decl.name) && top_level(l, decl) {
+        if matches!(decl.kind, DeclKind::Local | DeclKind::LocalFunction) && typeof_names.get_or_insert_with(|| if l.text.contains("typeof") { crate::types::typeof_heads(&l.root) } else { Vec::new() }).contains(&decl.name) && top_level(l, decl) {
             continue;
         }
         // `.tlua` `export local x` / `export function f`: the importers use it.
@@ -356,8 +356,7 @@ fn balance(l: &mut Linter, stat: &SyntaxNode) {
         return;
     }
     if values.len() < vars.len() {
-        let last = values.last().unwrap().kind();
-        if matches!(last, CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) {
+        if values.last().is_some_and(crate::util::multi_value) {
             return;
         }
         for var in &vars[values.len()..] {
@@ -484,7 +483,7 @@ fn count_down(l: &mut Linter, stat: &SyntaxNode) {
 /// A local of the file's top level.
 fn top_level(l: &Linter, decl: &crate::names::Decl) -> bool {
     crate::util::token_at(&l.root, decl.range.start())
-        .and_then(|t| t.parent_ancestors().find(|a| a.kind() == cfx_lua_syntax::SyntaxKind::LOCAL_STAT))
+        .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), cfx_lua_syntax::SyntaxKind::LOCAL_STAT | cfx_lua_syntax::SyntaxKind::LOCAL_FUNCTION_STAT)))
         .and_then(|s| s.parent())
         .and_then(|b| b.parent())
         .is_some_and(|f| f.kind() == cfx_lua_syntax::SyntaxKind::SOURCE_FILE)

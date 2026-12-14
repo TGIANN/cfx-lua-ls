@@ -532,6 +532,13 @@ pub(super) fn unused_functions(l: &mut Linter) {
     }
     // `.tlua` `export function f`: its importers call it.
     let mut roots: Vec<bool> = funcs.iter().map(|f| l.tlua && crate::names::exported(&root, &n.decls[f.2])).collect();
+    // `typeof f` in a type reads it.
+    if l.text.contains("typeof") {
+        let heads = crate::types::typeof_heads(&root);
+        for (i, f) in funcs.iter().enumerate() {
+            roots[i] |= heads.contains(&n.decls[f.2].name);
+        }
+    }
     let mut links: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
     for r in &n.refs {
         let Target::Decl(d) = r.target else { continue };

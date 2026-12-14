@@ -257,7 +257,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never requests."),
     (
         "fivem/nui-callback-field",
-        "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that none of the NUI page's requests for `'x'` sends (each sends an object literal or names its data type).",
+        "A field of a `RegisterNUICallback('x', function(data, cb))` handler's `data` that the NUI page does not send for `'x'` (its requests each send an object literal or name their data type, or its `NuiCallbacks['x']` gives the data).",
     ),
     (
         "fivem/event-argument-field",
@@ -265,7 +265,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/nui-callback-reply",
-        "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page's requests for `'x'` wait for (`request<Reply>('x')`, all the same).",
+        "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page waits for (its requests' `request<Reply>('x')`, all the same, or `NuiCallbacks['x']['reply']`).",
     ),
     ("fivem/manifest-missing-file", "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource."),
     (

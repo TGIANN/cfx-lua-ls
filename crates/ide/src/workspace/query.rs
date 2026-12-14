@@ -243,6 +243,14 @@ fn sent_kind(v: &cfx_lua_syntax::SyntaxNode) -> Option<&'static str> {
     }
 }
 
+/// The engines a file's sent-value checks share: a plain one, and one with
+/// the classes each set of wanted types names.
+#[derive(Default)]
+pub(crate) struct SendTypes<'t> {
+    plain: std::cell::OnceCell<crate::types::FileTypes<'t>>,
+    by_wants: std::cell::RefCell<Vec<(Vec<crate::luacats::DocType>, crate::types::FileTypes<'t>)>>,
+}
+
 /// Whether a value of `kind` fits a `---@param` type: None when the type has
 /// a member that is no basic type (a class, an alias, `any`).
 fn doc_accepts(t: &crate::luacats::DocType, kind: &str) -> Option<bool> {
@@ -2376,7 +2384,7 @@ impl Workspace {
         }
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
         // The file's types, for a name sent with an event: built on first use.
-        let event_types = std::cell::OnceCell::new();
+        let event_types = SendTypes::default();
         let declared = std::cell::OnceCell::new();
         // Functions called here that send the NUI page a message, by callee text.
         let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
@@ -2814,12 +2822,6 @@ impl Workspace {
                 l.fix = Some(crate::lint::Fix { title: format!("Change to {s}"), edits: vec![(*r, s.clone())] });
             }
         }
-        // A NUI callback's `data` is typed by the page: its own rule names the
-        // request and what it sends, where `undefined-field` says less.
-        let nui: Vec<crate::TextRange> = out.iter().filter(|l| l.code == "fivem/nui-callback-field").map(|l| l.range).collect();
-        if !nui.is_empty() {
-            out.retain(|l| !(l.code == "undefined-field" && nui.contains(&l.range)));
-        }
         out
     }
 
@@ -3117,7 +3119,7 @@ impl Workspace {
         let Some((max, min)) = known else { return out };
         let shift = usize::from(method_call && !export_call);
         let count = ranges.len() + shift;
-        let open = parens && values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let open = parens && values.last().is_some_and(crate::util::multi_value);
         // `exports.res:Close(...)`: what it forwards may be nothing.
         if count > max && !(export_call && open && count - 1 <= max) {
             let msg = format!("This function expects a maximum of {max} argument(s) but instead it is receiving {count}.");
@@ -3540,7 +3542,7 @@ impl Workspace {
         names: &'t crate::Names,
         call: &cfx_lua_syntax::SyntaxNode,
         overlay: &api::FileApi,
-        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        types: &SendTypes<'t>,
         declared: &std::cell::OnceCell<api::Declared>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
@@ -3705,7 +3707,7 @@ impl Workspace {
         }
         let (max, min) = found?;
         let sent = &values[skip..];
-        let open = sent.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+        let open = sent.last().is_some_and(crate::util::multi_value);
         let fewest_sent = sent.len() - usize::from(open);
         // Trailing `nil` / `{}` placeholders carry nothing a handler could miss
         // (`TriggerClientEvent('x:refresh', src, {})` to a handler without
@@ -3757,7 +3759,7 @@ impl Workspace {
         call: &cfx_lua_syntax::SyntaxNode,
         text: &'t str,
         names: &'t crate::Names,
-        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        types: &SendTypes<'t>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
     ) -> Option<(crate::TextRange, String)> {
@@ -3766,7 +3768,7 @@ impl Workspace {
         let ctor = if v.kind() == TABLE_EXPR {
             Some(v.clone())
         } else {
-            types.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_constructor(v)
+            types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_constructor(v)
         };
         if let Some(table) = ctor.filter(|_| wants.iter().all(|w| doc_accepts(w, "table") != Some(false))) {
             if self.info(path).globals_unknown {
@@ -3799,7 +3801,7 @@ impl Workspace {
         }
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
-            None => match types.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_kinds(v) {
+            None => match types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_kinds(v) {
                 Some((kinds, shown)) if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => (kinds, format!("`{shown}`")),
                 // Any other value (a call, an operator, a name the kinds do
                 // not settle): what the type engine finds it surely is, as
@@ -3808,9 +3810,16 @@ impl Workspace {
                     if self.info(path).globals_unknown {
                         return None;
                     }
-                    let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-                    let ext = self.visible_classes(path, text, &named, &[], &[]);
-                    let engine = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+                    // One engine a file for each set of wanted types.
+                    let key: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
+                    if !types.by_wants.borrow().iter().any(|(k, _)| *k == key) {
+                        let named: Vec<(String, crate::luacats::DocType)> = key.iter().map(|w| (String::new(), w.clone())).collect();
+                        let ext = self.visible_classes(path, text, &named, &[], &[]);
+                        let engine = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+                        types.by_wants.borrow_mut().push((key.clone(), engine));
+                    }
+                    let engines = types.by_wants.borrow();
+                    let engine = &engines.iter().find(|(k, _)| *k == key)?.1;
                     let found: Vec<(String, String)> = wants.iter().map(|w| engine.doc_value_mismatch(v, w, false)).collect::<Option<_>>()?;
                     return Some((v.text_range(), format!(", but `{}` is sent.", found[0].0)));
                 }
@@ -4051,7 +4060,7 @@ impl Workspace {
         text: &'t str,
         names: &'t crate::Names,
         call: &cfx_lua_syntax::SyntaxNode,
-        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        types: &SendTypes<'t>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
     ) -> Vec<(&'static str, crate::TextRange, String)> {
@@ -4065,7 +4074,7 @@ impl Workspace {
             if !matches!(text[callee.text_range()].trim(), "RegisterNUICallback" | "RegisterNuiCallback") || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range())) {
                 return None;
             }
-            let index = self.resources[cx.res?].nui.as_ref().filter(|i| i.calls_known)?;
+            let index = self.resources[cx.res?].nui.as_ref()?;
             let args: Vec<_> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
             let name = crate::util::unquote(text[args.first().filter(|a| a.kind() == LITERAL_EXPR)?.text_range()].trim())?.to_string();
             let func = args.get(1).filter(|f| f.kind() == FUNCTION_EXPR)?.clone();
@@ -4073,7 +4082,12 @@ impl Workspace {
         })() else {
             return out;
         };
-        let Some(requests) = index.requests.get(&name) else { return out };
+        // The handler's types as the engine reads them (`nui_callbacks`):
+        // this rule reports their uses in the handler, the engine does not
+        // (`Infer::nui_handler_param`).
+        let Some((_, sig)) = self.nui_callbacks(path).into_iter().find(|(n, _)| *n == name) else { return out };
+        let contract = index.contract_callbacks.contains_key(&name).then(|| format!("{}['{name}']", page.callback_types.as_deref().unwrap_or_default()));
+        let requests = index.requests.get(&name).map_or(&[][..], |r| r.as_slice());
         let params: Vec<cfx_lua_syntax::SyntaxToken> = func
             .descendants()
             .find(|c| c.kind() == PARAM_LIST)
@@ -4092,20 +4106,16 @@ impl Workspace {
             Some(refs.iter().map(|r| r.range).collect())
         };
         let request = &page.request;
+        let said = contract.clone().unwrap_or_else(|| format!("{request}('{name}')"));
         // The data's fields.
-        let sent: Option<Vec<String>> = requests
-            .iter()
-            .map(|r| match (&r.sent, &r.data) {
-                (Some(crate::luacats::DocType::Table(fields)), _) => {
-                    fields.iter().map(|f| match &f.key { crate::luacats::Key::Name(n) => Some(n.clone()), _ => None }).collect::<Option<Vec<_>>>()
-                }
-                (Some(_), _) => None,
-                (None, super::nui::Payload::Fields(f)) => Some(f.iter().map(|(k, _)| k.clone()).collect()),
-                (None, super::nui::Payload::None) => Some(Vec::new()),
-                (None, super::nui::Payload::Unknown) => None,
-            })
-            .collect::<Option<Vec<Vec<String>>>>()
-            .map(|v| v.concat());
+        fn field_names(t: &crate::luacats::DocType) -> Option<Vec<String>> {
+            match t {
+                crate::luacats::DocType::Table(fields) => fields.iter().map(|f| match &f.key { crate::luacats::Key::Name(n) => Some(n.clone()), _ => None }).collect(),
+                crate::luacats::DocType::Union(ts) => ts.iter().map(field_names).collect::<Option<Vec<_>>>().map(|v| v.concat()),
+                _ => None,
+            }
+        }
+        let sent = sig.params.first().and_then(|p| p.ty.as_ref()).and_then(field_names);
         if let (Some(mut sent), Some(uses)) = (sent, decl_of(0).and_then(reads)) {
             let root = func.ancestors().last();
             let field_of = |r: &crate::TextRange| {
@@ -4122,18 +4132,21 @@ impl Workspace {
             for (key, _) in fields.iter().filter(|(k, a)| !a && !sent.iter().any(|s| s == k.text())) {
                 let near = near_field(key.text(), &sent).map(|n| format!(" Did you mean `{n}`?")).unwrap_or_default();
                 let what = if sent.is_empty() { "no data".to_string() } else { sent.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ") };
-                out.push(("fivem/nui-callback-field", key.text_range(), format!("The NUI page's `{request}('{name}')` sends {what}: no `{}` here.{near}", key.text())));
+                out.push(("fivem/nui-callback-field", key.text_range(), format!("The NUI page's `{said}` sends {what}: no `{}` here.{near}", key.text())));
             }
         }
-        // The reply.
-        // The requests that use the reply, each naming its type, all the same.
-        let used: Vec<&super::nui::Request> = requests.iter().filter(|r| r.used).collect();
-        let replies: Vec<(&String, &crate::luacats::DocType)> =
-            used.iter().filter_map(|r| Some((r.generics.get(usize::from(page.reply?))?, r.reply.as_ref()?))).collect();
-        if replies.is_empty() || replies.len() != used.len() || replies.iter().any(|(_, t)| *t != replies[0].1) {
-            return out;
-        }
-        let (shown, want) = replies[0];
+        // The reply the engine gives `cb` (the requests' type, all the same).
+        let want = match sig.params.get(1).and_then(|p| p.ty.as_ref()) {
+            Some(crate::luacats::DocType::Fun(cb)) => cb.params.first().and_then(|p| p.ty.clone()),
+            _ => None,
+        };
+        let Some(want) = want.filter(|t| !matches!(t, crate::luacats::DocType::Name(n) if n == "any")) else { return out };
+        // `cb`'s parameter is `reply?` (as the engine types it): a value that
+        // may be nil is checked by the rest.
+        let taken = crate::luacats::DocType::Optional(Box::new(want.clone()));
+        let want = &want;
+        let shown = requests.iter().filter(|r| r.used).find_map(|r| r.generics.get(usize::from(page.reply?)).cloned()).filter(|_| contract.is_none()).unwrap_or_else(|| crate::luacats::view(want));
+        let head = contract.clone().unwrap_or_else(|| format!("{request}<{shown}>('{name}')"));
         let Some(uses) = decl_of(1).and_then(reads) else { return out };
         let root = func.ancestors().last();
         for r in uses {
@@ -4148,8 +4161,8 @@ impl Workspace {
                 continue;
             };
             let Some(v) = cb.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next()) else { continue };
-            if let Some((range, tail)) = self.sent_against(&v, &[want], &cb, text, names, types, config, path) {
-                out.push(("fivem/nui-callback-reply", range, format!("The NUI page's `{request}<{shown}>('{name}')` waits for `{shown}` here{tail}")));
+            if let Some((range, tail)) = self.sent_against(&v, &[&taken], &cb, text, names, types, config, path) {
+                out.push(("fivem/nui-callback-reply", range, format!("The NUI page's `{head}` waits for `{shown}` here{tail}")));
             }
         }
         out
@@ -4191,7 +4204,7 @@ impl Workspace {
         names: &'t crate::Names,
         call: &cfx_lua_syntax::SyntaxNode,
         senders: &mut HashMap<String, Vec<(String, u8)>>,
-        types: &std::cell::OnceCell<crate::types::FileTypes<'t>>,
+        types: &SendTypes<'t>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
     ) -> Option<(&'static str, crate::TextRange, String)> {
@@ -5088,7 +5101,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "fivem/nui-message-type payload", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
+        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "fivem/nui-message-type payload", "assign-type-mismatch c", "fivem/nui-callback-reply 'no'"]);
     }
 
     #[test]
@@ -5208,8 +5221,8 @@ end)
         let n = crate::names(&p, text);
         let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
             .into_iter()
-            // `cb` is typed by the page too: `param-type-mismatch` on a
-            // reply this rule reports is left out.
+            // `cb` is typed by the page too: the engine leaves its calls to
+            // this rule (no `param-type-mismatch` beside it).
             .filter(|l| l.code.starts_with("fivem/nui-callback-") || l.code == "param-type-mismatch")
             .map(|l| format!("{} {} | {}", l.code, &text[l.range], l.message))
             .collect();
@@ -5225,6 +5238,58 @@ end)
             "{found:#?}"
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_contract_edges() {
+        let root = std::env::temp_dir().join(format!("cfx-nui-edges-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for app in ["app", "open"] {
+            write(&root, &format!("{app}/fxmanifest.lua"), "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+            write(&root, &format!("{app}/web/package.json"), "{}");
+            write(&root, &format!("{app}/web/src/App.tsx"), "import { fetchNui, useNuiEvent } from 'fivem-nui-react';\nuseNuiEvent('open', () => {});\nfetchNui('toggle', { enabled: 0 < count, parts: 'a,b'.split(','), n: 3 });\n");
+        }
+        // `void` asks nothing; a quoted name is read whole.
+        write(&root, "app/web/src/types.ts", "export interface NuiCallbacks {\n  close: { data: void; reply: void };\n  load: { data: { id: number }; reply: { ok: boolean; items: string[] } };\n}\nexport interface NuiMessages {\n  'hud:update': { hp: number };\n  open: { id: number };\n  quiet: void;\n}\n");
+        // An index signature lets other messages through (a page with hooks
+        // of its own: the contract alone lists the messages).
+        write(&root, "open/web/src/App.tsx", "import type { NuiMessages } from './types';\nexport function onMsg<K extends keyof NuiMessages>(name: K, fn: (d: NuiMessages[K]) => void) {\n  window.addEventListener('message', (e) => { if (e.data.action === name) fn(e.data.data); });\n}\n");
+        write(&root, "open/web/src/types.ts", "export interface NuiMessages {\n  open: { id: number };\n  [action: string]: unknown;\n}\n");
+        let text = "RegisterNUICallback('close', function(_, cb)
+    cb('ok')
+end)
+RegisterNUICallback('load', function(data, cb)
+    print(data.id)
+    cb({ ok = 'x', items = {} })
+    ---@diagnostic disable-next-line: fivem/nui-callback-reply
+    cb(false)
+    cb(1)
+end)
+RegisterNUICallback('toggle', function(data, cb)
+    if data.enabled == true then print(data.parts[1]) end
+    print(data.n + 1)
+end)
+SendNUIMessage({ action = 'hud:update', data = { hp = 1 } })
+SendNUIMessage({ action = 'quiet', data = {} })
+";
+        write(&root, "app/c.lua", text);
+        let other = "SendNUIMessage({ action = 'anything', data = 1 })\n";
+        write(&root, "open/c.lua", other);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |app: &str, text: &str| -> Vec<String> {
+            let path = root.join(app).join("c.lua");
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.severity <= crate::lint::Severity::Warning)
+                .map(|l| format!("{} {}", l.code, &text[l.range]))
+                .collect()
+        };
+        // One report a use, by the rule that names the request.
+        assert_eq!(found("app", text), ["fivem/nui-callback-reply ok", "fivem/nui-callback-reply 1"]);
+        assert!(found("open", other).is_empty(), "{:?}", found("open", other));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

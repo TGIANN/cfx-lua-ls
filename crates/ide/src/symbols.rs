@@ -520,7 +520,7 @@ fn value_at(exprs: &[SyntaxNode], i: usize) -> Option<SyntaxNode> {
     exprs
         .get(i)
         .cloned()
-        .or_else(|| exprs.last().filter(|e| matches!(e.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)).cloned())
+        .or_else(|| exprs.last().filter(|e| crate::util::multi_value(e)).cloned())
 }
 
 /// `[index] = value`: the expression before `=` and the one after.

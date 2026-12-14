@@ -106,33 +106,43 @@ pub(crate) fn is_page_config(name: &str) -> bool {
     ["ts", "js", "mts", "mjs", "cts", "cjs"].iter().any(|e| n == format!("vite.config.{e}"))
 }
 
+/// A page project's build config, read once: its folder and the folders
+/// its relative path strings name (`outDir: '../../res/ui/build'`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PageConfig {
+    project: PathBuf,
+    targets: Vec<PathBuf>,
+}
+
+pub(crate) fn read_page_config(cfg: &Path) -> Option<PageConfig> {
+    let project = cfg.parent()?.to_path_buf();
+    let text = strip_comments(&std::fs::read_to_string(cfg).ok()?);
+    let b = text.as_bytes();
+    let mut targets = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !matches!(b[i], b'\'' | b'"' | b'`') {
+            i += 1;
+            continue;
+        }
+        let end = skip_string(b, i);
+        let literal = text.get(i + 1..end.saturating_sub(1)).unwrap_or("");
+        if literal.starts_with("./") || literal.starts_with("../") {
+            targets.push(lexical(&project.join(literal)));
+        }
+        i = end;
+    }
+    Some(PageConfig { project, targets })
+}
+
 /// The project folder of a page kept outside its resource: the one whose
-/// build config names the `ui_page` folder as a relative path (`outDir:
-/// '../../res/ui/build'`).
-pub(crate) fn built_page_root(resource: &Path, ui_page: &str, configs: &[PathBuf]) -> Option<PathBuf> {
+/// build config names the `ui_page` folder as a relative path.
+pub(crate) fn built_page_root(resource: &Path, ui_page: &str, configs: &[PageConfig]) -> Option<PathBuf> {
     if ui_page.contains("://") {
         return None;
     }
     let target = lexical(resource.join(ui_page).parent()?);
-    configs.iter().find_map(|cfg| {
-        let project = cfg.parent()?;
-        let text = strip_comments(&std::fs::read_to_string(cfg).ok()?);
-        let b = text.as_bytes();
-        let mut i = 0;
-        while i < b.len() {
-            if !matches!(b[i], b'\'' | b'"' | b'`') {
-                i += 1;
-                continue;
-            }
-            let end = skip_string(b, i);
-            let literal = text.get(i + 1..end.saturating_sub(1)).unwrap_or("");
-            if (literal.starts_with("./") || literal.starts_with("../")) && same_path(&lexical(&project.join(literal)), &target) {
-                return Some(project.to_path_buf());
-            }
-            i = end;
-        }
-        None
-    })
+    configs.iter().find(|c| c.targets.iter().any(|t| same_path(t, &target))).map(|c| c.project.clone())
 }
 
 /// A path with `.` and `..` resolved by its text.
@@ -186,7 +196,7 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
     // declares: it says every message and callback, whatever hooks call them.
     let decls = declarations(texts.iter().map(|(_, t)| t.as_str()));
     for p in pages {
-        let (callbacks, messages) = contract(&decls, p);
+        let (callbacks, messages, open) = contract(&decls, p);
         if callbacks.is_empty() && messages.is_empty() {
             continue;
         }
@@ -197,7 +207,8 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         for (name, t) in &messages {
             out.handlers.insert(name.clone(), Some((format!("{iface}['{name}']"), t.clone())));
         }
-        if !messages.is_empty() {
+        // `[action: string]: T` lets any other message through.
+        if !messages.is_empty() && !open {
             out.handlers_known = true;
             out.payload_known = true;
         }
@@ -208,24 +219,34 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
     out
 }
 
+/// The callbacks (data, reply), the messages, and whether the message
+/// interface takes names it does not list (`contract`).
+type Contract = (HashMap<String, (DocType, DocType)>, HashMap<String, DocType>, bool);
+
 /// The page's callback and message interfaces (see `NuiIndex`), by the names
 /// `page` gives them. Data a callback does not take (`void`, `undefined`) is
-/// the empty object the page sends.
-fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> (HashMap<String, (DocType, DocType)>, HashMap<String, DocType>) {
-    let members = |name: Option<&String>| -> Vec<(String, DocType)> {
+/// the empty object the page sends; a reply or message of those types, like
+/// `any` and `unknown`, asks for nothing (`lua_type`). The last value: the
+/// message interface also takes keys it does not name.
+fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
+    let members = |name: Option<&String>| -> (Vec<(String, DocType)>, bool) {
         let Some(name) = name.filter(|n| matches!(decls.get(n.as_str()), Some(Decl::Interface(..)))) else {
-            return Vec::new();
+            return (Vec::new(), false);
         };
         match convert(name, decls, &mut Vec::new()) {
-            DocType::Table(fields) => fields.into_iter().filter_map(|f| match f.key {
-                Key::Name(n) => Some((n, f.ty)),
-                _ => None,
-            }).collect(),
-            _ => Vec::new(),
+            DocType::Table(fields) => {
+                let open = fields.iter().any(|f| !matches!(f.key, Key::Name(_)));
+                let named = fields.into_iter().filter_map(|f| match f.key {
+                    Key::Name(n) => Some((n, f.ty)),
+                    _ => None,
+                });
+                (named.collect(), open)
+            }
+            _ => (Vec::new(), false),
         }
     };
     let mut callbacks = HashMap::new();
-    for (name, t) in members(page.callback_types.as_ref()) {
+    for (name, t) in members(page.callback_types.as_ref()).0 {
         let DocType::Table(parts) = t else { continue };
         let part = |keys: &[String]| parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone());
         let data = match part(&page.callback_data) {
@@ -233,9 +254,10 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> (HashMap<String, (
             Some(t) => t,
             None => any(),
         };
-        callbacks.insert(name, (data, part(&page.callback_reply).unwrap_or_else(any)));
+        callbacks.insert(name, (data, part(&page.callback_reply).filter(|t| !vague(t)).unwrap_or_else(any)));
     }
-    (callbacks, members(page.message_types.as_ref()).into_iter().collect())
+    let (messages, open) = members(page.message_types.as_ref());
+    (callbacks, messages.into_iter().map(|(n, t)| (n, if vague(&t) { any() } else { t })).collect(), open)
 }
 
 fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bool) -> NuiIndex {
@@ -504,16 +526,24 @@ fn payload(text: &str, after: usize) -> Payload {
         if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$') || key.as_bytes()[0].is_ascii_digit() {
             return Payload::Unknown;
         }
-        let ty = value.and_then(|v| match v.as_bytes().first()? {
-            b'\'' | b'"' | b'`' => Some("string"),
-            b'0'..=b'9' => Some("number"),
-            b'-' if v.as_bytes().get(1).is_some_and(u8::is_ascii_digit) => Some("number"),
-            _ if v == "true" || v == "false" => Some("boolean"),
-            _ => None,
-        });
-        fields.push((key.to_string(), ty));
+        fields.push((key.to_string(), value.and_then(literal_type)));
     }
     Payload::Fields(fields)
+}
+
+/// The type of a value that is one literal and nothing more (`'a'`, `-1.5`,
+/// `true`); `'a'.length` or `0 < n` are not typed.
+fn literal_type(v: &str) -> Option<&'static str> {
+    let b = v.as_bytes();
+    match b.first()? {
+        q @ (b'\'' | b'"') => (b.len() > 1 && b[b.len() - 1] == *q && skip_string(b, 0) == b.len()).then_some("string"),
+        b'`' => (b.len() > 1 && b[b.len() - 1] == b'`' && skip_template(b, 0) == b.len()).then_some("string"),
+        _ if v == "true" || v == "false" => Some("boolean"),
+        _ => {
+            let n = v.strip_prefix('-').unwrap_or(v).as_bytes();
+            (n.first().is_some_and(u8::is_ascii_digit) && n.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_'))).then_some("number")
+        }
+    }
 }
 
 /// The entries of an object literal's body, at its top-level commas: in a
@@ -596,7 +626,13 @@ pub(super) fn declarations<'a>(texts: impl IntoIterator<Item = &'a str>) -> Hash
 /// `any` / `unknown` / `void`).
 pub(super) fn lua_type(ts: &str, decls: &HashMap<String, Decl>) -> Option<DocType> {
     let t = convert(ts, decls, &mut Vec::new());
-    (!matches!(&t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))).then_some(t)
+    (!vague(&t)).then_some(t)
+}
+
+/// A page type that asks nothing of the Lua side: `any`, `unknown`, and
+/// `void` / `undefined` (read as `nil`).
+fn vague(t: &DocType) -> bool {
+    matches!(t, DocType::Name(n) if matches!(n.as_str(), "any" | "unknown" | "nil"))
 }
 
 /// `interface Name extends A, B { ... }` / `type Name = ...` after the
@@ -815,7 +851,11 @@ fn object(body: &str, parents: &[String], decls: &HashMap<String, Decl>, seen: &
             fields.push(TableField { key: Key::Index(key), ty: convert(value, decls, seen), optional: true });
             continue;
         }
-        let name_len = m.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '"' || c == '\'')).unwrap_or(m.len());
+        // `'hud:update': T`: a quoted name is read to its closing quote.
+        let name_len = match m.as_bytes().first() {
+            Some(b'"' | b'\'') => skip_string(m.as_bytes(), 0),
+            _ => m.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(m.len()),
+        };
         let name = m[..name_len].trim_matches(['"', '\'']).to_string();
         let rest = m[name_len..].trim_start();
         let (optional, rest) = match rest.strip_prefix('?') {

@@ -166,7 +166,7 @@ impl Fields<'_> {
         let values: Vec<SyntaxNode> = st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         match values.get(i) {
             Some(v) => v.kind() == TABLE_EXPR,
-            None => !values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)),
+            None => !values.last().is_some_and(crate::util::multi_value),
         }
     }
 

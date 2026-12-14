@@ -69,6 +69,17 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
     None
 }
 
+/// A value that passes on every value it gives (`f()`, `...`), also through
+/// the `.tlua` forms the build erases (`f()!`, `f() satisfies T`, `f() as T`);
+/// parentheses keep one value.
+pub(crate) fn multi_value(e: &SyntaxNode) -> bool {
+    match e.kind() {
+        CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR => true,
+        NON_NULL_EXPR | SATISFIES_EXPR | CAST_EXPR => e.first_child().is_some_and(|i| multi_value(&i)),
+        _ => false,
+    }
+}
+
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
 /// (`local function` with no body). Walks the green tree: no red nodes are allocated.

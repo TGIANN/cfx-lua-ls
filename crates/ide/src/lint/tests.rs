@@ -2949,3 +2949,55 @@ fn tlua_type_operators_match_doc_types() {
     assert_eq!(at("assign-type-mismatch"), 7, "{f:?}");
     assert_eq!(at("undefined-doc-name"), 0, "{f:?}");
 }
+
+#[test]
+fn typeof_cycles_end() {
+    // A doc `typeof` of the local it types, and two locals naming each other.
+    let f = codes("---@type typeof x\nlocal x = {}\nprint(x.y)\n---@type typeof b\nlocal a = {}\n---@type typeof a\nlocal b = {}\nprint(a.z, b.z)\n");
+    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
+    let tlua = "---@tlua nostrict\n---@type typeof Cfg\nlocal Cfg = { a = 1 }\nlocal y: typeof Cfg = { a = 2 }\nprint(Cfg, y)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn erased_wrappers_pass_every_value() {
+    // `f()!`, `f() satisfies T`: the build writes `f()`, every value goes on.
+    let tlua = "---@tlua nostrict\nlocal function f(): string?, integer\n    return 'a', 1\nend\nlocal a, b = f()!\nlocal function h(x: string, y: integer) print(x, y) end\nh(f()!)\nlocal function r(): string, integer\n    return f()!\nend\nprint(a, b, r)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    for code in ["unbalanced-assignments", "missing-parameter", "missing-return-value"] {
+        assert!(codes_of(&f, code).is_empty(), "{code}: {f:?}");
+    }
+}
+
+#[test]
+fn void_function_types_take_any_return() {
+    // TypeScript: a `void` function type takes a function returning a value;
+    // a function declared `void` itself may not return one.
+    let f = codes("---@param cb fun(): void\nlocal function run(cb) cb() end\n---@return boolean\nlocal function rb() return true end\nrun(rb)\n---@type fun(a: integer): void\nlocal f2 = function(a) return a end\n---@return void\nlocal function own() return 1 end\nprint(f2, own)\n");
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+    assert_eq!(only(&f, "return-type-mismatch"), ["1"], "{f:?}");
+}
+
+#[test]
+fn typeof_a_function_is_its_signature() {
+    let tlua = "---@tlua nostrict\nlocal function rt(): integer return 1 end\nlocal rt2 = function(): integer return 1 end\nfunction Grt(): integer return 1 end\nlocal a: ReturnType<typeof rt> = 'x'\nlocal b: ReturnType<typeof rt2> = 'x'\nlocal c: ReturnType<typeof Grt> = 'x'\nlocal d: ReturnType<typeof rt> = 2\nprint(a, b, c, d)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
+    // Read only by `typeof`: used.
+    let lua = codes("---@return integer\nlocal function rt() return 1 end\n---@type ReturnType<typeof rt>\nlocal a = 2\nprint(a)\n");
+    assert!(only(&lua, "unused-local").is_empty() && only(&lua, "unused-function").is_empty(), "{lua:?}");
+    // A plain comment is not a type: its `typeof` reads nothing.
+    let plain = codes("-- port of: typeof data === 'object'\nlocal data = 1\n");
+    assert_eq!(only(&plain, "unused-local"), ["data"], "{plain:?}");
+}
+
+#[test]
+fn nil_declarations_and_method_overloads() {
+    // LuaLS `canCastType`: a declaration that is only `nil` takes any value.
+    let f = codes("---@param x nil\nlocal function f(x) print(x) end\nf('a')\n");
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+    // A `:` call passes the object as an overload's `self`.
+    let m = codes("local M = {}\n---@overload fun(self: table, a: string): string\n---@param a integer\n---@return integer\nfunction M:get(a) return a end\nprint(M:get('x'), M:get(true))\n");
+    assert_eq!(only(&m, "param-type-mismatch"), ["true"], "{m:?}");
+}

@@ -1627,7 +1627,7 @@ impl Builder<'_> {
                             _ => 3,
                         };
                         let sent = a.get(skip..).unwrap_or_default();
-                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
                         let args = sent
                             .iter()
                             .map(|v| match v {
@@ -1689,7 +1689,7 @@ impl Builder<'_> {
                 };
             }
             let sent = skip.map(|s| a.get(s..).unwrap_or_default()).unwrap_or_default();
-            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR));
+            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
             let args = sent
                 .iter()
                 .map(|v| match v {
