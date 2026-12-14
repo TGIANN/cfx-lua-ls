@@ -516,7 +516,7 @@ impl Default for Context<'_> {
         static NO_COLUMN: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static NO_METHOD: fn(&str, &str) -> Option<Vec<crate::luacats::FunType>> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
-        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new() };
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new(), nui_callbacks: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,

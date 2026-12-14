@@ -251,6 +251,9 @@ struct Infer<'a> {
     /// `.tlua` `declare event` / `declare state` of the workspace
     /// (`with_declared`).
     decl_events: HashMap<String, FunType>,
+    /// `RegisterNUICallback('x', fn)`: the signature the resource's NUI page
+    /// gives `fn` (`Declared::nui_callbacks`).
+    decl_nui: HashMap<String, FunType>,
     decl_states: HashMap<(String, String), T>,
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
@@ -823,6 +826,7 @@ impl<'a> FileTypes<'a> {
     /// reaches the engine as a call signature, `with_calls`).
     pub(crate) fn with_declared(mut self, d: &crate::api::Declared) -> FileTypes<'a> {
         self.inf.decl_events.extend(d.events.iter().map(|(n, f, _)| (n.clone(), f.clone())));
+        self.inf.decl_nui.extend(d.nui_callbacks.iter().cloned());
         self.inf.decl_states.extend(d.states.iter().map(|(b, k, t)| ((b.clone(), k.clone()), t.clone())));
         self
     }
@@ -4143,9 +4147,12 @@ impl<'a> FileTypes<'a> {
             }
             _ => false,
         };
+        // A value a doc types as one function (`---@param cb fun(x: T)`,
+        // `---@type fun(x: T)`): its parameters (LuaLS).
+        let typed_fun = call.kind() == CALL_EXPR && !pcalled && matches!(non_nil(inf.expr_type(&callee)), T::Fun(_));
         // A documented function of another file counts as the file's own, and
         // a state bag's `:set` of a declared key.
-        if !local && inf.ext_funs(&call).is_none() && inf.declared_state_set(&call).is_none() && inf.declared_send(&call).is_none() {
+        if !local && !typed_fun && inf.ext_funs(&call).is_none() && inf.declared_state_set(&call).is_none() && inf.declared_send(&call).is_none() {
             return self.class_call_mismatch(&call, &callee, arg);
         }
         let library = !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee);
@@ -4972,7 +4979,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
@@ -6846,6 +6853,14 @@ impl<'a> Infer<'a> {
         {
             return Some(T::Fun(Box::new(f.clone())));
         }
+        // `RegisterNUICallback('buy', function(data, cb) end)`: what the NUI
+        // page sends and waits for.
+        if i == 1
+            && e.kind() == FUNCTION_EXPR
+            && let Some(f) = self.declared_nui_callback(&call)
+        {
+            return Some(T::Fun(Box::new(f.clone())));
+        }
         // `Player(src).state:set('job', v, true)` with `declare state player.job: T`.
         if i == 1
             && let Some(t) = self.declared_state_set(&call)
@@ -8384,6 +8399,22 @@ impl<'a> Infer<'a> {
         self.decl_events.get(&crate::consts::fixed_string(&self.root, self.names, self.text, &name)?)
     }
 
+    /// The signature the resource's NUI page gives a `RegisterNUICallback`
+    /// handler, by the callback's name.
+    pub(crate) fn declared_nui_callback(&self, call: &SyntaxNode) -> Option<&FunType> {
+        if self.decl_nui.is_empty() || call.kind() != CALL_EXPR {
+            return None;
+        }
+        let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
+        if !matches!(&self.text[callee.text_range()], "RegisterNUICallback" | "RegisterNuiCallback")
+            || matches!(self.ref_at(callee.first_token()?.text_range()).map(|r| r.target), Some(Target::Decl(_)))
+        {
+            return None;
+        }
+        let name = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
+        self.decl_nui.get(&crate::consts::fixed_string(&self.root, self.names, self.text, &name)?)
+    }
+
     /// A `TriggerServerEvent` / `TriggerClientEvent` of a `declare event`
     /// (`TriggerServerEvent('shop:buy', item, 2)`): the declaration, and the
     /// count of arguments before the values (the name, the target).
@@ -9717,6 +9748,15 @@ impl<'a> Infer<'a> {
             if let Some(sp) = info.self_param.take() {
                 info.params.insert(0, sp);
             }
+            // `---@type fun(x: integer)` above `local f = function(x) end`:
+            // the declared parameters, where the function's own say nothing
+            // (LuaLS).
+            if info.params.iter().all(Option::is_none)
+                && f.kind() == NAME_EXPR
+                && let Some(declared) = fun_info(&non_nil(self.expr_type(f))).filter(|d| d.params.iter().any(Option::is_some))
+            {
+                return Some(declared);
+            }
             return Some(info);
         }
         let ft = self.expr_type(f);
@@ -10933,7 +10973,7 @@ fn agreed(mut ts: impl Iterator<Item = Option<T>>) -> Option<T> {
 
 fn fun_info(t: &T) -> Option<Callee> {
     match t {
-        T::Fun(f) => Some(Callee { params: f.params.iter().map(|p| p.ty.clone()).collect(), rets: fun_rets(f), generics: Vec::new(), self_param: None }),
+        T::Fun(f) => Some(Callee { params: f.params.iter().map(fun_param_type).collect(), rets: fun_rets(f), generics: Vec::new(), self_param: None }),
         T::Optional(inner) => fun_info(inner),
         _ => None,
     }

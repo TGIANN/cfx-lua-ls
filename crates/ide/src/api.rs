@@ -191,6 +191,10 @@ pub struct Declared {
     /// What is declared twice with different types, as `tlua::declare_key`
     /// names it (`event shop:buy`): left out of the lists above.
     pub conflicts: Vec<String>,
+    /// The NUI callbacks the resource's page requests, as the handler's
+    /// signature (`function(data: D, cb: fun(reply: R))`): set for a client
+    /// file from the page's types, not from a `declare`.
+    pub nui_callbacks: Vec<(String, crate::luacats::FunType)>,
 }
 
 impl Declared {

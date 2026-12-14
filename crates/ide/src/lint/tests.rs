@@ -2824,3 +2824,14 @@ fn parent_fields_overloads_and_list_generics_are_checked() {
     assert_eq!(only(&f, "assign-type-mismatch"), ["p1", "p2", "g1"]);
     assert_eq!(only(&f, "param-type-mismatch"), ["true"]);
 }
+
+#[test]
+fn calls_through_a_typed_function_value_are_checked() {
+    // LuaLS: a parameter typed `fun(...)` and a local `---@type fun(...)` with
+    // an untyped function value check their arguments; an optional parameter
+    // shows as such.
+    let f = codes(
+        "---@param cb fun(reply?: boolean)\nlocal function run(cb)\n    cb('no')\n    cb(true)\nend\n---@type fun(x: integer)\nlocal g = function(x) print(x) end\ng('s')\ng(1)\nprint(run)\n",
+    );
+    assert_eq!(only(&f, "param-type-mismatch"), ["'no'", "'s'"]);
+}

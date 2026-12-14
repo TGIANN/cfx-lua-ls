@@ -2814,6 +2814,12 @@ impl Workspace {
                 l.fix = Some(crate::lint::Fix { title: format!("Change to {s}"), edits: vec![(*r, s.clone())] });
             }
         }
+        // A NUI callback's `data` is typed by the page: its own rule names the
+        // request and what it sends, where `undefined-field` says less.
+        let nui: Vec<crate::TextRange> = out.iter().filter(|l| l.code == "fivem/nui-callback-field").map(|l| l.range).collect();
+        if !nui.is_empty() {
+            out.retain(|l| !(l.code == "undefined-field" && nui.contains(&l.range)));
+        }
         out
     }
 
@@ -5015,6 +5021,106 @@ SendNui('data2', { id = 1 })
         let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
         assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_page_contract_types_both_sides() {
+        // The page declares `NuiCallbacks` and `NuiMessages` and calls them
+        // through hooks of its own: the contract types the callbacks and lists
+        // the messages.
+        let root = std::env::temp_dir().join(format!("cfx-nui-contract-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/types/nui.ts",
+            "export type Ack = 'ok';\nexport interface NuiMessages {\n  open: { id: number; label: string };\n  close: void;\n}\nexport interface NuiCallbacks {\n  buy: { data: { count: number }; reply: boolean };\n  quit: { data: void; reply: Ack };\n}\n",
+        );
+        write(
+            &root,
+            "app/web/src/lib/nui.ts",
+            "import type { NuiCallbacks, NuiMessages } from '../types/nui';\nexport async function fetchNui<K extends keyof NuiCallbacks>(name: K, data?: NuiCallbacks[K]['data']): Promise<NuiCallbacks[K]['reply']> {\n  return (await fetch(`https://x/${name}`, { method: 'POST', body: JSON.stringify(data) })).json();\n}\n",
+        );
+        let text = "SendNUIMessage({ action = 'opne' })\nSendNUIMessage({ action = 'close' })\nRegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c = data.count\n    print(c)\n    cb('no')\n    cb(true)\nend)\nRegisterNUICallback('quit', function(_, cb)\n    cb('ok')\nend)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch") || l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
+    }
+
+    #[test]
+    fn nui_page_kept_outside_its_resource() {
+        // The page project lives elsewhere and builds into the resource's
+        // `ui_page` folder: its build config names that folder.
+        let root = std::env::temp_dir().join(format!("cfx-nui-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "res/app/fxmanifest.lua", "ui_page 'ui/build/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "src/app-ui/package.json", "{}");
+        write(&root, "src/app-ui/vite.config.ts", "export default { build: { outDir: \"../../res/app/ui/build\" } };\n");
+        write(&root, "src/app-ui/src/App.tsx", "import { fetchNui } from 'fivem-nui-react';\nfetchNui<boolean, { count: number }>('buy', data);\n");
+        let text = "RegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c1 = data.count\n    print(c1)\nend)\n";
+        write(&root, "res/app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("res/app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| text[l.range].to_string())
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["c1"]);
+    }
+
+    #[test]
+    fn nui_callback_parameters_take_the_page_types() {
+        // `RegisterNUICallback('x', function(data, cb))`: `data` is what the
+        // page's requests for `x` send, `cb` takes the reply they wait for,
+        // and the page's own rule is the only finding on a misspelt field.
+        let root = std::env::temp_dir().join(format!("cfx-nui-cbtypes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/App.tsx",
+            "import { fetchNui } from 'fivem-nui-react';\ninterface Buy { item: string; count: number }\nconst ok = await fetchNui<boolean, Buy>('buy', data);\nfetchNui('move', { a: 1 });\n",
+        );
+        let text = "RegisterNUICallback('buy', function(data, cb)
+    ---@type string
+    local c1 = data.count
+    ---@type number
+    local c2 = data.count
+    print(c1, c2, data.cuont)
+end)
+RegisterNUICallback('move', function(data, cb)
+    ---@type string
+    local m1 = data.a
+    print(m1)
+end)
+";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "undefined-field" | "fivem/nui-callback-field"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["assign-type-mismatch c1", "fivem/nui-callback-field cuont", "assign-type-mismatch m1"]);
     }
 
     #[test]

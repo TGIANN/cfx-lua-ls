@@ -33,6 +33,12 @@ pub(crate) struct NuiIndex {
     pub calls_known: bool,
     /// The handlers get the message's data key (the type written is its type).
     pub payload_known: bool,
+    /// The page's own contract, read from its types whatever library it uses:
+    /// `interface NuiCallbacks { name: { data: D; reply: R } }` (`req` /
+    /// `res` too) gives each callback's data and reply.
+    pub contract_callbacks: HashMap<String, (DocType, DocType)>,
+    /// `interface NuiMessages { action: T }`: the data each message carries.
+    pub contract_messages: HashMap<String, DocType>,
 }
 
 /// One call of the page's request function.
@@ -94,6 +100,53 @@ pub(crate) fn page_root(resource: &Path, ui_page: &str) -> Option<PathBuf> {
     None
 }
 
+/// A page project's build config, by its file name (`vite.config.ts`).
+pub(crate) fn is_page_config(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    ["ts", "js", "mts", "mjs", "cts", "cjs"].iter().any(|e| n == format!("vite.config.{e}"))
+}
+
+/// The project folder of a page kept outside its resource: the one whose
+/// build config names the `ui_page` folder as a relative path (`outDir:
+/// '../../res/ui/build'`).
+pub(crate) fn built_page_root(resource: &Path, ui_page: &str, configs: &[PathBuf]) -> Option<PathBuf> {
+    if ui_page.contains("://") {
+        return None;
+    }
+    let target = lexical(resource.join(ui_page).parent()?);
+    configs.iter().find_map(|cfg| {
+        let project = cfg.parent()?;
+        let text = std::fs::read_to_string(cfg).ok()?;
+        let mut names = text.split(['"', '\'', '`']).skip(1).step_by(2).filter(|s| s.starts_with("./") || s.starts_with("../"));
+        names.any(|s| same_path(&lexical(&project.join(s)), &target)).then(|| project.to_path_buf())
+    })
+}
+
+/// A path with `.` and `..` resolved by its text.
+fn lexical(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Two paths equal, case left out on Windows and a trailing separator ignored.
+fn same_path(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| {
+        let s = p.to_string_lossy().replace('\\', "/");
+        let s = s.trim_end_matches('/').to_string();
+        if cfg!(windows) { s.to_lowercase() } else { s }
+    };
+    norm(a) == norm(b)
+}
+
 /// Reads the page under `root` by the first library of `pages` its sources
 /// use (two in one page: neither is trusted).
 pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
@@ -106,7 +159,7 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         .filter_map(|f| super::read_capped(&f, 4 << 20).map(|b| (f, String::from_utf8_lossy(&b).into_owned())))
         .collect();
     let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, p, unread)).filter(|i| !i.handlers.is_empty() || !i.requests.is_empty()).collect();
-    match found.len() {
+    let mut out = match found.len() {
         0 => NuiIndex { root: root.to_path_buf(), ..Default::default() },
         1 => found.remove(0),
         _ => {
@@ -115,7 +168,61 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
             i.calls_known = false;
             i
         }
+    };
+    // The page's own contract, by the first library that names one the page
+    // declares: it says every message and callback, whatever hooks call them.
+    let decls = declarations(texts.iter().map(|(_, t)| t.as_str()));
+    for p in pages {
+        let (callbacks, messages) = contract(&decls, p);
+        if callbacks.is_empty() && messages.is_empty() {
+            continue;
+        }
+        if out.page.is_none() {
+            out.page = Some(p.clone());
+        }
+        let iface = p.message_types.clone().unwrap_or_default();
+        for (name, t) in &messages {
+            out.handlers.insert(name.clone(), Some((format!("{iface}['{name}']"), t.clone())));
+        }
+        if !messages.is_empty() {
+            out.handlers_known = true;
+            out.payload_known = true;
+        }
+        out.contract_callbacks = callbacks;
+        out.contract_messages = messages;
+        break;
     }
+    out
+}
+
+/// The page's callback and message interfaces (see `NuiIndex`), by the names
+/// `page` gives them. Data a callback does not take (`void`, `undefined`) is
+/// the empty object the page sends.
+fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> (HashMap<String, (DocType, DocType)>, HashMap<String, DocType>) {
+    let members = |name: Option<&String>| -> Vec<(String, DocType)> {
+        let Some(name) = name.filter(|n| matches!(decls.get(n.as_str()), Some(Decl::Interface(..)))) else {
+            return Vec::new();
+        };
+        match convert(name, decls, &mut Vec::new()) {
+            DocType::Table(fields) => fields.into_iter().filter_map(|f| match f.key {
+                Key::Name(n) => Some((n, f.ty)),
+                _ => None,
+            }).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let mut callbacks = HashMap::new();
+    for (name, t) in members(page.callback_types.as_ref()) {
+        let DocType::Table(parts) = t else { continue };
+        let part = |keys: &[String]| parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone());
+        let data = match part(&page.callback_data) {
+            Some(t) if is_nil(&t) => DocType::Table(Vec::new()),
+            Some(t) => t,
+            None => any(),
+        };
+        callbacks.insert(name, (data, part(&page.callback_reply).unwrap_or_else(any)));
+    }
+    (callbacks, members(page.message_types.as_ref()).into_iter().collect())
 }
 
 fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bool) -> NuiIndex {

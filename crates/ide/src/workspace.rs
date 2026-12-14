@@ -158,12 +158,12 @@ struct Resource {
 
 /// The NUI page project of a resource's manifest, read by the page libraries
 /// the plugins describe.
-fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage]) -> Option<nui::NuiIndex> {
+fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage], configs: &[PathBuf]) -> Option<nui::NuiIndex> {
     if pages.is_empty() {
         return None;
     }
     let page = manifest.entries.iter().find(|e| e.kind == crate::manifest::EntryKind::UiPage)?;
-    nui::page_root(root, &page.value).map(|r| nui::index(&r, pages))
+    nui::page_root(root, &page.value).or_else(|| nui::built_page_root(root, &page.value, configs)).map(|r| nui::index(&r, pages))
 }
 
 /// `exports('name', ...)` in a JavaScript file: the literal names, and whether
@@ -413,6 +413,10 @@ struct Foreign {
 #[derive(Debug, Default)]
 pub struct Workspace {
     folders: Vec<PathBuf>,
+    /// The page projects' build configs (`vite.config.ts`) the scan found: a
+    /// page kept outside its resource names the resource's `ui_page` folder
+    /// as its build output.
+    page_configs: Vec<PathBuf>,
     /// LuaLS's `Lua.workspace.library`: read for definitions only.
     library: Vec<PathBuf>,
     resources: Vec<Resource>,
@@ -550,7 +554,7 @@ pub fn skipped_dir(name: &str) -> bool {
     matches!(name, "node_modules" | "stream" | "stream_enhanced") || name.starts_with('.')
 }
 
-fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>) {
+fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -558,7 +562,7 @@ fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &
         let name = name.to_string_lossy();
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
             if !skipped_dir(&name) {
-                walk(&path, manifests, lua, sql);
+                walk(&path, manifests, lua, sql, pages);
             }
         } else if name.eq_ignore_ascii_case("fxmanifest.lua") || name.eq_ignore_ascii_case("__resource.lua") {
             manifests.push(path.clone());
@@ -572,6 +576,9 @@ fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &
         } else if name.to_ascii_lowercase().ends_with(".sql") {
             // Items ESX resources insert.
             sql.push(path);
+        } else if nui::is_page_config(&name) {
+            // A page project that may build into a resource's `ui_page`.
+            pages.push(path);
         }
     }
 }
@@ -735,10 +742,11 @@ impl Workspace {
     /// resource are left out.
     pub fn scan_with(folders: &[PathBuf], library: &[PathBuf]) -> Workspace {
         let mut ws = Workspace { folders: folders.to_vec(), ..Workspace::default() };
-        let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut manifests, mut lua, mut sql, mut pages) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for f in folders {
-            walk(f, &mut manifests, &mut lua, &mut sql);
+            walk(f, &mut manifests, &mut lua, &mut sql, &mut pages);
         }
+        ws.page_configs = pages;
         ws.add(manifests, lua, sql);
         ws.add_library(library);
         ws
@@ -750,7 +758,7 @@ impl Workspace {
         self.library.extend(library.iter().cloned());
         let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
         for f in library {
-            walk(f, &mut manifests, &mut lua, &mut sql);
+            walk(f, &mut manifests, &mut lua, &mut sql, &mut Vec::new());
         }
         let mut roots: Vec<PathBuf> = manifests
             .iter()
@@ -774,6 +782,7 @@ impl Workspace {
         let first_new = self.resources.len();
         // Resources: when two manifests nest, the deepest folder owns a file.
         let pages = self.plugins.data.nui_pages.clone();
+        let configs = self.page_configs.clone();
         let parsed: Vec<(PathBuf, Manifest, ts::TsIndex, Option<nui::NuiIndex>)> = manifests
             .par_iter()
             .filter_map(|m| {
@@ -783,7 +792,7 @@ impl Workspace {
                 let typescript = root.join("tsconfig.json").is_file() || root.join("package.json").is_file();
                 let ts = if typescript { ts::index(&root) } else { ts::TsIndex::default() };
                 let manifest = Manifest::parse(&parse, &text);
-                let nui = nui_of(&root, &manifest, &pages);
+                let nui = nui_of(&root, &manifest, &pages, &configs);
                 Some((root, manifest, ts, nui))
             })
             .collect();
@@ -1248,7 +1257,7 @@ impl Workspace {
             }
             if d.join("fxmanifest.lua").is_file() || d.join("__resource.lua").is_file() {
                 let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
-                walk(d, &mut manifests, &mut lua, &mut sql);
+                walk(d, &mut manifests, &mut lua, &mut sql, &mut Vec::new());
                 self.add(manifests, lua, sql);
                 break;
             }
@@ -1259,7 +1268,13 @@ impl Workspace {
     /// A TypeScript file changed, appeared or was deleted: its resource's
     /// TypeScript index is read again. `true` when the exports or events changed.
     pub fn update_ts(&mut self, path: &Path) -> bool {
-        let Some((id, rel)) = self.resource_of(path) else { return false };
+        // A page kept outside its resource: the resource it builds into.
+        let Some((id, rel)) = self.resource_of(path).or_else(|| {
+            let id = self.resources.iter().position(|r| r.nui.as_ref().is_some_and(|n| !n.root.starts_with(&r.root) && path.starts_with(&n.root)))?;
+            Some((id, String::new()))
+        }) else {
+            return false;
+        };
         // A source of the NUI page (a page whose `package.json` is the
         // resource's own holds the resource's other sources too).
         let mut page_changed = false;
@@ -1315,7 +1330,7 @@ impl Workspace {
                 None => {
                     // A new resource: rescan its folder.
                     let (mut manifests, mut lua, mut sql) = (Vec::new(), Vec::new(), Vec::new());
-                    walk(dir, &mut manifests, &mut lua, &mut sql);
+                    walk(dir, &mut manifests, &mut lua, &mut sql, &mut Vec::new());
                     self.add(manifests, lua, sql);
                 }
             }
@@ -1376,7 +1391,7 @@ impl Workspace {
     fn reread_nui_pages(&mut self) {
         let pages = self.plugins.data.nui_pages.clone();
         for r in &mut self.resources {
-            r.nui = nui_of(&r.root, &r.manifest, &pages);
+            r.nui = nui_of(&r.root, &r.manifest, &pages, &self.page_configs);
         }
     }
 
@@ -1489,6 +1504,74 @@ impl Workspace {
         out
     }
 
+    /// What the resource's NUI page calls back, as the handler's signature:
+    /// `RegisterNUICallback('x', function(data, cb))` takes the data the page's
+    /// requests for `x` send (an object literal's keys, or the data type they
+    /// name; several requests, any of them) and a `cb` taking the reply they
+    /// wait for, when every request that uses it names the same type; the
+    /// page's `interface NuiCallbacks` wins over its requests. What the page
+    /// does not say is `any`. From the requests only when every request of the
+    /// page was read.
+    pub(crate) fn nui_callbacks(&self, path: &Path) -> Vec<(String, crate::luacats::FunType)> {
+        use crate::luacats::{DocType, FunParam, FunRet, FunType, Key, TableField};
+        let Some(index) = self.files.get(&key(path)).and_then(|e| e.resource).and_then(|r| self.resources[r].nui.as_ref()) else {
+            return Vec::new();
+        };
+        let handler = |data: DocType, reply: DocType| {
+            let cb = FunType { params: vec![FunParam { name: "reply".into(), ty: Some(reply), optional: true }], rets: Vec::new(), is_async: false };
+            FunType {
+                params: vec![
+                    FunParam { name: "data".into(), ty: Some(data), optional: false },
+                    FunParam { name: "cb".into(), ty: Some(DocType::Fun(Box::new(cb))), optional: false },
+                ],
+                rets: vec![FunRet { ty: DocType::Name("any".into()), name: None, optional: true }],
+                is_async: false,
+            }
+        };
+        // The page's `NuiCallbacks` first: it says what each request sends.
+        let mut out: Vec<(String, FunType)> = index.contract_callbacks.iter().map(|(n, (d, r))| (n.clone(), handler(d.clone(), r.clone()))).collect();
+        if !index.calls_known {
+            out.sort_by(|a, b| a.0.cmp(&b.0));
+            return out;
+        }
+        let reply_at = index.page.as_ref().and_then(|p| p.reply);
+        let any = || DocType::Name("any".into());
+        out.extend(index
+            .requests
+            .iter()
+            .filter(|(name, _)| !index.contract_callbacks.contains_key(*name))
+            .map(|(name, requests)| {
+                let mut sent: Vec<DocType> = Vec::new();
+                for r in requests {
+                    let t = match (&r.sent, &r.data) {
+                        (Some(t), _) => t.clone(),
+                        (None, nui::Payload::Fields(f)) => DocType::Table(
+                            f.iter().map(|(k, t)| TableField { key: Key::Name(k.clone()), ty: t.map_or_else(any, |t| DocType::Name(t.into())), optional: false }).collect(),
+                        ),
+                        // No data: the page sends an empty object.
+                        (None, nui::Payload::None) => DocType::Table(Vec::new()),
+                        (None, nui::Payload::Unknown) => any(),
+                    };
+                    if !sent.contains(&t) {
+                        sent.push(t);
+                    }
+                }
+                let data = if sent.iter().any(|t| *t == any()) || sent.is_empty() {
+                    any()
+                } else if sent.len() == 1 {
+                    sent.remove(0)
+                } else {
+                    DocType::Union(sent)
+                };
+                let used: Vec<&nui::Request> = requests.iter().filter(|r| r.used).collect();
+                let replies: Vec<&DocType> = used.iter().filter_map(|r| r.generics.get(usize::from(reply_at?)).and(r.reply.as_ref())).collect();
+                let reply = if !replies.is_empty() && replies.len() == used.len() && replies.iter().all(|t| *t == replies[0]) { replies[0].clone() } else { any() };
+                (name.clone(), handler(data, reply))
+            }));
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
     /// The `declare` statements of the workspace, the file's own (`overlay`,
     /// its text as edited) first. A name declared twice with different types
     /// is left out: which one holds is not known.
@@ -1527,6 +1610,9 @@ impl Workspace {
         out.events.retain(|(n, ..)| !events_off.contains(n));
         out.states.retain(|(b, n, _)| !states_off.iter().any(|(ob, o)| ob == b && o == n));
         out.exports.retain(|(r, n, _)| !exports_off.iter().any(|(or, o)| or == r && o == n));
+        if self.info(path).side != FileSide::Server {
+            out.nui_callbacks = self.nui_callbacks(path);
+        }
         out
     }
 

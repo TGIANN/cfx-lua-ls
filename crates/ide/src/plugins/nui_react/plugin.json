@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "fivem-nui-react",
-  "description": "The NUI page hooks of fivem-nui-react and the FiveM React boilerplate: useNuiEvent<T>('x', handler) gets the data of the message { action = 'x', data = ... }, fetchNui<Reply, Data>('x', data) calls RegisterNUICallback('x').",
+  "description": "The NUI page hooks of fivem-nui-react and the FiveM React boilerplate: useNuiEvent<T>('x', handler) gets the data of the message { action = 'x', data = ... }, fetchNui<Reply, Data>('x', data) calls RegisterNUICallback('x'); interface NuiCallbacks { x: { data: D; reply: R } } and interface NuiMessages { x: T } (the package's module augmentation) type both sides.",
   "nuiPages": [
     {
       "listen": "useNuiEvent",
@@ -10,7 +10,11 @@
       "data": "data",
       "package": "fivem-nui-react",
       "replyType": 0,
-      "dataType": 1
+      "dataType": 1,
+      "callbackTypes": "NuiCallbacks",
+      "messageTypes": "NuiMessages",
+      "callbackData": ["data", "req"],
+      "callbackReply": ["reply", "res"]
     }
   ]
 }
