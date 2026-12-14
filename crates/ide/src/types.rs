@@ -6702,12 +6702,15 @@ impl<'a> Infer<'a> {
                 let call = s.first_child()?;
                 let callee = call.first_child()?;
                 // `assertItem(x)` with `asserts v is Item`: `x` is one after it.
-                if let Some(T::Generic(n, args)) = self.callee_info(&callee).and_then(|c| c.rets.into_iter().next())
+                // The callee is read only for a call `x` is given to.
+                let given = call.children().find(|c| c.kind() == ARG_LIST).and_then(|l| {
+                    l.children().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))
+                });
+                if let Some(k) = given
+                    && let Some(T::Generic(n, args)) = self.callee_info(&callee).and_then(|c| c.rets.into_iter().next())
                     && n == crate::luacats::OP_ASSERTS
                     && let [T::Int(i), t] = args.as_slice()
-                    && let Some(a) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|l| l.children().nth(usize::try_from(*i).ok()?))
-                    && a.kind() == NAME_EXPR
-                    && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+                    && usize::try_from(*i).ok() == Some(k)
                 {
                     return Some(Effect::Narrow(t.clone()));
                 }
