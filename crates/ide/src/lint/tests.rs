@@ -2813,3 +2813,14 @@ fn field_read_after_a_write_in_its_block() {
     assert_eq!(found, [("param-type-mismatch", "d.w".to_string())]);
 }
 
+#[test]
+fn parent_fields_overloads_and_list_generics_are_checked() {
+    // LuaLS: a field of a parent class read through a child keeps its type,
+    // a list constructor binds `T[]`, and an argument an `---@overload` takes
+    // is no mismatch.
+    let f = codes(
+        "---@class Base\n---@field id integer\n\n---@class Item: Base\n---@field name string\n\n---@type Item\nlocal i = { id = 1, name = 'x' }\n---@type string\nlocal p1 = i.id\n---@param it Item\nlocal function rd(it)\n    ---@type string\n    local p2 = it.id\n    return p2\nend\n---@generic T\n---@param list T[]\n---@return T\nlocal function first(list) return list[1] end\n---@type integer\nlocal g1 = first({ 'a' })\n---@type string\nlocal g2 = first({ 'a' })\n---@overload fun(a: string): string\n---@param a integer\n---@return integer\nlocal function f(a) return a end\nprint(p1, rd, g1, g2, f('x'), f(true))\n",
+    );
+    assert_eq!(only(&f, "assign-type-mismatch"), ["p1", "p2", "g1"]);
+    assert_eq!(only(&f, "param-type-mismatch"), ["true"]);
+}

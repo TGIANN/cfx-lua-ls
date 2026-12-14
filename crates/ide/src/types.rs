@@ -3604,7 +3604,22 @@ impl<'a> FileTypes<'a> {
                 }
                 // `---@type Al` with `---@alias Al State`: the class's.
                 match inf.expand_aliases(&non_nil(inf.expr_type(&object)), 0) {
-                    T::Name(c) | T::Generic(c, _) => inf.class_def(&c).is_some_and(|def| def.fields.iter().any(|f| f.name == field.text())),
+                    // A field of the class or of a parent (`Item: Base`).
+                    T::Name(c) | T::Generic(c, _) => {
+                        let mut stack = vec![c];
+                        let mut seen = std::collections::HashSet::new();
+                        while let Some(c) = stack.pop() {
+                            if !seen.insert(c.clone()) || seen.len() > 16 {
+                                continue;
+                            }
+                            let Some(def) = inf.class_def(&c) else { continue };
+                            if def.fields.iter().any(|f| f.name == field.text()) {
+                                return true;
+                            }
+                            stack.extend(def.parents.iter().cloned());
+                        }
+                        false
+                    }
                     // A field of a shape a doc gives the object (`state.job.grade`).
                     T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && self.doc_typed_value(&object),
                     _ => false,
@@ -4071,6 +4086,27 @@ impl<'a> FileTypes<'a> {
     /// An argument of a call to a function of this file whose parameter type
     /// it surely does not fit: (the argument's type, the parameter's).
     pub(crate) fn param_mismatch(&self, arg: &SyntaxNode) -> Option<(String, String)> {
+        let found = self.signature_param_mismatch(arg)?;
+        // An `---@overload` of the function that takes it (LuaLS).
+        let inf = &self.inf;
+        let call = arg.parent()?.parent()?;
+        let callee = call.first_child()?;
+        let body = match call.kind() {
+            CALL_EXPR => inf.function_body(&callee),
+            _ => crate::api::method_name(&call).and_then(|m| inf.method_body(&callee, m.text())),
+        };
+        let i = arg.parent()?.children().position(|c| c == *arg)?;
+        let got = inf.expr_type(arg);
+        let taken = body.and_then(|b| inf.doc_stat_of(&b)).is_some_and(|st| {
+            stat_tags(inf.text, &st).into_iter().any(|t| match t {
+                Tag::Overload(T::Fun(f)) => f.params.get(i).is_some_and(|p| p.ty.as_ref().is_none_or(|w| inf.cast(&got, w, 0) != Some(false))),
+                _ => false,
+            })
+        });
+        (!taken).then_some(found)
+    }
+
+    fn signature_param_mismatch(&self, arg: &SyntaxNode) -> Option<(String, String)> {
         let inf = &self.inf;
         if inf.exhausted.get() {
             return None;
@@ -6882,7 +6918,7 @@ impl<'a> Infer<'a> {
                         && a.kind() != FUNCTION_EXPR
                         && let Some(p) = f.params.get(j).and_then(|p| p.ty.as_ref())
                     {
-                        bind(p, &self.expr_type(a), &gens, &mut map);
+                        bind(p, &self.bound_arg_type(a), &gens, &mut map);
                     }
                 }
                 for g in &gens {
@@ -6929,7 +6965,7 @@ impl<'a> Infer<'a> {
                     && a.kind() != FUNCTION_EXPR
                     && let Some(Some(p)) = info.params.get(j)
                 {
-                    bind(p, &self.expr_type(a), &info.generics, &mut map);
+                    bind(p, &self.bound_arg_type(a), &info.generics, &mut map);
                 }
             }
             for g in &info.generics {
@@ -7319,6 +7355,20 @@ impl<'a> Infer<'a> {
             }),
             _ => None,
         }
+    }
+
+    /// An argument's type for binding generics: a list constructor
+    /// (`{ 'a', 'b' }`) is a list of its items (LuaLS), where its own type is
+    /// only `table`.
+    fn bound_arg_type(&self, a: &SyntaxNode) -> T {
+        if a.kind() == TABLE_EXPR {
+            let fields: Vec<SyntaxNode> = a.children().collect();
+            if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS && f.first_child().is_some_and(|v| v.kind() != VARARG_EXPR)) {
+                let items: Vec<T> = fields.iter().filter_map(|f| f.first_child()).map(|v| self.expr_type(&v)).collect();
+                return T::Array(Box::new(union(items)));
+            }
+        }
+        self.expr_type(a)
     }
 
     /// `...` inside a function whose doc says `---@param ... T` (or
@@ -10459,7 +10509,7 @@ impl<'a> Infer<'a> {
                     }
                     continue;
                 }
-                bind(&p, &self.expr_type(a), &info.generics, &mut map);
+                bind(&p, &self.bound_arg_type(a), &info.generics, &mut map);
             }
         }
         // A function given for a `fun(x: T): U`: its documented parameters and
