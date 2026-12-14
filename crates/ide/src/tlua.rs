@@ -13,7 +13,7 @@ fn tokens(n: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
 
 /// Whether the tree writes any type inline: a `.tlua` file that uses them.
 pub(crate) fn has_types(root: &SyntaxNode) -> bool {
-    root.descendants().any(|n| matches!(n.kind(), TYPE_ANNOT | INTERFACE_STAT | TYPE_ALIAS_STAT | CAST_EXPR))
+    root.descendants().any(|n| matches!(n.kind(), TYPE_ANNOT | INTERFACE_STAT | TYPE_ALIAS_STAT | CAST_EXPR | SATISFIES_EXPR))
 }
 
 /// The type a type node writes.

@@ -785,7 +785,7 @@ access, utility types, type predicates or `satisfies`).
 | indexed access `T['k']`, `T[K]` | `T['k']` (`[` on the type's line) | `---@type T['k']` (no space before `[`) | built |
 | utility types `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters` | `Partial<T>` | `---@type Partial<T>` | built; a class or alias of the same name wins; `Readonly<T>` is `T` until `readonly` is checked |
 | non-null assertion `x!` | `x!` (on the line the value ends on) | `---@cast x -?` | built: the value's type without `nil`; the build drops the `!` (no Lua symbol, so no `.lua` reads differently) |
-| `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | open |
+| `satisfies T` | `v satisfies T` | none (a `---@type` local checks the same) | built: `v` is checked against `T` (a table field by field, a function as a callback typed by `T`) and keeps its own type |
 | `readonly` members | `readonly x: T` | `---@field readonly x T`? | open |
 | type predicates `v is T`, `asserts v is T` | `(v: any): v is T` | `---@return v is T`? | open (a function's guard is already inferred from its body) |
 | generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |

@@ -2611,6 +2611,17 @@ fn tlua_non_null_assertion() {
 }
 
 #[test]
+fn tlua_satisfies() {
+    let base = LintConfig::default();
+    let src = "interface Conf {\n    name: string\n    count: integer\n}\nlocal ok = { name = 'a', count = 1 } satisfies Conf\nlocal bad = { name = 'a', count = 'x' } satisfies Conf\nlocal short = { name = 'a' } satisfies Conf\nlocal n = 5 satisfies string\nlocal cb = function(c) return c.name end satisfies fun(c: Conf): string\nprint(ok.count, bad, short, n, cb)\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 2, "{f:?}");
+    assert_eq!(codes_of(&f, "missing-fields").len(), 1, "{f:?}");
+    // The callback's `c` is a `Conf`: no implicit any, no unknown field.
+    assert!(codes_of(&f, "implicit-any").is_empty() && codes_of(&f, "undefined-field").is_empty(), "{f:?}");
+}
+
+#[test]
 fn tlua_implicit_any() {
     let base = LintConfig::default();
     let src = r#"local function f(x, _, ...) return x end

@@ -39,6 +39,7 @@ pub(crate) enum Word {
     /// `private`, `protected`, `package`.
     Visibility,
     Keyof,
+    Satisfies,
 }
 
 impl Word {
@@ -61,6 +62,7 @@ impl Word {
             "async" => Word::Async,
             "private" | "protected" | "package" => Word::Visibility,
             "keyof" => Word::Keyof,
+            "satisfies" => Word::Satisfies,
             _ => Word::None,
         }
     }

@@ -38,7 +38,7 @@ fn shape(root: &SyntaxNode, text: &str, strip: bool) -> Vec<String> {
             skip_until = Some(range.end());
             continue;
         }
-        if kind.is_trivia() || (strip && matches!(kind, CAST_EXPR | NON_NULL_EXPR | BANG)) {
+        if kind.is_trivia() || (strip && matches!(kind, CAST_EXPR | SATISFIES_EXPR | NON_NULL_EXPR | BANG)) {
             continue;
         }
         match e {
@@ -102,6 +102,9 @@ fn type_operators() {
     assert_eq!(kinds("local a: Item[K]").iter().filter(|&&k| k == TYPE_INDEX).count(), 1);
     // A parenthesised cast keeps a bitwise `&` after it.
     assert_eq!(build("local x = (5 as integer) & mask"), "local x = (5) & mask");
+    // `v satisfies T`: the type goes; `satisfies` alone stays a name.
+    assert_eq!(build("local c = { a = 1 } satisfies Conf\nlocal satisfies = 1"), "local c = { a = 1 }\nlocal satisfies = 1");
+    assert_eq!(kinds("local c = v satisfies T").iter().filter(|&&k| k == SATISFIES_EXPR).count(), 1);
     // `x!`: the `!` goes, the value stays.
     assert_eq!(build("local n = t.a!.b + f()! + x!"), "local n = t.a.b + f() + x");
     assert_eq!(kinds("local n = x!").iter().filter(|&&k| k == NON_NULL_EXPR).count(), 1);

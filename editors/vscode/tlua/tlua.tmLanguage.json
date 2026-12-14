@@ -89,7 +89,7 @@
       }
     },
     "cast": {
-      "match": "(?<=[\\w)\\]}'\"`])(?<!\\b(?:local|return|and|or|not|in|then|do|else|elseif|until|if|while|for|repeat|function|goto|break|end))\\s+(as)\\s+([A-Za-z_][\\w.]*|(?=[{(\\[`'\"]))",
+      "match": "(?<=[\\w)\\]}'\"`])(?<!\\b(?:local|return|and|or|not|in|then|do|else|elseif|until|if|while|for|repeat|function|goto|break|end))\\s+(as|satisfies)\\s+([A-Za-z_][\\w.]*|(?=[{(\\[`'\"]))",
       "captures": {
         "1": { "name": "keyword.operator.cast.tlua" },
         "2": { "name": "entity.name.type.tlua" }

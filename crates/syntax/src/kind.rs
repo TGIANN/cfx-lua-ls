@@ -242,6 +242,8 @@ pub enum SyntaxKind {
     TYPE_INDEX,
     /// `.tlua`: `x!`, the value with nil taken away.
     NON_NULL_EXPR,
+    /// `.tlua`: `v satisfies T`, the value checked against `T`, its own type kept.
+    SATISFIES_EXPR,
 
     ERROR,
 

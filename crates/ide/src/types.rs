@@ -139,6 +139,11 @@ fn bool_union(parts: Vec<T>) -> T {
     union(parts)
 }
 
+/// The `T` of `v satisfies T`.
+fn satisfies_type(e: &SyntaxNode) -> Option<T> {
+    e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c)))
+}
+
 fn non_nil(t: T) -> T {
     match t {
         T::Optional(inner) => *inner,
@@ -2708,7 +2713,7 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         match e.kind() {
             FUNCTION_EXPR => self.function_async(e),
-            PAREN_EXPR | NON_NULL_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
             NAME_EXPR | INDEX_EXPR => {
                 if let Some(h) = self.callee_body(e).and_then(|b| b.parent()) {
                     return self.function_async(&h);
@@ -3570,7 +3575,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn doc_typed_value(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match e.kind() {
-            PAREN_EXPR | NON_NULL_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
             CAST_EXPR => true,
             NAME_EXPR => {
                 let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
@@ -3832,6 +3837,25 @@ impl<'a> FileTypes<'a> {
     /// The values of `---@type T` `local x = v` that surely do not fit:
     /// (the name, its type, the declared one). The values checked are those
     /// of `assign_mismatches`.
+    /// `v satisfies T` where `v` does not fit `T`: (got, want). A table
+    /// constructor is checked field by field as any table with an expected
+    /// type (`field_mismatches`, `missing_fields`).
+    pub(crate) fn satisfies_mismatch(&self, e: &SyntaxNode) -> Option<(String, String)> {
+        let value = e.first_child().filter(|v| v.kind() != TABLE_EXPR)?;
+        let want = satisfies_type(e)?;
+        if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) {
+            return None;
+        }
+        let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || self.inf.fixed_doc_local(&value);
+        if plain {
+            self.value_mismatch(&value, &want)
+        } else if self.doc_typed_value(&value) {
+            self.doc_value_mismatch(&value, &want, false)
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn local_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, String, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
@@ -7031,6 +7055,8 @@ impl<'a> Infer<'a> {
     fn expected_type(&self, e: &SyntaxNode) -> Option<T> {
         let parent = e.parent()?;
         match parent.kind() {
+            // `{ ... } satisfies T`, `function(x) end satisfies T`: `T`.
+            SATISFIES_EXPR => satisfies_type(&parent),
             ARG_LIST => {
                 let found = self.expected_arg(e, &parent);
                 // A callback of a system's function whose code says only
@@ -7571,7 +7597,7 @@ impl<'a> Infer<'a> {
     fn constructor(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             TABLE_EXPR => Some(e.clone()),
-            PAREN_EXPR | NON_NULL_EXPR => self.constructor(&e.first_child()?),
+            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.constructor(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 let Target::Decl(d) = self.ref_at(tok.text_range())?.target else { return None };
@@ -8096,6 +8122,8 @@ impl<'a> Infer<'a> {
             PAREN_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
             // `.tlua` `x!`: nil taken away.
             NON_NULL_EXPR => e.first_child().map_or_else(unknown, |c| non_nil(self.expr_type(&c))),
+            // `v satisfies T`: `v`'s own type.
+            SATISFIES_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
             // `.tlua`: `x as T` is a `T`, as `x --[[@as T]]`.
             CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
                 Some(t) => t,

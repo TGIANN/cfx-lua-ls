@@ -118,6 +118,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
             }
         }
+        SATISFIES_EXPR => {
+            if let Some((got, want)) = l.types().satisfies_mismatch(n) {
+                l.push("assign-type-mismatch", n.text_range(), format!("Cannot assign `{got}` to `{want}`."));
+            }
+        }
         NAME_EXPR if l.types().need_check_nil(n) => l.push("need-check-nil", n.text_range(), "Need check nil.".to_string()),
         CALL_EXPR | METHOD_CALL_EXPR => {
             if n.kind() == CALL_EXPR && l.ctx.config.tlua_profile && !l.ctx.declared.events.is_empty() && l.enabled("undeclared-event") {

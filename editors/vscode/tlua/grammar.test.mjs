@@ -47,6 +47,7 @@ const cases = [
   ['local function f(k: keyof Item) end', [':=punctuation.separator.type', 'keyof=keyword.operator.type', 'Item=entity.name.type']],
   ['local function f(a?: number, ...: any) end', ['?:=punctuation.separator.type', 'number=entity.name.type', ':=punctuation.separator.type', 'any=entity.name.type']],
   ['local it = json.decode(s) as Item', ['as=keyword.operator.cast', 'Item=entity.name.type']],
+  ['local c = { a = 1 } satisfies Conf', ['satisfies=keyword.operator.cast', 'Conf=entity.name.type']],
   ['local t = {} as { a: integer }', ['as=keyword.operator.cast']],
   // The same words as Lua: no `.tlua` scope.
   ['if type(x) == "table" then end', []],

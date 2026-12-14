@@ -191,17 +191,19 @@ pub(crate) fn interface_stat(p: &mut Parser) {
     m.complete(p, INTERFACE_STAT);
 }
 
-/// `expr as T`, any number of times. The cast binds looser than any operator and
-/// is read only when `as` is on the line the expression ends on and a type
-/// follows it: `x` / newline / `as(y)` stays a call of `as`, as in Lua.
+/// `expr as T` and `expr satisfies T`, any number of times. The cast binds
+/// looser than any operator and is read only when `as` is on the line the
+/// expression ends on and a type follows it: `x` / newline / `as(y)` stays a
+/// call of `as`, as in Lua.
 pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<CompletedMarker> {
     while let Some(lhs) = e
-        && p.at_word(Word::As)
+        && (p.at_word(Word::As) || p.at_word(Word::Satisfies))
         && !p.newline_before()
         && ((!p.nth_newline(1) && starts_type(p.nth(1))) || unfinished_cast(p))
     {
         // The type follows `as` on its line: `x as` ending the line has none.
         let unfinished = p.nth(1) == EOF || p.nth_newline(1);
+        let kind = if p.at_word(Word::As) { CAST_EXPR } else { SATISFIES_EXPR };
         let m = lhs.precede(p);
         let a = p.start();
         p.bump_as(AS_KW);
@@ -211,7 +213,7 @@ pub(crate) fn casts(p: &mut Parser, mut e: Option<CompletedMarker>) -> Option<Co
             ty(p);
         }
         a.complete(p, AS_TYPE);
-        e = Some(m.complete(p, CAST_EXPR));
+        e = Some(m.complete(p, kind));
     }
     e
 }
