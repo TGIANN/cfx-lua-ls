@@ -302,6 +302,12 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
             return Outcome::Failed;
         }
         if old == out {
+            // A type-only edit gives the same Lua: the built file is stamped
+            // anyway, so a `.lua` older than its `.tlua` always means "not built".
+            let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+            if modified(path) > modified(&target) {
+                let _ = std::fs::File::options().write(true).open(&target).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+            }
             return Outcome::Unchanged;
         }
     }
@@ -434,6 +440,29 @@ mod tests {
         let off = format!("---@tlua nostrict\n{bad}");
         write(&app, "a.tlua", &off);
         assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Built);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_type_only_edit_stamps_the_built_file() {
+        let root = std::env::temp_dir().join(format!("cfx-build-stamp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_script 'a.lua'\n");
+        let app = root.join("app");
+        write(&app, "a.tlua", "local n: number = 1\nprint(n)\n");
+        let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+        let mut checker = Checker::new(&o);
+        let a = app.join("a.tlua");
+        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Built);
+        let lua = app.join("a.lua");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&lua).unwrap().set_modified(old).unwrap();
+        // The type changes, the Lua does not.
+        write(&app, "a.tlua", "local n: integer = 1\nprint(n)\n");
+        checker.update(&a, "local n: integer = 1\nprint(n)\n");
+        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Unchanged);
+        let time = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
+        assert!(time(&lua) >= time(&a));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

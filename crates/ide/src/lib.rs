@@ -9,6 +9,7 @@ pub mod items;
 mod consts;
 mod diagnostics;
 mod doc_complete;
+mod docbind;
 mod fields;
 mod folding;
 mod highlight;

@@ -66,8 +66,9 @@ pub struct Def {
     pub offset: u32,
     /// The comment lines above the statement, dashes removed.
     pub doc: String,
-    /// The value is a cast (`G = {...} as T`, `--[[@as T]]`): its type is
-    /// declared, as a `---@type` declares it.
+    /// The value is a cast (`G = {...} as T`, `--[[@as T]]`), or a local
+    /// declared with its own `---@type` (`G = L`): its type is declared, as a
+    /// `---@type` declares it.
     pub cast: bool,
 }
 
@@ -1137,21 +1138,21 @@ impl Builder<'_> {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
                         }
+                        if let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags) {
+                            self.api.class_binds.push((owner.clone(), name.to_string()));
+                            if let Ref::Table(id) = value {
+                                self.api.class_binds.push((Owner::Table(id), name.to_string()));
+                            }
+                        }
                         for tag in &tags {
                             match tag {
-                                Tag::Class { name, .. } => {
-                                    self.api.class_binds.push((owner.clone(), name.clone()));
-                                    if let Ref::Table(id) = value {
-                                        self.api.class_binds.push((Owner::Table(id), name.clone()));
-                                    }
-                                }
                                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
                                 _ => {}
                             }
                         }
                     }
                     if value != Ref::Unknown {
-                        let cast = values.get(i).and_then(cast_type).is_some();
+                        let cast = values.get(i).is_some_and(|v| cast_type(v).is_some() || self.declared_local(v));
                         self.def(owner, Vec::new(), value, u32::from(t.text_range().start()), n, cast);
                     }
                 }
@@ -1169,14 +1170,16 @@ impl Builder<'_> {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
                         }
+                        if path.is_empty()
+                            && let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags)
+                        {
+                            self.api.class_binds.push((owner.clone(), name.to_string()));
+                            if let Ref::Table(id) = value {
+                                self.api.class_binds.push((Owner::Table(id), name.to_string()));
+                            }
+                        }
                         for tag in &tags {
                             match tag {
-                                Tag::Class { name, .. } if path.is_empty() => {
-                                    self.api.class_binds.push((owner.clone(), name.clone()));
-                                    if let Ref::Table(id) = value {
-                                        self.api.class_binds.push((Owner::Table(id), name.clone()));
-                                    }
-                                }
                                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
                                 _ => {}
                             }
@@ -1196,7 +1199,7 @@ impl Builder<'_> {
                         Owner::Local(d) if !path.is_empty() => self.self_owner(*d).unwrap_or(owner),
                         _ => owner,
                     };
-                    let cast = values.get(i).and_then(cast_type).is_some();
+                    let cast = values.get(i).is_some_and(|v| cast_type(v).is_some() || self.declared_local(v));
                     self.def(owner, path, value, offset, n, cast);
                 }
             }
@@ -1315,13 +1318,13 @@ impl Builder<'_> {
 
     /// A local's `---@class` or `---@type`.
     fn declare(&mut self, d: u32, tags: &[Tag]) {
+        if let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(tags) {
+            self.bound.insert(d, name.to_string());
+            self.api.class_binds.push((Owner::Local(d), name.to_string()));
+            return;
+        }
         for tag in tags {
             match tag {
-                Tag::Class { name, .. } => {
-                    self.bound.insert(d, name.clone());
-                    self.api.class_binds.push((Owner::Local(d), name.clone()));
-                    return;
-                }
                 Tag::Type { tys } if tys.first().is_some_and(strong_type) => {
                     self.typed.insert(d, tys[0].clone());
                 }
@@ -1332,6 +1335,15 @@ impl Builder<'_> {
 
     /// A local as a value: its declared type, its class, or (inside a
     /// function) its first value.
+    /// A local of its own `---@type` (not a parameter a `---@param` types):
+    /// the type stays whatever it is given later.
+    fn declared_local(&self, v: &SyntaxNode) -> bool {
+        v.kind() == NAME_EXPR
+            && v.first_token().and_then(|t| name_target(self.names, t.text_range())).is_some_and(|target| {
+                matches!(target, Target::Decl(d) if self.names.decls.get(d).is_some_and(|x| x.kind == DeclKind::Local) && self.typed.contains_key(&(d as u32)))
+            })
+    }
+
     fn local_ref(&self, d: u32) -> Ref {
         if let Some(c) = self.bound.get(&d) {
             return Ref::Doc(DocType::Name(c.clone()));

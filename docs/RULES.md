@@ -90,7 +90,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `ambiguity-1` | `a + b or 0`, `a or 0 + 1`: `or` binds looser than arithmetic and `..`; unlike LuaLS `a or "text" .. b` is left alone | W | |
 | `duplicate-doc-field` | a `---@field` key given twice for one class in the file; `fun` fields are overloads and may repeat | W | |
 | `duplicate-doc-param` | a `---@param` name given twice in one doc block | W | |
-| `undefined-doc-param` | a `---@param` naming no parameter of the function the block sits on (`self` counts for `function t:m()`), or a block on a statement without a function | W | |
+| `undefined-doc-param` | a `---@param` naming no parameter of any function that starts on the line after the block (each binds the first function there with that parameter; `self` counts for `function t:m()`, a vararg function takes only `---@param ...`), or a block with no function on that line | W | |
 | `doc-field-no-class` | a `---@field` in a doc block without a `---@class` above it | W | |
 | `unknown-cast-variable` | `---@cast x` where no local `x` is visible and no global `x` is known | W | |
 | `import-not-found` | A `.tlua` `import` whose path names no `.tlua` file of the resource (relative to the importing file: `./x`, `../shared/x`), or a name the module does not export. ([TLUA.md](TLUA.md), "Modules") | E | |
@@ -132,7 +132,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 | `cast-type-mismatch` | `---@cast x T` on a local whose doc type `T` does not fit (a subclass or a union member does) | W | |
 | `global-in-nil-env` | a global used where `_ENV` is nil (`local _ENV`, `_ENV = nil` earlier) | W | |
 | `undefined-env-child` | a global used where `_ENV` holds a `---@type C` value without that field | I | |
-| `incomplete-signature-doc` | off by default (as in LuaLS): `---@param` / `---@return` lines leaving out a parameter or returned value | W | |
+| `incomplete-signature-doc` | off by default (as in LuaLS): `---@param` / `---@return` lines leaving out a parameter or returned value; in `.tlua` an inline type documents its parameter or return as the tag does, so a migrated file keeps the `.lua` findings | W | |
 | `implicit-any` | `.tlua` strict profile only (TypeScript's `noImplicitAny`): a parameter nothing types: no `: T` of its own, no `---@param`, no `---@type fun(...)` or `---@overload` on its function, no parent class method it overrides, and no `fun(...)` its function is passed as: a documented function's, a library function's (the `---@overload` the arguments pick: `AddEventHandler('onResourceStop', function(name) end)`; a `---@generic` bound by the other arguments: `table.sort(xs, function(a, b) end)`), a native's callback (`RegisterCommand`, `AddStateBagChangeHandler`), a plugin's (`lib.callback.register`, `lib.onCache`), or a field of the class a table is given as (`__index` of `setmetatable`). An untyped `...` gives nothing: a net event's arguments come from a client and are typed by hand. `_` and `...` are left `any`. ([TLUA.md](TLUA.md)) | E | |
 | `missing-global-doc` | off by default (as in LuaLS): a global function without docs, or with undescribed parameters / returns | W | |
 | `missing-local-export-doc` | off by default (as in LuaLS): the same for local functions the file's returned table exposes | W | |

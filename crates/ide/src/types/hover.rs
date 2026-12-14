@@ -92,15 +92,11 @@ impl FileTypes<'_> {
             match n.kind() {
                 ASSIGN_STAT | LOCAL_STAT => {
                     let tags = stat_tags(inf.text, &n);
-                    let doc = tags.iter().find_map(|t| match t {
-                        Tag::Type { tys } => tys.first().cloned(),
-                        Tag::Class { name: c, .. } => Some(name(c)),
-                        _ => None,
-                    });
-                    let own = tags.iter().rev().find_map(|t| match t {
-                        Tag::Class { name, .. } => Some(name.clone()),
-                        _ => None,
-                    });
+                    let (doc, own) = match crate::luacats::own(&tags) {
+                        Some(crate::luacats::Own::Class(c)) => (Some(name(c)), Some(c.to_string())),
+                        Some(crate::luacats::Own::Type(tys)) => (tys.first().cloned(), None),
+                        None => (None, None),
+                    };
                     let vis = tags.iter().find_map(|t| match t {
                         Tag::Visibility(v) => Some(*v),
                         _ => None,
@@ -242,7 +238,7 @@ impl FileTypes<'_> {
             FIELD_NAMED => {
                 let value = parent.children().last()?;
                 // A `---@class` or `---@type` above the entry gives its type.
-                let doc = super::last_class_tag(inf.text, &parent).map(|c| super::name(&c)).or_else(|| {
+                let doc = super::class_tag(inf.text, &parent).map(|c| super::name(&c)).or_else(|| {
                     super::stat_tags(inf.text, &parent).into_iter().find_map(|t| match t {
                         Tag::Type { tys } => tys.into_iter().next(),
                         _ => None,
@@ -538,7 +534,7 @@ impl FileTypes<'_> {
         if let Some(f) = &fname
             && let [first, _] = func_names(f).as_slice()
             && let Some(Root::Decl(d)) = self.root_of(first)
-            && let Some(c) = self.inf.decl_stat(d).and_then(|s| last_class_tag(self.inf.text, &s))
+            && let Some(c) = self.inf.decl_stat(d).and_then(|s| class_tag(self.inf.text, &s))
         {
             shown = format!("{c}{}", &shown[first.text().len()..]);
         }

@@ -1016,6 +1016,34 @@ Everything left, in order; each line is done only with the check it names.
   88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
   3d33c24 (16 lines, all theirs).
 - [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
+- [x] Doc binding and the last three open gaps, each probed against LuaLS
+  3.19.2 with a test (2026-12-14). One resolver, `docbind.rs`, binds a doc
+  block's `---@param` and `---@return` lines for the types and the doc lints
+  (LuaLS `bindDocWithSources`): to the functions starting on the line after
+  the block, at any depth, each `---@param p` once, to the first of them with
+  a `p` (tests `doc_params_bind_the_next_line_s_functions`, the audit's
+  probes line by line). It replaced three rules that disagreed (the
+  argument's block, the statement's first function on any line, the lint's
+  first function of the statement); a vararg function takes only
+  `---@param ...`. `G = L`, with `L` a local of its own `---@type`, types `G`
+  in other files like a `---@type` on `G` (`Def::cast`); a global given a
+  documented parameter still is not (LuaLS types it too). What a block makes
+  its variable is one answer, `luacats::own`: a `---@type` after the last
+  `---@class` makes a value of that type (a reference), not the class's
+  table, and of stacked `---@class` lines only the last binds the variable,
+  for every reader (the index's declarations and class placements, field
+  writes, assigned values, path classes, `local` mismatches). `{} --[[@as T]]` asks for T's missing
+  fields. On the way: `members_of` opened `(A|B)?` only one level, so
+  `x or nil` with `x: (string|false)?` kept `false`. A-E against 1.19.0:
+  75 strict `no-unknown` on callback parameters (a block above
+  `return function(ctx)` binds too) and 3 strict `cast-local-type` on `T?`
+  locals set to nil gone; 12 new findings, each a documented callback
+  parameter now checked (LuaLS gives the same where it can resolve the call)
+  or one partial row cast `--[[@as Row]]`. `.tlua`: `incomplete-signature-doc`
+  reads inline types as the tags (before, a migrated file lost its findings
+  on functions whose tags all moved inline, 10 in two `.tlua` scripts, and
+  got one on every `return` of a function whose return type moved inline,
+  ~1,050 on a 207-file migration). Editor gate 71.4 ms.
 - [x] `check` of one resource reads what it imports (2026-12-13). A
   resource checked alone saw no `@ox_lib/init.lua`: a strict `.tlua` file
   had `implicit-any` on callbacks ox_lib types (11 in the three trial
@@ -1038,9 +1066,15 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- A global set from a typed local (`---@type State local L = {}`, then `G = L`) is not typed `State` in other files: `ext_globals` takes only a `---@type` or a cast on the global's own write. LuaLS types it and reports `G.k = 1` as inject-field (2026-12-14).
-- `---@class X` with `---@type X` in the same comment block above `G = {...}`: here `G` is the class's own table (it takes new fields), while LuaLS lets the `---@type` win and reports fields written on `G` in other files. A blank line between the two gives LuaLS's result (2026-12-14).
-- `.lua` `{} --[[@as State]]` misses LuaLS's `missing-fields`; `.tlua` `as` leaves them out on purpose (TLUA.md), the Lua comment cast should not (2026-12-14).
+- A global given a documented parameter (`---@param p State`, then `G = p`)
+  is not typed in other files; LuaLS types it. Left out on purpose: such a
+  global is usually written with other values elsewhere.
+- A call of a documented function field of a table constructor
+  (`t = { ---@param p number` / `fn = function(p) end }`, then `t.fn("s")`)
+  gets no `param-type-mismatch`; LuaLS reports it (2026-12-14).
+- A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
+  `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
+  reports it. Only a plain name's writes are (2026-12-14).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1148,7 +1182,7 @@ These describe finished checks and what they leave out on purpose.
   unchecked against basic types, as the parent may be one.
 - G3 (fixed 2026-12-13, test `parameters_typed_by_their_context`). A doc
   block right above a function passed as an argument types its parameters
-  (the comments are the argument list's tokens, read by `argument_tags`);
+  (the line after the block, `docbind.rs`);
   a declared event's handler gets `undefined-field` on its parameters in
   `.lua` too (the field check gets the declared events in a file that names
   one); a parameter typed by a `fun(...)` it is passed as was already

@@ -1408,6 +1408,16 @@ mod tests {
         }
     }
 
+    /// Of stacked `---@class` lines only the last names the variable (LuaLS).
+    #[test]
+    fn stacked_classes_hover_the_last() {
+        let (t, o) = at("---@class Aa\n---@class Bb\nG = {}\nprint(G$)\n");
+        let p = parse(&t);
+        let n = names(&p, &t);
+        let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+        assert!(h.contains("Bb") && !h.contains("Aa"), "{h}");
+    }
+
     /// A table's hover shows a field's own `---@type`, above it or after it
     /// on its line, not its value's type.
     #[test]
@@ -1417,6 +1427,35 @@ mod tests {
         let n = names(&p, &t);
         let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
         assert!(h.contains("a: string[]") && h.contains("b: table<integer, boolean>") && h.contains("c: table") && h.contains("d: string = "), "{h}");
+    }
+
+    /// A `---@param` above a function expression in a call argument or a
+    /// table field types its parameter: hover shows the class, not the
+    /// fields the body happens to read.
+    #[test]
+    fn documented_callback_parameter_hovers_its_class() {
+        let base = "---@class Player\n---@field name string\n---@field money integer\nlocal function on(n, cb) return cb end\n";
+        for src in [
+            "on('a',\n---@param p Player\nfunction(p)\n    print(p$)\nend)\n",
+            "on('a', ---@param p Player\nfunction(p)\n    print(p$)\nend)\n",
+            "local t = {\n    ---@param p Player\n    onUse = function(p)\n        return p$\n    end,\n}\n",
+            "on('a',\n---@param p Player\nfunction(p$)\nend)\n",
+            "---@param p Player\non('a', function(p)\n    print(p$)\nend)\n",
+            "---@param p Player\non('a', on('b', function(p)\n    print(p$)\nend))\n",
+            "---@param p Player\nlocal x = on('a', function(p)\n    return p$\nend)\n",
+        ] {
+            let (t, o) = at(&format!("{base}{src}"));
+            let p = parse(&t);
+            let n = names(&p, &t);
+            let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+            assert!(h.contains("(parameter) p: Player {") && h.contains("money: integer"), "{src:?} => {h}");
+        }
+        // A function that starts on a later line of the statement is not the block's (LuaLS).
+        let (t, o) = at(&format!("{base}---@param p Player\non('a',\nfunction(p)\n    print(p$)\nend)\n"));
+        let p = parse(&t);
+        let n = names(&p, &t);
+        let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+        assert!(!h.contains("Player"), "{h}");
     }
 
     #[test]

@@ -540,9 +540,10 @@ fn doc_rules_beyond_luals() {
     // `---` lines inside a long string are text (they once built a reversed range).
     let f = codes("local s = [[\n---@param x integer\n---@field y integer\n]]\nprint(s)\n");
     assert!(f.iter().all(|(c, _)| !c.contains("doc")), "{f:?}");
-    // `self` of a method, `...`.
-    let f = codes("T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param any string\nlocal function v(...) end\nv()\n");
-    assert!(only(&f, "undefined-doc-param").is_empty(), "{f:?}");
+    // `self` of a method, `...`; another name on a vararg function names
+    // nothing (LuaLS).
+    let f = codes("T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param ... string\nlocal function v(...) end\nv()\n---@param any string\nlocal function w(...) end\nw()\n");
+    assert_eq!(only(&f, "undefined-doc-param"), ["any"], "{f:?}");
 }
 
 #[test]
@@ -790,6 +791,33 @@ local b = { id = 'y' }
 print(a, b)
 ");
     assert_eq!(only(&f, "missing-fields"), ["{ id = 'y' }"], "{f:?}");
+}
+
+#[test]
+fn or_drops_false_of_an_optional_union() {
+    // `x or nil` with `x: (string|false)?` is `string?` (LuaLS): no mismatch.
+    let f = codes("---@param s? string
+local function open(s) print(s) end
+---@param list? string|false
+local function shop(list)
+    open(list or nil)
+end
+shop()
+");
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn missing_fields_under_a_cast() {
+    // `--[[@as T]]` on a constructor asks for T's fields like `---@type T` (LuaLS), the empty `{}` too.
+    let f = codes("---@class State
+---@field n integer
+local s = {} --[[@as State]]
+local t = { n = 1 } --[[@as State]]
+local u = f({}) --[[@as State]]
+print(s, t, u)
+");
+    assert_eq!(only(&f, "missing-fields"), ["{}"], "{f:?}");
 }
 
 #[test]
@@ -2598,6 +2626,22 @@ fn tlua_strict_profile() {
     let mut quiet = LintConfig::default();
     quiet.disable.insert("assign-type-mismatch".into());
     assert!(codes_of(&checked_as("a.tlua", src, &quiet, FileSide::Shared), "assign-type-mismatch").is_empty());
+}
+
+/// `.tlua`: an inline type documents its parameter or return, beside the
+/// `---@param` lines a description keeps as comments.
+#[test]
+fn tlua_inline_types_complete_the_signature() {
+    let mut base = LintConfig::default();
+    base.severity.insert("incomplete-signature-doc".into(), Some(Severity::Warning));
+    base.severity.insert("missing-global-doc".into(), Some(Severity::Warning));
+    let src = "---@tlua nostrict\n---@param a number the first\nlocal function f(a, b: string): number, string?\n    return a, b\nend\n---@param a number the first\nlocal function g(a, b)\n    return a\nend\nlocal function h(n: number)\n    return n\nend\nprint(f(1, 'x'), g(1, 2), h(1), function(a, b: number) return a end)\nfunction G(): number\n    error('x')\nend\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    // A function with inline types and no `---` line is checked as a documented
+    // one; a callback, which `.lua` cannot document, is not checked.
+    assert_eq!(codes_of(&f, "incomplete-signature-doc"), ["b", "a", "n"], "{f:?}");
+    // An inline return type is its comment.
+    assert!(codes_of(&f, "missing-global-doc").is_empty(), "{f:?}");
 }
 
 #[test]

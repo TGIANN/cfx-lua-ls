@@ -94,6 +94,37 @@ pub enum Visibility {
     Package,
 }
 
+/// What a doc block makes the variable under it (LuaLS): the class its last
+/// `---@class` declares, its own table, or a value of a `---@type`. A
+/// `---@type` after the last `---@class` wins (a reference: it takes no new
+/// fields); one before it leaves the variable the class's.
+pub enum Own<'a> {
+    Class(&'a str),
+    Type(&'a [DocType]),
+}
+
+/// The one answer every reader of "what is this statement's variable" takes.
+pub fn own(tags: &[Tag]) -> Option<Own<'_>> {
+    let class = tags.iter().rposition(|t| matches!(t, Tag::Class { .. }));
+    let ty = tags.iter().enumerate().skip(class.map_or(0, |c| c + 1)).find_map(|(_, t)| match t {
+        Tag::Type { tys } if !tys.is_empty() => Some(tys.as_slice()),
+        _ => None,
+    });
+    match (class, ty) {
+        (_, Some(tys)) => Some(Own::Type(tys)),
+        (Some(c), None) => match &tags[c] {
+            Tag::Class { name, .. } => Some(Own::Class(name)),
+            _ => None,
+        },
+        (None, None) => None,
+    }
+}
+
+/// A `---@type` after the block's last `---@class` (`own` is a value).
+pub fn typed_after_class(tags: &[Tag]) -> bool {
+    tags.iter().any(|t| matches!(t, Tag::Class { .. })) && matches!(own(tags), Some(Own::Type(_)))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tag {
     Class { name: String, generics: Vec<String>, parents: Vec<DocType>, exact: bool, partial: bool },
