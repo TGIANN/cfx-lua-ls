@@ -1546,10 +1546,7 @@ impl<'a> FileTypes<'a> {
                         if Some(i) == skip || !matches!(decl.kind, DeclKind::Local) {
                             continue;
                         }
-                        let own_variable = |s: SyntaxNode| {
-                            let tags = stat_tags(inf.text, &s);
-                            !crate::luacats::typed_after_class(&tags) && tags.iter().any(|t| matches!(t, Tag::Class { name, .. } if *name == c))
-                        };
+                        let own_variable = |s: SyntaxNode| matches!(crate::luacats::own(&stat_tags(inf.text, &s)), Some(crate::luacats::Own::Class(n)) if n == c.as_str());
                         if inf.decl_stat(i).is_some_and(own_variable) {
                             self.local_shape(i, shape, Some(&c));
                         }

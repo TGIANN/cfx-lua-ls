@@ -22,7 +22,7 @@ pub(super) fn run(l: &mut Linter) {
         let Some(holder) = body.parent() else { continue };
         let docs = docs_of(l, &holder);
         let tagged = docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
-        if tagged || inline_typed(&body) {
+        if tagged || (inline_typed(&body) && doc_stat(&holder).is_some()) {
             check(l, &body, &holder, docs.as_deref(), None);
         }
     }
@@ -38,6 +38,21 @@ pub(super) fn run(l: &mut Linter) {
     }
 }
 
+/// The statement whose `---` lines document the function: its own, or
+/// `local f = function` / `F = function`. A function elsewhere (a call
+/// argument, a table field) has none, here as in LuaLS's rule.
+fn doc_stat(holder: &SyntaxNode) -> Option<SyntaxNode> {
+    match holder.kind() {
+        FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(holder.clone()),
+        FUNCTION_EXPR => {
+            let list = holder.parent().filter(|p| p.kind() == EXPR_LIST)?;
+            let stat = list.parent().filter(|p| matches!(p.kind(), LOCAL_STAT | ASSIGN_STAT))?;
+            (list.first_child().as_ref() == Some(holder)).then_some(stat)
+        }
+        _ => None,
+    }
+}
+
 /// `.tlua`: a parameter or the return of the function has an inline type.
 fn inline_typed(body: &SyntaxNode) -> bool {
     body.children().any(|c| c.kind() == TYPE_ANNOT)
@@ -47,18 +62,7 @@ fn inline_typed(body: &SyntaxNode) -> bool {
 /// The doc comment tags (`---` lines) of a function: above its statement, or
 /// above `local f = function` / `F = function`; None when it has no `---` line.
 fn docs_of(l: &Linter, holder: &SyntaxNode) -> Option<Vec<Tag>> {
-    let stat = match holder.kind() {
-        FUNCTION_STAT | LOCAL_FUNCTION_STAT => holder.clone(),
-        FUNCTION_EXPR => {
-            let list = holder.parent().filter(|p| p.kind() == EXPR_LIST)?;
-            let stat = list.parent().filter(|p| matches!(p.kind(), LOCAL_STAT | ASSIGN_STAT))?;
-            if list.first_child().as_ref() != Some(holder) {
-                return None;
-            }
-            stat
-        }
-        _ => return None,
-    };
+    let stat = doc_stat(holder)?;
     let mut lines = Vec::new();
     for e in stat.children_with_tokens() {
         match e {
@@ -93,6 +97,7 @@ fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[
         && params.is_empty()
         && returns.is_empty()
         && docs.is_none()
+        && !inline_typed(body)
     {
         // Without the comments before it; a local function's range starts at
         // `function`, as in LuaLS.

@@ -1408,6 +1408,16 @@ mod tests {
         }
     }
 
+    /// Of stacked `---@class` lines only the last names the variable (LuaLS).
+    #[test]
+    fn stacked_classes_hover_the_last() {
+        let (t, o) = at("---@class Aa\n---@class Bb\nG = {}\nprint(G$)\n");
+        let p = parse(&t);
+        let n = names(&p, &t);
+        let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+        assert!(h.contains("Bb") && !h.contains("Aa"), "{h}");
+    }
+
     /// A table's hover shows a field's own `---@type`, above it or after it
     /// on its line, not its value's type.
     #[test]
