@@ -1228,7 +1228,15 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             write_view(&args[0], s, depth + 1);
         }
         DocType::Generic(n, args) if n == OP_INDEX && args.len() == 2 => {
+            // `(typeof x)['k']`: a prefix operator's operand ends before `[`.
+            let wrap = matches!(&args[0], DocType::Generic(o, _) if o == OP_KEYOF || o == OP_TYPEOF) || matches!(&args[0], DocType::Union(_) | DocType::Optional(_));
+            if wrap {
+                s.push('(');
+            }
             write_view(&args[0], s, depth + 1);
+            if wrap {
+                s.push(')');
+            }
             s.push('[');
             write_view(&args[1], s, depth + 1);
             s.push(']');

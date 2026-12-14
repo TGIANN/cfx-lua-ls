@@ -139,6 +139,15 @@ fn bool_union(parts: Vec<T>) -> T {
     union(parts)
 }
 
+/// `v as const`, `v --[[@as const]]`.
+fn is_const_cast(v: &SyntaxNode) -> bool {
+    let cast = match v.kind() {
+        CAST_EXPR => v.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
+        _ => cast_after(v),
+    };
+    cast.is_some_and(|t| is(&t, "const"))
+}
+
 /// The value inside `(v)`, `v as T`, `v!` and `v satisfies T`.
 fn unwrap_value(v: SyntaxNode) -> SyntaxNode {
     match v.kind() {
@@ -3881,7 +3890,9 @@ impl<'a> FileTypes<'a> {
                 && let Some(decl) = inf.decl_stat(d)
                 && scope(&decl) == scope(stat)
                 && !stat_tags(inf.text, &decl).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
-                && let Some(value) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).map(unwrap_value)
+                && let Some(raw) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child())
+                && !is_const_cast(&raw)
+                && let value = unwrap_value(raw)
                 && (value.kind() == TABLE_EXPR || (value.kind() == CALL_EXPR && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
             {
                 true
@@ -5292,6 +5303,8 @@ impl<'a> Infer<'a> {
         }
         let k = i - last;
         if let Some(t) = self.cast_after(&values[last]) {
+            // `--[[@as const]]`: the value's literal shape.
+            let t = if is(&t, "const") { self.expr_type(&values[last]) } else { t };
             return if k == 0 { t } else { name("nil") };
         }
         match values[last].kind() {
@@ -6482,7 +6495,8 @@ impl<'a> Infer<'a> {
                 Tag::Type { tys } => tys.into_iter().nth(i),
                 Tag::Class { name: c, .. } if i == 0 => Some(name(&c)),
                 _ => None,
-            }) {
+            }) && !is(&t, "const")
+            {
                 return Some(t);
             }
             let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
@@ -6496,10 +6510,35 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// `v as const`: a table constructor as a shape of `readonly` fields that
+    /// keep their literal types (`{ kind = 'car' }` is `{ readonly kind: 'car' }`),
+    /// a list as a tuple; any other value as the engine types it.
+    fn const_shape(&self, v: &SyntaxNode, depth: usize) -> T {
+        let v = unwrap_value(v.clone());
+        if v.kind() != TABLE_EXPR || depth > 8 {
+            return literal_type(&v).unwrap_or_else(|| self.expr_type_inner(&v));
+        }
+        let fields: Vec<SyntaxNode> = v.children().collect();
+        if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS) {
+            return T::Tuple(fields.iter().filter_map(|f| f.first_child()).map(|x| self.const_shape(&x, depth + 1)).collect());
+        }
+        let mut out = Vec::new();
+        for f in fields.iter().filter(|f| f.kind() == FIELD_NAMED) {
+            let Some(key) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+            let Some(value) = f.children().last() else { continue };
+            out.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty: readonly(self.const_shape(&value, depth + 1)), optional: false });
+        }
+        T::Table(out)
+    }
+
     /// A value's type as `typeof` gives it: a table constructor as its shape
     /// (field values widened, `{ n = 5 }` is `{ n: integer }`), anything else
     /// as the engine types it.
     fn value_shape(&self, v: &SyntaxNode, depth: usize) -> Option<T> {
+        // `as const` keeps its literals.
+        if v.kind() == CAST_EXPR || cast_after(v).is_some() {
+            return Some(self.expr_type(v)).filter(|t| !has_unknown(t));
+        }
         if v.kind() != TABLE_EXPR || depth > 8 {
             let t = self.expr_type(v);
             // `true` / `false` as `boolean`, as the literals of a mutable field.
@@ -8248,6 +8287,8 @@ impl<'a> Infer<'a> {
         }
         self.exprs.borrow_mut().insert(key, None);
         let t = match self.cast_after(e) {
+            // `--[[@as const]]`: the value's literal shape.
+            Some(t) if is(&t, "const") => self.deeper(|| self.const_shape(e, 0)),
             Some(t) => t,
             None => self.deeper(|| self.expr_type_inner(e)),
         };
@@ -8276,6 +8317,8 @@ impl<'a> Infer<'a> {
             SATISFIES_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
             // `.tlua`: `x as T` is a `T`, as `x --[[@as T]]`.
             CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
+                // `v as const`: `v`'s literal shape.
+                Some(t) if is(&t, "const") => e.first_child().map_or_else(unknown, |c| self.const_shape(&c, 0)),
                 Some(t) => t,
                 None => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
             },

@@ -547,7 +547,8 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
         CAST_EXPR => e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
         _ => crate::types::cast_after(e),
     };
-    t.filter(strong_type)
+    // `as const` keeps the value's own type.
+    t.filter(|t| strong_type(t) && *t != crate::luacats::DocType::Name("const".to_string()))
 }
 
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {

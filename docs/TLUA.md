@@ -789,11 +789,12 @@ access, utility types, type predicates or `satisfies`).
 | `readonly` members | `readonly x: T` (interfaces, table types) | `---@type { readonly x: T }`, `Readonly<T>`; no `---@field` spelling (neither LuaLS nor EmmyLua has one, and `---@field readonly T desc` already names a field `readonly`) | built: `type/readonly-write` on a write; the function that makes the table fills it (an untyped local set to `{}` or `setmetatable(...)`) |
 | type predicates `v is T` | `(v: any): v is T` (any parameter) | `---@return TypeGuard<T>` (EmmyLua's, of the first parameter) | built: a call tested in a condition narrows the argument, to `T` when true and away from `T` when false; without one, the guard is still inferred from a one-`return` body |
 | `asserts v is T` | `(v: any): asserts v is T` | none (neither LuaLS nor EmmyLua has one) | built: after a call statement the argument is a `T`; the function needs no `return`. `asserts v` alone is not read (`: asserts x` stays a return type and a body) |
-| generic parameter defaults `<T = D>` | `<T = D>` | `---@generic T = D`? | open |
+| generic parameter defaults `<T = D>` | | | out: a default applies to a type argument left out, and Lua has none to leave out: calls take no type arguments (`f<string>(x)` is a comparison) and a generic class is written with its arguments (`Box<string>`; a bare `Box` reads as `Box<any>`). Neither LuaLS nor EmmyLua has a spelling |
 | `typeof x` in a type | `typeof x`, `typeof Config.sub` | `---@type typeof x` (ours: neither LuaLS nor EmmyLua has one) | built: a local of the file's top level (its doc type, else a table constructor as its shape with widened fields) or a global the file writes; a local read only by `typeof` is not unused |
-| `as const`, `const` type parameters | `as const` | none | open |
-| `unknown` used without narrowing | strict profile | | open (LuaLS is silent on `.lua`) |
-| `noUncheckedIndexedAccess` | strict profile | | open |
+| `as const` | `v as const` | `v --[[@as const]]` (ours) | built: a table constructor becomes a shape of `readonly` fields with literal types (a list a tuple), so `(typeof Kinds)[keyof typeof Kinds]` is the union of its values |
+| `const` type parameters | | | out: they only keep literals of an argument when the type is inferred; `as const` at the value does the same |
+| `unknown` used without narrowing | | | out: `unknown` is LuaLS's name for a type the engine could not infer; a declared `unknown` cannot be told from one, so TypeScript's rule would report every value whose type is not known. Strict's `no-unknown` and `any` cover the use |
+| `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true` | the same | built (an option of its own, off by default, as in TypeScript where `strict` does not turn it on) |
 | mapped types, conditional types, `infer`, template literal types, `Uppercase` and the other intrinsic string types | | | out: they compute types from types; neither LuaLS nor EmmyLua can spell them, and the utility types above cover the common uses |
 | explicit type arguments `f<string>(x)` | | | out: `f < string > (x)` is valid Lua (two comparisons) |
 | enums, `const enum` | | | out: they emit run-time code; `---@enum` stays a comment |

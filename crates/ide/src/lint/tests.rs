@@ -2655,6 +2655,19 @@ fn typeof_types() {
 }
 
 #[test]
+fn as_const() {
+    // A literal, readonly shape: the `keyof typeof` enum of TypeScript.
+    let tlua = "---@tlua nostrict\nlocal Kinds = { car = 'car', boat = 'boat' } as const\nlocal k: typeof Kinds.car = 'bike'\nlocal all: (typeof Kinds)[keyof typeof Kinds] = 'plane'\nlocal ok: (typeof Kinds)[keyof typeof Kinds] = 'boat'\nKinds.car = 'x'\nlocal Pair = { 1, 'a' } as const\nlocal p: typeof Pair = { 1, 'b' }\nprint(k, all, ok, p)\n";
+    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
+    assert_eq!(codes_of(&f, "type/readonly-write").len(), 1, "{f:?}");
+    assert!(codes_of(&f, "undefined-doc-name").is_empty(), "{f:?}");
+    let lua = codes("local Modes = { fast = 1, slow = 2 } --[[@as const]]\n---@type typeof Modes.fast\nlocal m = 3\nModes.slow = 5\nprint(m)\n");
+    assert_eq!(only(&lua, "assign-type-mismatch"), ["m"]);
+    assert_eq!(only(&lua, "type/readonly-write"), ["Modes.slow"]);
+}
+
+#[test]
 fn readonly_fields() {
     let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
     let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);

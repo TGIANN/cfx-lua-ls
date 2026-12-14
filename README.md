@@ -220,7 +220,7 @@ and they work the way TypeScript's `strict` does:
 |---|---|
 | `strictNullChecks` | a value that may be nil is checked before `x.y`, `x + 1`, `#x`, `x < 1` and `..`: `tonumber(s)`, `s:find(p)`, a database row, `pcall`'s second value |
 | narrowing (`if (x)`, `typeof x === 'number'`, `===`) | `if x`, `type(x) == 'number'`, `x == 'a'`, early `return`s, `x = x or {}`; values of `s:find(p)` narrow together |
-| type predicates (`x is number`) | inferred: `function IsFiniteNumber(v) return type(v) == 'number' and ... end` narrows its argument, from any file |
+| type predicates (`x is number`) | inferred: `function IsFiniteNumber(v) return type(v) == 'number' and ... end` narrows its argument, from any file; or declared: `---@return TypeGuard<T>`, `.tlua` `(v: any): v is T` and `asserts v is T` |
 | `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true`: `map[k]` may be nil |
 | operator type errors | `#5`, `{} + 1`, `'a' < 1`, concatenating a table (`type/bad-operand`) |
 | excess and misspelt properties | a field a table built in place never gets (`Shop.opne` on `{ open = false }`), `.w` on a `vector3` |
@@ -228,6 +228,8 @@ and they work the way TypeScript's `strict` does:
 | template literal checks | `string.format` and `('%d'):format(...)`: missing or extra values, a non-number for `%d` (`type/format-argument`) |
 | unreachable code | after `do return end`, an `if` whose every branch returns, `error()` |
 | `noImplicitAny` | `no-unknown`: a value whose type cannot be inferred |
+
+TypeScript's type operators work in every mode, in `---@` types and in `.tlua`: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>` and the other utility types, `readonly` fields, `satisfies`, `as const` and `x!`. The full list, with what is left out and why, is in [docs/TLUA.md](docs/TLUA.md#typescript-parity).
 
 Some mistakes are caught in every mode: a comparison that can never hold
 (`kind == 'bike'` where `kind` is `'car'|'boat'`, `type(x) == 'tabel'`), and

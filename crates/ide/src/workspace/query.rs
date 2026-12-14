@@ -3385,6 +3385,8 @@ impl Workspace {
         const BUILTIN: &[&str] = &[
             "nil", "any", "unknown", "never", "void", "boolean", "true", "false", "number", "integer", "string", "table", "function", "thread",
             "userdata", "lightuserdata", "self", "...", "fun",
+            // `as const`, `--[[@as const]]`.
+            "const",
         ];
         let tags: Vec<crate::luacats::DocTag> = crate::lint::code_doc_groups(root, text).into_iter().flat_map(|g| g.tags).collect();
         let mut generics: HashSet<&str> = HashSet::new();
