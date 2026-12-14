@@ -21,9 +21,9 @@ pub(super) fn run(l: &mut Linter) {
     for body in root.descendants().filter(|b| b.kind() == FUNC_BODY) {
         let Some(holder) = body.parent() else { continue };
         let docs = docs_of(l, &holder);
-        let Some(tags) = &docs else { continue };
-        if tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })) {
-            check(l, &body, &holder, Some(tags), None);
+        let tagged = docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
+        if tagged || inline_typed(&body) {
+            check(l, &body, &holder, docs.as_deref(), None);
         }
     }
     for (holder, name) in global_functions(l) {
@@ -36,6 +36,12 @@ pub(super) fn run(l: &mut Linter) {
         let docs = docs_of(l, &holder);
         check(l, &body, &holder, docs.as_deref(), Some(("missing-local-export-doc", "exported local function", name)));
     }
+}
+
+/// `.tlua`: a parameter or the return of the function has an inline type.
+fn inline_typed(body: &SyntaxNode) -> bool {
+    body.children().any(|c| c.kind() == TYPE_ANNOT)
+        || body.children().find(|c| c.kind() == PARAM_LIST).is_some_and(|p| p.children().any(|c| c.kind() == PARAM && c.children().any(|t| t.kind() == TYPE_ANNOT)))
 }
 
 /// The doc comment tags (`---` lines) of a function: above its statement, or
@@ -73,17 +79,16 @@ fn docs_of(l: &Linter, holder: &SyntaxNode) -> Option<Vec<Tag>> {
 
 /// Reports the parameters without `---@param` and the returned values past
 /// the `---@return` count; with `missing`, also a function with neither
-/// parameters, returns nor docs. `missing`: (code, kind of function, name).
+/// parameters, returns nor docs. In `.tlua` an inline type documents its
+/// parameter or return as the tag does. `missing`: (code, kind of function,
+/// name).
 fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[Tag]>, missing: Option<(&'static str, &str, String)>) {
-    let params: Vec<SyntaxToken> = body
-        .children()
-        .find(|c| c.kind() == PARAM_LIST)
-        .map(|p| p.children().filter(|c| c.kind() == PARAM).filter_map(|c| c.first_token()).collect())
-        .unwrap_or_default();
+    let params: Vec<SyntaxNode> = body.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.children().filter(|c| c.kind() == PARAM).collect()).unwrap_or_default();
     let returns: Vec<SyntaxNode> =
         body.descendants().filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)).collect();
     let documented = |p: &str| docs.is_some_and(|d| d.iter().any(|t| matches!(t, Tag::Param { name, .. } if name == p)));
-    let return_count: usize = docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
+    let inline_returns = body.children().find(|c| c.kind() == TYPE_ANNOT).map_or(0, |a| a.children().count());
+    let return_count: usize = inline_returns + docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
     if let Some((code, kind, name)) = &missing
         && params.is_empty()
         && returns.is_empty()
@@ -99,9 +104,10 @@ fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[
             .map_or(whole.start(), |t| t.text_range().start());
         l.push(code, TextRange::new(start, whole.end()), format!("Missing comment for {kind} `{name}`."));
     }
-    for p in &params {
+    for param in &params {
+        let Some(p) = param.first_token() else { continue };
         let pname = p.text();
-        if pname == "self" || pname == "_" || documented(pname) {
+        if pname == "self" || pname == "_" || documented(pname) || param.children().any(|c| c.kind() == TYPE_ANNOT) {
             continue;
         }
         match &missing {

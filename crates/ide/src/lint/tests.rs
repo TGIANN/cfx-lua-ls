@@ -2628,6 +2628,18 @@ fn tlua_strict_profile() {
     assert!(codes_of(&checked_as("a.tlua", src, &quiet, FileSide::Shared), "assign-type-mismatch").is_empty());
 }
 
+/// `.tlua`: an inline type documents its parameter or return, beside the
+/// `---@param` lines a description keeps as comments.
+#[test]
+fn tlua_inline_types_complete_the_signature() {
+    let mut base = LintConfig::default();
+    base.severity.insert("incomplete-signature-doc".into(), Some(Severity::Warning));
+    let src = "---@tlua nostrict\n---@param a number the first\nlocal function f(a, b: string): number, string?\n    return a, b\nend\n---@param a number the first\nlocal function g(a, b)\n    return a\nend\nlocal function h(n: number)\n    return n\nend\nprint(f(1, 'x'), g(1, 2), h(1))\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    // A function with inline types and no `---` line is checked as a documented one.
+    assert_eq!(codes_of(&f, "incomplete-signature-doc"), ["b", "a", "n"], "{f:?}");
+}
+
 #[test]
 fn tlua_non_null_assertion() {
     let base = LintConfig::default();
