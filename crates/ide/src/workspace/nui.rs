@@ -6,7 +6,7 @@
 //! as LuaCATS types; a type this reading does not follow is `any`. The page is
 //! the project folder (with `package.json`) holding the manifest's `ui_page`.
 
-use super::ts::{Tok, fn_params, matching, next_char, skip_string, split_top, string_arg, tokens};
+use super::ts::{Tok, fn_params, matching, next_char, skip_string, skip_template, split_top, string_arg, tokens};
 use crate::luacats::{DocType, Key, Quote, TableField};
 use crate::plugin::NuiPage;
 use std::collections::HashMap;
@@ -116,9 +116,22 @@ pub(crate) fn built_page_root(resource: &Path, ui_page: &str, configs: &[PathBuf
     let target = lexical(resource.join(ui_page).parent()?);
     configs.iter().find_map(|cfg| {
         let project = cfg.parent()?;
-        let text = std::fs::read_to_string(cfg).ok()?;
-        let mut names = text.split(['"', '\'', '`']).skip(1).step_by(2).filter(|s| s.starts_with("./") || s.starts_with("../"));
-        names.any(|s| same_path(&lexical(&project.join(s)), &target)).then(|| project.to_path_buf())
+        let text = strip_comments(&std::fs::read_to_string(cfg).ok()?);
+        let b = text.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if !matches!(b[i], b'\'' | b'"' | b'`') {
+                i += 1;
+                continue;
+            }
+            let end = skip_string(b, i);
+            let literal = text.get(i + 1..end.saturating_sub(1)).unwrap_or("");
+            if (literal.starts_with("./") || literal.starts_with("../")) && same_path(&lexical(&project.join(literal)), &target) {
+                return Some(project.to_path_buf());
+            }
+            i = end;
+        }
+        None
     })
 }
 
@@ -481,7 +494,7 @@ fn payload(text: &str, after: usize) -> Payload {
     let Some(close) = matching(b, open, b'{', b'}') else { return Payload::Unknown };
     let body = strip_comments(&text[open + 1..close]);
     let mut fields = Vec::new();
-    for entry in split_top(&body).into_iter().map(str::trim).filter(|e| !e.is_empty()) {
+    for entry in split_values(&body).into_iter().map(str::trim).filter(|e| !e.is_empty()) {
         // `key: value` or the shorthand `key`; a spread, a computed or quoted
         // key, or a method is not read.
         let (key, value) = match entry.find(':') {
@@ -501,6 +514,36 @@ fn payload(text: &str, after: usize) -> Payload {
         fields.push((key.to_string(), ty));
     }
     Payload::Fields(fields)
+}
+
+/// The entries of an object literal's body, at its top-level commas: in a
+/// value `<` and `>` compare (`a > b ? x : y`), they open no brackets.
+fn split_values(s: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0i32, 0);
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'\'' | b'"' => {
+                i = skip_string(b, i);
+                continue;
+            }
+            b'`' => {
+                i = skip_template(b, i);
+                continue;
+            }
+            b',' if depth == 0 => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(&s[start..]);
+    out
 }
 
 /// The text without its `//` and `/* */` comments (strings kept).
@@ -815,6 +858,16 @@ mod tests {
 
     fn shown(i: &NuiIndex, action: &str) -> String {
         crate::luacats::view(&i.handlers[action].as_ref().unwrap().1)
+    }
+
+    #[test]
+    fn sent_object_values_compare() {
+        // `>` in a value compares: it opens no bracket, so `v` is read.
+        let text = "send('rotate', { h: a > b ? a > c : undefined, v: `${x > y}`, w: 1 });";
+        let at = text.find("'rotate'").unwrap() + "'rotate'".len();
+        let Payload::Fields(fields) = payload(text, at) else { panic!("not read") };
+        let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["h", "v", "w"]);
     }
 
     #[test]

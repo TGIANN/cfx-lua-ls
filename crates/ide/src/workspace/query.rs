@@ -3754,31 +3754,41 @@ impl Workspace {
         path: &std::path::Path,
     ) -> Option<(crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
-        if v.kind() == TABLE_EXPR && wants.iter().all(|w| doc_accepts(w, "table") != Some(false)) {
+        let root = call.ancestors().last()?;
+        let ctor = if v.kind() == TABLE_EXPR {
+            Some(v.clone())
+        } else {
+            types.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_constructor(v)
+        };
+        if let Some(table) = ctor.filter(|_| wants.iter().all(|w| doc_accepts(w, "table") != Some(false))) {
             if self.info(path).globals_unknown {
                 return None;
             }
+            // A local set to the constructor: found at the name sent.
+            let named = table != *v;
             // The wanted classes, which the sending file need not name.
-            let root = call.ancestors().last()?;
-            let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let ext = self.visible_classes(path, text, &named, &[], &[]);
+            let wanted: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
+            let ext = self.visible_classes(path, text, &wanted, &[], &[]);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let types = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
-            let found: Vec<_> = wants.iter().map(|w| types.table_against(v, w)).collect::<Option<_>>()?;
+            let types = crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
+            let found: Vec<_> = wants.iter().map(|w| types.table_against(&table, w)).collect::<Option<_>>()?;
             // Missing in every one, or extra in every one.
             if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
                 let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
                 return Some((v.text_range(), format!(", but the table lacks {list}.")));
             }
             if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
-                return Some((*range, format!(", which has no field `{name}`.")));
+                return Some(if named { (v.text_range(), format!(", which has no field `{name}` (the table sent sets it).")) } else { (*range, format!(", which has no field `{name}`.")) });
             }
             // A field whose value surely does not fit, in every one.
-            let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(v, w)).collect();
+            let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(&table, w)).collect();
             let (range, got, want) = wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r)))?;
+            if named {
+                let key = text[*range].trim_matches(['[', ']']);
+                return Some((v.text_range(), format!(", but the table's `{key}` is `{got}` where `{want}` fits.")));
+            }
             return Some((*range, format!(", but `{got}` is given where `{want}` fits.")));
         }
-        let root = call.ancestors().last()?;
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
             None => match types.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_kinds(v) {
@@ -5058,7 +5068,7 @@ SendNui('data2', { id = 1 })
             "app/web/src/lib/nui.ts",
             "import type { NuiCallbacks, NuiMessages } from '../types/nui';\nexport async function fetchNui<K extends keyof NuiCallbacks>(name: K, data?: NuiCallbacks[K]['data']): Promise<NuiCallbacks[K]['reply']> {\n  return (await fetch(`https://x/${name}`, { method: 'POST', body: JSON.stringify(data) })).json();\n}\n",
         );
-        let text = "SendNUIMessage({ action = 'opne' })\nSendNUIMessage({ action = 'close' })\nlocal function five() return 5 end\nSendNUIMessage({ action = 'open', data = five() })\nSendNUIMessage({ action = 'open', data = { id = 'x', label = 'a' } })\nSendNUIMessage({ action = 'open', data = { id = 1, label = 'a' } })\nRegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c = data.count\n    print(c)\n    cb('no')\n    cb(true)\nend)\nRegisterNUICallback('quit', function(_, cb)\n    cb('ok')\nend)\n";
+        let text = "SendNUIMessage({ action = 'opne' })\nSendNUIMessage({ action = 'close' })\nlocal function five() return 5 end\nSendNUIMessage({ action = 'open', data = five() })\nSendNUIMessage({ action = 'open', data = { id = 'x', label = 'a' } })\nSendNUIMessage({ action = 'open', data = { id = 1, label = 'a' } })\nlocal payload = { id = 1 }\nSendNUIMessage({ action = 'open', data = payload })\n---@type { id: number, label: string }\nlocal typed = { id = 1, label = 'a' }\nSendNUIMessage({ action = 'open', data = typed })\nlocal filled = { id = 1 }\nfilled.label = 'a'\nSendNUIMessage({ action = 'open', data = filled })\nRegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c = data.count\n    print(c)\n    cb('no')\n    cb(true)\nend)\nRegisterNUICallback('quit', function(_, cb)\n    cb('ok')\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -5070,7 +5080,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
+        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "fivem/nui-message-type payload", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
     }
 
     #[test]
@@ -5081,7 +5091,8 @@ SendNui('data2', { id = 1 })
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "res/app/fxmanifest.lua", "ui_page 'ui/build/index.html'\nclient_script 'c.lua'\n");
         write(&root, "src/app-ui/package.json", "{}");
-        write(&root, "src/app-ui/vite.config.ts", "export default { build: { outDir: \"../../res/app/ui/build\" } };\n");
+        // An apostrophe in a comment does not pair with the quotes after it.
+        write(&root, "src/app-ui/vite.config.ts", "// the script's own code goes to index.js\nexport default { build: { outDir: \"../../res/app/ui/build\" } };\n");
         write(&root, "src/app-ui/src/App.tsx", "import { fetchNui } from 'fivem-nui-react';\nfetchNui<boolean, { count: number }>('buy', data);\n");
         let text = "RegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c1 = data.count\n    print(c1)\nend)\n";
         write(&root, "res/app/c.lua", text);

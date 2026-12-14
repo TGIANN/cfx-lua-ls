@@ -4003,6 +4003,25 @@ impl<'a> FileTypes<'a> {
         }
     }
 
+    /// The table constructor a sent value is: the value itself, or a local
+    /// set to one that nothing else reads, writes or fills and no doc types
+    /// (`local data = { ... }` then `send(data)`; a `---@type` local is
+    /// checked by its type).
+    pub(crate) fn sent_constructor(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
+        let inf = &self.inf;
+        if e.kind() == TABLE_EXPR {
+            return Some(e.clone());
+        }
+        let tok = e.first_token().filter(|_| e.kind() == NAME_EXPR)?;
+        let Target::Decl(d) = inf.ref_at(tok.text_range())?.target else { return None };
+        if inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))) {
+            return None;
+        }
+        let mut refs = inf.names.refs.iter().filter(|r| r.target == Target::Decl(d));
+        let only = refs.next().filter(|r| r.range == tok.text_range() && r.access == crate::names::Access::Read)?;
+        (refs.next().is_none() && only.range == tok.text_range()).then(|| inf.constructor(e))?
+    }
+
     /// `field_mismatches` against a type the constructor is sent as (an
     /// event handler's `---@param`, the data a NUI page reads).
     pub(crate) fn field_mismatches_against(&self, table: &SyntaxNode, outer: &T) -> Vec<(TextRange, String, String)> {

@@ -617,7 +617,7 @@ pub(super) fn skip_string(b: &[u8], at: usize) -> usize {
 }
 
 /// The byte after a template literal starting at `at`, its `${...}` included.
-fn skip_template(b: &[u8], at: usize) -> usize {
+pub(super) fn skip_template(b: &[u8], at: usize) -> usize {
     let mut i = at + 1;
     while i < b.len() {
         match b[i] {

@@ -2264,7 +2264,7 @@ pub fn lint_file(
         // says less.
         let replies: Vec<crate::TextRange> = lints.iter().filter(|l| l.code == "fivem/nui-callback-reply").map(|l| l.range).collect();
         if !replies.is_empty() {
-            lints.retain(|l| !(l.code == "param-type-mismatch" && replies.contains(&l.range)));
+            lints.retain(|l| !(matches!(l.code, "param-type-mismatch" | "missing-fields") && replies.contains(&l.range)));
         }
     }
     // One `flow-budget` notice a file: the first place.
