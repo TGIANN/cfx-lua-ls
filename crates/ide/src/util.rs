@@ -73,10 +73,15 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
 /// the `.tlua` forms the build erases (`f()!`, `f() satisfies T`, `f() as T`);
 /// parentheses keep one value.
 pub(crate) fn multi_value(e: &SyntaxNode) -> bool {
+    matches!(erased_inner(e).kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)
+}
+
+/// What `!`, `satisfies T` and `as T` wrap: they are erased, so a call or `...`
+/// inside still gives all its values; only the first takes the wrapper's type.
+pub(crate) fn erased_inner(e: &SyntaxNode) -> SyntaxNode {
     match e.kind() {
-        CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR => true,
-        NON_NULL_EXPR | SATISFIES_EXPR | CAST_EXPR => e.first_child().is_some_and(|i| multi_value(&i)),
-        _ => false,
+        NON_NULL_EXPR | SATISFIES_EXPR | CAST_EXPR => e.first_child().map_or_else(|| e.clone(), |i| erased_inner(&i)),
+        _ => e.clone(),
     }
 }
 

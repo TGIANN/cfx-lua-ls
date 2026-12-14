@@ -4825,6 +4825,7 @@ fn call_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
         None if i >= values.len() => values.last().cloned()?,
         None => return None,
     };
+    let v = crate::util::erased_inner(&v);
     matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR).then_some(v)
 }
 
@@ -5405,11 +5406,14 @@ impl<'a> Infer<'a> {
             let t = if is(&t, "const") { self.expr_type(&values[last]) } else { t };
             return if k == 0 { t } else { name("nil") };
         }
-        match values[last].kind() {
-            CALL_EXPR | METHOD_CALL_EXPR => {
-                self.call_returns(&values[last]).get(k).cloned().or_else(|| self.call_tail(&values[last])).unwrap_or_else(|| name("nil"))
-            }
-            VARARG_EXPR => self.vararg_type(&values[last]),
+        // `f()!`, `f() satisfies T`, `f() as T`: the wrapper types the first
+        // value, the call gives the rest.
+        let inner = crate::util::erased_inner(&values[last]);
+        let wrapped = inner != values[last];
+        match inner.kind() {
+            _ if k == 0 && wrapped => self.expr_type(&values[last]),
+            CALL_EXPR | METHOD_CALL_EXPR => self.call_returns(&inner).get(k).cloned().or_else(|| self.call_tail(&inner)).unwrap_or_else(|| name("nil")),
+            VARARG_EXPR => self.vararg_type(&inner),
             _ if k == 0 => self.expr_type(&values[last]),
             _ => name("nil"),
         }
@@ -7643,11 +7647,17 @@ impl<'a> Infer<'a> {
         let mut arg_types: Vec<T> = object.into_iter().chain(args.iter().map(|a| literal(a).or_else(|| self.const_literal(a)).unwrap_or_else(|| self.expr_type(a)))).collect();
         // A call last gives all its values (none at all for `f(g())` when `g`
         // returns nothing).
-        if let Some(last) = args.last().filter(|a| matches!(a.kind(), CALL_EXPR | METHOD_CALL_EXPR)) {
-            arg_types.pop();
-            let rets = self.call_returns(last);
+        if let Some(last) = args.last()
+            && let inner = crate::util::erased_inner(last)
+            && matches!(inner.kind(), CALL_EXPR | METHOD_CALL_EXPR)
+        {
+            // A wrapper (`f()!`) types the first value, as already pushed.
+            let first = arg_types.pop().filter(|_| inner != *last);
+            let rets = self.call_returns(&inner);
             if !(rets.len() == 1 && has_unknown(&rets[0])) {
-                arg_types.extend(rets);
+                let skip = usize::from(first.is_some() && !rets.is_empty());
+                arg_types.extend(first.filter(|_| skip == 1));
+                arg_types.extend(rets.into_iter().skip(skip));
             } else {
                 arg_types.push(unknown());
             }
@@ -7836,7 +7846,7 @@ impl<'a> Infer<'a> {
             stat.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
         let i = vars.iter().position(|t| t == tok).unwrap_or(0);
         let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        let Some(call) = exprs.first().cloned() else { return unknown() };
+        let Some(call) = exprs.first().map(crate::util::erased_inner) else { return unknown() };
         // `for k, v in f, t`: the iterator and its state given directly.
         if exprs.len() >= 2 {
             let Some(info) = self.callee_info(&call) else { return unknown() };
@@ -9232,22 +9242,10 @@ impl<'a> Infer<'a> {
         let mut pending: Vec<T> = Vec::new();
         for n in e.ancestors().skip(1) {
             let flow = match n.kind() {
-                BLOCK => {
-                    // The statements before `inner` that hold a write of `g`.
-                    let lo = writes.partition_point(|w| w.start() < n.text_range().start());
-                    let hi = writes.partition_point(|w| w.start() < inner.text_range().start());
-                    let mut stats: Vec<SyntaxNode> = Vec::new();
-                    for w in &writes[lo..hi] {
-                        let Some(s) = crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent_ancestors().find(|a| a.parent().as_ref() == Some(&n))) else { continue };
-                        if s != inner && stats.last() != Some(&s) {
-                            stats.push(s);
-                        }
-                    }
-                    self.stats_flow(&stats, g, writes)
-                }
+                BLOCK => self.stats_flow(self.writing_stats(&n, inner.text_range().start(), writes), g, writes),
                 // `repeat G = {} until G.x`: the body runs before its condition.
                 REPEAT_STAT if inner.kind() != BLOCK => match n.children().find(|c| c.kind() == BLOCK) {
-                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    Some(b) => self.stats_flow(self.writing_stats(&b, b.text_range().end(), writes), g, writes),
                     None => Flow::None,
                 },
                 _ => Flow::None,
@@ -9266,10 +9264,28 @@ impl<'a> Infer<'a> {
         None
     }
 
-    /// The last write of `g` in `stats`, read from the end (see `flow_value`).
-    fn stats_flow(&self, stats: &[SyntaxNode], g: &str, writes: &[TextRange]) -> Flow {
+    /// The statements of `block` before `end` that hold a write of `g`, the
+    /// last first: found from the writes, so a read near many earlier writes
+    /// stops at the last one instead of walking them all.
+    fn writing_stats<'s>(&'s self, block: &'s SyntaxNode, end: TextSize, writes: &'s [TextRange]) -> impl Iterator<Item = SyntaxNode> + 's {
+        let lo = writes.partition_point(|w| w.start() < block.text_range().start());
+        let hi = writes.partition_point(|w| w.start() < end);
+        let mut last: Option<SyntaxNode> = None;
+        writes[lo..hi].iter().rev().filter_map(move |w| {
+            let s = crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent_ancestors().find(|a| a.parent().as_ref() == Some(block)))?;
+            if last.as_ref() == Some(&s) {
+                return None;
+            }
+            last = Some(s.clone());
+            Some(s)
+        })
+    }
+
+    /// The last write of `g` in `stats`, given the last first (see `flow_value`).
+    fn stats_flow(&self, stats: impl Iterator<Item = SyntaxNode>, g: &str, writes: &[TextRange]) -> Flow {
         let mut pending: Vec<T> = Vec::new();
-        for stat in stats.iter().rev() {
+        for stat in stats {
+            let stat = &stat;
             let r = stat.text_range();
             // Most statements hold no write of `g`.
             let i = writes.partition_point(|w| w.start() < r.start());
@@ -9284,7 +9300,7 @@ impl<'a> Infer<'a> {
                 },
                 // A `for` body counts as run (LuaLS); a `while` one does not.
                 DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
-                    Some(b) => self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes),
+                    Some(b) => self.stats_flow(self.writing_stats(&b, b.text_range().end(), writes), g, writes),
                     None => Flow::None,
                 },
                 IF_STAT => self.if_flow(stat, g, writes),
@@ -9316,7 +9332,7 @@ impl<'a> Infer<'a> {
             if crate::lint::block_exits(&b) {
                 continue;
             }
-            match self.stats_flow(&b.children().collect::<Vec<_>>(), g, writes) {
+            match self.stats_flow(self.writing_stats(&b, b.text_range().end(), writes), g, writes) {
                 Flow::None => partial = true,
                 Flow::Typed => return Flow::Typed,
                 Flow::Partial(t) => {
@@ -11448,8 +11464,9 @@ impl<'a> Infer<'a> {
                 continue;
             }
             let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-            let n = match values.last().map(|v| v.kind()) {
-                Some(CALL_EXPR | METHOD_CALL_EXPR) => values.len() - 1 + self.call_returns(values.last().unwrap()).len().max(1),
+            let last = values.last().map(crate::util::erased_inner);
+            let n = match last.as_ref().map(|v| v.kind()) {
+                Some(CALL_EXPR | METHOD_CALL_EXPR) => values.len() - 1 + last.as_ref().map_or(0, |v| self.call_returns(v).len()).max(1),
                 _ => values.len(),
             };
             for i in 0..n.max(cols.len()) {

@@ -2968,6 +2968,10 @@ fn erased_wrappers_pass_every_value() {
     for code in ["unbalanced-assignments", "missing-parameter", "missing-return-value"] {
         assert!(codes_of(&f, code).is_empty(), "{code}: {f:?}");
     }
+    // The wrapper types the first value; the others keep the call's types.
+    let typed = "---@tlua nostrict\nlocal function f(): string?, integer\n    return 'a', 1\nend\nlocal function t(x: string, y: integer) print(x, y) end\nlocal a, b = f()!\nlocal c, d = f() satisfies string?\nlocal e, g = f() as string\nt(a, b)\nt(e, d)\nt(e, g)\nt(f()!)\nt(f() as string)\nlocal function u(y: string) print(y) end\nu(b)\nprint(c)\n";
+    let f = checked_as("a.tlua", typed, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "param-type-mismatch").len(), 1, "{f:?}");
 }
 
 #[test]
