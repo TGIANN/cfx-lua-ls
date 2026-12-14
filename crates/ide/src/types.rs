@@ -991,11 +991,48 @@ impl<'a> FileTypes<'a> {
                     .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
                     .and_then(|body| self.documented_signature(&body))
                     .map_or_else(|| name("function"), |f| T::Fun(Box::new(f))),
-                _ => inf.decl_type(d),
+                _ => self.with_written_fields(d, inf.decl_type(d)),
             };
             out.push((e.name.clone(), t));
         }
         out
+    }
+
+    /// An exported local table with the fields the module writes on it after
+    /// its constructor (`function M.f()`, `M.x = v`): the importer reads them
+    /// as the module's own code does. A method (`function M:f()`) and a field
+    /// the constructor already has are left as they are.
+    fn with_written_fields(&self, d: usize, t: T) -> T {
+        let mut fields = match &t {
+            T::Table(f) => f.clone(),
+            T::Name(n) if n == "table" => Vec::new(),
+            _ => return t,
+        };
+        let inf = &self.inf;
+        let known = fields.len();
+        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { continue };
+            let Some(parent) = tok.parent() else { continue };
+            let written = if parent.kind() == FUNC_NAME {
+                let parts: Vec<SyntaxToken> = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                if parts.len() != 2 || parts[0] != tok || parent.children_with_tokens().any(|e| e.kind() == COLON) {
+                    continue;
+                }
+                let sig = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)).and_then(|b| self.documented_signature(&b));
+                sig.map(|f| (parts[1].text().to_string(), T::Fun(Box::new(f))))
+            } else {
+                let Some(var) = parent.parent().filter(|v| v.kind() == INDEX_EXPR && v.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
+                let Some(field) = crate::lint::field_name(&var) else { continue };
+                let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
+                let value = var.parent().and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
+                value.map(|v| (field.text().to_string(), inf.expr_type(&v)))
+            };
+            let Some((key, ty)) = written else { continue };
+            if !fields.iter().any(|f| matches!(&f.key, Key::Name(n) if *n == key)) {
+                fields.push(crate::luacats::TableField { key: Key::Name(key), ty, optional: false });
+            }
+        }
+        if fields.len() == known { t } else { T::Table(fields) }
     }
 
     /// Classes declared in other files (see `Infer::ext_classes`); the file's

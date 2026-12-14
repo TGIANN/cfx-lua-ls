@@ -2609,6 +2609,33 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// An exported table carries the fields its module writes on it after the
+    /// constructor (`function M.f`, `M.x = v`): a call through the import is
+    /// checked, and a callback given to it takes its parameter types.
+    #[test]
+    fn tlua_imported_table_carries_the_fields_its_module_writes() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-import-fields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\n");
+        write(&root, "app/a.tlua", "export local M = {}\n\nfunction M.each(cb: fun(x: number)): number\n    cb(1)\n    return 1\nend\nM.name = 'shop'\n");
+        let text = "import { M } from './a'\n\nlocal n: string = M.each(function(x) print(x + 1) end)\nlocal s: string = M.name\nprint(n, s)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any" | "undefined-field"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "n: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A global's fields come from the files that define them, kept up to
     /// date as a file changes or goes.
     #[test]
