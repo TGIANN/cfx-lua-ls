@@ -3374,10 +3374,11 @@ Fields.number('z')
     fn inject_field_follows_the_flow_of_a_typed_global() {
         // A typed global's field writes are checked where the global is a
         // `State` at that point: `G = {}` earlier in the same flow makes it a
-        // `table` (LuaLS), a write later or in another function does not.
+        // `table` (LuaLS), a write later, in another function or inside an
+        // earlier `if` does not; a handler sees the flow where it is written.
         let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua' }\n");
         write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n");
         let files = [
             ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
@@ -3386,6 +3387,8 @@ Fields.number('z')
             ("e.lua", "Typed = {}\nTyped.e1 = 1\nif Typed then Typed.e2 = 1 end\n"),
             ("f.lua", "function F()\n    Typed.f1 = 1\nend\nTyped = {}\n"),
             ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
+            ("h.lua", "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n"),
+            ("i.lua", "Typed = {}\nTyped = require 'x'\nTyped.i1 = 1\nTyped = nil\nTyped.i2 = 1\n"),
         ];
         for (f, t) in files {
             write(&root, &format!("app/{f}"), t);
@@ -3399,7 +3402,7 @@ Fields.number('z')
             found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()));
         }
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["b1", "c1", "d1", "f1"]);
+        assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2"]);
     }
 
     #[test]

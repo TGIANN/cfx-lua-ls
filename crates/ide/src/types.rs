@@ -2386,7 +2386,7 @@ impl<'a> FileTypes<'a> {
             // A global no class or shape types (its cached type) has nothing to
             // check: its writes skip the read at the write.
             if target == Some(Target::Global)
-                && !members_of(&non_nil(inf.global_type(o.text()))).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
+                && !members_of(&inf.expand_aliases(&non_nil(inf.global_type(o.text())), 0)).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
             {
                 continue;
             }
@@ -2400,7 +2400,8 @@ impl<'a> FileTypes<'a> {
                 },
                 _ => continue,
             };
-            let t = match non_nil(t) {
+            // `---@type Al` with `---@alias Al State`: the class.
+            let t = match inf.expand_aliases(&non_nil(t), 0) {
                 T::Union(parts) => {
                     let parts: Vec<T> = parts.into_iter().filter(|p| !is(p, "nil") && !matches!(p, T::Bool(false)) && !is(p, "false")).collect();
                     if parts.len() != 1 {
@@ -8447,13 +8448,13 @@ impl<'a> Infer<'a> {
             && crate::library::library().get(&self.text[e.text_range()]).is_empty()
     }
 
-    /// Whether the last write of the global `g` before `e` in its flow (a
-    /// statement before it in its block or a block around it, not across a
-    /// function) sets it to a table constructor with no `---@type`,
-    /// `---@class` or cast. A write inside an earlier `if` / loop counts, as
-    /// it may have run.
-    fn flow_set_untyped_table(&self, e: &SyntaxNode, g: &str) -> bool {
-        let at = e.text_range();
+    /// The type of the value the last write of the global `g` before `e` in
+    /// its flow gives it, when that write has no `---@type`, `---@class` or
+    /// cast of its own (`G = {}`, `G = require 'x'`): a statement before `e`
+    /// in its block or a block around it. Inside a function the flow goes on
+    /// where the function is written (a handler sees `G = {}` above it). A
+    /// write inside an earlier `if` or loop is passed over, as LuaLS does.
+    fn flow_value(&self, e: &SyntaxNode, g: &str) -> Option<T> {
         let writes = self.global_writes.get_or_init(|| {
             let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write) {
@@ -8461,29 +8462,51 @@ impl<'a> Infer<'a> {
             }
             m
         });
-        let Some(writes) = writes.get(g) else { return false };
-        let before = writes.partition_point(|r| r.start() < at.start());
-        for r in writes[..before].iter().rev() {
-            let Some(target) = crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent()) else { continue };
-            let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT | FUNC_BODY)) else { continue };
-            // The statement `e` is in (`G = G or {}` reads `G` before its write).
-            if stat.text_range().contains_range(at) {
-                continue;
+        let writes = writes.get(g)?;
+        let mut anchor = e.clone();
+        loop {
+            let at = anchor.text_range();
+            let func = anchor.ancestors().skip(1).find(|a| a.kind() == FUNC_BODY);
+            let floor = func.as_ref().map_or(TextSize::from(0), |f| f.text_range().start());
+            let before = writes.partition_point(|r| r.start() < at.start());
+            for r in writes[..before].iter().rev() {
+                if r.start() < floor {
+                    break;
+                }
+                let Some(target) = crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent()) else { continue };
+                let Some(stat) = target.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | GLOBAL_STAT | FUNCTION_STAT | FUNC_BODY)) else { continue };
+                // The statement `e` is in (`G = G or {}` reads `G` before its write).
+                if stat.text_range().contains_range(at) {
+                    continue;
+                }
+                // Only a write that always runs before `e`: a statement of a
+                // block around it, or of a `do` / `repeat` body inside one; not
+                // inside an earlier `if`, `while`, `for` or function.
+                let mut meet = stat.parent().filter(|b| b.kind() == BLOCK);
+                while let Some(b) = meet.clone().filter(|b| !b.text_range().contains_range(at)) {
+                    meet = b.parent().filter(|o| matches!(o.kind(), DO_STAT | REPEAT_STAT)).and_then(|o| o.parent()).filter(|b| b.kind() == BLOCK);
+                }
+                let Some(meet) = meet else { continue };
+                if anchor.ancestors().skip(1).take_while(|a| a != &meet).any(|a| a.kind() == FUNC_BODY) {
+                    continue;
+                }
+                if stat.kind() != ASSIGN_STAT && stat.kind() != GLOBAL_STAT {
+                    return None;
+                }
+                let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
+                if i == 0 && stat_tags(self.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
+                    return None;
+                }
+                let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let v = values.get(i);
+                if v.is_some_and(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()) {
+                    return None;
+                }
+                let t = self.value_at(&values, i);
+                return (!is(&t, "nil")).then_some(t);
             }
-            // The block around both, reached without leaving a function.
-            let Some(meet) = stat.ancestors().skip(1).take_while(|a| a.kind() != FUNC_BODY).find(|a| a.kind() == BLOCK && a.text_range().contains_range(at)) else { continue };
-            if e.ancestors().take_while(|a| a != &meet).any(|a| a.kind() == FUNC_BODY) {
-                return false;
-            }
-            if stat.kind() != ASSIGN_STAT && stat.kind() != GLOBAL_STAT {
-                return false;
-            }
-            let i = target.parent().map_or(0, |l| l.children().position(|c| c == target).unwrap_or(0));
-            let typed = i == 0 && stat_tags(self.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }));
-            let value = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i));
-            return !typed && value.is_some_and(|v| v.kind() == TABLE_EXPR && cast_after(&v).is_none());
+            anchor = func?;
         }
-        false
     }
 
     /// A global read inside `if X then` / `if type(X) == 'number' then`
@@ -8491,10 +8514,10 @@ impl<'a> Infer<'a> {
     /// block does not set it before the read.
     fn global_read(&self, e: &SyntaxNode, g: &str) -> T {
         let mut t = self.global_type(g);
-        // Set to a constructor with no type of its own earlier in the flow
-        // (`G = {}`): a `table` there too, which takes any field (LuaLS).
-        if self.flow_set_untyped_table(e, g) {
-            t = union(vec![t, name("table")]);
+        // Set earlier in the flow to a value with no type of its own (`G =
+        // {}`): that value's type too (LuaLS: a `table` takes any field).
+        if let Some(v) = self.flow_value(e, g) {
+            t = union(vec![t, v]);
         }
         // The runtime sets `source` to a net event's sender (a number) while a
         // handler runs; the library leaves it unknown.
