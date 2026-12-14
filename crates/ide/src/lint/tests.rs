@@ -793,6 +793,33 @@ print(a, b)
 }
 
 #[test]
+fn or_drops_false_of_an_optional_union() {
+    // `x or nil` with `x: (string|false)?` is `string?` (LuaLS): no mismatch.
+    let f = codes("---@param s? string
+local function open(s) print(s) end
+---@param list? string|false
+local function shop(list)
+    open(list or nil)
+end
+shop()
+");
+    assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
+}
+
+#[test]
+fn missing_fields_under_a_cast() {
+    // `--[[@as T]]` on a constructor asks for T's fields like `---@type T` (LuaLS), the empty `{}` too.
+    let f = codes("---@class State
+---@field n integer
+local s = {} --[[@as State]]
+local t = { n = 1 } --[[@as State]]
+local u = f({}) --[[@as State]]
+print(s, t, u)
+");
+    assert_eq!(only(&f, "missing-fields"), ["{}"], "{f:?}");
+}
+
+#[test]
 fn or_false_then_or_default() {
     // `c and v or false` is `v|false`; `s or d()` then drops the `false` (LuaLS gives no warning).
     let f = codes("---@class St

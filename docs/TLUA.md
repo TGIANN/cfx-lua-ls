@@ -321,8 +321,12 @@ checking that was considered and rejected:
   and the library reads in `types.rs` only see the embedded library). A shadow file would need an offset map through every
   feature that reports a position.
 - A doc block right above a function expression in a call argument or a table
-  field binds to it (`types.rs` `argument_tags`), as in LuaLS: its parameters
-  get the documented types in checks and hover.
+  field binds to it (`types.rs` `argument_tags`), and so does the block above
+  a statement whose first line the function starts on
+  (`---@param p Player` above `RegisterNetEvent('x', function(p)`,
+  `statement_line_tags`), as in LuaLS: its parameters get the documented
+  types in checks and hover. A function that starts on a later line of the
+  statement is not the block's, in LuaLS either.
 
 What T2 built (`crates/ide/src/tlua.rs`): the seam sits at the few producers
 the readers share, not at each reader.

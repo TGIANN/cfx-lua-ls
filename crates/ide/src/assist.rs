@@ -1430,6 +1430,9 @@ mod tests {
             "on('a', ---@param p Player\nfunction(p)\n    print(p$)\nend)\n",
             "local t = {\n    ---@param p Player\n    onUse = function(p)\n        return p$\n    end,\n}\n",
             "on('a',\n---@param p Player\nfunction(p$)\nend)\n",
+            "---@param p Player\non('a', function(p)\n    print(p$)\nend)\n",
+            "---@param p Player\non('a', on('b', function(p)\n    print(p$)\nend))\n",
+            "---@param p Player\nlocal x = on('a', function(p)\n    return p$\nend)\n",
         ] {
             let (t, o) = at(&format!("{base}{src}"));
             let p = parse(&t);
@@ -1437,6 +1440,12 @@ mod tests {
             let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
             assert!(h.contains("(parameter) p: Player {") && h.contains("money: integer"), "{src:?} => {h}");
         }
+        // A function that starts on a later line of the statement is not the block's (LuaLS).
+        let (t, o) = at(&format!("{base}---@param p Player\non('a',\nfunction(p)\n    print(p$)\nend)\n"));
+        let p = parse(&t);
+        let n = names(&p, &t);
+        let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
+        assert!(!h.contains("Player"), "{h}");
     }
 
     #[test]

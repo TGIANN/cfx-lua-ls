@@ -1016,6 +1016,21 @@ Everything left, in order; each line is done only with the check it names.
   88.9 ms (under 100 ms, 0 bad), trial scripts' `check` identical to
   3d33c24 (16 lines, all theirs).
 - [x] Open gaps G2, G3, G5, G6, G8, G9, each with its probe and test (2026-12-13).
+- [x] Doc binding and the last three open gaps, each probed against LuaLS
+  3.19.2 with a test (2026-12-14). A doc block above a statement binds to a
+  function argument that starts on the statement's first line
+  (`statement_line_tags`). `G = L`, with `L` a local of its own `---@type`,
+  types `G` in other files like a `---@type` on `G` (`Def::cast`); a global
+  given a documented parameter still is not (LuaLS types it too). A
+  `---@type` after the block's last `---@class` makes the variable a value of
+  that type, not the class's table (`luacats::typed_after_class`, read by the
+  index and the file checks alike). `{} --[[@as T]]` asks for T's
+  missing fields. On the way: `members_of` opened `(A|B)?` only one level, so
+  `x or nil` with `x: (string|false)?` kept `false`. A-E against 1.19.0:
+  54 strict `no-unknown` on callback parameters and 3 strict
+  `cast-local-type` on `T?` locals set to nil gone; 12 new findings, each a
+  documented callback parameter now checked (LuaLS gives the same where it
+  can resolve the call) or one partial row cast `--[[@as Row]]`.
 - [x] `check` of one resource reads what it imports (2026-12-13). A
   resource checked alone saw no `@ox_lib/init.lua`: a strict `.tlua` file
   had `implicit-any` on callbacks ox_lib types (11 in the three trial
@@ -1038,9 +1053,9 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- A global set from a typed local (`---@type State local L = {}`, then `G = L`) is not typed `State` in other files: `ext_globals` takes only a `---@type` or a cast on the global's own write. LuaLS types it and reports `G.k = 1` as inject-field (2026-12-14).
-- `---@class X` with `---@type X` in the same comment block above `G = {...}`: here `G` is the class's own table (it takes new fields), while LuaLS lets the `---@type` win and reports fields written on `G` in other files. A blank line between the two gives LuaLS's result (2026-12-14).
-- `.lua` `{} --[[@as State]]` misses LuaLS's `missing-fields`; `.tlua` `as` leaves them out on purpose (TLUA.md), the Lua comment cast should not (2026-12-14).
+- A global given a documented parameter (`---@param p State`, then `G = p`)
+  is not typed in other files; LuaLS types it. Left out on purpose: such a
+  global is usually written with other values elsewhere.
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 

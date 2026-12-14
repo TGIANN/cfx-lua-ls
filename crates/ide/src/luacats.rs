@@ -94,6 +94,14 @@ pub enum Visibility {
     Package,
 }
 
+/// A `---@type` after the block's last `---@class`: the statement's variable
+/// is a value of that type, not the class's own table (LuaLS); a `---@type`
+/// before the `---@class` leaves it the class's.
+pub fn typed_after_class(tags: &[Tag]) -> bool {
+    let last = |f: fn(&Tag) -> bool| tags.iter().rposition(f);
+    matches!((last(|t| matches!(t, Tag::Class { .. })), last(|t| matches!(t, Tag::Type { .. }))), (Some(c), Some(t)) if t > c)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tag {
     Class { name: String, generics: Vec<String>, parents: Vec<DocType>, exact: bool, partial: bool },

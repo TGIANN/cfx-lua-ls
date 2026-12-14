@@ -126,7 +126,8 @@ fn falsy(t: T, nil_only: bool) -> T {
 /// The members of a type (`A` of `A`, `A` and nil of `A?`, the parts of `A|B`).
 fn members_of(t: &T) -> Vec<T> {
     match t {
-        T::Optional(i) => vec![(**i).clone(), name("nil")],
+        // `(string|false)?`: its members are `string`, `false` and `nil`.
+        T::Optional(i) => members_of(i).into_iter().chain(std::iter::once(name("nil"))).collect(),
         T::Union(ps) => ps.iter().flat_map(members_of).collect(),
         t => vec![t.clone()],
     }
@@ -1717,7 +1718,8 @@ impl<'a> FileTypes<'a> {
         if inf.exhausted.get() || inf.nui_reply_value(table) {
             return None;
         }
-        let want = non_nil(inf.expected_type(table)?);
+        // `{} --[[@as T]]` asks for a T like `---@type T` does (LuaLS).
+        let want = non_nil(cast_after(table).or_else(|| inf.expected_type(table))?);
         // `cfx.strict`: a `{ a: T }` shape (or an alias of one), as TypeScript
         // checks an object literal; LuaLS does not. Not an empty `{}`: Lua
         // code gives one for "none" and fills one later.
@@ -5100,20 +5102,37 @@ fn argument_tags(text: &str, arg: &SyntaxNode) -> Vec<Tag> {
     crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
 }
 
+/// The doc block above the statement (or table field) a function argument
+/// starts on the first line of: LuaLS binds a block to every function that
+/// starts on the line after it (`---@param p T` above `on('x', function(p)`).
+fn statement_line_tags(text: &str, f: &SyntaxNode) -> Vec<Tag> {
+    let Some(st) = f.ancestors().skip(1).find(|n| n.kind().attaches_comments()) else { return Vec::new() };
+    let Some(first) = st.children_with_tokens().find(|e| !matches!(e.kind(), COMMENT | WHITESPACE)) else { return Vec::new() };
+    if text[TextRange::new(first.text_range().start(), f.text_range().start())].contains('\n') {
+        return Vec::new();
+    }
+    stat_tags(text, &st)
+}
+
 /// The class a `---@class` tag of a statement declares.
 /// The last `---@class` of a statement's doc block: the one its variable is.
 fn last_class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
-    stat_tags(text, st)
-        .into_iter()
-        .rev()
-        .find_map(|t| match t {
-            Tag::Class { name, .. } => Some(name),
-            _ => None,
-        })
+    let tags = stat_tags(text, st);
+    if crate::luacats::typed_after_class(&tags) {
+        return None;
+    }
+    tags.into_iter().rev().find_map(|t| match t {
+        Tag::Class { name, .. } => Some(name),
+        _ => None,
+    })
 }
 
 fn class_tag(text: &str, st: &SyntaxNode) -> Option<String> {
-    stat_tags(text, st).into_iter().find_map(|t| match t {
+    let tags = stat_tags(text, st);
+    if crate::luacats::typed_after_class(&tags) {
+        return None;
+    }
+    tags.into_iter().find_map(|t| match t {
         Tag::Class { name, .. } => Some(name),
         _ => None,
     })
@@ -7149,13 +7168,20 @@ impl<'a> Infer<'a> {
         }
         // `---@param st Sub` above `go = function(st) end` in a table: it wins
         // over the type the table's class gives the field (LuaLS). The same
-        // above a function passed as an argument (G3).
+        // above a function passed as an argument (G3), and above the statement
+        // when the function starts on its first line.
         if holder.kind() == FUNCTION_EXPR
             && let Some(tags) = holder
                 .parent()
                 .filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED))
                 .map(|field| stat_tags(self.text, &field))
-                .or_else(|| holder.parent().filter(|a| a.kind() == ARG_LIST).map(|_| argument_tags(self.text, &holder)))
+                .or_else(|| {
+                    holder.parent().filter(|a| a.kind() == ARG_LIST).map(|_| {
+                        let mut tags = argument_tags(self.text, &holder);
+                        tags.extend(statement_line_tags(self.text, &holder));
+                        tags
+                    })
+                })
         {
             for tag in tags {
                 if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag

@@ -7228,6 +7228,34 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A global given a local declared with its own `---@type` is that type in
+    /// the other files, even when the local or the global is written again
+    /// (LuaLS); a global given a documented parameter is not.
+    #[test]
+    fn global_from_a_typed_local() {
+        let root = std::env::temp_dir().join(format!("cfx-typed-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        write(
+            &root,
+            "app/a.lua",
+            "---@class State\n---@field n integer\n---@type State\nlocal L = { n = 1 }\nGA = L\n---@type State\nlocal M = { n = 1 }\nM = { n = 2 }\nGM = M\nGT = L\nGT = {}\n---@param p State\nlocal function set(p) GP = p end\nset(L)\n",
+        );
+        let text = "GA.k = 1\nGM.k = 1\nGT.k = 1\nGP.k = 1\n";
+        write(&root, "app/b.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/b.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lines: Vec<usize> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default())
+            .iter()
+            .filter(|l| l.code == "inject-field")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect();
+        assert_eq!(lines, [1, 2, 3]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// undefined-field on basic types (a value a doc types; any with
     /// `cfx.strict`), and with `cfx.strict` a field only some classes of a union
     /// have; a computed write elsewhere in the file does not hide either.
