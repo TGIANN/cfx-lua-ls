@@ -2259,6 +2259,13 @@ pub fn lint_file(
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
+        // A NUI callback's `cb` is typed by the page: its own rule names the
+        // request and the reply it waits for, where `param-type-mismatch`
+        // says less.
+        let replies: Vec<crate::TextRange> = lints.iter().filter(|l| l.code == "fivem/nui-callback-reply").map(|l| l.range).collect();
+        if !replies.is_empty() {
+            lints.retain(|l| !(l.code == "param-type-mismatch" && replies.contains(&l.range)));
+        }
     }
     // One `flow-budget` notice a file: the first place.
     let mut told = false;

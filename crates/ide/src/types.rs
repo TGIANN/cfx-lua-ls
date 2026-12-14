@@ -3997,12 +3997,21 @@ impl<'a> FileTypes<'a> {
     /// `{ x: T, [1]: U }`): (where, its type, the declared one). `{ v }` is
     /// `[1] = v`; the values checked are those of `assign_mismatches`.
     pub(crate) fn field_mismatches(&self, table: &SyntaxNode) -> Vec<(TextRange, String, String)> {
+        match self.inf.expected_type(table) {
+            Some(outer) => self.field_mismatches_against(table, &outer),
+            None => Vec::new(),
+        }
+    }
+
+    /// `field_mismatches` against a type the constructor is sent as (an
+    /// event handler's `---@param`, the data a NUI page reads).
+    pub(crate) fn field_mismatches_against(&self, table: &SyntaxNode, outer: &T) -> Vec<(TextRange, String, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
         if inf.exhausted.get() {
             return out;
         }
-        let Some(outer) = inf.expected_type(table) else { return out };
+        let outer = outer.clone();
         if has_unknown(&outer) || mentions_any(&outer) {
             return out;
         }

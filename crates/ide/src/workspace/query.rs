@@ -3770,18 +3770,33 @@ impl Workspace {
                 let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
                 return Some((v.text_range(), format!(", but the table lacks {list}.")));
             }
-            let (range, name) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n)))?;
-            return Some((*range, format!(", which has no field `{name}`.")));
+            if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
+                return Some((*range, format!(", which has no field `{name}`.")));
+            }
+            // A field whose value surely does not fit, in every one.
+            let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(v, w)).collect();
+            let (range, got, want) = wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r)))?;
+            return Some((*range, format!(", but `{got}` is given where `{want}` fits.")));
         }
+        let root = call.ancestors().last()?;
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
-            None if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => {
-                let root = call.ancestors().last()?;
-                let types = types.get_or_init(|| crate::types::FileTypes::from_root(root, names, text).with_config(config));
-                let (kinds, shown) = types.sent_kinds(v)?;
-                (kinds, format!("`{shown}`"))
-            }
-            None => return None,
+            None => match types.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_kinds(v) {
+                Some((kinds, shown)) if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => (kinds, format!("`{shown}`")),
+                // Any other value (a call, an operator, a name the kinds do
+                // not settle): what the type engine finds it surely is, as
+                // a parameter takes it.
+                _ => {
+                    if self.info(path).globals_unknown {
+                        return None;
+                    }
+                    let named: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
+                    let ext = self.visible_classes(path, text, &named, &[], &[]);
+                    let engine = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+                    let found: Vec<(String, String)> = wants.iter().map(|w| engine.doc_value_mismatch(v, w, false)).collect::<Option<_>>()?;
+                    return Some((v.text_range(), format!(", but `{}` is sent.", found[0].0)));
+                }
+            },
         };
         if !kinds.iter().all(|kind| wants.iter().all(|w| doc_accepts(w, kind) == Some(false))) {
             return None;
@@ -4733,8 +4748,9 @@ mod tests {
             .map(|l| &text[l.range])
             .collect();
         // Left alone: a fitting value, a class type (`Player`), an undocumented
-        // handler, a name no doc types, one whose type partly fits.
-        assert_eq!(found, ["'apple'", "5", "true", "'y'", "name"]);
+        // handler, one whose type partly fits. A name no doc types is checked
+        // by what the type engine finds it is (`v` is a string).
+        assert_eq!(found, ["'apple'", "5", "true", "v", "'y'", "name"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -5042,7 +5058,7 @@ SendNui('data2', { id = 1 })
             "app/web/src/lib/nui.ts",
             "import type { NuiCallbacks, NuiMessages } from '../types/nui';\nexport async function fetchNui<K extends keyof NuiCallbacks>(name: K, data?: NuiCallbacks[K]['data']): Promise<NuiCallbacks[K]['reply']> {\n  return (await fetch(`https://x/${name}`, { method: 'POST', body: JSON.stringify(data) })).json();\n}\n",
         );
-        let text = "SendNUIMessage({ action = 'opne' })\nSendNUIMessage({ action = 'close' })\nRegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c = data.count\n    print(c)\n    cb('no')\n    cb(true)\nend)\nRegisterNUICallback('quit', function(_, cb)\n    cb('ok')\nend)\n";
+        let text = "SendNUIMessage({ action = 'opne' })\nSendNUIMessage({ action = 'close' })\nlocal function five() return 5 end\nSendNUIMessage({ action = 'open', data = five() })\nSendNUIMessage({ action = 'open', data = { id = 'x', label = 'a' } })\nSendNUIMessage({ action = 'open', data = { id = 1, label = 'a' } })\nRegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c = data.count\n    print(c)\n    cb('no')\n    cb(true)\nend)\nRegisterNUICallback('quit', function(_, cb)\n    cb('ok')\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -5054,7 +5070,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
+        assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "assign-type-mismatch c", "param-type-mismatch 'no'"]);
     }
 
     #[test]
@@ -5173,7 +5189,9 @@ end)
         let n = crate::names(&p, text);
         let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
             .into_iter()
-            .filter(|l| l.code.starts_with("fivem/nui-callback-"))
+            // `cb` is typed by the page too: `param-type-mismatch` on a
+            // reply this rule reports is left out.
+            .filter(|l| l.code.starts_with("fivem/nui-callback-") || l.code == "param-type-mismatch")
             .map(|l| format!("{} {} | {}", l.code, &text[l.range], l.message))
             .collect();
         assert_eq!(
