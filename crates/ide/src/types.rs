@@ -7394,6 +7394,11 @@ impl<'a> Infer<'a> {
                         return Some(t);
                     }
                     let body = stat.ancestors().find(|a| a.kind() == FUNC_BODY)?;
+                    // `.tlua`: the function's own `): R`, wherever it stands
+                    // (a call argument has no doc statement).
+                    if let Some(Tag::Return { rets, .. }) = crate::tlua::function_tags(&body).into_iter().find(|t| matches!(t, Tag::Return { .. })) {
+                        return rets.into_iter().nth(i).map(|r| r.ty);
+                    }
                     let holder = self.doc_stat_of(&body)?;
                     return stat_tags(self.text, &holder)
                         .into_iter()

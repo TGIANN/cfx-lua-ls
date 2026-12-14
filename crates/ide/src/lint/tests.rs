@@ -2644,6 +2644,15 @@ fn tlua_inline_types_complete_the_signature() {
     assert!(codes_of(&f, "missing-global-doc").is_empty(), "{f:?}");
 }
 
+/// `.tlua`: a function given as an argument checks its returns against its
+/// own `): R`, as a `local function` does.
+#[test]
+fn tlua_callback_return_type_is_checked() {
+    let src = "interface Page {\n    hasMore: boolean\n}\nlocal function reg(name: string, cb: fun(source: integer, raw: any): any) end\nreg('x', function(source: integer, raw: any): Page\n    return { hasMore = 1 }\nend)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["hasMore"], "{f:?}");
+}
+
 #[test]
 fn tlua_non_null_assertion() {
     let base = LintConfig::default();
