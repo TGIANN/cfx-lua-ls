@@ -766,13 +766,10 @@ import * as utils from '../shared/utils'
   function its signature, a local its type. A type import needs no `import`
   at all (types are resource-wide), and one used only in type positions is
   not an unused local.
-  The module's export types are worked out from its own file alone, as
-  TypeScript's `isolatedDeclarations`: a value whose type comes from another
-  file (an imported function's return, `Class:new()` of a library class,
-  another resource's export) is unknown to its importers until the export
-  names it, `export local Phone: PhoneController = PhoneController:new()`.
-  The module itself still infers it with the whole workspace. Not reported
-  yet at the export; the importer's local shows it as `no-unknown`.
+  An export built from what the module itself imports (`export local V =
+  make()` with `make` imported) is unknown to its importers for now, though
+  the module types it (ROADMAP, Open gaps); naming its type
+  (`export local V: integer = make()`) carries it.
 - **Erasure invariant, restated for T4.** Every token that stays keeps its
   line; the output's tree is the input's minus the type nodes, with these
   rewrites only: `export` deleted (or `function` given `local` in its place),
