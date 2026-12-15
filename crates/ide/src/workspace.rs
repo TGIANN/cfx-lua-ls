@@ -3585,6 +3585,31 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `typeof M` of a module table built in steps (`function M.f()`,
+    /// `M.x = v`, `function M:m()`): the fields the file writes on it by name.
+    #[test]
+    fn tlua_typeof_of_a_module_table_built_in_steps() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-steps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local Posts = { max = 2 }\nfunction Posts.count(app: string): integer return #app end\nfunction Posts:size(): integer return self.max end\nPosts.limit = 5\ntype PostsT = typeof Posts\nlocal p: PostsT = Posts\np.count(1)\nlocal s: string = p.limit\nlocal n: string = p:size()\nprint(s, n)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch" | "undefined-field" | "missing-parameter" | "redundant-parameter"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("param-type-mismatch", "1"), ("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "n: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A field an importing file writes on a module's exported table
     /// (`function M.helper()` in `b.tlua`) is a field of that table there:
     /// its calls are checked, as the module's own fields are.

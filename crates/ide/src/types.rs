@@ -7049,7 +7049,14 @@ impl<'a> Infer<'a> {
                 return Some(t);
             }
             let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
-            return self.value_shape(&value, 0);
+            let shape = self.value_shape(&value, 0);
+            // A table no code assigns again, built in steps: the fields the
+            // file writes on it by name too (`M.x = v`, `function M.f()`,
+            // `function M:m()`), as its own reads see them.
+            return match (shape, self.decl_at(names[i].first_token()?.text_range())) {
+                (Some(T::Table(fields)), Some(d)) if value.kind() == TABLE_EXPR && !self.written_decls().contains(&d) => Some(T::Table(self.written_fields(d, fields))),
+                (shape, _) => shape,
+            };
         }
         // `function F()` of this file: its signature.
         if let Some(body) = self.file_functions().get(x) {
@@ -7062,6 +7069,42 @@ impl<'a> Infer<'a> {
             Some(value) => self.value_shape(&value, 0),
             None => Some(self.global_type(x)).filter(|t| !has_unknown(t)),
         }
+    }
+
+    /// `fields` (a local table's constructor), then each field the file writes
+    /// on local `d` by name, first write kept: `function M.f()` / `M:m()` as
+    /// its signature (a method takes `self` first), `M.x = v` as `v`'s type.
+    fn written_fields(&self, d: usize, mut fields: Vec<crate::luacats::TableField>) -> Vec<crate::luacats::TableField> {
+        let mut writes: Vec<(TextSize, String, SyntaxNode)> = self
+            .name_field_writes()
+            .iter()
+            .filter(|(k, _)| !k.is_empty())
+            .flat_map(|(k, ws)| ws.iter().filter(|(r, _)| self.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d))).map(move |(_, n)| (n.text_range().start(), k.clone(), n.clone())))
+            .collect();
+        writes.sort_by_key(|(at, ..)| *at);
+        for (_, key, node) in writes {
+            if fields.iter().any(|f| matches!(&f.key, Key::Name(k) if *k == key)) {
+                continue;
+            }
+            let ty = if node.kind() == FUNC_NAME {
+                let method = node.children_with_tokens().any(|e| e.kind() == COLON);
+                let body = node.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY));
+                match body.and_then(|b| self.body_fun(&b)) {
+                    Some(T::Fun(mut f)) if method => {
+                        f.params.insert(0, crate::luacats::FunParam { name: "self".to_string(), ty: None, optional: false });
+                        Some(T::Fun(f))
+                    }
+                    t => t,
+                }
+            } else {
+                let list = node.parent();
+                let i = list.as_ref().and_then(|l| l.children().position(|c| c == node));
+                let value = list.and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|e| e.children().nth(i?));
+                value.and_then(|v| self.value_shape(&v, 1)).map(|t| widen_deep(&t))
+            };
+            fields.push(crate::luacats::TableField { key: Key::Name(key), ty: ty.unwrap_or_else(unknown), optional: false });
+        }
+        fields
     }
 
     /// A function's signature as a `fun(...)` type, from its docs or inline
