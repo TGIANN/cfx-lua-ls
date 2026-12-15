@@ -65,6 +65,8 @@ pub struct ModuleExport {
     /// The fields of its table constructor a `---@type` or a cast declares:
     /// importers check values against them as the module does.
     pub declared: Vec<String>,
+    /// It is a `---@class` table: the class's own table in importers too.
+    pub class_table: bool,
 }
 
 /// What an import resolved to: the module's key and its exports.

@@ -2386,6 +2386,7 @@ impl Workspace {
         calls: &[(String, Vec<FunType>)],
         globals: &[(String, DocType)],
         imports: &[(crate::TextSize, DocType)],
+        import_classes: &[crate::TextSize],
     ) -> Vec<crate::lint::Lint> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
@@ -2733,6 +2734,7 @@ impl Workspace {
                     .with_calls(calls)
                     .with_globals(globals)
                     .with_imports(imports)
+                    .with_import_classes(import_classes)
                     .with_declared(declared)
                     .with_sql(&sql_column)
                     .with_methods(&class_method)

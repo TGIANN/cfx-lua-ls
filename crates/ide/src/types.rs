@@ -384,6 +384,9 @@ struct Infer<'a> {
     /// `.tlua` imports: the type of each imported local, by the start of its
     /// name, from the module that exports it (`with_imports`).
     ext_imports: HashMap<TextSize, T>,
+    /// The imported locals that are a class's own table, by the start of the
+    /// name (`with_import_classes`): writes on them define the class's fields.
+    import_classes: std::collections::HashSet<TextSize>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
     /// The methods other files write on a class of `ext_classes`, for a value
@@ -978,6 +981,11 @@ impl<'a> FileTypes<'a> {
         self
     }
 
+    /// The `---@class` a local's statement names.
+    pub(crate) fn decl_class(&self, d: usize) -> Option<String> {
+        self.inf.decl_stat(d).and_then(|st| class_tag(self.inf.text, &st))
+    }
+
     /// The fields of a local's table constructor a `---@type` or a cast
     /// declares (`local M = { ---@type T x = {} }`).
     pub(crate) fn declared_ctor_fields(&self, d: usize) -> Vec<String> {
@@ -1007,6 +1015,12 @@ impl<'a> FileTypes<'a> {
         keys.push(inf.text[n.text_range()].to_string());
         keys.reverse();
         Some(keys.join("."))
+    }
+
+    /// See `Infer::import_classes`.
+    pub(crate) fn with_import_classes(mut self, starts: &[TextSize]) -> FileTypes<'a> {
+        self.inf.import_classes.extend(starts.iter().copied());
+        self
     }
 
     /// The type each value export of a module has, by name: a function's
@@ -2417,6 +2431,11 @@ impl<'a> FileTypes<'a> {
             Target::Decl(d) => {
                 let decl = &inf.names.decls[d];
                 match decl.kind {
+                    // An imported class table: the class's own variable.
+                    DeclKind::Local if inf.import_classes.contains(&decl.range.start()) => match inf.ext_imports.get(&decl.range.start()) {
+                        Some(T::Name(c)) => Some(c.clone()),
+                        _ => None,
+                    },
                     DeclKind::Local => {
                         let st = inf.decl_stat(d)?;
                         // Only the first name of the statement takes the tag.
@@ -5306,7 +5325,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),

@@ -725,7 +725,8 @@ fn module_exports(parse: &crate::Parse, names: &crate::names::Names, text: &str)
         .map(|e| {
             let ty = types.iter().find(|(n, _)| *n == e.name).map_or_else(|| crate::luacats::DocType::Name("any".to_string()), |(_, t)| t.clone());
             let declared = e.decl.map(|d| ft.declared_ctor_fields(d)).unwrap_or_default();
-            crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty, declared }
+            let class_table = e.decl.and_then(|d| ft.decl_class(d)).is_some();
+            crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty, declared, class_table }
         })
         .collect()
 }
@@ -2195,6 +2196,7 @@ pub fn lint_file(
     let tlua_imports = if parse.is_tlua() { crate::tlua_modules::imports(parse, names) } else { Vec::new() };
     let (_, modules) = if tlua_imports.is_empty() { (None, Vec::new()) } else { ws.tlua_imports(path, &tlua_imports) };
     let mut import_types = Vec::new();
+    let mut import_classes = Vec::new();
     // Types imported by name: used in type positions only, never unused.
     let mut type_imports = Vec::new();
     for (imp, m) in tlua_imports.iter().zip(&modules) {
@@ -2215,6 +2217,9 @@ pub fn lint_file(
                 import_types.push((at, crate::luacats::DocType::Table(fields)));
             } else if let Some(e) = m.exports.iter().find(|e| e.name == item.name && !e.is_type) {
                 import_types.push((at, e.ty.clone()));
+                if e.class_table {
+                    import_classes.push(at);
+                }
                 let local = &text[names.decls[d].range];
                 declared_fields.extend(e.declared.iter().map(|f| format!("{local}.{f}")));
             }
@@ -2258,6 +2263,7 @@ pub fn lint_file(
         globals: &globals,
         declared_fields: &declared_fields,
         imports: &import_types,
+        import_classes: &import_classes,
         declared: &declared,
         config,
     };
@@ -2274,7 +2280,7 @@ pub fn lint_file(
         return lints;
     }
     lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types, &import_classes);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {
@@ -2721,11 +2727,15 @@ mod tests {
         let text = "import { Msg } from './a'\nlocal m = Msg.new()\nprint(m:two(), m:three())\n";
         write(&root, "app/c.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
-        let path = root.join("app/c.tlua");
-        let p = crate::parse_file(&path, text);
-        let n = crate::names(&p, text);
-        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
-        assert_eq!(found, ["three"]);
+        let lint = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| matches!(l.code, "undefined-field" | "inject-field")).map(|l| text[l.range].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(lint("app/c.tlua", text), ["three"]);
+        // Defining it there is no injection: the import is the class's table.
+        assert_eq!(lint("app/b.tlua", "import { Msg } from './a'\nfunction Msg:two(): string return 'x' end\n"), Vec::<String>::new());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
