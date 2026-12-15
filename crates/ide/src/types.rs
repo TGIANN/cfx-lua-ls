@@ -11886,10 +11886,14 @@ impl<'a> Infer<'a> {
         if !ctor.is_empty() {
             return Some(union(ctor.iter().map(|v| self.expr_type(v)).collect()));
         }
-        // `---@class B` on the write (`self.Functions = {}`) types it as `B`.
+        // `---@class B` on the write (`self.Functions = {}`) types it as `B`;
+        // a `.tlua` cast (`self.list = {} as T`) as `T`.
         let typed: Vec<T> = values
             .iter()
             .filter_map(|v| {
+                if v.kind() == CAST_EXPR {
+                    return Some(self.expr_type(v));
+                }
                 let st = v.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
                 match crate::luacats::own(&stat_tags(self.text, &st))? {
                     crate::luacats::Own::Type(tys) => tys.first().cloned(),
