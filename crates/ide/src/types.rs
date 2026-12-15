@@ -8743,6 +8743,11 @@ impl<'a> Infer<'a> {
             CALL_EXPR | METHOD_CALL_EXPR => self.call_returns(e).into_iter().next().unwrap_or_else(|| name("nil")),
             INDEX_EXPR => {
                 let Some(object) = e.first_child() else { return unknown() };
+                // `exports['res']` / `exports.res`: the resource's export proxy, a
+                // table its calls are typed through.
+                if crate::api::exports_resource(self.text, self.names, e).is_some() {
+                    return name("table");
+                }
                 let key = match crate::lint::field_name(e) {
                     Some(f) => Key::Name(f.text().to_string()),
                     None => match e.children().nth(1) {

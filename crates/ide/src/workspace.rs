@@ -2899,6 +2899,33 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A resource's export proxy (`exports['res']`, `exports.res`) is a table.
+    #[test]
+    fn export_proxy_is_a_table() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-proxy-table-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "exports('Get', function(): string return 'a' end)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local a = exports['lib']\nlocal b = exports.lib\nprint(a, b)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "no-unknown")
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, []);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A `---@class` on a table built inside a function: its members are the
     /// functions it holds, as with one at the top of the file.
     #[test]
