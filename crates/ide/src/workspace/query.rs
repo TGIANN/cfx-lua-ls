@@ -2763,10 +2763,20 @@ impl Workspace {
                 let files = q.class_files(c, cx.res);
                 files.iter().all(|f| *f == k.as_str()) || (!files.contains(&k.as_str()) && !files.iter().any(unread))
             };
+            // A member the class's own files write on its table (`function Api.f()`
+            // under `---@class Api`): a class read through the export of a resource
+            // this one does not name brings only its `---@field`s.
+            let written = |chain: &[String], field: &str| {
+                chain.iter().any(|c| {
+                    q.class_files(c, cx.res).iter().filter_map(|f| q.api(f)).any(|a| {
+                        a.defs.iter().any(|d| d.path.len() == 1 && d.path[0] == field && a.class_binds.iter().any(|(o, n)| *o == d.owner && n == c))
+                    })
+                })
+            };
             for (range, chain) in found {
                 // Lacking only on a string, number or boolean member: no write anywhere gives it one.
                 let basic = !chain.is_empty() && chain.iter().all(|c| matches!(c.as_str(), "string" | "number" | "integer" | "boolean"));
-                if (basic || !elsewhere.contains(&text[range])) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
+                if (basic || !(elsewhere.contains(&text[range]) || written(&chain, &text[range]))) && chain.iter().all(checked) && !shape_ranges.iter().any(|(r, _)| *r == range) {
                     push("undefined-field", range, format!("Undefined field `{}`.", &text[range]), None);
                 }
             }
@@ -7144,6 +7154,26 @@ f(1)
         let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
         let got: Vec<&str> = lints.iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
         assert_eq!(got, ["missing", "gone"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn undefined_field_of_a_far_export_class_sees_its_written_members() {
+        let root = std::env::temp_dir().join(format!("cfx-undef-far-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // `lib` is not named by `app`: its export's class is read from afar.
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.lua", "---@class LibApi\n---@field listed fun(): string\nlocal Api = {}\n---@return string\nfunction Api.written() return '' end\nApi.listed = function() return '' end\n---@return LibApi\nlocal function get() return Api end\nexports('Api', get)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local api = exports['lib']:Api()\nprint(api.listed(), api.written(), api.missing)\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
+        let got: Vec<&str> = lints.iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
+        assert_eq!(got, ["missing"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
