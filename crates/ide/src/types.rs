@@ -4978,7 +4978,9 @@ impl<'a> FileTypes<'a> {
 
     /// The fields a local table no code assigns again gets, each with its value
     /// (a `function M.f()`'s body): its constructor's named fields, `M.f = v`
-    /// and `function M.f()`. None when another key or a computed one is written.
+    /// and `function M.f()`. None when another key or a computed one is
+    /// written, or when the table is passed to a call, which may give it fields
+    /// or a metatable (`setmetatable(M, { __index = Base })`, `fill(M)`).
     fn module_fields(&self, value: &SyntaxNode) -> Option<Vec<(String, SyntaxNode)>> {
         let inf = &self.inf;
         let Target::Decl(d) = inf.ref_at(value.first_token()?.text_range())?.target else { return None };
@@ -4996,6 +4998,9 @@ impl<'a> FileTypes<'a> {
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
             let n = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent())?;
+            if n.parent().is_some_and(|a| a.kind() == ARG_LIST) {
+                return None;
+            }
             if n.kind() == FUNC_NAME {
                 let field = n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1)?;
                 out.push((field.text().to_string(), n.parent()?.children().find(|c| c.kind() == FUNC_BODY)?));

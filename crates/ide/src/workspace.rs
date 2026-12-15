@@ -3502,13 +3502,14 @@ mod tests {
 
     /// A local module table given where an `interface` is expected is
     /// checked by its fields (constructor, `M.f = v`, `function M:f()`), as
-    /// TypeScript checks a value's shape; a computed key leaves it alone.
+    /// TypeScript checks a value's shape; a computed key, or the table passed to a call
+    /// (`setmetatable`, a helper that fills it), leaves it alone.
     #[test]
     fn tlua_module_table_given_for_an_interface() {
         let root = std::env::temp_dir().join(format!("cfx-ws-module-shape-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
-        let text = "interface Api11 {\n    h: (fun(self: Api11, x: integer): integer),\n    k: integer,\n    v: string,\n}\nlocal Mod = { k = 1 }\nfunction Mod:h(x: integer): integer\n    return x + self.k\nend\nMod.v = \"s\"\nlocal c: Api11 = Mod\nlocal Bad = { k = \"x\", v = \"s\", h = function(self: Api11, x: integer): integer return x end }\nlocal d: Api11 = Bad\nlocal Other = {}\nlocal key = \"k\"\nOther[key] = 1\nlocal e: Api11 = Other\nlocal Short = {}\nfunction Short.h(self: Api11, x: integer): integer return x end\nlocal f: Api11 = Short\nprint(c, d, e, f)\n";
+        let text = "interface Api11 {\n    h: (fun(self: Api11, x: integer): integer),\n    k: integer,\n    v: string,\n}\nlocal Mod = { k = 1 }\nfunction Mod:h(x: integer): integer\n    return x + self.k\nend\nMod.v = \"s\"\nlocal c: Api11 = Mod\nlocal Bad = { k = \"x\", v = \"s\", h = function(self: Api11, x: integer): integer return x end }\nlocal d: Api11 = Bad\nlocal Other = {}\nlocal key = \"k\"\nOther[key] = 1\nlocal e: Api11 = Other\nlocal Short = {}\nfunction Short.h(self: Api11, x: integer): integer return x end\nlocal f: Api11 = Short\nlocal Base = { k = 1, v = \"s\" }\nlocal Meta = {}\nsetmetatable(Meta, { __index = Base })\nfunction Meta.h(self: Api11, x: integer): integer return x end\nlocal g: Api11 = Meta\nlocal function fill(t: { [string]: any }) t.k = 1 t.v = \"s\" end\nlocal Filled = {}\nfill(Filled)\nfunction Filled.h(self: Api11, x: integer): integer return x end\nlocal h: Api11 = Filled\nprint(c, d, e, f, g, h)\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
