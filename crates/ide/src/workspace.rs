@@ -3426,6 +3426,41 @@ Fields.number('z')
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// tgiann-lib's admin lib: `@tgiann-lib/adminPanel/init.lua` loads the
+    /// modules its `MODULES` table lists, the shared ones and those of the
+    /// importer's side, so their `AdminPanel.*` functions are typed.
+    #[test]
+    fn tgiann_admin_lib_modules_are_seen() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-admin-lib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "tgiann-lib/fxmanifest.lua", "files { 'adminPanel/**.lua' }\n");
+        write(
+            &root,
+            "tgiann-lib/adminPanel/init.lua",
+            "AdminPanel = {}\nlocal MODULES = {\n    shared = { \"shared/main.lua\" },\n    server = {\n        \"server/main.lua\",\n    },\n    client = { \"client/tools.lua\" },\n}\nprint(MODULES)\n",
+        );
+        write(&root, "tgiann-lib/adminPanel/shared/main.lua", "---@return integer\nfunction AdminPanel.Count() return 1 end\n");
+        write(&root, "tgiann-lib/adminPanel/server/main.lua", "---@return integer\nfunction AdminPanel.ServerCount() return 1 end\n");
+        write(&root, "tgiann-lib/adminPanel/client/tools.lua", "---@return integer\nfunction AdminPanel.ClientCount() return 1 end\n");
+        write(&root, "app/fxmanifest.lua", "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+        let body = "---@type string\nlocal a = AdminPanel.Count()\n---@type string\nlocal b = AdminPanel.ServerCount()\n---@type string\nlocal c = AdminPanel.ClientCount()\nprint(a, b, c)\n";
+        write(&root, "app/server.lua", body);
+        write(&root, "app/client.lua", body);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str| -> Vec<String> {
+            let path = root.join(file);
+            let p = crate::parse_file(&path, body);
+            let n = crate::names(&p, body);
+            let mut config = LintConfig { strict: true, ..LintConfig::default() };
+            config.make_strict(false);
+            let config = config.for_file(&p, body);
+            lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| body[l.range].to_string()).collect()
+        };
+        assert_eq!(found("app/server.lua"), ["a", "b"]);
+        assert_eq!(found("app/client.lua"), ["a", "c"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn ox_lib_startup_modules_define_globals() {
         let root = std::env::temp_dir().join(format!("cfx-ws-ox-{}", std::process::id()));

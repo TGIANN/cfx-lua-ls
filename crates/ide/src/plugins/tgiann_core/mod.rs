@@ -7,6 +7,7 @@ use crate::workspace::locale::lacking_message;
 use locale::OwnLang;
 use std::any::Any;
 
+mod admin;
 mod lint;
 mod locale;
 
@@ -34,6 +35,12 @@ impl Plugin for TgiannCore {
 
     fn rules(&self) -> &'static [Rule] {
         RULES
+    }
+
+    /// The admin lib's modules in every state that loads
+    /// `@tgiann-lib/adminPanel/init.lua`.
+    fn state_files<'a>(&self, q: &crate::workspace::query::Q<'a>, side: crate::manifest::FileSide, files: &mut Vec<&'a str>) {
+        admin::state_files(q, side, files);
     }
 
     fn lint_node(&self, l: &mut crate::lint::Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {

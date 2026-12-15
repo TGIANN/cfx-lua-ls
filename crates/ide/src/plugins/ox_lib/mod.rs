@@ -73,7 +73,7 @@ impl Plugin for OxLib {
     }
 
     /// ox_lib's start modules (`Class`) in every state that loads it.
-    fn state_files<'a>(&self, q: &Q<'a>, files: &mut Vec<&'a str>) {
+    fn state_files<'a>(&self, q: &Q<'a>, _side: FileSide, files: &mut Vec<&'a str>) {
         if let Some(ox) = modules::ox_lib(q, files) {
             files.extend(modules::startup_modules(q, ox));
         }

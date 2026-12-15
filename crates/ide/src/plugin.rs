@@ -91,9 +91,9 @@ pub(crate) trait Plugin: Send + Sync {
     ) {
     }
 
-    /// More files a state sees, given the ones it does (`files`): what a
-    /// library runs at start in every resource that loads it.
-    fn state_files<'a>(&self, _q: &crate::workspace::query::Q<'a>, _files: &mut Vec<&'a str>) {}
+    /// More files a state on `side` sees, given the ones it does (`files`):
+    /// what a library runs at start in every resource that loads it.
+    fn state_files<'a>(&self, _q: &crate::workspace::query::Q<'a>, _side: crate::manifest::FileSide, _files: &mut Vec<&'a str>) {}
 
     /// The files (relative to the resource at `root`) an `@res/init.lua`
     /// import runs at start, whose globals the importer sees.

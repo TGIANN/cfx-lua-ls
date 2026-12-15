@@ -495,7 +495,7 @@ impl<'a> Q<'a> {
             }
         }
         for p in crate::plugins::ALL {
-            p.state_files(self, &mut out);
+            p.state_files(self, side, &mut out);
         }
         out
     }
