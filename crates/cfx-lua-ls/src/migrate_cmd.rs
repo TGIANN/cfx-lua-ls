@@ -1,9 +1,10 @@
 //! `cfx-lua-ls migrate [--dry-run] <file-or-folder>...`: each `.lua` file's
 //! `---@` comments written as inline types in a `.tlua` next to it, and the
-//! `.lua` rewritten as that file's build (docs/TLUA.md, "Migration").
+//! `.lua` rewritten as that file's build (docs/TLUA.md, "Migration"). A
+//! `.tlua` file's remaining tags are written inline in place.
 
 use crate::build_cmd::{collect, marker};
-use cfx_lua_ide::tlua_migrate::{Skip, migrate};
+use cfx_lua_ide::tlua_migrate::{Skip, migrate, migrate_tlua};
 use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
@@ -30,12 +31,35 @@ pub(crate) fn migrate_cmd(args: &[String]) {
     }
     let mut files: Vec<PathBuf> = Vec::new();
     for p in paths {
-        collect(Path::new(p), &["lua"], &mut files);
+        collect(Path::new(p), &["lua", "tlua"], &mut files);
     }
     let (mut migrated, mut converted, mut kept, mut untyped, mut syntax, mut unsafe_) = (0, 0, 0, 0, 0, 0);
     for path in files {
         let Ok(Ok(text)) = std::fs::read(&path).map(String::from_utf8) else { continue };
-        if skipped(&path, &text) {
+        let tlua = path.extension().is_some_and(|e| e == "tlua");
+        if !tlua && skipped(&path, &text) {
+            continue;
+        }
+        if tlua {
+            match migrate_tlua(&text) {
+                Ok(m) if m.converted == 0 => kept += m.kept,
+                Ok(m) => {
+                    migrated += 1;
+                    converted += m.converted;
+                    kept += m.kept;
+                    if m.kept > 0 {
+                        println!("{}: {} kept", path.display(), m.kept);
+                    }
+                    if !dry && let Err(e) = std::fs::write(&path, &m.text) {
+                        eprintln!("{}: {e}", path.display());
+                    }
+                }
+                Err(Skip::SyntaxErrors) => syntax += 1,
+                Err(Skip::Unsafe(why)) => {
+                    unsafe_ += 1;
+                    eprintln!("{}: not migrated ({why}); please report this file", path.display());
+                }
+            }
             continue;
         }
         match migrate(&text) {

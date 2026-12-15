@@ -5,6 +5,12 @@
 //! starts with `---@tlua nostrict`, so it is checked as the `.lua` file was;
 //! it is given only when it parses as `.tlua` and builds to the original's
 //! tokens, comments aside.
+//!
+//! On a `.tlua` file (`migrate_tlua`) it finishes the move: a tag with a
+//! description is written inline too, its description going to the doc text
+//! (`` ---`x`: the amount ``, `---Returns ...`), a tag the code already types
+//! inline is dropped (the inline type wins), and a free-standing `---@class`
+//! with its `---@field`s becomes an `interface`.
 
 use crate::luacats::{self, DocTag, DocType, Tag};
 use cfx_lua_syntax::SyntaxKind::*;
@@ -122,11 +128,98 @@ fn line_of(text: &str, r: TextRange) -> TextRange {
 }
 
 pub fn migrate(text: &str) -> Result<Migration, Skip> {
-    migrate_with(text, true)
+    migrate_with(text, true, false)
 }
 
-fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
-    let parse = cfx_lua_syntax::parse(text);
+/// A `.tlua` file's remaining `---@` tags written inline (see the module doc).
+pub fn migrate_tlua(text: &str) -> Result<Migration, Skip> {
+    migrate_with(text, true, true)
+}
+
+/// A doc text line at the indent of the tag's line: `---{s}`, as doc text is
+/// written next to the tags.
+fn text_line(text: &str, r: TextRange, s: &str) -> String {
+    let line = &text[line_of(text, r)];
+    let indent = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
+    let nl = &line[line.trim_end_matches(['\r', '\n']).len()..];
+    let s = s.trim();
+    let end = if s.ends_with(['.', '!', '?', ':']) { "" } else { "." };
+    format!("{indent}---{s}{end}{nl}")
+}
+
+/// `---@type T text`: the type's text (the shortest prefix, ending at a
+/// space, that reads as `ty`) and the text after it.
+fn split_type<'a>(raw: &'a str, ty: &DocType) -> Option<(&'a str, &'a str)> {
+    let raw = raw.trim();
+    let ends = raw.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, _)| i).chain([raw.len()]);
+    ends.map(|i| (&raw[..i], &raw[i..])).find(|(t, _)| luacats::parse_type(t).as_ref() == Some(ty))
+}
+
+/// A tag's description as written (`#` and spaces trimmed).
+fn desc_text(desc: &str) -> &str {
+    desc.trim().trim_start_matches('#').trim()
+}
+
+/// A free-standing `---@class` (nothing on the line after its group) with only
+/// `---@field` lines under it: the `interface` it writes, for the lines from
+/// the class to its last field. `None` when a line has no member form.
+fn interface_of(text: &str, g: &luacats::DocGroup) -> Option<(TextRange, String)> {
+    let at = g.tags.iter().position(|t| matches!(t.tag, Tag::Class { .. }))?;
+    let Tag::Class { name, generics, parents, partial, .. } = &g.tags[at].tag else { return None };
+    if *partial || !crate::is_name(name) || g.tags.iter().filter(|t| matches!(t.tag, Tag::Class { .. })).count() > 1 {
+        return None;
+    }
+    let fields = &g.tags[at + 1..];
+    if fields.iter().any(|t| !matches!(t.tag, Tag::Field { .. })) {
+        return None;
+    }
+    // Nothing but a blank line or the end after the group.
+    let rest = &text[usize::from(g.end)..];
+    let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest);
+    if !rest.lines().next().is_none_or(|l| l.trim().is_empty()) {
+        return None;
+    }
+    let first = line_of(text, g.tags[at].range);
+    let last = fields.last().map_or(first, |t| line_of(text, t.range));
+    let range = TextRange::new(first.start(), last.end());
+    // Every line in between is one of the tags (no text line to lose).
+    if text[range].lines().count() != fields.len() + 1 || fields.iter().any(|t| text[t.range].contains('\n')) {
+        return None;
+    }
+    let whole = &text[range];
+    let indent = &whole[..whole.len() - whole.trim_start_matches([' ', '\t']).len()];
+    let nl = if whole.contains("\r\n") { "\r\n" } else { "\n" };
+    let gens = if generics.is_empty() { String::new() } else { format!("<{}>", generics.join(", ")) };
+    let ext: Vec<String> = parents.iter().map(|p| type_text("", p)).collect::<Option<_>>()?;
+    let ext = if ext.is_empty() { String::new() } else { format!(" extends {}", ext.join(", ")) };
+    let mut out = format!("{indent}interface {name}{gens}{ext} {{{nl}");
+    for t in fields {
+        let Tag::Field { visibility, key, optional, ty, desc } = &t.tag else { return None };
+        let vis = match visibility {
+            None | Some(luacats::Visibility::Public) => "",
+            Some(luacats::Visibility::Private) => "private ",
+            Some(luacats::Visibility::Protected) => "protected ",
+            Some(luacats::Visibility::Package) => return None,
+        };
+        let key = match key {
+            luacats::Key::Name(n) if crate::is_name(n) => n.clone(),
+            luacats::Key::Index(k) => format!("[{}]", type_text("", k)?),
+            luacats::Key::Name(_) => return None,
+        };
+        let ty = type_text("", ty)?;
+        let d = desc_text(desc);
+        if !d.is_empty() {
+            out.push_str(&format!("{indent}    ---{d}{nl}"));
+        }
+        let q = if *optional { "?" } else { "" };
+        out.push_str(&format!("{indent}    {vis}{key}{q}: {ty}{nl}"));
+    }
+    out.push_str(&format!("{indent}}}{nl}"));
+    Some((range, out))
+}
+
+fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip> {
+    let parse = if tlua { cfx_lua_syntax::parse_tlua(text) } else { cfx_lua_syntax::parse(text) };
     if !parse.errors().is_empty() {
         return Err(Skip::SyntaxErrors);
     }
@@ -143,6 +236,16 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
         // Between statements (a block's, or attached to a statement), not
         // inside an expression, where no statement can stand.
         let statement_level = holder.is_some_and(|h| matches!(h.kind(), BLOCK | SOURCE_FILE) || h.parent().is_some_and(|b| matches!(b.kind(), BLOCK | SOURCE_FILE)));
+        if tlua && g.tags.iter().any(|t| matches!(t.tag, Tag::Class { .. })) {
+            match interface_of(text, &g) {
+                Some((range, s)) => {
+                    replace.push((range, s));
+                    converted += g.tags.len();
+                }
+                None => kept += g.tags.len(),
+            }
+            continue;
+        }
         // `---@alias X T` on one line: `type X = T`, wherever it stands.
         for (i, tag) in g.tags.iter().enumerate() {
             let Tag::Alias { name, generics, ty } = &tag.tag else { continue };
@@ -174,6 +277,31 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
             for tag in &g.tags {
                 let Tag::Param { name, optional, ty, desc } = &tag.tag else { continue };
                 // A name with two `---@param` lines keeps both as comments.
+                if tlua {
+                    let Some(p) = list.iter().find(|p| crate::util::param_name(p) == *name).filter(|_| param_tags(name) == 1 && !text[tag.range].contains('\n')) else {
+                        kept += 1;
+                        continue;
+                    };
+                    // Typed inline already: the inline type wins. Else the
+                    // tag's type, when it reads back.
+                    if crate::tlua::annotation(p).is_none() {
+                        // The type as the tag writes it, else as shown.
+                        let Some(t) = ty.as_ref().and_then(|ty| split_type(after_name(text, tag), ty).and_then(|(t, _)| type_text(t, ty)).or_else(|| type_text("", ty))) else {
+                            kept += 1;
+                            continue;
+                        };
+                        let q = if *optional { "?" } else { "" };
+                        inserts.push((p.text_range().end(), format!("{q}: {}", guarded(t))));
+                    }
+                    let d = desc_text(desc);
+                    if d.is_empty() {
+                        drop.push(line_of(text, tag.range));
+                    } else {
+                        replace.push((line_of(text, tag.range), text_line(text, tag.range, &format!("`{name}`: {d}"))));
+                    }
+                    converted += 1;
+                    continue;
+                }
                 let p = list.iter().find(|p| p.text().to_string().trim() == name.as_str()).filter(|_| param_tags(name) == 1);
                 match (p, ty) {
                     (Some(p), Some(ty)) if desc.trim().is_empty() && plain(text, tag) => match type_text(after_name(text, tag), ty) {
@@ -190,6 +318,52 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
             }
             // Returns: all of them or none, as their order is their meaning.
             let rets: Vec<&DocTag> = g.tags.iter().filter(|t| matches!(t.tag, Tag::Return { .. })).collect();
+            if tlua && !rets.is_empty() {
+                let typed = body.children().any(|c| c.kind() == TYPE_ANNOT);
+                let one_line = rets.iter().all(|t| !text[t.range].contains('\n'));
+                // Each return's name and its tag's description, in order.
+                let mut pieces: Vec<String> = Vec::new();
+                let mut types: Option<Vec<String>> = Some(Vec::new());
+                for tag in &rets {
+                    let Tag::Return { rets: list, desc } = &tag.tag else { continue };
+                    if list.is_empty() {
+                        types = None;
+                    }
+                    let written = after_word(text, tag, "@return").and_then(|raw| split_type(raw, &list.first()?.ty)).map(|(t, _)| t).filter(|_| list.len() == 1).unwrap_or("");
+                    for (i, r) in list.iter().enumerate() {
+                        let t = type_text(written, &r.ty).or_else(|| type_text("", &r.ty)).map(|t| if r.optional && !t.ends_with('?') { format!("{t}?") } else { t });
+                        match (types.as_mut(), t) {
+                            (Some(ts), Some(t)) => ts.push(t),
+                            _ => types = None,
+                        }
+                        let d = if i + 1 == list.len() { desc_text(desc) } else { "" };
+                        match (&r.name, d.is_empty()) {
+                            (Some(n), true) => pieces.push(format!("`{n}`")),
+                            (Some(n), false) => pieces.push(format!("`{n}` ({d})")),
+                            (None, false) => pieces.push(d.to_string()),
+                            (None, true) => {}
+                        }
+                    }
+                }
+                match types.filter(|_| one_line) {
+                    Some(ts) => {
+                        if !typed {
+                            let ts: Vec<String> = ts.into_iter().map(guarded).collect();
+                            inserts.push((params.text_range().end(), format!(": {}", ts.join(", "))));
+                        }
+                        for (i, t) in rets.iter().enumerate() {
+                            if i == 0 && !pieces.is_empty() {
+                                replace.push((line_of(text, t.range), text_line(text, t.range, &format!("Returns {}", pieces.join(", ")))));
+                            } else {
+                                drop.push(line_of(text, t.range));
+                            }
+                        }
+                        converted += rets.len();
+                    }
+                    None => kept += rets.len(),
+                }
+            }
+            let rets: Vec<&DocTag> = if tlua { Vec::new() } else { rets };
             let mut written: Vec<String> = Vec::new();
             for tag in &rets {
                 let Tag::Return { rets: list, desc } = &tag.tag else { continue };
@@ -251,6 +425,26 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
         let names: Vec<SyntaxNode> = if stat.kind() == LOCAL_STAT { stat.children().filter(|c| c.kind() == LOCAL_NAME).collect() } else { Vec::new() };
         for tag in &g.tags {
             match &tag.tag {
+                Tag::Type { tys } if tlua && tys.len() == 1 && names.len() == 1 && !text[tag.range].contains('\n') => {
+                    let split = split_type(after_word(text, tag, "@type").unwrap_or(""), &tys[0]);
+                    let d = split.map(|(_, d)| desc_text(d).to_string()).unwrap_or_default();
+                    let typed = crate::tlua::annotation(&names[0]).is_some();
+                    let found = if typed { Some(String::new()) } else { split.and_then(|(t, _)| type_text(t, &tys[0])).or_else(|| type_text("", &tys[0])) };
+                    match found.filter(|_| split.is_some() || typed) {
+                        Some(t) => {
+                            if !typed {
+                                inserts.push((names[0].text_range().end(), format!(": {t}")));
+                            }
+                            if d.is_empty() {
+                                drop.push(line_of(text, tag.range));
+                            } else {
+                                replace.push((line_of(text, tag.range), text_line(text, tag.range, &d)));
+                            }
+                            converted += 1;
+                        }
+                        None => kept += 1,
+                    }
+                }
                 Tag::Type { tys } if tys.len() == 1 && names.len() == 1 && plain(text, tag) => match type_text(after_word(text, tag, "@type").unwrap_or(""), &tys[0]) {
                     Some(t) => {
                         inserts.push((names[0].text_range().end(), format!(": {t}")));
@@ -271,7 +465,7 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
     edits.sort_by_key(|(r, _)| (r.start(), r.end()));
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let (bom, _) = if text.starts_with('\u{feff}') { ("\u{feff}", ()) } else { ("", ()) };
-    let mut out = format!("{bom}---@tlua nostrict{nl}");
+    let mut out = if tlua { bom.to_string() } else { format!("{bom}---@tlua nostrict{nl}") };
     let mut from = bom.len();
     for (r, s) in edits {
         let (a, b) = (usize::from(r.start()), usize::from(r.end()));
@@ -286,13 +480,15 @@ fn migrate_with(text: &str, checked: bool) -> Result<Migration, Skip> {
     if !checked {
         return Ok(Migration { text: out, converted, kept });
     }
-    check(text, &out)?;
+    // A `.tlua` file builds to the same tokens as before.
+    let original = if tlua { cfx_lua_syntax::erase(&parse) } else { text.to_string() };
+    check(&original, &out)?;
     Ok(Migration { text: out, converted, kept })
 }
 
 /// `migrate` without the final check: for probing a rejected file.
 pub fn migrate_unchecked(text: &str) -> String {
-    migrate_with(text, false).map(|m| m.text).unwrap_or_default()
+    migrate_with(text, false, false).map(|m| m.text).unwrap_or_default()
 }
 
 /// The migrated file is `.tlua` without errors and builds to the original's
@@ -365,6 +561,40 @@ mod tests {
         assert_eq!(m(inner), inner);
         let kept = "---@type table<number, boolean> every model made\n---so far (kept)\nlocal seen = {}\n";
         assert_eq!(m(kept), kept);
+    }
+
+    fn t(src: &str) -> String {
+        migrate_tlua(src).unwrap_or_else(|e| panic!("{e:?}")).text
+    }
+
+    #[test]
+    fn tlua_tags_with_descriptions_go_to_the_doc_text() {
+        // A described parameter: typed inline, its description a text line.
+        assert_eq!(
+            t("--- Finds one.\n---@param ref string profile id or handle\n---@return boolean ok\n---@return string? err an error lang key\nlocal function find(ref) return true end\n"),
+            "--- Finds one.\n---`ref`: profile id or handle.\n---Returns `ok`, `err` (an error lang key).\nlocal function find(ref: string): boolean, string? return true end\n"
+        );
+        // Typed inline already: the tag goes, the inline type stays.
+        assert_eq!(t("---@param n number how many\n---@return integer\nfunction M.f(n: integer): integer return n end\n"), "---`n`: how many.\nfunction M.f(n: integer): integer return n end\n");
+        assert_eq!(t("---@param x? string\nlocal function g(x) end\n"), "local function g(x?: string) end\n");
+        // A local's type with a description.
+        assert_eq!(t("    ---@type table<string, boolean> every id seen\n    local seen = {}\n"), "    ---every id seen.\n    local seen: table<string, boolean> = {}\n");
+        // A name the code lacks stays.
+        let odd = "---@param z string the z\nlocal function h(a) end\n";
+        assert_eq!(t(odd), odd);
+    }
+
+    #[test]
+    fn tlua_free_standing_class_is_an_interface() {
+        assert_eq!(
+            t("--- A row.\n---@class Row: Base\n---@field id integer\n---@field name? string shown name\n---@field [string] any\n\nlocal x = 1\n"),
+            "--- A row.\ninterface Row extends Base {\n    id: integer\n    ---shown name\n    name?: string\n    [string]: any\n}\n\nlocal x = 1\n"
+        );
+        // A class on a table stays (its table is the class).
+        let table = "---@class Shop\n---@field id integer\nlocal Shop = {}\n";
+        assert_eq!(t(table), table);
+        let crlf = migrate_tlua("---@class A\r\n---@field b string\r\n").unwrap().text;
+        assert_eq!(crlf, "interface A {\r\n    b: string\r\n}\r\n");
     }
 
     #[test]
