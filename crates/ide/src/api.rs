@@ -735,8 +735,13 @@ pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Opt
 /// `exports` naming FiveM's exports table: the global, or a local set from it
 /// (`local exports = assert(exports)`), not a module's own `local exports = {}`.
 pub(crate) fn is_exports(text: &str, names: &Names, name: &SyntaxNode) -> bool {
+    // The kind first: `first_token` walks down to the leftmost leaf, which a
+    // long chain (`a.b.b...`) makes deep enough to overflow the stack.
+    if name.kind() != NAME_EXPR {
+        return false;
+    }
     let Some(t) = name.first_token() else { return false };
-    if name.kind() != NAME_EXPR || t.text() != "exports" {
+    if t.text() != "exports" {
         return false;
     }
     match name_target(names, t.text_range()) {
