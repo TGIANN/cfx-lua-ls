@@ -94,7 +94,7 @@ function GetRandomModelFromPopulationSet(popSetHash, flags, p2, p3, p4, x, y, z)
 ---[Native Documentation](https://rdr3natives.com/?_0xA5BD585005EFCAD4)  
 ---This native does not have an official description.
 ---@param popZone integer
----@return boolean
+---@return false | integer
 function IsPopzoneValid(popZone) end
 
 ---**`POPULATION` ``**  

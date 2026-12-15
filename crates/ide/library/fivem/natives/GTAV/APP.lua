@@ -18,14 +18,14 @@ function AppCloseBlock() end
 ---**`APP` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x846AA8E7D55EE5B6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AppDataValid() end
 
 ---**`APP` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x44151AEA95C8A003)  
 ---This native does not have an official description.
 ---@param appName string
----@return boolean
+---@return false | integer
 function AppDeleteAppData(appName) end
 
 ---**`APP` `client`**  
@@ -58,14 +58,14 @@ function AppGetString(property) end
 ---**`APP` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x71EEE69745088DA0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AppHasLinkedSocialClubAccount() end
 
 ---**`APP` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCA52279A7271517F)  
 ---This native does not have an official description.
 ---@param appName string
----@return boolean
+---@return false | integer
 function AppHasSyncedData(appName) end
 
 ---**`APP` `client`**  

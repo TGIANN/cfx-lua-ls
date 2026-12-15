@@ -4,14 +4,14 @@
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAFAF86043E5874E9)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function ArePlayerFlashingStarsAboutToDrop(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0A6EB355EE14A2DB)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function ArePlayerStarsGreyedOut(player) end
 
 ---**`PLAYER` `client`**  
@@ -29,14 +29,14 @@ function AssistedMovementFlushRoute() end
 ---This native does not have an official description.
 ---@param player integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanPedHearPlayer(player, ped) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDE7465A27D403C06)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function CanPlayerStartMission(player) end
 
 ---**`PLAYER` `client`**  
@@ -186,7 +186,7 @@ GetAchievementProgression = GetAchievementProgress
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C814D2FB49F40C0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetAreCameraControlsDisabled() end
 
 ---@deprecated
@@ -208,14 +208,14 @@ function GetCauseOfMostRecentForceCleanup() end
 ---```
 ---@param player integer
 ---@param entity? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetEntityPlayerIsFreeAimingAt(player, entity) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5FC472C501CCADB3)  
 ---This native does not have an official description.
 ---@param playerId integer
----@return boolean
+---@return false | integer
 function GetIsPlayerDrivingOnHighway(playerId) end
 
 ---@deprecated
@@ -278,7 +278,7 @@ function GetPlayerGroup(player) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5DDFE2FF727F3CA3)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetPlayerHasReserveParachute(player) end
 
 ---**`PLAYER` `client`**  
@@ -305,7 +305,7 @@ function GetPlayerIndex() end
 ---
 ---You should use [`GET_PLAYER_INVINCIBLE_2`](#\_0xF2E3912B) to get both [`SET_PLAYER_INVINCIBLE`](#\_0x239528EACDC3E7DE) and [`SET_PLAYER_INVINCIBLE_KEEP_RAGDOLL_ENABLED`](#\_0x6BC97F4F4BB3C04B) invincibility state.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetPlayerInvincible(player) end
 
 ---**`PLAYER` `client`**  
@@ -452,7 +452,7 @@ function GetPlayerSprintTimeRemaining(player) end
 ---```
 ---@param player integer
 ---@param entity? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPlayerTargetEntity(player, entity) end
 
 ---**`PLAYER` `client`**  
@@ -586,7 +586,7 @@ function GetWantedLevelThreshold(wantedLevel) end
 ---more achievements came with update 1.29 (freemode events update), I'd say that they now go to 60, but I'll need to check.
 ---```
 ---@param achievement integer
----@return boolean
+---@return false | integer
 function GiveAchievementToPlayer(achievement) end
 
 ---**`PLAYER` `client`**  
@@ -600,14 +600,14 @@ function GivePlayerRagdollControl(player, toggle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x867365E111A3B6EB)  
 ---This native does not have an official description.
 ---@param achievement integer
----@return boolean
+---@return false | integer
 function HasAchievementBeenPassed(achievement) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC968670BFACE42D9)  
 ---This native does not have an official description.
 ---@param cleanupFlags integer
----@return boolean
+---@return false | integer
 function HasForceCleanupOccurred(cleanupFlags) end
 
 ---**`PLAYER` `client`**  
@@ -616,7 +616,7 @@ function HasForceCleanupOccurred(cleanupFlags) end
 ---@param player integer
 ---@param ms integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function HasPlayerBeenShotByCop(player, ms, p2) end
 
 ---@deprecated
@@ -626,28 +626,28 @@ N_0xbc0753c9ca14b506 = HasPlayerBeenShotByCop
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD705740BB0A1CF4C)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerBeenSpottedInStolenVehicle(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE4B90F367BD81752)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerDamagedAtLeastOneNonAnimalPed(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x20CE80B0C2BF4ACC)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerDamagedAtLeastOnePed(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD55DDFB47991A294)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerLeftTheWorld(player) end
 
 ---**`PLAYER` `client`**  
@@ -676,7 +676,7 @@ function IntToPlayerindex(value) end
 ---Returns true if an unk value is greater than 0.0f  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerBattleAware(player) end
 
 ---@deprecated
@@ -691,14 +691,14 @@ N_0x38d28da81e4e9bf9 = IsPlayerBattleAware
 ---```
 ---@param player integer
 ---@param atArresting boolean
----@return boolean
+---@return false | integer
 function IsPlayerBeingArrested(player, atArresting) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x65FAEE425DE637B0)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerBluetoothEnable(player) end
 
 ---@deprecated
@@ -710,7 +710,7 @@ N_0x65faee425de637b0 = IsPlayerBluetoothEnable
 ---Returns TRUE if the player ('s ped) is climbing at the moment.  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerClimbing(player) end
 
 ---**`PLAYER` `client`**  
@@ -721,14 +721,14 @@ function IsPlayerClimbing(player) end
 ---You can't disable controls with this, use SET_PLAYER_CONTROL(...) for this.  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerControlOn(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x424D4687FA1E5652)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerDead(player) end
 
 ---**`PLAYER` `client`**  
@@ -748,7 +748,7 @@ function IsPlayerDead(player) end
 ---Used solely in "Al Di Napoli" with type 2 for a voiceline.
 ---@param player integer
 ---@param type integer
----@return boolean
+---@return false | integer
 function IsPlayerDrivingDangerously(player, type) end
 
 ---@deprecated
@@ -760,7 +760,7 @@ N_0xf10b44fd479d69f3 = IsPlayerDrivingDangerously
 ---Gets a value indicating whether the specified player is currently aiming freely.  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeAiming(player) end
 
 ---**`PLAYER` `client`**  
@@ -770,14 +770,14 @@ function IsPlayerFreeAiming(player) end
 ---```
 ---@param player integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeAimingAtEntity(player, entity) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDCCFD3F106C36AB4)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeForAmbientTask(player) end
 
 ---**`PLAYER` `client`**  
@@ -785,13 +785,13 @@ function IsPlayerFreeForAmbientTask(player) end
 ---```
 ---this function is hard-coded to always return 0.  
 ---```
----@return boolean
+---@return false | integer
 function IsPlayerLoggingInNp() end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF25D331DC2627BBC)  
 ---It returns true if the player is online, suggesting they are also logged in locally. Note that this is an alias for `NETWORK_IS_SIGNED_ONLINE`.
----@return boolean
+---@return false | integer
 function IsPlayerOnline() end
 
 ---**`PLAYER` `client`**  
@@ -800,21 +800,21 @@ function IsPlayerOnline() end
 ---Checks whether the specified player has a Ped, the Ped is not dead, is not injured and is not arrested.  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerPlaying(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFA1E2BF8B10598F9)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerPressingHorn(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x908CBECC2CAA3690)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerReadyForCutscene(player) end
 
 ---**`PLAYER` `client`**  
@@ -823,21 +823,21 @@ function IsPlayerReadyForCutscene(player) end
 ---Returns true if the player is riding a train.  
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerRidingTrain(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8A876A65283DD7D7)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerScriptControlOn(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x78CFE51896B6B8A4)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerTargettingAnything(player) end
 
 ---**`PLAYER` `client`**  
@@ -845,13 +845,13 @@ function IsPlayerTargettingAnything(player) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsPlayerTargettingEntity(player, entity) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x02B15662D7F8886F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPlayerTeleportActive() end
 
 ---**`PLAYER` `client`**  
@@ -859,7 +859,7 @@ function IsPlayerTeleportActive() end
 ---This native does not have an official description.
 ---@param player integer
 ---@param wantedLevel integer
----@return boolean
+---@return false | integer
 function IsPlayerWantedLevelGreater(player, wantedLevel) end
 
 ---**`PLAYER` `client`**  
@@ -868,7 +868,7 @@ function IsPlayerWantedLevelGreater(player, wantedLevel) end
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSpecialAbilityActive(player) end
 
 ---**`PLAYER` `client`**  
@@ -877,7 +877,7 @@ function IsSpecialAbilityActive(player) end
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSpecialAbilityEnabled(player) end
 
 ---**`PLAYER` `client`**  
@@ -886,20 +886,20 @@ function IsSpecialAbilityEnabled(player) end
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSpecialAbilityMeterFull(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC6017F6A6CDFA694)  
 ---This native does not have an official description.
 ---@param playerModel integer | string
----@return boolean
+---@return false | integer
 function IsSpecialAbilityUnlocked(playerModel) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5D511E3867C87139)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSystemUiBeingDisplayed() end
 
 ---**`PLAYER` `client`**  
@@ -1003,7 +1003,7 @@ function N_0x55fcc0c390620314(player1, player2, toggle) end
 ---IS_*
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x690a61a6d13583f6(player) end
 
 ---**`PLAYER` `client`**  
@@ -1129,7 +1129,7 @@ function N_0xb885852c39cc265d() end
 ---Returns profile setting 237.
 ---GET_*
 ---```
----@return boolean
+---@return false | integer
 function N_0xb9cf1f793a9f1bf1() end
 
 ---**`PLAYER` `client`**  
@@ -1168,7 +1168,7 @@ function N_0xcac57395b151135f(player, p1) end
 ---Returns profile setting 243.
 ---GET_*
 ---```
----@return boolean
+---@return false | integer
 function N_0xcb645e85e97ea48b() end
 
 ---**`PLAYER` `client`**  
@@ -1186,7 +1186,7 @@ function N_0xd821056b9acf8052(player, p1) end
 ---NativeDB Introduced: v1868
 ---```
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0xdcc07526b8ec45af(player) end
 
 ---**`PLAYER` `client`**  
@@ -1196,7 +1196,7 @@ function N_0xdcc07526b8ec45af(player) end
 ---```
 ---@param player integer
 ---@param p1 number
----@return boolean
+---@return false | integer
 function N_0xdd2620b7b9d16ff1(player, p1) end
 
 ---**`PLAYER` `client`**  
@@ -1388,7 +1388,7 @@ function RestorePlayerStamina(player, percentage) end
 ---Does nothing and always returns false in the retail version of the game.
 ---@param achievement integer
 ---@param progress integer
----@return boolean
+---@return false | integer
 function SetAchievementProgress(achievement, progress) end
 
 ---@deprecated
@@ -2347,7 +2347,7 @@ SwitchCrimeType = SuppressCrimeThisFrame
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE23D5873C2394C61)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function UpdatePlayerTeleport(player) end
 
 ---@deprecated

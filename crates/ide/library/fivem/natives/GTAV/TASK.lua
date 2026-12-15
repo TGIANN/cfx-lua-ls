@@ -74,7 +74,7 @@ function AddVehicleSubtaskAttackPed(ped, ped2) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x60F9A4393A21F741)  
 ---This native does not have an official description.
 ---@param route string
----@return boolean
+---@return false | integer
 function AssistedMovementIsRouteLoaded(route) end
 
 ---**`TASK` `client`**  
@@ -182,7 +182,7 @@ function CloseSequenceTask(taskSequenceId) end
 ---Returns false if task is not possible.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function ControlMountedWeapon(ped) end
 
 ---**`TASK` `client`**  
@@ -210,7 +210,7 @@ function DeletePatrolRoute(patrolRoute) end
 ---@param z number
 ---@param radius number
 ---@param b boolean
----@return boolean
+---@return false | integer
 function DoesScenarioExistInArea(x, y, z, radius, b) end
 
 ---**`TASK` `client`**  
@@ -250,7 +250,7 @@ function DoesScenarioExistInArea(x, y, z, radius, b) end
 ---else if (TASK::IS_SCENARIO_GROUP_ENABLED("BLIMP")) {
 ---```
 ---@param scenarioGroup string
----@return boolean
+---@return false | integer
 function DoesScenarioGroupExist(scenarioGroup) end
 
 ---**`TASK` `client`**  
@@ -262,7 +262,7 @@ function DoesScenarioGroupExist(scenarioGroup) end
 ---@param p3 string
 ---@param p4 number
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function DoesScenarioOfTypeExistInArea(p0, p1, p2, p3, p4, p5) end
 
 ---**`TASK` `client`**  
@@ -273,7 +273,7 @@ function DoesScenarioOfTypeExistInArea(p0, p1, p2, p3, p4, p5) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function DoesScriptedCoverPointExistAtCoords(x, y, z) end
 
 ---**`TASK` `client`**  
@@ -299,14 +299,14 @@ function GetClipSetForScriptedGunTask(p0) end
 ---```
 ---@param ped integer
 ---@param taskIndex integer
----@return boolean
+---@return false | integer
 function GetIsTaskActive(ped, taskIndex) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCB4E8BE8A0063C5D)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function GetIsWaypointRecordingLoaded(name) end
 
 ---**`TASK` `client`**  
@@ -411,7 +411,7 @@ function GetSequenceProgress(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param eventName string
----@return boolean
+---@return false | integer
 function GetTaskMoveNetworkEvent(ped, eventName) end
 
 ---@deprecated
@@ -422,7 +422,7 @@ N_0xb4f47213df45a64c = GetTaskMoveNetworkEvent
 ---This native does not have an official description.
 ---@param ped integer
 ---@param signalName string
----@return boolean
+---@return false | integer
 function GetTaskMoveNetworkSignalBool(ped, signalName) end
 
 ---@deprecated
@@ -474,49 +474,49 @@ function GetWaypointDistanceAlongRoute(p0, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8785E6E40C7A8818)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsDrivebyTaskUnderneathDrivingTask(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA320EF046186FA3B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMountedWeaponTaskUnderneathDrivingTask(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD4D8636C0199A939)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioRunning(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x24A2AD74FA9814E2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioSprinting(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x349CE7B56DAFD95C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioStill(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF133BBBE91E1691F)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioWalking(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAA135F9482C82CC3)  
 ---This is a stricter version of [`IS_PED_USING_ANY_SCENARIO`](#\_0x57AB4A3080F85143). It only returns true if the ped is playing the ambient animations associated with the scenario.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedActiveInScenario(ped) end
 
 ---**`TASK` `client`**  
@@ -525,35 +525,35 @@ function IsPedActiveInScenario(ped) end
 ---This function is hard-coded to always return 0.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingArrested(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x74E559B3BC910685)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCuffed(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2A74E1D5F2F00EEC)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGettingUp(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDEB6D52126E7D640)  
 ---This native checks if a ped is on the ground, in pain from a (gunshot) wound.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInWrithe(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x621C6E4729388E41)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPlayingBaseClipInScenario(ped) end
 
 ---@deprecated
@@ -563,28 +563,28 @@ N_0x621c6e4729388e41 = IsPedPlayingBaseClipInScenario
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC5286FFC176F28A2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunning(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3DC52677769B4AE0)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningArrestTask(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x57E457CD2C0FC168)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSprinting(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAC29253EEF8F0180)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStill(ped) end
 
 ---**`TASK` `client`**  
@@ -593,21 +593,21 @@ function IsPedStill(ped) end
 ---What's strafing?  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStrafing(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDE4C184B2B9B071A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWalking(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB8EBB1E9D3588C10)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPlayingPhoneGestureAnim(ped) end
 
 ---**`TASK` `client`**  
@@ -642,7 +642,7 @@ function IsPlayingPhoneGestureAnim(ped) end
 ---else if (TASK::IS_SCENARIO_GROUP_ENABLED("BLIMP")) {
 ---```
 ---@param scenarioGroup string
----@return boolean
+---@return false | integer
 function IsScenarioGroupEnabled(scenarioGroup) end
 
 ---**`TASK` `client`**  
@@ -653,7 +653,7 @@ function IsScenarioGroupEnabled(scenarioGroup) end
 ---@param p2 number
 ---@param p3 number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function IsScenarioOccupied(p0, p1, p2, p3, p4) end
 
 ---**`TASK` `client`**  
@@ -670,14 +670,14 @@ function IsScenarioOccupied(p0, p1, p2, p3, p4) end
 ---scenarioType could be the same as scenarioName, used in for example TASK::TASK_START_SCENARIO_AT_POSITION.
 ---```
 ---@param scenarioType string
----@return boolean
+---@return false | integer
 function IsScenarioTypeEnabled(scenarioType) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x921CE12C489C4C41)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTaskMoveNetworkActive(ped) end
 
 ---@deprecated
@@ -687,7 +687,7 @@ N_0x921ce12c489c4c41 = IsTaskMoveNetworkActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x30ED88D5E0C56A37)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTaskMoveNetworkReadyForTransition(ped) end
 
 ---@deprecated
@@ -697,14 +697,14 @@ N_0x30ed88d5e0c56a37 = IsTaskMoveNetworkReadyForTransition
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE03B3F2D3DC59B64)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsWaypointPlaybackGoingOnForPed(p0) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF5134943EA29868C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsWaypointPlaybackGoingOnForVehicle(vehicle) end
 
 ---**`TASK` `client`**  
@@ -761,7 +761,7 @@ function N_0x29682e2ccf21e9b5(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 
 ---IS_*
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x3e38e28a1d80ddf6(ped) end
 
 ---**`TASK` `client`**  
@@ -884,7 +884,7 @@ function OpenSequenceTask(taskSequenceId) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x295E3CCEC879CCD7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function PedHasUseScenarioTask(ped) end
 
 ---**`TASK` `client`**  
@@ -926,7 +926,7 @@ function RemoveWaypointRecording(name) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param name string
----@return boolean
+---@return false | integer
 function RequestTaskMoveNetworkStateTransition(ped, name) end
 
 ---@deprecated
@@ -3939,7 +3939,7 @@ function VehicleWaypointPlaybackUseDefaultSpeed(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x701375A7D43F01CB)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function WaypointPlaybackGetIsPaused(p0) end
 
 ---**`TASK` `client`**  
@@ -4030,7 +4030,7 @@ function WaypointPlaybackUseDefaultSpeed(p0) end
 ---@param y number
 ---@param z number
 ---@param point? integer
----@return boolean, integer
+---@return false | integer, integer
 function WaypointRecordingGetClosestWaypoint(name, x, y, z, point) end
 
 ---**`TASK` `client`**  
@@ -4041,7 +4041,7 @@ function WaypointRecordingGetClosestWaypoint(name, x, y, z, point) end
 ---@param name string
 ---@param point integer
 ---@param coord? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function WaypointRecordingGetCoord(name, point, coord) end
 
 ---**`TASK` `client`**  
@@ -4051,7 +4051,7 @@ function WaypointRecordingGetCoord(name, point, coord) end
 ---```
 ---@param name string
 ---@param points? integer
----@return boolean, integer
+---@return false | integer, integer
 function WaypointRecordingGetNumPoints(name, points) end
 
 ---**`TASK` `client`**  

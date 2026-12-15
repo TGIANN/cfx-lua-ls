@@ -7,7 +7,7 @@
 ---```
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorExistOn(entity, propertyName) end
 
 ---**`DECORATOR` `client`**  
@@ -15,7 +15,7 @@ function DecorExistOn(entity, propertyName) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorGetBool(entity, propertyName) end
 
 ---**`DECORATOR` `client`**  
@@ -39,7 +39,7 @@ function DecorGetInt(entity, propertyName) end
 ---This native does not have an official description.
 ---@param propertyName string
 ---@param type integer
----@return boolean
+---@return false | integer
 function DecorIsRegisteredAsType(propertyName, type) end
 
 ---**`DECORATOR` `client`**  
@@ -70,7 +70,7 @@ function DecorRegisterLock() end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorRemove(entity, propertyName) end
 
 ---**`DECORATOR` `client`**  
@@ -81,7 +81,7 @@ function DecorRemove(entity, propertyName) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value boolean
----@return boolean
+---@return false | integer
 function DecorSetBool(entity, propertyName, value) end
 
 ---**`DECORATOR` `client`**  
@@ -90,7 +90,7 @@ function DecorSetBool(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value number
----@return boolean
+---@return false | integer
 function DecorSetFloat(entity, propertyName, value) end
 
 ---**`DECORATOR` `client`**  
@@ -101,7 +101,7 @@ function DecorSetFloat(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value integer
----@return boolean
+---@return false | integer
 function DecorSetInt(entity, propertyName, value) end
 
 ---**`DECORATOR` `client`**  
@@ -110,5 +110,5 @@ function DecorSetInt(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param timestamp integer
----@return boolean
+---@return false | integer
 function DecorSetTime(entity, propertyName, timestamp) end

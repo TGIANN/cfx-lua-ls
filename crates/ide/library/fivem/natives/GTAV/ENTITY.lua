@@ -201,14 +201,14 @@ function DetachEntity(entity, dynamic, collision) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function DoesEntityBelongToThisScript(entity, p2) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7239B21A38F536BA)  
 ---Checks whether an entity exists in the game world.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityExist(entity) end
 
 ---**`ENTITY` `client`**  
@@ -217,21 +217,21 @@ function DoesEntityExist(entity) end
 ---NativeDB Introduced: v2699
 ---```
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHaveAnimDirector(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x060D6E96F8B8E48D)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHaveDrawable(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDA95EA3317CC5064)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHavePhysics(entity) end
 
 ---**`ENTITY` `client`**  
@@ -240,7 +240,7 @@ function DoesEntityHavePhysics(entity) end
 ---NativeDB Introduced: v2699
 ---```
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHaveSkeletonData(entity) end
 
 ---**`ENTITY` `client`**  
@@ -272,7 +272,7 @@ N_0x6ce177d014502e8a = EnableEntityUnk
 ---@param animDictionary string
 ---@param animName string
 ---@param p2 string
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function FindAnimEventPhase(animDictionary, animName, p2) end
 
 ---**`ENTITY` `client`**  
@@ -463,7 +463,7 @@ function GetEntityBoneRotationLocal(entity, boneIndex) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD95CC5D2AB15A09F)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityCanBeDamaged(entity) end
 
 ---@deprecated
@@ -473,7 +473,7 @@ N_0xd95cc5d2ab15a09f = GetEntityCanBeDamaged
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCCF1E97BEFDAE480)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityCollisionDisabled(entity) end
 
 ---@deprecated
@@ -646,7 +646,7 @@ function GetEntityPopulationType(entity) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param entity integer
----@return boolean, integer, integer, integer, integer, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer, integer, integer, integer, integer
 function GetEntityProofs(entity) end
 
 ---**`ENTITY` `client`**  
@@ -862,14 +862,14 @@ function GetWorldPositionOfEntityBone(entity, boneIndex) end
 ---```
 ---@param entity integer
 ---@param actionHash integer | string
----@return boolean
+---@return false | integer
 function HasAnimEventFired(entity, actionHash) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE9676F61BC0B3321)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasCollisionLoadedAroundEntity(entity) end
 
 ---**`ENTITY` `client`**  
@@ -883,28 +883,28 @@ function HasCollisionLoadedAroundEntity(entity) end
 ---@param animDict string
 ---@param animName string
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function HasEntityAnimFinished(entity, animDict, animName, p3) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x95EB9964FF5C5C65)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyObject(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x605F5A140F202491)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyPed(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDFD5033FDBA0A9C8)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyVehicle(entity) end
 
 ---**`ENTITY` `client`**  
@@ -913,7 +913,7 @@ function HasEntityBeenDamagedByAnyVehicle(entity) end
 ---@param entity integer
 ---@param damager integer
 ---@param bCheckDamagerVehicle boolean
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByEntity(entity, damager, bCheckDamagerVehicle) end
 
 ---**`ENTITY` `client`**  
@@ -924,7 +924,7 @@ function HasEntityBeenDamagedByEntity(entity, damager, bCheckDamagerVehicle) end
 ---@param entity1 integer
 ---@param entity2 integer
 ---@param flags integer
----@return boolean
+---@return false | integer
 function HasEntityClearLosToEntity(entity1, entity2, flags) end
 
 ---**`ENTITY` `client`**  
@@ -935,7 +935,7 @@ function HasEntityClearLosToEntity(entity1, entity2, flags) end
 ---```
 ---@param entity1 integer
 ---@param entity2 integer
----@return boolean
+---@return false | integer
 function HasEntityClearLosToEntityInFront(entity1, entity2) end
 
 ---**`ENTITY` `client`**  
@@ -960,42 +960,42 @@ N_0x394bde2a7bba031e = HasEntityClearLosToEntity_2
 ---Note: for vehicles, the wheels can touch the ground and it will still return false, but if the body of the vehicle touches the ground, it will return true.  
 ---```
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityCollidedWithAnything(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x731EC8A916BD11A1)  
 ---This native does not have an official description.
 ---@param handle integer
----@return boolean
+---@return false | integer
 function IsAnEntity(handle) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0A7B270912999B3C)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAMissionEntity(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x524AC5ECEA15343E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAPed(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6AC7003FA6E5575E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAVehicle(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8D68C8FD0FACA94E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAnObject(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1017,7 +1017,7 @@ function IsEntityAnObject(entity) end
 ---@param highlightArea boolean
 ---@param do3dCheck boolean
 ---@param transportMode integer
----@return boolean
+---@return false | integer
 function IsEntityAtCoord(entity, xPos, yPos, zPos, xSize, ySize, zSize, highlightArea, do3dCheck, transportMode) end
 
 ---**`ENTITY` `client`**  
@@ -1039,35 +1039,35 @@ function IsEntityAtCoord(entity, xPos, yPos, zPos, xSize, ySize, zSize, highligh
 ---@param highlightArea boolean
 ---@param do3dCheck boolean
 ---@param transportMode integer
----@return boolean
+---@return false | integer
 function IsEntityAtEntity(entity, target, xSize, ySize, zSize, highlightArea, do3dCheck, transportMode) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB346476EF1A64897)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttached(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCF511840CEEDE0CC)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyObject(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB1632E9A5F988D11)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyPed(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x26AA915AD89BFB4B)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyVehicle(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1075,7 +1075,7 @@ function IsEntityAttachedToAnyVehicle(entity) end
 ---This native does not have an official description.
 ---@param from integer
 ---@param to integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToEntity(from, to) end
 
 ---**`ENTITY` `client`**  
@@ -1084,14 +1084,14 @@ function IsEntityAttachedToEntity(from, to) end
 ---NativeDB Added Parameter 2: BOOL p1
 ---```
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityDead(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x886E37EC497200B6)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityInAir(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1110,7 +1110,7 @@ function IsEntityInAir(entity) end
 ---@param debug boolean
 ---@param includez boolean
 ---@param p10 any
----@return boolean
+---@return false | integer
 function IsEntityInAngledArea(entity, x1, y1, z1, x2, y2, z2, width, debug, includez, p10) end
 
 ---**`ENTITY` `client`**  
@@ -1126,14 +1126,14 @@ function IsEntityInAngledArea(entity, x1, y1, z1, x2, y2, z2, width, debug, incl
 ---@param p7 boolean
 ---@param p8 boolean
 ---@param p9 any
----@return boolean
+---@return false | integer
 function IsEntityInArea(entity, x1, y1, z1, x2, y2, z2, p7, p8, p9) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCFB0A0D8EDD145A3)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityInWater(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1141,14 +1141,14 @@ function IsEntityInWater(entity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param zone string
----@return boolean
+---@return false | integer
 function IsEntityInZone(entity, zone) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE31C2C72B8692B64)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOccluded(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1157,7 +1157,7 @@ function IsEntityOccluded(entity) end
 ---
 ---This native will not check if the entity is not visible due to being occluded (for example, behind a wall). To check if a entity is on screen and is not occluded, use [IS_ENTITY_OCCLUDED](#\_0xE31C2C72B8692B64).
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOnScreen(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1176,7 +1176,7 @@ function IsEntityOnScreen(entity) end
 ---@param animDict string
 ---@param animName string
 ---@param taskFlag integer
----@return boolean
+---@return false | integer
 function IsEntityPlayingAnim(entity, animDict, animName, taskFlag) end
 
 ---**`ENTITY` `client`**  
@@ -1186,7 +1186,7 @@ function IsEntityPlayingAnim(entity, animDict, animName, taskFlag) end
 ---^ Attach a phCollider to the ped.  
 ---```
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityStatic(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1194,7 +1194,7 @@ function IsEntityStatic(entity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param targetEntity integer
----@return boolean
+---@return false | integer
 function IsEntityTouchingEntity(entity, targetEntity) end
 
 ---**`ENTITY` `client`**  
@@ -1202,7 +1202,7 @@ function IsEntityTouchingEntity(entity, targetEntity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsEntityTouchingModel(entity, modelHash) end
 
 ---**`ENTITY` `client`**  
@@ -1210,35 +1210,35 @@ function IsEntityTouchingModel(entity, modelHash) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param angle number
----@return boolean
+---@return false | integer
 function IsEntityUpright(entity, angle) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1DBD58820FA61D71)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityUpsidedown(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x47D6F43D77935C75)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityVisible(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD796CB5BA8F20E32)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityVisibleToScript(entity) end
 
 ---**`ENTITY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD05BFF0C0A12C68F)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityWaitingForWorldCollision(entity) end
 
 ---**`ENTITY` `client`**  
@@ -1346,7 +1346,7 @@ function N_0xe66377cddada4810(entity, p1) end
 ---@param bDriveToPose boolean
 ---@param fStartPhase number
 ---@param iFlags integer
----@return boolean
+---@return false | integer
 function PlayEntityAnim(entity, animName, animDict, fBlendDelta, bLoop, bHoldLastFrame, bDriveToPose, fStartPhase, iFlags) end
 
 ---**`ENTITY` `client`**  
@@ -1360,7 +1360,7 @@ function PlayEntityAnim(entity, animName, animDict, fBlendDelta, bLoop, bHoldLas
 ---@param fBlendOutDelta number
 ---@param iFlags integer
 ---@param fMoverBlendInDelta number
----@return boolean
+---@return false | integer
 function PlaySynchronizedEntityAnim(entity, syncedScene, animName, animDictName, fBlendInDelta, fBlendOutDelta, iFlags, fMoverBlendInDelta) end
 
 ---**`ENTITY` `client`**  
@@ -1378,7 +1378,7 @@ function PlaySynchronizedEntityAnim(entity, syncedScene, animName, animDictName,
 ---@param fBlendOutDelta number
 ---@param flags integer
 ---@param fMoverBlendInDelta number
----@return boolean
+---@return false | integer
 function PlaySynchronizedMapEntityAnim(x, y, z, radius, objectModelHash, sceneId, pAnimName, pAnimDictName, fBlendDelta, fBlendOutDelta, flags, fMoverBlendInDelta) end
 
 ---**`ENTITY` `client`**  
@@ -1976,7 +1976,7 @@ function StopEntityAnim(entity, animation, animGroup, p3) end
 ---@param entity integer
 ---@param p1 number
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function StopSynchronizedEntityAnim(entity, p1, p2) end
 
 ---**`ENTITY` `client`**  
@@ -1988,7 +1988,7 @@ function StopSynchronizedEntityAnim(entity, p1, p2) end
 ---@param p3 number
 ---@param p4 any
 ---@param p5 number
----@return boolean
+---@return false | integer
 function StopSynchronizedMapEntityAnim(p0, p1, p2, p3, p4, p5) end
 
 ---**`ENTITY` `client`**  
@@ -1999,5 +1999,5 @@ function StopSynchronizedMapEntityAnim(p0, p1, p2, p3, p4, p5) end
 ---@param y number
 ---@param z number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function WouldEntityBeOccluded(entityModelHash, x, y, z, p4) end

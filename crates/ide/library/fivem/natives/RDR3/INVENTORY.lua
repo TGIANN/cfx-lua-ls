@@ -53,7 +53,7 @@ function InventoryAddCatalogItemInspectionStatsEntry(entryId, name, unk1, player
 ---@param inventoryItemSlot integer | string
 ---@param p5 integer
 ---@param addReason integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryAddItemWithGuid(inventoryId, item, inventoryItemSlot, p5, addReason) end
 
 ---**`INVENTORY` ``**  
@@ -76,13 +76,13 @@ function InventoryApplyWeaponStatsToEntry(entryId, weapon, ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0FBBFFC891A97C81)  
 ---inventoryId: see _INVENTORY_GET_PED_INVENTORY_ID
 ---@param inventoryId integer
----@return boolean
+---@return false | integer
 function InventoryAreLocalChangesAllowed(inventoryId) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4C543D5DFCD2DAFD)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryCompareGuids() end
 
 ---**`INVENTORY` ``**  
@@ -171,7 +171,7 @@ function InventoryDisableWeapons(inventoryId, p1) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param item integer | string
----@return boolean, any
+---@return false | integer, any
 function InventoryDoesItemOwnEquipment(inventoryId, item) end
 
 ---**`INVENTORY` ``**  
@@ -192,7 +192,7 @@ function InventoryEnableWeapons(inventoryId) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param bEquipped boolean
----@return boolean, any
+---@return false | integer, any
 function InventoryEquipItemWithGuid(inventoryId, bEquipped) end
 
 ---**`INVENTORY` ``**  
@@ -200,7 +200,7 @@ function InventoryEquipItemWithGuid(inventoryId, bEquipped) end
 ---This native does not have an official description.
 ---@param item integer | string
 ---@param slotId integer | string
----@return boolean
+---@return false | integer
 function InventoryFitsSlotId(item, slotId) end
 
 ---**`INVENTORY` ``**  
@@ -224,7 +224,7 @@ function InventoryGetChildrenInSlotCount(inventoryId, slotId) end
 ---@param inventoryId integer
 ---@param p3 integer
 ---@param p4 integer
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryGetFullInventoryItemData(inventoryId, p3, p4) end
 
 ---**`INVENTORY` ``**  
@@ -233,7 +233,7 @@ function InventoryGetFullInventoryItemData(inventoryId, p3, p4) end
 ---@param inventoryId integer
 ---@param p2 integer | string
 ---@param slotId integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryGetGuidFromItemid(inventoryId, p2, slotId) end
 
 ---**`INVENTORY` ``**  
@@ -268,7 +268,7 @@ function InventoryGetInventoryIdFromPed(ped) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param p3 boolean
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryGetInventoryItem(inventoryId, p3) end
 
 ---**`INVENTORY` ``**  
@@ -276,7 +276,7 @@ function InventoryGetInventoryItem(inventoryId, p3) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param childIndex any
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryGetInventoryItemChild(inventoryId, childIndex) end
 
 ---**`INVENTORY` ``**  
@@ -285,7 +285,7 @@ function InventoryGetInventoryItemChild(inventoryId, childIndex) end
 ---item: can be a component item, see SHOP_CATALOG_BUILD_LIST_OF_WEAPON_COMPONENTS
 ---@param item integer | string
 ---@param maxResults integer
----@return boolean, any
+---@return false | integer, any
 function InventoryGetInventoryItemCompatibleSlots(item, maxResults) end
 
 ---**`INVENTORY` ``**  
@@ -326,7 +326,7 @@ function InventoryGetInventoryItemEquippedInSlot(inventoryId, slotId, p3) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param slotId integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryGetInventoryItemEquippedInSlotByRef(inventoryId, slotId) end
 
 ---**`INVENTORY` ``**  
@@ -334,35 +334,35 @@ function InventoryGetInventoryItemEquippedInSlotByRef(inventoryId, slotId) end
 ---This native does not have an official description.
 ---@param p0 integer | string
 ---@param p2 integer
----@return boolean, any
+---@return false | integer, any
 function InventoryGetInventoryItemFitSlot(p0, p2) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF9933164965533B7)  
 ---This native does not have an official description.
 ---@param inventoryId integer
----@return boolean, any
+---@return false | integer, any
 function InventoryGetInventoryItemHidden(inventoryId) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0C093C1787F18519)  
 ---This native does not have an official description.
 ---@param item integer | string
----@return boolean, any
+---@return false | integer, any
 function InventoryGetInventoryItemInspectionInfo(item) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x70E3A884ED000A01)  
 ---This native does not have an official description.
 ---@param inventoryId integer
----@return boolean, any
+---@return false | integer, any
 function InventoryGetInventoryItemInUse(inventoryId) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4AEF1FB5B9011D75)  
 ---This native does not have an official description.
 ---@param item integer | string
----@return boolean
+---@return false | integer
 function InventoryGetInventoryItemIsAnimalPelt(item) end
 
 ---**`INVENTORY` ``**  
@@ -370,7 +370,7 @@ function InventoryGetInventoryItemIsAnimalPelt(item) end
 ---Returns the last creation date of an inventory item
 ---@param inventoryId integer
 ---@param item integer | string
----@return boolean, integer, integer, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer, integer, integer
 function InventoryGetInventoryItemLastCreation(inventoryId, item) end
 
 ---**`INVENTORY` ``**  
@@ -394,7 +394,7 @@ function InventoryGetInventoryItemWeaponCopyId(inventoryId) end
 ---soundType: https://github.com/Halen84/RDR3-Native-Flags-And-Enums/tree/main/CItemInfoSoundsInterface__sSoundsInfo__eSoundType
 ---@param item integer | string
 ---@param soundType integer
----@return boolean
+---@return false | integer
 function InventoryGetIsInventoryItemSoundValid(item, soundType) end
 
 ---**`INVENTORY` ``**  
@@ -408,13 +408,13 @@ function InventoryGetItemExpiryTime() end
 ---collectionId is < outCollectionSize
 ---@param collectionId integer
 ---@param itemIndex integer
----@return boolean, any
+---@return false | integer, any
 function InventoryGetItemFromCollectionIndex(collectionId, itemIndex) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB881CA836CC4B6D4)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function InventoryIsGuidValid() end
 
 ---**`INVENTORY` ``**  
@@ -423,7 +423,7 @@ function InventoryIsGuidValid() end
 ---@param inventoryId integer
 ---@param item integer | string
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function InventoryIsInventoryItemEquipped(inventoryId, item, p2) end
 
 ---**`INVENTORY` ``**  
@@ -432,25 +432,25 @@ function InventoryIsInventoryItemEquipped(inventoryId, item, p2) end
 ---2097152 (is item read?), 8388608 (is item sent/received/mailable?), 16777216 (is item consumable?)
 ---@param item integer | string
 ---@param flag integer
----@return boolean
+---@return false | integer
 function InventoryIsInventoryItemFlagEnabled(item, flag) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0137C77A2EC64536)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function InventoryIsItemExpired() end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFC7563F482781A3D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function InventoryIsPlayerInventoryMirroringTransactions() end
 
 ---**`INVENTORY` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7C7E4AB748EA3B07)  
 ---old name _INVENTORY_USE_SP_BACKUP
----@return boolean
+---@return false | integer
 function InventoryIsUsingBackupInventory() end
 
 ---**`INVENTORY` ``**  
@@ -461,14 +461,14 @@ function InventoryIsUsingBackupInventory() end
 ---@param inventoryId integer
 ---@param slotId integer | string
 ---@param quantity integer
----@return boolean, any, any, any
+---@return false | integer, any, any, any
 function InventoryMoveInventoryItem(inventoryId, slotId, quantity) end
 
 ---**`INVENTORY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x42A2F33A1942E865)  
 ---Max num of collections is 5, so release your unused ones.
 ---@param collectionId integer
----@return boolean
+---@return false | integer
 function InventoryReleaseItemCollection(collectionId) end
 
 ---**`INVENTORY` `client`**  
@@ -478,7 +478,7 @@ function InventoryReleaseItemCollection(collectionId) end
 ---Only used in R* SP Scripts
 ---@param inventoryId integer
 ---@param removeReason integer | string
----@return boolean
+---@return false | integer
 function InventoryRemoveInventoryItems(inventoryId, removeReason) end
 
 ---**`INVENTORY` ``**  
@@ -487,7 +487,7 @@ function InventoryRemoveInventoryItems(inventoryId, removeReason) end
 ---@param inventoryId integer
 ---@param quantity integer
 ---@param removeReason integer | string
----@return boolean, any
+---@return false | integer, any
 function InventoryRemoveInventoryItemWithGuid(inventoryId, quantity, removeReason) end
 
 ---**`INVENTORY` ``**  
@@ -497,7 +497,7 @@ function InventoryRemoveInventoryItemWithGuid(inventoryId, quantity, removeReaso
 ---@param item integer | string
 ---@param quantity integer
 ---@param removeReason integer | string
----@return boolean
+---@return false | integer
 function InventoryRemoveInventoryItemWithItemid(inventoryId, item, quantity, removeReason) end
 
 ---**`INVENTORY` ``**  
@@ -521,7 +521,7 @@ function InventorySetInventoryItemHidden_2(inventoryId, hidden) end
 ---This native does not have an official description.
 ---@param inventoryId integer
 ---@param enabled boolean
----@return boolean, any
+---@return false | integer, any
 function InventorySetInventoryItemInspectionEnabled(inventoryId, enabled) end
 
 ---**`INVENTORY` ``**  
@@ -548,7 +548,7 @@ function InventorySetInventoryItemWeatherEffectiveness(inventoryId, weatherEffec
 ---[Native Documentation](https://rdr3natives.com/?_0xF2753D691BCDA314)  
 ---This native does not have an official description.
 ---@param inventoryId integer
----@return boolean, any, any
+---@return false | integer, any, any
 function InventorySwapInventoryItem(inventoryId) end
 
 ---**`INVENTORY` ``**  
@@ -556,7 +556,7 @@ function InventorySwapInventoryItem(inventoryId) end
 ---Getter: _INVENTORY_GET_FULL_INVENTORY_ITEM_DATA
 ---@param inventoryId integer
 ---@param p3 integer
----@return boolean, any, any
+---@return false | integer, any, any
 function InventoryUpdateInventoryItem(inventoryId, p3) end
 
 ---**`INVENTORY` `client`**  
@@ -604,7 +604,7 @@ function N_0x46db71883ee9d5af(data, stats, ped) end
 ---Only used in R* SP Scripts
 ---@param inventoryId integer
 ---@param p2 integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function N_0x6862e4d93f64cf01(inventoryId, p2) end
 
 ---**`INVENTORY` ``**  
@@ -638,7 +638,7 @@ function N_0x9e58207b194488ac(ped, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB1DD74A1F5536622)  
 ---This native does not have an official description.
 ---@param inventoryId integer
----@return boolean, any
+---@return false | integer, any
 function N_0xb1dd74a1f5536622(inventoryId) end
 
 ---**`INVENTORY` ``**  
@@ -646,7 +646,7 @@ function N_0xb1dd74a1f5536622(inventoryId) end
 ---Params: p3 returns an int between 0 and 20 (?)
 ---Only used in R* SP Scripts
 ---@param inventoryId integer
----@return boolean, any, integer, integer
+---@return false | integer, any, integer, integer
 function N_0xd08685ba892dbfab(inventoryId) end
 
 ---**`INVENTORY` ``**  

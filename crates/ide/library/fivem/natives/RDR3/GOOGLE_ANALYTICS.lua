@@ -3,7 +3,7 @@
 ---**`GOOGLE_ANALYTICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x87BBCC4360A9BDE3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GoogleAnalyticsEndEvent() end
 
 ---**`GOOGLE_ANALYTICS` ``**  
@@ -25,6 +25,6 @@ function GoogleAnalyticsPushPage(pageName) end
 ---@param eventAction string
 ---@param eventLabel string
 ---@param eventValue integer
----@return boolean
+---@return false | integer
 function GoogleAnalyticsStartEvent(eventCategory, eventAction, eventLabel, eventValue) end
 

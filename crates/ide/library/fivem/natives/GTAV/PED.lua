@@ -245,33 +245,33 @@ N_0xe43a13c9e4cccbcf = BlockPedDeadBodyShockingEvents
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEACEEDA81751915C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CanCreateRandomBikeRider() end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5EE2CAFF7F17770D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CanCreateRandomCops() end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB8EB95E5B4E56978)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CanCreateRandomDriver() end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3E8349C08E4B82E4)  
 ---This native does not have an official description.
 ---@param unk boolean
----@return boolean
+---@return false | integer
 function CanCreateRandomPed(unk) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x51AC07A44D4F5B8A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanKnockPedOffVehicle(ped) end
 
 ---**`PED` `client`**  
@@ -279,7 +279,7 @@ function CanKnockPedOffVehicle(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param target integer
----@return boolean
+---@return false | integer
 function CanPedInCombatSeeTarget(ped, target) end
 
 ---**`PED` `client`**  
@@ -289,7 +289,7 @@ function CanPedInCombatSeeTarget(ped, target) end
 ---[Example: Can prevent peds from falling when standing on moving vehicles.]  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanPedRagdoll(ped) end
 
 ---**`PED` `client`**  
@@ -297,7 +297,7 @@ function CanPedRagdoll(ped) end
 ---This native does not have an official description.
 ---@param ped1 integer
 ---@param ped2 integer
----@return boolean
+---@return false | integer
 function CanPedSeeHatedPed(ped1, ped2) end
 
 ---@deprecated
@@ -727,14 +727,14 @@ N_0x600048c60d5c2c51 = DisablePedHeatscaleOverride
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C6B0C22F9F40BBE)  
 ---This native does not have an official description.
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function DoesGroupExist(groupId) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCC6E3B6BB69501F1)  
 ---This native does not have an official description.
 ---@param groupHash integer | string
----@return boolean
+---@return false | integer
 function DoesRelationshipGroupExist(groupHash) end
 
 ---@deprecated
@@ -749,7 +749,7 @@ N_0xcc6e3b6bb69501f1 = DoesRelationshipGroupExist
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function DoesScenarioBlockingAreaExist(x1, y1, z1, x2, y2, z2) end
 
 ---@deprecated
@@ -834,7 +834,7 @@ N_0x2208438012482a1a = ForcePedAiAndAnimationUpdate
 ---@param shouldReset boolean
 ---@param updateState integer
 ---@param forceAIPreCameraUpdate boolean
----@return boolean
+---@return false | integer
 function ForcePedMotionState(ped, motionStateHash, shouldReset, updateState, forceAIPreCameraUpdate) end
 
 ---**`PED` `client`**  
@@ -925,7 +925,7 @@ function GetAnimInitialOffsetRotation(animDict, animName, x, y, z, xRot, yRot, z
 ---@param p7 boolean
 ---@param p8 boolean
 ---@param pedType integer
----@return boolean, integer
+---@return false | integer, integer
 function GetClosestPed(x, y, z, radius, p4, p5, p7, p8, pedType) end
 
 ---**`PED` `client`**  
@@ -1534,14 +1534,14 @@ function GetPedCombatRange(ped) end
 ---@param ped integer
 ---@param flagId integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function GetPedConfigFlag(ped, flagId, p2) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF60165E1D2C5370B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, number, number
+---@return false | integer, number, number
 function GetPedCurrentMovementSpeed(ped) end
 
 ---@deprecated
@@ -1594,7 +1594,7 @@ function GetPedDefensiveAreaPosition(ped, p1) end
 ---NativeDB Introduced: v2699
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedDiesInWater(ped) end
 
 ---**`PED` `client`**  
@@ -1646,7 +1646,7 @@ function GetPedEnveffScale(ped) end
 ---@param ped integer
 ---@param eventType integer
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPedEventData(ped, eventType, outData) end
 
 ---**`PED` `client`**  
@@ -1711,7 +1711,7 @@ GetHairRgbColor = GetPedHairRgbColor
 ---```
 ---@param ped integer
 ---@param headBlendData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPedHeadBlendData(ped, headBlendData) end
 
 ---**`PED` `client`**  
@@ -1787,7 +1787,7 @@ N_0x9d728c1e12bf5518 = GetPedHelmetStoredHatTexIndex
 ---This native does not have an official description.
 ---@param ped integer
 ---@param outBone? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPedLastDamageBone(ped, outBone) end
 
 ---**`PED` `client`**  
@@ -1952,7 +1952,7 @@ function GetPedRelationshipGroupHash(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param flagId integer
----@return boolean
+---@return false | integer
 function GetPedResetFlag(ped, flagId) end
 
 ---**`PED` `client`**  
@@ -1974,7 +1974,7 @@ GetPedKiller = GetPedSourceOfDeath
 ---Returns whether the entity is in stealth mode  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedStealthMovement(ped) end
 
 ---**`PED` `client`**  
@@ -2280,21 +2280,21 @@ function GivePedNmMessage(ped) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE4B5F4BF2CB24E65)  
 ---This native does not have an official description.
 ---@param asset string
----@return boolean
+---@return false | integer
 function HasActionModeAssetLoaded(asset) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x654CD0A825161131)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HasPedHeadBlendFinished(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x784002A632822099)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HasPedPreloadPropDataFinished(ped) end
 
 ---@deprecated
@@ -2304,7 +2304,7 @@ N_0x784002a632822099 = HasPedPreloadPropDataFinished
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x66680A92700F43DF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HasPedPreloadVariationDataFinished(ped) end
 
 ---@deprecated
@@ -2315,13 +2315,13 @@ N_0x66680a92700f43df = HasPedPreloadVariationDataFinished
 ---This native does not have an official description.
 ---@param ped integer
 ---@param eventId integer
----@return boolean
+---@return false | integer
 function HasPedReceivedEvent(ped, eventId) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x876928DDDFCCC9CD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasPedheadshotImgUploadFailed() end
 
 ---@deprecated
@@ -2330,7 +2330,7 @@ N_0x876928dddfccc9cd = HasPedheadshotImgUploadFailed
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE8A169E666CBC541)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasPedheadshotImgUploadSucceeded() end
 
 ---@deprecated
@@ -2340,14 +2340,14 @@ N_0xe8a169e666cbc541 = HasPedheadshotImgUploadSucceeded
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE977FC5B08AF3441)  
 ---This native does not have an official description.
 ---@param asset string
----@return boolean
+---@return false | integer
 function HasStealthModeAssetLoaded(asset) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7350823473013C02)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HaveAllStreamingRequestsCompleted(ped) end
 
 ---@deprecated
@@ -2382,7 +2382,7 @@ N_0x4759cc730f947c81 = InstantlyFillPedPopulation
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyHostilePedNearPoint(ped, x, y, z, radius) end
 
 ---@deprecated
@@ -2395,7 +2395,7 @@ N_0x68772db2b2526f9f = IsAnyHostilePedNearPoint
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyPedNearPoint(x, y, z, radius) end
 
 ---**`PED` `client`**  
@@ -2409,14 +2409,14 @@ function IsAnyPedNearPoint(x, y, z, radius) end
 ---@param maxZ number
 ---@param bHighlightArea boolean
 ---@param bDo3DCheck boolean
----@return boolean
+---@return false | integer
 function IsAnyPedShootingInArea(minX, minY, minZ, maxX, maxY, maxZ, bHighlightArea, bDo3DCheck) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE0A0AEC214B1FABA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsConversationPedDead(ped) end
 
 ---**`PED` `client`**  
@@ -2430,7 +2430,7 @@ function IsConversationPedDead(ped) end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsCopPedInArea_3d(x1, y1, z1, x2, y2, z2) end
 
 ---**`PED` `client`**  
@@ -2439,28 +2439,28 @@ function IsCopPedInArea_3d(x1, y1, z1, x2, y2, z2) end
 ---Returns true if the given ped has a valid pointer to CPlayerInfo in its CPed class. That's all.
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAPlayer(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3998B1276A3300E5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAimingFromCover(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9A497FE2DF198913)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingJacked(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x863B23EFDE9C5DF2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingStealthKilled(ped) end
 
 ---**`PED` `client`**  
@@ -2470,14 +2470,14 @@ function IsPedBeingStealthKilled(ped) end
 ---```
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function IsPedBeingStunned(ped, p1) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x604E810189EE3A59)  
 ---This native does not have an official description.
 ---@param colorID integer
----@return boolean
+---@return false | integer
 function IsPedBlushColorValid(colorID) end
 
 ---@deprecated
@@ -2487,7 +2487,7 @@ N_0x604e810189ee3a59 = IsPedBlushColorValid
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF41B5D290C99A3D6)  
 ---This native does not have an official description.
 ---@param colorId integer
----@return boolean
+---@return false | integer
 function IsPedBlushColorValid_2(colorId) end
 
 ---@deprecated
@@ -2499,7 +2499,7 @@ N_0xf41b5d290c99a3d6 = IsPedBlushColorValid_2
 ---NativeDB Introduced: v1290
 ---```
 ---@param colorID integer
----@return boolean
+---@return false | integer
 function IsPedBodyBlemishValid(colorID) end
 
 ---@deprecated
@@ -2509,7 +2509,7 @@ N_0x09e7eca981d9b210 = IsPedBodyBlemishValid
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x53E8CB4F48BFE623)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedClimbing(ped) end
 
 ---**`PED` `client`**  
@@ -2519,7 +2519,7 @@ function IsPedClimbing(ped) end
 ---@param componentId integer
 ---@param drawableId integer
 ---@param textureId integer
----@return boolean
+---@return false | integer
 function IsPedComponentVariationValid(ped, componentId, drawableId, textureId) end
 
 ---**`PED` `client`**  
@@ -2531,7 +2531,7 @@ function IsPedComponentVariationValid(ped, componentId, drawableId, textureId) e
 ---```
 ---@param ped integer
 ---@param checkMeleeDeathFlags boolean
----@return boolean
+---@return false | integer
 function IsPedDeadOrDying(ped, checkMeleeDeathFlags) end
 
 ---**`PED` `client`**  
@@ -2539,7 +2539,7 @@ function IsPedDeadOrDying(ped, checkMeleeDeathFlags) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedDefensiveAreaActive(ped, p1) end
 
 ---@deprecated
@@ -2549,14 +2549,14 @@ N_0xba63d9fe45412247 = IsPedDefensiveAreaActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5527B8246FEF9B11)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDiving(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x451D05012CCEC234)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDoingBeastJump(ped) end
 
 ---@deprecated
@@ -2566,14 +2566,14 @@ N_0x451d05012ccec234 = IsPedDoingBeastJump
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB2C086CC1BF8F2BF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDoingDriveby(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD125AE748725C6BC)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDucking(ped) end
 
 ---**`PED` `client`**  
@@ -2586,7 +2586,7 @@ function IsPedDucking(ped) end
 ---```
 ---@param ped integer
 ---@param evadingEntity? integer
----@return boolean, integer
+---@return false | integer, integer
 function IsPedEvasiveDiving(ped, evadingEntity) end
 
 ---**`PED` `client`**  
@@ -2597,14 +2597,14 @@ function IsPedEvasiveDiving(ped, evadingEntity) end
 ---@param ped integer
 ---@param otherPed integer
 ---@param angle number
----@return boolean
+---@return false | integer
 function IsPedFacingPed(ped, otherPed, angle) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFB92A102F1C4DFA3)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFalling(ped) end
 
 ---**`PED` `client`**  
@@ -2614,28 +2614,28 @@ function IsPedFalling(ped) end
 ---If the handle is invalid, the function returns true.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFatallyInjured(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBBCCE00B381F8482)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFleeing(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBB062B2B5722478E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGettingIntoAVehicle(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9F65DBC537E59AD5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGoingIntoCover(ped) end
 
 ---**`PED` `client`**  
@@ -2643,14 +2643,14 @@ function IsPedGoingIntoCover(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function IsPedGroupMember(ped, groupId) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE0D36E5D9E99CC21)  
 ---This native does not have an official description.
 ---@param colorID integer
----@return boolean
+---@return false | integer
 function IsPedHairColorValid(colorID) end
 
 ---@deprecated
@@ -2660,7 +2660,7 @@ N_0xe0d36e5d9e99cc21 = IsPedHairColorValid
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xED6D8E27A43B8CDE)  
 ---This native does not have an official description.
 ---@param colorId integer
----@return boolean
+---@return false | integer
 function IsPedHairColorValid_2(colorId) end
 
 ---@deprecated
@@ -2670,7 +2670,7 @@ N_0xed6d8e27a43b8cde = IsPedHairColorValid_2
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1C86D8AEF8254B78)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHangingOnToVehicle(ped) end
 
 ---**`PED` `client`**  
@@ -2681,7 +2681,7 @@ function IsPedHangingOnToVehicle(ped) end
 ---@param y number
 ---@param z number
 ---@param p4 number
----@return boolean
+---@return false | integer
 function IsPedHeadingTowardsPosition(ped, x, y, z, p4) end
 
 ---@deprecated
@@ -2692,7 +2692,7 @@ N_0xfcf37a457cb96dc0 = IsPedHeadingTowardsPosition
 ---This native does not have an official description.
 ---@param ped integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsPedHeadtrackingEntity(ped, entity) end
 
 ---**`PED` `client`**  
@@ -2700,14 +2700,14 @@ function IsPedHeadtrackingEntity(ped, entity) end
 ---This native does not have an official description.
 ---@param ped1 integer
 ---@param ped2 integer
----@return boolean
+---@return false | integer
 function IsPedHeadtrackingPed(ped1, ped2) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB9496CE47546DB2C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHelmetUnk(ped) end
 
 ---@deprecated
@@ -2719,7 +2719,7 @@ N_0xb9496ce47546db2c = IsPedHelmetUnk
 ---Returns true/false if the ped is/isn't humanoid.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHuman(ped) end
 
 ---**`PED` `client`**  
@@ -2728,56 +2728,56 @@ function IsPedHuman(ped) end
 ---Returns whether the specified ped is hurt.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHurt(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2E0E1C2B4F6CB339)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyBoat(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x298B91AE825E5705)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyHeli(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5FFF4CFC74D8FB80)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyPlane(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0BD04E29640C9C12)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyPoliceVehicle(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFBFC01CCFB35D99E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnySub(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6E575D6A898AB852)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyTaxi(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6F972C1AB75A1ED0)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyTrain(ped) end
 
 ---**`PED` `client`**  
@@ -2786,7 +2786,7 @@ function IsPedInAnyTrain(ped) end
 ---currently in the process of entering a vehicle (a specific stage check for `CTaskEnterVehicle`).
 ---@param ped integer
 ---@param atGetIn boolean
----@return boolean
+---@return false | integer
 function IsPedInAnyVehicle(ped, atGetIn) end
 
 ---**`PED` `client`**  
@@ -2794,7 +2794,7 @@ function IsPedInAnyVehicle(ped, atGetIn) end
 ---Examines whether the ped is engaged in combat; when given a target ped index, it confirms if the ped is actively fighting the specified target, returning true if engaged and false if not.
 ---@param ped integer
 ---@param target integer
----@return boolean
+---@return false | integer
 function IsPedInCombat(ped, target) end
 
 ---**`PED` `client`**  
@@ -2804,35 +2804,35 @@ function IsPedInCombat(ped, target) end
 ---```
 ---@param ped integer
 ---@param exceptUseWeapon boolean
----@return boolean
+---@return false | integer
 function IsPedInCover(ped, exceptUseWeapon) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x845333B3150583AB)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInCoverFacingLeft(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9134873537FA419C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInFlyingVehicle(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5891CAC5D4ACFF74)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInGroup(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6A03BF943D767C93)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInHighCover(ped) end
 
 ---@deprecated
@@ -2850,7 +2850,7 @@ IsPedStandingInCover = IsPedInHighCover
 ---You don't have to be holding the melee-targetting button to be in this stance; you stay in it by default for a few seconds after swinging at someone. If you do a sprinting punch, it returns true for the duration of the punch animation and then returns false again, even if you've punched and made-angry many peds  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInMeleeCombat(ped) end
 
 ---**`PED` `client`**  
@@ -2858,14 +2858,14 @@ function IsPedInMeleeCombat(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsPedInModel(ped, modelHash) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7DCE8BDA0F1C1200)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInParachuteFreeFall(ped) end
 
 ---**`PED` `client`**  
@@ -2878,7 +2878,7 @@ function IsPedInParachuteFreeFall(ped) end
 ---@param y number
 ---@param z number
 ---@param range number
----@return boolean
+---@return false | integer
 function IsPedInSphereAreaOfAnyEnemyPeds(ped, x, y, z, range) end
 
 ---**`PED` `client`**  
@@ -2890,7 +2890,7 @@ function IsPedInSphereAreaOfAnyEnemyPeds(ped, x, y, z, range) end
 ---@param ped integer
 ---@param vehicle integer
 ---@param atGetIn boolean
----@return boolean
+---@return false | integer
 function IsPedInVehicle(ped, vehicle, atGetIn) end
 
 ---**`PED` `client`**  
@@ -2906,35 +2906,35 @@ function IsPedInVehicle(ped, vehicle, atGetIn) end
 ---| 100.000000             | Average   |
 ---| 100.000000             | Weak      |
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInjured(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4AE4FF911DFB61DA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedJacking(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCEDABC5900A0BF97)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedJumping(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x433DDFFE2044B636)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedJumpingOutOfVehicle(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0525A2C2562F3CD4)  
 ---This native does not have an official description.
 ---@param colorID integer
----@return boolean
+---@return false | integer
 function IsPedLipstickColorValid(colorID) end
 
 ---@deprecated
@@ -2944,7 +2944,7 @@ N_0x0525a2c2562f3cd4 = IsPedLipstickColorValid
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3E802F11FBE27674)  
 ---This native does not have an official description.
 ---@param colorId integer
----@return boolean
+---@return false | integer
 function IsPedLipstickColorValid_2(colorId) end
 
 ---@deprecated
@@ -2956,7 +2956,7 @@ N_0x3e802f11fbe27674 = IsPedLipstickColorValid_2
 ---Returns true/false if the ped is/isn't male.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedMale(ped) end
 
 ---**`PED` `client`**  
@@ -2964,21 +2964,21 @@ function IsPedMale(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsPedModel(ped, modelHash) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x94495889E22C6479)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnAnyBike(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x01FEE67DB37F59B2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnFoot(ped) end
 
 ---**`PED` `client`**  
@@ -2987,7 +2987,7 @@ function IsPedOnFoot(ped) end
 ---Same function call as PED::GET_MOUNT, aka just returns 0  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnMount(ped) end
 
 ---**`PED` `client`**  
@@ -2995,7 +2995,7 @@ function IsPedOnMount(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPedOnSpecificVehicle(ped, vehicle) end
 
 ---**`PED` `client`**  
@@ -3006,7 +3006,7 @@ function IsPedOnSpecificVehicle(ped, vehicle) end
 ---Return 0 when ped is not on a vehicle.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnVehicle(ped) end
 
 ---**`PED` `client`**  
@@ -3017,7 +3017,7 @@ function IsPedOnVehicle(ped) end
 ---Returns true if the ped is currently opening a door (CTaskOpenDoor).
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOpeningADoor(ped) end
 
 ---@deprecated
@@ -3027,7 +3027,7 @@ N_0x26af0e8e30bd2a2c = IsPedOpeningADoor
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEBD0EDBA5BE957CF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPerformingDependentComboLimit(ped) end
 
 ---@deprecated
@@ -3037,7 +3037,7 @@ N_0xebd0edba5be957cf = IsPedPerformingDependentComboLimit
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDCCA191DF9980FD7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPerformingMeleeAction(ped) end
 
 ---@deprecated
@@ -3047,21 +3047,21 @@ N_0xdcca191df9980fd7 = IsPedPerformingMeleeAction
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFD4CCDBCC59941B7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPerformingStealthKill(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC70B5FAE151982D8)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPlantingBomb(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD6A86331A537A7B9)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedProne(ped) end
 
 ---**`PED` `client`**  
@@ -3070,7 +3070,7 @@ function IsPedProne(ped) end
 ---If the ped handle passed through the parenthesis is in a ragdoll state this will return true.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRagdoll(ped) end
 
 ---**`PED` `client`**  
@@ -3079,7 +3079,7 @@ function IsPedRagdoll(ped) end
 ---Returns whether the specified ped is reloading.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedReloading(ped) end
 
 ---**`PED` `client`**  
@@ -3087,14 +3087,14 @@ function IsPedReloading(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param event any
----@return boolean
+---@return false | integer
 function IsPedRespondingToEvent(ped, event) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD1871251F3B5ACD7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningMeleeTask(ped) end
 
 ---@deprecated
@@ -3104,21 +3104,21 @@ N_0xd1871251f3b5acd7 = IsPedRunningMeleeTask
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2AFE52F782F25775)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningMobilePhoneTask(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE3B6097CC25AA69E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningRagdollTask(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x81AA517FBBA05D39)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedShaderEffectValid(ped) end
 
 ---@deprecated
@@ -3129,7 +3129,7 @@ N_0x81aa517fbba05d39 = IsPedShaderEffectValid
 ---Returns whether the specified ped is currently sheltered.
 ---A ped is considered sheltered if they are under a **roof**, a **bridge**, inside a **tunnel**, or within a **vehicle with a solid roof**, meaning they are not directly exposed to the open sky.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSheltered(ped) end
 
 ---@deprecated
@@ -3141,7 +3141,7 @@ N_0xb8b52e498014f5b0 = IsPedSheltered
 ---Returns whether the specified ped is shooting.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedShooting(ped) end
 
 ---**`PED` `client`**  
@@ -3156,7 +3156,7 @@ function IsPedShooting(ped) end
 ---@param z2 number
 ---@param p7 boolean
 ---@param p8 boolean
----@return boolean
+---@return false | integer
 function IsPedShootingInArea(ped, x1, y1, z1, x2, y2, z2, p7, p8) end
 
 ---**`PED` `client`**  
@@ -3166,7 +3166,7 @@ function IsPedShootingInArea(ped, x1, y1, z1, x2, y2, z2, p7, p8) end
 ---[True/False]  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSittingInAnyVehicle(ped) end
 
 ---**`PED` `client`**  
@@ -3177,7 +3177,7 @@ function IsPedSittingInAnyVehicle(ped) end
 ---```
 ---@param ped integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPedSittingInVehicle(ped, vehicle) end
 
 ---**`PED` `client`**  
@@ -3186,14 +3186,14 @@ function IsPedSittingInVehicle(ped, vehicle) end
 ---Returns true if the ped doesn't do any movement. If the ped is being pushed forwards by using APPLY_FORCE_TO_ENTITY for example, the function returns false.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStopped(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3795688A307E1EB6)  
 ---This native does not have an official description.
 ---@param Ped integer
----@return boolean
+---@return false | integer
 function IsPedSwappingWeapon(Ped) end
 
 ---@deprecated
@@ -3203,21 +3203,21 @@ N_0x3795688a307e1eb6 = IsPedSwappingWeapon
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9DE327631295B4C2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSwimming(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC024869A53992F34)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSwimmingUnderWater(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x14590DDBEDB1EC85)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedTakingOffHelmet(ped) end
 
 ---@deprecated
@@ -3227,28 +3227,28 @@ N_0x14590ddbedb1ec85 = IsPedTakingOffHelmet
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4C5E1F087CD10BB7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedTracked(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x44D28D5DDFE5F68C)  
 ---If the ped is attempting to enter a locked vehicle.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedTryingToEnterALockedVehicle(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x00E73468D085F745)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingActionMode(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x57AB4A3080F85143)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingAnyScenario(ped) end
 
 ---**`PED` `client`**  
@@ -3256,14 +3256,14 @@ function IsPedUsingAnyScenario(ped) end
 ---See [`TASK_START_SCENARIO_IN_PLACE`](#\_0x142A02425FF02BD9) for a list of scenarios.
 ---@param ped integer
 ---@param scenario string
----@return boolean
+---@return false | integer
 function IsPedUsingScenario(ped, scenario) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x117C70D1F5730B5E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedVaulting(ped) end
 
 ---**`PED` `client`**  
@@ -3272,13 +3272,13 @@ function IsPedVaulting(ped) end
 ---Returns true if the ped passed through the parenthesis is wearing a helmet.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWearingHelmet(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEBB376779A760AA8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPedheadshotImgUploadAvailable() end
 
 ---@deprecated
@@ -3290,7 +3290,7 @@ N_0xebb376779a760aa8 = IsPedheadshotImgUploadAvailable
 ---gtaforums.com/topic/885580-ped-headshotmugshot-txd/  
 ---```
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsPedheadshotReady(id) end
 
 ---**`PED` `client`**  
@@ -3299,7 +3299,7 @@ function IsPedheadshotReady(id) end
 ---gtaforums.com/topic/885580-ped-headshotmugshot-txd/  
 ---```
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsPedheadshotValid(id) end
 
 ---**`PED` `client`**  
@@ -3308,7 +3308,7 @@ function IsPedheadshotValid(id) end
 ---@param ped integer
 ---@param animDict string
 ---@param anim string
----@return boolean
+---@return false | integer
 function IsScriptedScenarioPedUsingConditionalAnim(ped, animDict, anim) end
 
 ---**`PED` `client`**  
@@ -3317,14 +3317,14 @@ function IsScriptedScenarioPedUsingConditionalAnim(ped, animDict, anim) end
 ---NativeDB Introduced: v1493
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsScubaGearLightEnabled(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7F2F4F13AC5257EF)  
 ---This native does not have an official description.
 ---@param sceneID integer
----@return boolean
+---@return false | integer
 function IsSynchronizedSceneHoldLastFrame(sceneID) end
 
 ---@deprecated
@@ -3334,7 +3334,7 @@ N_0x7f2f4f13ac5257ef = IsSynchronizedSceneHoldLastFrame
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x62522002E0C391BA)  
 ---This native does not have an official description.
 ---@param sceneID integer
----@return boolean
+---@return false | integer
 function IsSynchronizedSceneLooped(sceneID) end
 
 ---**`PED` `client`**  
@@ -3343,7 +3343,7 @@ function IsSynchronizedSceneLooped(sceneID) end
 ---Returns true if a synchronized scene is running  
 ---```
 ---@param sceneId integer
----@return boolean
+---@return false | integer
 function IsSynchronizedSceneRunning(sceneId) end
 
 ---**`PED` `client`**  
@@ -3353,7 +3353,7 @@ function IsSynchronizedSceneRunning(sceneId) end
 ---Target needs to be tracked.. won't work otherwise.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTrackedPedVisible(ped) end
 
 ---**`PED` `client`**  
@@ -3384,7 +3384,7 @@ function KnockPedOffVehicle(ped) end
 ---@param p6 boolean
 ---@param p7 boolean
 ---@param p8 any
----@return boolean
+---@return false | integer
 function N_0x03ea03af85a85cb7(ped, p1, p2, p3, p4, p5, p6, p7, p8) end
 
 ---**`PED` `client`**  
@@ -3396,7 +3396,7 @@ function N_0x03ea03af85a85cb7(ped, p1, p2, p3, p4, p5, p6, p7, p8) end
 ---@param p3 number
 ---@param p4 number
 ---@param p5 number
----@return boolean
+---@return false | integer
 function N_0x06087579e7aa85a9(p0, p1, p2, p3, p4, p5) end
 
 ---**`PED` `client`**  
@@ -3509,7 +3509,7 @@ function N_0x2b694afcf64e6994(ped, p1) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x2dfc81c9b9608549(ped, p1) end
 
 ---**`PED` `client`**  
@@ -3572,7 +3572,7 @@ function N_0x425aecf167663f48(ped, p1) end
 ---```
 ---@param ped integer
 ---@param flag integer
----@return boolean
+---@return false | integer
 function N_0x46b05bcae43856b0(ped, flag) end
 
 ---**`PED` `client`**  
@@ -3675,13 +3675,13 @@ function N_0x9a77dfd295e29b09(ped, toggle) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x9c6a6c19b6c0c496(ped, p1) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9E30E91FB03A2CAF)  
 ---This native does not have an official description.
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function N_0x9e30e91fb03a2caf() end
 
 ---**`PED` `client`**  
@@ -3700,7 +3700,7 @@ function N_0x9e30e91fb03a2caf() end
 ---IS_*
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xa3f3564a5b3646c0(ped) end
 
 ---**`PED` `client`**  
@@ -3872,7 +3872,7 @@ function N_0xf033419d1b81fae8(p0) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF2385935BFFD4D92)  
 ---Initial guess of native: `_IS_PED_WEARING_MOTORCYCLE_HELMET`.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xf2385935bffd4d92(ped) end
 
 ---**`PED` `client`**  
@@ -3910,7 +3910,7 @@ SetTimeExclusiveDisplayTexture = N_0xfd325494792302d7
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFEC9A3B1820F3331)  
 ---Native to check whether [`_SET_PED_SCUBA_GEAR_VARIATION`](#\_0x36C6984C3ED0C911) is enabled/actived.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xfec9a3b1820f3331(ped) end
 
 ---**`PED` `client`**  
@@ -4114,7 +4114,7 @@ N_0x7d7a2e43e74e2eb8 = RequestPedVisibilityTracking
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF0DAEF2F545BEE25)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function RequestPedheadshotImgUpload(id) end
 
 ---@deprecated
@@ -6580,7 +6580,7 @@ N_0x8421eb4da7e391b9 = SetPedPreferredCoverSet
 ---@param componentId integer
 ---@param drawableId integer
 ---@param textureId integer
----@return boolean
+---@return false | integer
 function SetPedPreloadPropData(ped, componentId, drawableId, textureId) end
 
 ---@deprecated
@@ -6761,7 +6761,7 @@ function SetPedShootsAtCoord(ped, x, y, z, toggle) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function SetPedShouldPlayDirectedScenarioExit(ped, x, y, z) end
 
 ---@deprecated
@@ -6873,7 +6873,7 @@ function SetPedSuffersCriticalHits(ped, toggle) end
 ---```
 ---@param ped integer
 ---@param toggle boolean
----@return boolean
+---@return false | integer
 function SetPedSurvivesBeingOutOfWater(ped, toggle) end
 
 ---**`PED` `client`**  
@@ -6925,7 +6925,7 @@ function SetPedToLoadCover(ped, toggle) end
 ---@param bAbortIfInjured boolean
 ---@param bAbortIfDead boolean
 ---@param bForceScriptControl boolean
----@return boolean
+---@return false | integer
 function SetPedToRagdoll(ped, minTime, maxTime, ragdollType, bAbortIfInjured, bAbortIfDead, bForceScriptControl) end
 
 ---**`PED` `client`**  
@@ -6965,7 +6965,7 @@ function SetPedToRagdoll(ped, minTime, maxTime, ragdollType, bAbortIfInjured, bA
 ---@param grab2X number
 ---@param grab2Y number
 ---@param grab2Z number
----@return boolean
+---@return false | integer
 function SetPedToRagdollWithFall(ped, minTime, maxTime, nFallType, dirX, dirY, dirZ, fGroundHeight, grab1X, grab1Y, grab1Z, grab2X, grab2Y, grab2Z) end
 
 ---**`PED` `client`**  
@@ -7255,7 +7255,7 @@ N_0xb782f8238512bad5 = SpawnpointsGetSearchResultFlags
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3C67506996001F5E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchActive() end
 
 ---@deprecated
@@ -7264,7 +7264,7 @@ N_0x3c67506996001f5e = SpawnpointsIsSearchActive
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA586FBEB32A53DBB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchComplete() end
 
 ---@deprecated
@@ -7273,7 +7273,7 @@ N_0xa586fbeb32a53dbb = SpawnpointsIsSearchComplete
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF445DE8DA80A1792)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchFailed() end
 
 ---@deprecated
@@ -7367,21 +7367,21 @@ function UpdatePedHeadBlendData(ped, shapeMix, skinMix, thirdMix) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF9800AA1A771B000)  
 ---Verifies whether ped was eliminated through stealth.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WasPedKilledByStealth(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7F08E26039C7347C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WasPedKilledByTakedown(ped) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x61767F73EACEED21)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WasPedKnockedOut(ped) end
 
 ---@deprecated
@@ -7393,5 +7393,5 @@ N_0x61767f73eaceed21 = WasPedKnockedOut
 ---Despite this function's name, it simply returns whether the specified handle is a Ped.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WasPedSkeletonUpdated(ped) end

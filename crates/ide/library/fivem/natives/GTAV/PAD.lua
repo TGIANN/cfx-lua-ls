@@ -96,7 +96,7 @@ function EnableControlAction(padIndex, control, enable) end
 ---```
 ---Returns profile setting 17.
 ---```
----@return boolean
+---@return false | integer
 function GetAllowMovementWhileZoomed() end
 
 ---@deprecated
@@ -189,7 +189,7 @@ N_0x4f8a26a890fd62fb = GetDisabledControlUnboundNormal
 ---```
 ---Returns profile setting 225.
 ---```
----@return boolean
+---@return false | integer
 function GetIsUsingAlternateDriveby() end
 
 ---@deprecated
@@ -229,7 +229,7 @@ N_0xd7d22f5592aed8ba = GetTimeSinceLastInput
 ---This native does not have an official description.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlEnabled(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -237,7 +237,7 @@ function IsControlEnabled(padIndex, control) end
 ---Returns whether a control was newly pressed since the last check.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlJustPressed(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -245,7 +245,7 @@ function IsControlJustPressed(padIndex, control) end
 ---Returns whether a control was newly released since the last check.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlJustReleased(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -253,7 +253,7 @@ function IsControlJustReleased(padIndex, control) end
 ---Returns whether a control is currently pressed.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlPressed(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -261,7 +261,7 @@ function IsControlPressed(padIndex, control) end
 ---Returns whether a control is currently *not* pressed.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlReleased(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -269,7 +269,7 @@ function IsControlReleased(padIndex, control) end
 ---This native does not have an official description.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsDisabledControlJustPressed(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -277,7 +277,7 @@ function IsDisabledControlJustPressed(padIndex, control) end
 ---This native does not have an official description.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsDisabledControlJustReleased(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -285,7 +285,7 @@ function IsDisabledControlJustReleased(padIndex, control) end
 ---This native does not have an official description.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsDisabledControlPressed(padIndex, control) end
 
 ---**`PAD` `client`**  
@@ -293,7 +293,7 @@ function IsDisabledControlPressed(padIndex, control) end
 ---This native does not have an official description.
 ---@param padIndex integer
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsDisabledControlReleased(padIndex, control) end
 
 ---@deprecated
@@ -302,14 +302,14 @@ N_0xfb6c4072e9a32e92 = IsDisabledControlReleased
 ---**`PAD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x77B612531280010D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsLookInverted() end
 
 ---**`PAD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA571D46727E2B718)  
 ---This native does not have an official description.
 ---@param padIndex integer
----@return boolean
+---@return false | integer
 function IsUsingKeyboard(padIndex) end
 
 ---@deprecated
@@ -321,7 +321,7 @@ IsInputDisabled = IsUsingKeyboard
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x13337B38DB572509)  
 ---This native does not have an official description.
 ---@param padIndex integer
----@return boolean
+---@return false | integer
 function IsUsingKeyboard_2(padIndex) end
 
 ---@deprecated
@@ -343,7 +343,7 @@ function N_0x14d29bb12d47f68c(p0, p1, p2, p3, p4) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x23F09EADC01449D6)  
 ---Hardcoded to return false.
 ---@param padIndex integer
----@return boolean
+---@return false | integer
 function N_0x23f09eadc01449d6(padIndex) end
 
 ---**`PAD` `client`**  
@@ -364,7 +364,7 @@ function N_0x5b73c77d9eb66e24(p0) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6CD79468A1E595C6)  
 ---This native does not have an official description.
 ---@param padIndex integer
----@return boolean
+---@return false | integer
 function N_0x6cd79468a1e595c6(padIndex) end
 
 ---**`PAD` `client`**  
@@ -396,7 +396,7 @@ function N_0xcb0360efefb2580d(padIndex) end
 ---    }
 ---}
 ---```
----@return boolean
+---@return false | integer
 function N_0xe1615ec03b3bb4fd() end
 
 ---**`PAD` `client`**  
@@ -436,7 +436,7 @@ SetControlGroupColor = SetControlLightEffectColor
 ---@param padIndex integer
 ---@param control integer
 ---@param amount number
----@return boolean
+---@return false | integer
 function SetControlNormal(padIndex, control, amount) end
 
 ---@deprecated
@@ -448,7 +448,7 @@ N_0xe8a25867fba3b05e = SetControlNormal
 ---Coordinates must be in the range 0.0 to 1.0, where (0.5, 0.5) represents the center of the screen.
 ---@param x number
 ---@param y number
----@return boolean
+---@return false | integer
 function SetCursorLocation(x, y) end
 
 ---@deprecated
@@ -494,7 +494,7 @@ function StopPadShake(padIndex) end
 ---S*
 ---```
 ---@param name string
----@return boolean
+---@return false | integer
 function SwitchToInputMappingScheme(name) end
 
 ---@deprecated
@@ -508,7 +508,7 @@ N_0x3d42b92563939375 = SwitchToInputMappingScheme
 ---S*
 ---```
 ---@param name string
----@return boolean
+---@return false | integer
 function SwitchToInputMappingScheme_2(name) end
 
 ---@deprecated

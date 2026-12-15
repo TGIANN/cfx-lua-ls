@@ -64,7 +64,7 @@ function BoostPlayerHorseSpeedForTime(player, speedBoost, duration) end
 ---[Native Documentation](https://rdr3natives.com/?_0x2DF170B1185AF777)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function CanPlayerStartMission(player) end
 
 ---**`PLAYER` ``**  
@@ -131,14 +131,14 @@ function EagleEyeAddParticleEffectToEntity(entity1, entity2, p2, heading) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA62BBAAE67A05BB0)  
 ---Retrieves whether all trails are currently hidden during Eagle Eye mode for the specified player.
 ---@param player integer
----@return boolean
+---@return false | integer
 function EagleEyeAreAllTrailsHidden(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1DA5C5B0923E1B85)  
 ---Checks if the player can focus on tracks while in Eagle Eye mode. Returns true if the player is able to focus on a track, otherwise false.
 ---@param player integer
----@return boolean
+---@return false | integer
 function EagleEyeCanPlayerFocusOnTrack(player) end
 
 ---**`PLAYER` `client`**  
@@ -357,14 +357,14 @@ function GetDiscoverableNameHashAndTypeForEntity(entity) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA6817C110B830EAD)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean, integer
+---@return false | integer, integer
 function GetEntityPlayerIsFreeAimingAt(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x354F689C4FFAAB37)  
 ---This native does not have an official description.
 ---@param discoveryHash integer | string
----@return boolean
+---@return false | integer
 function GetHasPlayerDiscoveredCharacterNameMp(discoveryHash) end
 
 ---**`PLAYER` ``**  
@@ -373,14 +373,14 @@ function GetHasPlayerDiscoveredCharacterNameMp(discoveryHash) end
 ---@param player integer
 ---@param p1 integer
 ---@param discoveryHash integer | string
----@return boolean
+---@return false | integer
 function GetHasPlayerDiscoveredCharacterNameSp(player, p1, discoveryHash) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x32348719DCED2969)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetIsDeadeyeTaggingEnabled(player) end
 
 ---**`PLAYER` ``**  
@@ -388,7 +388,7 @@ function GetIsDeadeyeTaggingEnabled(player) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function GetIsPlayerUiPromptActive(player, p1) end
 
 ---**`PLAYER` ``**  
@@ -428,7 +428,7 @@ function GetNumMarkedDeadeyeTargets(player) end
 ---you need dataview
 ---@param player integer
 ---@param duration integer
----@return boolean, any
+---@return false | integer, any
 function GetPedsDamagedByPlayerRecently(player, duration) end
 
 ---**`PLAYER` ``**  
@@ -500,14 +500,14 @@ function GetPlayerIndex() end
 ---@param player integer
 ---@param p2 boolean
 ---@param p3 boolean
----@return boolean, integer
+---@return false | integer, integer
 function GetPlayerInteractionTargetEntity(player, p2, p3) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0CBBCB2CCFA7DC4E)  
 ---Returns the player's invincibility status.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetPlayerInvincible(player) end
 
 ---**`PLAYER` ``**  
@@ -573,7 +573,7 @@ function GetPlayerPedScriptIndex(player) end
 ---@param player integer
 ---@param p1 integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function GetPlayerReceivedBattleEventRecently(player, p1, p2) end
 
 ---**`PLAYER` ``**  
@@ -588,7 +588,7 @@ function GetPlayerRequiredDeadEyeAmount(player) end
 ---playerResetFlag: See 0x9F9A829C6751F3C7
 ---@param player integer
 ---@param playerResetFlag integer
----@return boolean
+---@return false | integer
 function GetPlayerResetFlag(player, playerResetFlag) end
 
 ---**`PLAYER` ``**  
@@ -629,7 +629,7 @@ function GetPlayerStaminaRechargeMultiplier(player) end
 ---[Native Documentation](https://rdr3natives.com/?_0xAE663DDD99C8A670)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPlayerTargetEntity(player) end
 
 ---**`PLAYER` ``**  
@@ -648,7 +648,7 @@ function GetPlayerTeam(player) end
 ---@param ped integer
 ---@param promptType integer
 ---@param promptMode integer
----@return boolean
+---@return false | integer
 function GetPlayerUiPromptForPedIsEnabled(player, ped, promptType, promptMode) end
 
 ---**`PLAYER` ``**  
@@ -658,7 +658,7 @@ function GetPlayerUiPromptForPedIsEnabled(player, ped, promptType, promptMode) e
 ---@param player integer
 ---@param promptType integer
 ---@param promptMode integer
----@return boolean
+---@return false | integer
 function GetPlayerUiPromptIsDisabled(player, promptType, promptMode) end
 
 ---**`PLAYER` ``**  
@@ -742,14 +742,14 @@ function GetWantedLevelThreshold(wantedLevel) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC11469DCA6FC3BB5)  
 ---This native does not have an official description.
 ---@param cleanupFlags integer
----@return boolean
+---@return false | integer
 function HasForceCleanupOccurred(cleanupFlags) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC932F57F31EA9152)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerBeenSpottedInStolenVehicle(player) end
 
 ---**`PLAYER` `client`**  
@@ -758,21 +758,21 @@ function HasPlayerBeenSpottedInStolenVehicle(player) end
 ---duration is in miliseconds
 ---@param player integer
 ---@param duration integer
----@return boolean
+---@return false | integer
 function HasPlayerDamagedAnyPedRecently(player, duration) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x16C8D205DD5A2E90)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerDamagedAtLeastOneNonAnimalPed(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDA4A4B9B96E20092)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerDamagedAtLeastOnePed(player) end
 
 ---**`PLAYER` ``**  
@@ -794,7 +794,7 @@ function IntToPlayerindex(value) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param abilityType integer
----@return boolean
+---@return false | integer
 function IsDeadeyeAbilityLocked(player, abilityType) end
 
 ---**`PLAYER` ``**  
@@ -802,7 +802,7 @@ function IsDeadeyeAbilityLocked(player, abilityType) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEagleEyeRegisteredForEntity(player, entity) end
 
 ---**`PLAYER` ``**  
@@ -814,28 +814,28 @@ function IsEagleEyeRegisteredForEntity(player, entity) end
 ---If atArresting is set to 0, this function will return 1 only when the busted screen is shown.
 ---@param player integer
 ---@param atArresting boolean
----@return boolean
+---@return false | integer
 function IsPlayerBeingArrested(player, atArresting) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB8A70C22FD48197A)  
 ---Returns TRUE if the player ('s ped) is climbing at the moment.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerClimbing(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7964097FCE4C244B)  
 ---Returns whether the player can control himself.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerControlOn(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2E9C3FCB6798F397)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerDead(player) end
 
 ---**`PLAYER` ``**  
@@ -843,14 +843,14 @@ function IsPlayerDead(player) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPlayerFollowingTarget(player, ped) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x936F967D4BE1CE9D)  
 ---Gets a value indicating whether the specified player is currently aiming freely.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeAiming(player) end
 
 ---**`PLAYER` ``**  
@@ -858,70 +858,70 @@ function IsPlayerFreeAiming(player) end
 ---Gets a value indicating whether the specified player is currently aiming freely at the specified entity.
 ---@param player integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeAimingAtEntity(player, entity) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1A51BFE60708E482)  
 ---Checks if player is focused on any entity
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerFreeFocusing(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x04D7F33640662FA2)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerInScope(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE631EAF35828FA67)  
 ---returns true if the player is on a road while riding a horse but at a certain speed, if you go off road then it returns false or if you go too slow like walking state it also returns false
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerMountOnRoad(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2009F8AB7A5E9D6D)  
 ---This native is used to determine if the player has an active lockon an entity while riding a horse.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerOnMountLockonEntity(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBFFB35986CAAE58C)  
 ---Checks whether the specified player has a Ped, the Ped is not dead, is not injured and is not arrested.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerPlaying(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAA67BCB0097F2FA3)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerReadyForCutscene(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2FB0ACADA6A238DD)  
 ---Returns true if the player is riding a train.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerRidingTrain(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB78350754157C00F)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerScriptControlOn(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4605C66E0F935F83)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsPlayerTargettingAnything(player) end
 
 ---**`PLAYER` ``**  
@@ -930,13 +930,13 @@ function IsPlayerTargettingAnything(player) end
 ---@param player integer
 ---@param entity integer
 ---@param withWeapon boolean
----@return boolean
+---@return false | integer
 function IsPlayerTargettingEntity(player, entity, withWeapon) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x085EEAEB8783FEB5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPlayerTeleportActive() end
 
 ---**`PLAYER` ``**  
@@ -944,41 +944,41 @@ function IsPlayerTeleportActive() end
 ---This native does not have an official description.
 ---@param player integer
 ---@param wantedLevel integer
----@return boolean
+---@return false | integer
 function IsPlayerWantedLevelGreater(player, wantedLevel) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x45AB66D02B601FA7)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSecondarySpecialAbilityActive(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE022CC1B545F1D9F)  
 ---Returns true if eagle eye is enabled for the player
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSecondarySpecialAbilityEnabled(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB16223CB7DA965F0)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSpecialAbilityActive(player) end
 
 ---**`PLAYER` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDE6C85975F9D4894)  
 ---Checks if the player's Deadeye ability is enabled.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsSpecialAbilityEnabled(player) end
 
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x908258B6209E71F7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSystemUiBeingDisplayed() end
 
 ---**`PLAYER` ``**  
@@ -1332,7 +1332,7 @@ function N_0x51139d8c17b16fbc(p0) end
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x57028FD99886F6F9)  
 ---_IS_PLAYER_D* - _IS_PLAYER_F*
----@return boolean
+---@return false | integer
 function N_0x57028fd99886f6f9() end
 
 ---**`PLAYER` ``**  
@@ -1375,7 +1375,7 @@ function N_0x5c2e5e3caeeb1f58(p0, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x621D1B289CAF5978)  
 ---_IS_PLAYER_S* - _IS_PLAYER_T*
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x621d1b289caf5978(player) end
 
 ---**`PLAYER` ``**  
@@ -1430,7 +1430,7 @@ function N_0x6edb5d08cb03e763(p0, p1) end
 ---**`PLAYER` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x73EB2EF2E92D23BF)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x73eb2ef2e92d23bf() end
 
 ---**`PLAYER` ``**  
@@ -1465,7 +1465,7 @@ function N_0x77e83c315a3b31ca(p0) end
 ---Only used in script function PROCESS_PED_INTERRUPT_DIALOGUE
 ---_GET_PLAYER_*
 ---@param player integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x7ae93c45ec14a166(player) end
 
 ---**`PLAYER` ``**  
@@ -1536,7 +1536,7 @@ function N_0x908d4b72854c8f62(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x927861B2C08DBEA5)  
 ---_GET_A* - _GET_C*
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x927861b2c08dbea5(player) end
 
 ---**`PLAYER` ``**  
@@ -1628,7 +1628,7 @@ function N_0xb15cd2f9932c9ab5(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB331D8A73F9D2BDF)  
 ---_IS_PLAYER_I* - _IS_PLAYER_P*
 ---@param player integer
----@return boolean, any
+---@return false | integer, any
 function N_0xb331d8a73f9d2bdf(player) end
 
 ---**`PLAYER` ``**  
@@ -1830,7 +1830,7 @@ function N_0xdd33a82352c4652f(player, ped, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE1D356F5A66D0FFA)  
 ---This native does not have an official description.
 ---@param emote integer | string
----@return boolean
+---@return false | integer
 function N_0xe1d356f5a66d0ffa(emote) end
 
 ---**`PLAYER` ``**  
@@ -1846,7 +1846,7 @@ function N_0xe50a67c33514a390(p0, p1) end
 ---_IS_PLAYER_A* - _IS_PLAYER_BE*
 ---@param player integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xe7f8707269544b29(player, ped) end
 
 ---**`PLAYER` ``**  
@@ -1921,7 +1921,7 @@ function N_0xfa7daae3959e6c7b(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0760D6F70EBCC05C)  
 ---Returns true if the given player has a valid ped.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkHasPlayerValidPed(player) end
 
 ---**`PLAYER` ``**  
@@ -2274,7 +2274,7 @@ function SetPedAsSaddleHorseForPlayer(player, mount) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param horse integer
----@return boolean
+---@return false | integer
 function SetPedAsTempPlayerHorse(player, horse) end
 
 ---**`PLAYER` `client`**  
@@ -2970,7 +2970,7 @@ function UnregisterEagleEyeTrailsForEntity(player, entity, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC39DCE4672CBFBC1)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function UpdatePlayerTeleport(player) end
 
 ---**`PLAYER` ``**  

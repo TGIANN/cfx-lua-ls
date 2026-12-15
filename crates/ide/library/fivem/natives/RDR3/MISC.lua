@@ -32,7 +32,7 @@ function ActionManagerEnableAction(hash, enable) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFD0759658268FD8E)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function ActionManagerIsActionEnabled(hash) end
 
 ---**`MISC` ``**  
@@ -115,7 +115,7 @@ function AddTacticalNavMeshPoint(x, y, z, p3) end
 ---This native does not have an official description.
 ---@param string1 string
 ---@param string2 string
----@return boolean
+---@return false | integer
 function AreStringsEqual(string1, string2) end
 
 ---**`MISC` ``**  
@@ -282,7 +282,7 @@ function CreateColorString(rgb) end
 ---@param radius number
 ---@param p7 any
 ---@param p8 any
----@return boolean, integer
+---@return false | integer, integer
 function CreateIncident(dispatchService, x, y, z, numUnits, radius, p7, p8) end
 
 ---**`MISC` ``**  
@@ -296,7 +296,7 @@ function CreateIncident(dispatchService, x, y, z, numUnits, radius, p7, p8) end
 ---@param z number
 ---@param itemSet integer
 ---@param radius number
----@return boolean, integer
+---@return false | integer, integer
 function CreateIncidentWithEntities(dispatchService, x, y, z, itemSet, radius) end
 
 ---**`MISC` ``**  
@@ -347,21 +347,21 @@ function DisplayOnscreenKeyboard(textType, windowTitle, p2, defaultText, default
 ---[Native Documentation](https://rdr3natives.com/?_0xBDC6E364C9C78178)  
 ---This native does not have an official description.
 ---@param item integer
----@return boolean
+---@return false | integer
 function DoesItemHaveValidBase(item) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x03BA619C81A646B3)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function DoesPopMultiplierAreaExist(id) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x39D6DACE323A20B6)  
 ---This native does not have an official description.
 ---@param volume integer
----@return boolean
+---@return false | integer
 function DoesPopMultiplierAreaExistForVolume(volume) end
 
 ---**`MISC` ``**  
@@ -369,7 +369,7 @@ function DoesPopMultiplierAreaExistForVolume(volume) end
 ---This native does not have an official description.
 ---@param string1 string
 ---@param string2 string
----@return boolean
+---@return false | integer
 function DoesStringExistInString(string1, string2) end
 
 ---**`MISC` ``**  
@@ -428,7 +428,7 @@ function GameFrameworkManagerGetMode() end
 ---[Native Documentation](https://rdr3natives.com/?_0x4CABE596D632E4B0)  
 ---This native does not have an official description.
 ---@param transitionMode integer | string
----@return boolean
+---@return false | integer
 function GameFrameworkManagerInit(transitionMode) end
 
 ---**`MISC` ``**  
@@ -440,7 +440,7 @@ function GameFrameworkManagerShutdown() end
 ---[Native Documentation](https://rdr3natives.com/?_0xFDF38E2B711BF78E)  
 ---This native does not have an official description.
 ---@param p1 integer
----@return boolean, any
+---@return false | integer, any
 function GetAiPedDoesHaveEventMemory(p1) end
 
 ---**`MISC` ``**  
@@ -502,7 +502,7 @@ function GetClosestPointOnLine(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9) end
 ---@param distance number
 ---@param p4 boolean
 ---@param mustBeOwnedByThisPed boolean
----@return boolean, vector3
+---@return false | integer, vector3
 function GetCoordsOfProjectileTypeWithinDistance(ped, weaponHash, distance, p4, mustBeOwnedByThisPed) end
 
 ---**`MISC` ``**  
@@ -610,7 +610,7 @@ function GetGameTimerNonScaledClipped() end
 ---Outputs the ground Z axis, its material and flags.Input flags are 17, 129 or 3423 in R* scripts.similar to flags of shapes test native
 ---@param coords any
 ---@param flags integer
----@return boolean, number, integer, integer
+---@return false | integer, number, integer, integer
 function GetGroundZAndMaterialFor_3dCoord(coords, flags) end
 
 ---**`MISC` ``**  
@@ -619,7 +619,7 @@ function GetGroundZAndMaterialFor_3dCoord(coords, flags) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, number, vector3
+---@return false | integer, number, vector3
 function GetGroundZAndNormalFor_3dCoord(x, y, z) end
 
 ---**`MISC` ``**  
@@ -629,7 +629,7 @@ function GetGroundZAndNormalFor_3dCoord(x, y, z) end
 ---@param y number
 ---@param z number
 ---@param p4 boolean
----@return boolean, number
+---@return false | integer, number
 function GetGroundZFor_3dCoord(x, y, z, p4) end
 
 ---**`MISC` ``**  
@@ -684,7 +684,7 @@ function GetItemType(handle) end
 ---@param p9 number
 ---@param p10 number
 ---@param p11 number
----@return boolean, number
+---@return false | integer, number
 function GetLinePlaneIntersection(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11) end
 
 ---**`MISC` ``**  
@@ -692,7 +692,7 @@ function GetLinePlaneIntersection(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p
 ---Event names in the scripts: MGBegin, MGEnd, ReadyForCut
 ---@param ped integer
 ---@param eventName string
----@return boolean
+---@return false | integer
 function GetLootingEventHasFired(ped, eventName) end
 
 ---**`MISC` ``**  
@@ -704,7 +704,7 @@ function GetMaxNumInstructions() end
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB15CD1CF58771DE1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetMissionFlag() end
 
 ---**`MISC` ``**  
@@ -794,7 +794,7 @@ function GetPrevWeatherTypeHashName() end
 ---@param distance number
 ---@param p5 boolean
 ---@param mustBeOwnedByThisPed boolean
----@return boolean, vector3, integer
+---@return false | integer, vector3, integer
 function GetProjectileOfProjectileTypeWithinDistance(ped, weaponHash, distance, p5, mustBeOwnedByThisPed) end
 
 ---**`MISC` ``**  
@@ -806,7 +806,7 @@ function GetRainLevel() end
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x924D54E5698AE3E0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetRandomEventFlag() end
 
 ---**`MISC` ``**  
@@ -940,7 +940,7 @@ function GetWindSpeed() end
 ---@param entity integer
 ---@param p1 boolean
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function HasBulletImpactedEntity(entity, p1, p2) end
 
 ---**`MISC` ``**  
@@ -952,7 +952,7 @@ function HasBulletImpactedEntity(entity, p1, p2) end
 ---@param p3 number
 ---@param p4 boolean
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function HasBulletImpactedInArea(x, y, z, p3, p4, p5) end
 
 ---**`MISC` ``**  
@@ -966,7 +966,7 @@ function HasBulletImpactedInArea(x, y, z, p3, p4, p5) end
 ---@param p5 number
 ---@param p6 boolean
 ---@param p7 boolean
----@return boolean
+---@return false | integer
 function HasBulletImpactedInBox(p0, p1, p2, p3, p4, p5, p6, p7) end
 
 ---**`MISC` ``**  
@@ -992,28 +992,28 @@ function IntToString(value, format, buffer) end
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x80E9C316EF84DD81)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function IsAnyBitFlagSet() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFEC1D4B5C82C176F)  
 ---This native does not have an official description.
 ---@param handle integer
----@return boolean
+---@return false | integer
 function IsBaseACoverPoint(handle) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x716F17F8A0419F95)  
 ---This native does not have an official description.
 ---@param handle integer
----@return boolean
+---@return false | integer
 function IsBaseAPersistentCharacter(handle) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8F4F050054005C27)  
 ---This native does not have an official description.
 ---@param flag integer
----@return boolean, any
+---@return false | integer, any
 function IsBitFlagSet(flag) end
 
 ---**`MISC` ``**  
@@ -1021,7 +1021,7 @@ function IsBitFlagSet(flag) end
 ---This native does not have an official description.
 ---@param address integer
 ---@param offset integer
----@return boolean
+---@return false | integer
 function IsBitSet(address, offset) end
 
 ---**`MISC` ``**  
@@ -1035,7 +1035,7 @@ function IsBitSet(address, offset) end
 ---@param p5 number
 ---@param p6 number
 ---@param p7 boolean
----@return boolean
+---@return false | integer
 function IsBulletInAngledArea(p0, p1, p2, p3, p4, p5, p6, p7) end
 
 ---**`MISC` ``**  
@@ -1046,7 +1046,7 @@ function IsBulletInAngledArea(p0, p1, p2, p3, p4, p5, p6, p7) end
 ---@param p2 number
 ---@param p3 number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function IsBulletInArea(p0, p1, p2, p3, p4) end
 
 ---**`MISC` ``**  
@@ -1059,79 +1059,79 @@ function IsBulletInArea(p0, p1, p2, p3, p4) end
 ---@param p4 number
 ---@param p5 number
 ---@param p6 boolean
----@return boolean
+---@return false | integer
 function IsBulletInBox(p0, p1, p2, p3, p4, p5, p6) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD1CCC2A2639D325F)  
 ---Hardcoded to return false.
 ---Checks for XBOXONE Game Build.
----@return boolean
+---@return false | integer
 function IsDurangoVersion() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF9E7DBB39080640B)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameSessionStateMachineIdle() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xACB7E1418A8B6E32)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function IsGlobalBlockValid(index) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x39F2B1BAD412246A)  
 ---This native does not have an official description.
 ---@param incidentId integer
----@return boolean
+---@return false | integer
 function IsIncidentValid(incidentId) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5FC9357C26DAEFCE)  
 ---magdemo = magazine demo, i. e. for magazines such as IGN, pre play phases to prepare articles etc. - example 2012 builds for V
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function IsMagDemo_1Active() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF4D8BCD052E7EA1B)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMinigameInProgress() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF236C84C6ADFCB2F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMissionCreatorActive() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x88CFAE250D3E0C71)  
 ---Hardcoded to return false.
 ---Checks for PS4 Game Build.
----@return boolean
+---@return false | integer
 function IsOrbisVersion() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB0FB6CFAA5A1C833)  
 ---Hardcoded to return true.
----@return boolean
+---@return false | integer
 function IsPcVersion() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5170DDA6D63ACAAA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDecomposed(ped) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x36040772DF5E59A0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPlayerOwningStandaloneSp() end
 
 ---**`MISC` ``**  
@@ -1148,7 +1148,7 @@ function IsPlayerOwningStandaloneSp() end
 ---@param p8 boolean
 ---@param p9 any
 ---@param p10 boolean
----@return boolean
+---@return false | integer
 function IsPositionOccupied(x, y, z, range, p4, p5, p6, p7, p8, p9, p10) end
 
 ---**`MISC` ``**  
@@ -1163,7 +1163,7 @@ function IsPositionOccupied(x, y, z, range, p4, p5, p6, p7, p8, p9, p10) end
 ---@param y2 number
 ---@param z2 number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileInArea(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 
 ---**`MISC` ``**  
@@ -1178,7 +1178,7 @@ function IsProjectileInArea(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 ---@param p6 number
 ---@param p7 any
 ---@param p8 boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeInAngledArea(p0, p1, p2, p3, p4, p5, p6, p7, p8) end
 
 ---**`MISC` ``**  
@@ -1192,7 +1192,7 @@ function IsProjectileTypeInAngledArea(p0, p1, p2, p3, p4, p5, p6, p7, p8) end
 ---@param zMax number
 ---@param weaponType integer | string
 ---@param isPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeInArea(xMin, yMin, zMin, xMax, yMax, zMax, weaponType, isPlayer) end
 
 ---**`MISC` ``**  
@@ -1204,34 +1204,34 @@ function IsProjectileTypeInArea(xMin, yMin, zMin, xMax, yMax, zMax, weaponType, 
 ---@param p3 any
 ---@param p4 number
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeWithinDistance(p0, p1, p2, p3, p4, p5) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x268AB8420A9E4ED7)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function IsStadiaVersion() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x602102324604D96B)  
 ---This native does not have an official description.
 ---@param string string
----@return boolean
+---@return false | integer
 function IsStringNull(string) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2CF12F9ACF18F048)  
 ---This native does not have an official description.
 ---@param string string
----@return boolean
+---@return false | integer
 function IsStringNullOrEmpty(string) end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x375F5870A7B8BEC1)  
 ---Returns true if the entire string consists only of space characters.
 ---@param string string
----@return boolean
+---@return false | integer
 function IsStringNullOrEmptyOrSpaces(string) end
 
 ---**`MISC` ``**  
@@ -1271,7 +1271,7 @@ function N_0x0a487cc74a517fb5(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0D0AE5081F88CFE1)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function N_0x0d0ae5081f88cfe1(p0) end
 
 ---**`MISC` ``**  
@@ -1376,7 +1376,7 @@ function N_0x4b0501a468b749f8() end
 ---[Native Documentation](https://rdr3natives.com/?_0x4B101DBCC9482F2D)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x4b101dbcc9482f2d(ped) end
 
 ---**`MISC` ``**  
@@ -1707,7 +1707,7 @@ function NextOnscreenKeyboardResultWillDisplayUsingTheseFonts(fontBitField) end
 ---@param z number
 ---@param heading number
 ---@param isAutosave boolean
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function OverrideSaveHouse(override, x, y, z, heading, isAutosave) end
 
 ---**`MISC` ``**  
@@ -1725,7 +1725,7 @@ function PopulateNow() end
 ---[Native Documentation](https://rdr3natives.com/?_0x279B0696DA4657EB)  
 ---p0 must be < 2
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function QueueSavegameOperation(p0) end
 
 ---**`MISC` ``**  
@@ -1750,7 +1750,7 @@ function ReadIntAsFloat(value) end
 ---@param prompt integer
 ---@param p8 boolean
 ---@param p9 integer
----@return boolean
+---@return false | integer
 function RegisterInteractionLockonPrompt(entity, text, radius, p3, flag, p5, p6, prompt, p8, p9) end
 
 ---**`MISC` ``**  
@@ -1816,7 +1816,7 @@ function SaveEndUserBenchmark() end
 ---[Native Documentation](https://rdr3natives.com/?_0x769E848C66E3C2BB)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean, any, any
+---@return false | integer, any, any
 function ScriptRaceGetPlayerSplitTime(p0) end
 
 ---**`MISC` ``**  
@@ -2120,31 +2120,31 @@ function ShootSingleBulletBetweenCoords(x1, y1, z1, x2, y2, z2, damage, p7, weap
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0177CF20345F44DD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ShouldUse_24HourClock() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4FB556ACEFA93098)  
 ---Returns whether the game's measurement system is set to metric.
----@return boolean
+---@return false | integer
 function ShouldUseMetricMeasurements() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x58BCDC75BA52110A)  
 ---Same as SHOULD_USE_METRIC_MEASUREMENTS
----@return boolean
+---@return false | integer
 function ShouldUseMetricMeasurements_2() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFF4AAF3275BAAB4F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ShouldUseMetricTemperature() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8F24157FEDB85EA2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ShouldUseMetricWeight() end
 
 ---**`MISC` ``**  
@@ -2179,7 +2179,7 @@ function StringSplitAndCountSegments(inputString, delimiters) end
 ---[Native Documentation](https://rdr3natives.com/?_0xF2DD2298B3AF23E2)  
 ---Returns false if it's a null or empty string or if the string is too long. outInteger will be set to -999 in that case.
 ---@param string string
----@return boolean, integer
+---@return false | integer, integer
 function StringToInt(string) end
 
 ---**`MISC` ``**  
@@ -2194,14 +2194,14 @@ function Tan(p0) end
 ---Hardcoded to return false.
 ---
 ---Old name: _UI_IS_SINGLEPLAYER_PAUSE_MENU_ACTIVE
----@return boolean
+---@return false | integer
 function UiStartedEndUserBenchmark() end
 
 ---**`MISC` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE98D55C5983F2509)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function UnregisterInteractionLockonPrompt(entity) end
 
 ---**`MISC` ``**  

@@ -75,7 +75,7 @@ function AddPedToConversation(speakerConversationIndex, ped, voiceName) end
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x845FFC3A4FEEFA3E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AudioIsScriptedMusicPlaying() end
 
 ---@deprecated
@@ -140,7 +140,7 @@ N_0xa8a7d434afb4b97b = BlockSpeechContextGroup
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x032A116663A4D5AC)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function CanVehicleReceiveCbRadio(vehicle) end
 
 ---@deprecated
@@ -164,7 +164,7 @@ CancelCurrentPoliceReport = CancelAllPoliceReports
 ---All music event names found in the b617d scripts: pastebin.com/GnYt0R3P
 ---```
 ---@param eventName string
----@return boolean
+---@return false | integer
 function CancelMusicEvent(eventName) end
 
 ---**`AUDIO` `client`**  
@@ -239,7 +239,7 @@ ForceAmbientSiren = DistantCopCarSirens
 ---@param ped integer
 ---@param speechName string
 ---@param allowBackupPVGs boolean
----@return boolean
+---@return false | integer
 function DoesContextExistForThisPed(ped, speechName, allowBackupPVGs) end
 
 ---@deprecated
@@ -250,7 +250,7 @@ CanPedSpeak = DoesContextExistForThisPed
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x109697E2FFBAC8A1)  
 ---Checks if the vehicle the local player is currently in has a radio.
----@return boolean
+---@return false | integer
 function DoesPlayerVehHaveRadio() end
 
 ---@deprecated
@@ -417,7 +417,7 @@ GetCurrentRadioTrackName = GetCurrentTrackSoundName
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE73364DB90778FFA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetIsPreloadedConversationReady() end
 
 ---@deprecated
@@ -448,7 +448,7 @@ function GetNetworkIdFromSoundId(soundId) end
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC64A06D939F826F5)  
 ---This native does not have an official description.
----@return boolean, number, number, integer
+---@return false | integer, number, number, integer
 function GetNextAudibleBeat() end
 
 ---@deprecated
@@ -566,7 +566,7 @@ GetVehicleDefaultHornVariation = GetVehicleHornSoundIndex
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x544810ED9DB6BBE6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasLoadedMpDataSet() end
 
 ---@deprecated
@@ -577,7 +577,7 @@ HasMultiplayerAudioDataLoaded = HasLoadedMpDataSet
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5B50ABB1FE3746F4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasLoadedSpDataSet() end
 
 ---@deprecated
@@ -589,7 +589,7 @@ HasMultiplayerAudioDataUnloaded = HasLoadedSpDataSet
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFCBDCE714A7C88E5)  
 ---This native does not have an official description.
 ---@param soundId integer
----@return boolean
+---@return false | integer
 function HasSoundFinished(soundId) end
 
 ---**`AUDIO` `client`**  
@@ -597,7 +597,7 @@ function HasSoundFinished(soundId) end
 ---This native is marked as a deprecated native internally, use [HINT_SCRIPT_AUDIO_BANK](#\_0xFB380A29641EC31A) instead
 ---@param bankName string
 ---@param bOverNetwork boolean
----@return boolean
+---@return false | integer
 function HintAmbientAudioBank(bankName, bOverNetwork) end
 
 ---**`AUDIO` `client`**  
@@ -606,7 +606,7 @@ function HintAmbientAudioBank(bankName, bOverNetwork) end
 ---@param bankName string
 ---@param bOverNetwork boolean
 ---@param playerBits integer
----@return boolean
+---@return false | integer
 function HintMissionAudioBank(bankName, bOverNetwork, playerBits) end
 
 ---@deprecated
@@ -622,7 +622,7 @@ N_0x40763ea7b9b783e7 = HintMissionAudioBank
 ---*   **playerBits**: likely used to specifiy players to sync to as a bit mask (1 << (0-128))
 ---@param bankName string
 ---@param bOverNetwork boolean
----@return boolean
+---@return false | integer
 function HintScriptAudioBank(bankName, bOverNetwork) end
 
 ---**`AUDIO` `client`**  
@@ -672,35 +672,35 @@ N_0x8a694d7a68f8dc38 = InterruptConversationAndPause
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x226435CB96CCFC8C)  
 ---This native does not have an official description.
 ---@param alarmName string
----@return boolean
+---@return false | integer
 function IsAlarmPlaying(alarmName) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x932C2D096A2C3FFF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAmbientSpeechDisabled(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9072C8B49907BFAD)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAmbientSpeechPlaying(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x01E2817A479A7F9B)  
 ---This native does not have an official description.
 ---@param ambientZone string
----@return boolean
+---@return false | integer
 function IsAmbientZoneEnabled(ambientZone) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC265DF9FB44A9FBD)  
 ---This native does not have an official description.
 ---@param pedHandle integer
----@return boolean
+---@return false | integer
 function IsAnimalVocalizationPlaying(pedHandle) end
 
 ---@deprecated
@@ -713,7 +713,7 @@ N_0xc265df9fb44a9fbd = IsAnimalVocalizationPlaying
 ---```
 ---NativeDB Introduced: v2189
 ---```
----@return boolean
+---@return false | integer
 function IsAnyPositionalSpeechPlaying() end
 
 ---@deprecated
@@ -723,14 +723,14 @@ N_0x30ca2ef91d15adf8 = IsAnyPositionalSpeechPlaying
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x729072355FA39EC9)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAnySpeechPlaying(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB65B60556E2A9225)  
 ---This native does not have an official description.
 ---@param scene string
----@return boolean
+---@return false | integer
 function IsAudioSceneActive(scene) end
 
 ---**`AUDIO` `client`**  
@@ -738,26 +738,26 @@ function IsAudioSceneActive(scene) end
 ---```
 ---Hardcoded to return 1  
 ---```
----@return boolean
+---@return false | integer
 function IsGameInControlOfMusic() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9D6BFC12B05C6121)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsHornActive(vehicle) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x19A30C23F5827F8A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMissionCompletePlaying() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6F259F82D873B8B8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMissionCompleteReadyForUi() end
 
 ---@deprecated
@@ -767,7 +767,7 @@ N_0x6f259f82d873b8b8 = IsMissionCompleteReadyForUi
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x66E49BF55B4B1874)  
 ---This native does not have an official description.
 ---@param newsStory integer
----@return boolean
+---@return false | integer
 function IsMissionNewsStoryUnlocked(newsStory) end
 
 ---@deprecated
@@ -776,7 +776,7 @@ GetNumberOfPassengerVoiceVariations = IsMissionNewsStoryUnlocked
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC8B1B2425604CDD0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMobileInterferenceActive() end
 
 ---@deprecated
@@ -785,19 +785,19 @@ N_0xc8b1b2425604cdd0 = IsMobileInterferenceActive
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7497D2CE2C30D24C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMobilePhoneCallOngoing() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB35CE999E8EF317E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMobilePhoneRadioActive() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA097AB275061FB21)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMusicOneshotPlaying() end
 
 ---@deprecated
@@ -807,20 +807,20 @@ N_0xa097ab275061fb21 = IsMusicOneshotPlaying
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x049E937F18F4020C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInCurrentConversation(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1E8E5E20937E3137)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRingtonePlaying(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5F43D83FD6738741)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPlayerVehRadioEnable() end
 
 ---@deprecated
@@ -831,7 +831,7 @@ IsPlayerVehicleRadioEnabled = IsPlayerVehRadioEnable
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0626A247D2405330)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadioFadedOut() end
 
 ---@deprecated
@@ -840,14 +840,14 @@ N_0x0626a247d2405330 = IsRadioFadedOut
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA151A7394A214E65)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadioRetuning() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2B1784DB08AFEA79)  
 ---This native does not have an official description.
 ---@param radioStation string
----@return boolean
+---@return false | integer
 function IsRadioStationFavourited(radioStation) end
 
 ---@deprecated
@@ -856,33 +856,33 @@ IsRadioStationVisible = IsRadioStationFavourited
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDF0D54BE7A776737)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScriptedConversationLoaded() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x16754C556D2EDE3D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScriptedConversationOngoing() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCC9AA18DCC7084F4)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsScriptedSpeechPlaying(ped) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD11FA52EB849D978)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsStreamPlaying() end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5DB8010EE71FDEF2)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleAudiblyDamaged(vehicle) end
 
 ---@deprecated
@@ -892,7 +892,7 @@ N_0x5db8010ee71fdef2 = IsVehicleAudiblyDamaged
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0BE4BE946463F917)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleRadioOn(vehicle) end
 
 ---@deprecated
@@ -917,7 +917,7 @@ N_0x651d3228960d08af = LinkStaticEmitterToEntity
 ---Names for the streams can be found [here](https://gist.github.com/4mmonium/2bd2c9c54d6ca5cbdb7b156a82a3a85a), the list will be updated as more are found.
 ---@param streamName string
 ---@param soundSet string
----@return boolean
+---@return false | integer
 function LoadStream(streamName, soundSet) end
 
 ---**`AUDIO` `client`**  
@@ -926,7 +926,7 @@ function LoadStream(streamName, soundSet) end
 ---@param streamName string
 ---@param startOffset integer
 ---@param soundSet string
----@return boolean
+---@return false | integer
 function LoadStreamWithStartOffset(streamName, startOffset, soundSet) end
 
 ---**`AUDIO` `client`**  
@@ -1461,7 +1461,7 @@ function PlayStreamFrontend() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8B2FD4560E55DD2D)  
 ---This native does not have an official description.
 ---@param sceneId integer
----@return boolean
+---@return false | integer
 function PlaySynchronizedAudioEvent(sceneId) end
 
 ---**`AUDIO` `client`**  
@@ -1517,14 +1517,14 @@ PreloadVehicleAudio = PreloadVehicleAudioBank
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9D74AE343DB65533)  
 ---Prepares any banks required to play the given alarm
 ---@param alarmName string
----@return boolean
+---@return false | integer
 function PrepareAlarm(alarmName) end
 
 ---**`AUDIO` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1E5185B72EF5158A)  
 ---Prepares the specified music event. Preparing it in advance will preload any required data so that it's ready to play immediately.
 ---@param eventName string
----@return boolean
+---@return false | integer
 function PrepareMusicEvent(eventName) end
 
 ---**`AUDIO` `client`**  
@@ -1532,7 +1532,7 @@ function PrepareMusicEvent(eventName) end
 ---This native does not have an official description.
 ---@param audioEvent string
 ---@param startOffsetMs integer
----@return boolean
+---@return false | integer
 function PrepareSynchronizedAudioEvent(audioEvent, startOffsetMs) end
 
 ---**`AUDIO` `client`**  
@@ -1540,7 +1540,7 @@ function PrepareSynchronizedAudioEvent(audioEvent, startOffsetMs) end
 ---This native does not have an official description.
 ---@param sceneId integer
 ---@param audioEvent string
----@return boolean
+---@return false | integer
 function PrepareSynchronizedAudioEventForScene(sceneId, audioEvent) end
 
 ---**`AUDIO` `client`**  
@@ -1640,7 +1640,7 @@ N_0xb4bbfd9cd8b3922b = RemovePortalSettingsOverride
 ---*   **playerBits**:
 ---@param bankName string
 ---@param bOverNetwork boolean
----@return boolean
+---@return false | integer
 function RequestAmbientAudioBank(bankName, bOverNetwork) end
 
 ---**`AUDIO` `client`**  
@@ -1652,7 +1652,7 @@ function RequestAmbientAudioBank(bankName, bOverNetwork) end
 ---*   **playerBits**:
 ---@param bankName string
 ---@param bOverNetwork boolean
----@return boolean
+---@return false | integer
 function RequestMissionAudioBank(bankName, bOverNetwork) end
 
 ---**`AUDIO` `client`**  
@@ -1662,7 +1662,7 @@ function RequestMissionAudioBank(bankName, bOverNetwork) end
 ---*   **playerBits**:
 ---@param bankName string
 ---@param bOverNetwork boolean
----@return boolean
+---@return false | integer
 function RequestScriptAudioBank(bankName, bOverNetwork) end
 
 ---**`AUDIO` `client`**  
@@ -2580,7 +2580,7 @@ function StartAlarm(alarmName, skipStartup) end
 ---List of all usable scene names found in b617d. Sorted alphabetically and identical names removed: pastebin.com/MtM9N9CC  
 ---```
 ---@param scene string
----@return boolean
+---@return false | integer
 function StartAudioScene(scene) end
 
 ---**`AUDIO` `client`**  
@@ -2715,7 +2715,7 @@ function StopStream() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x92D6A88E64A94430)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function StopSynchronizedAudioEvent(p0) end
 
 ---**`AUDIO` `client`**  
@@ -2725,7 +2725,7 @@ function StopSynchronizedAudioEvent(p0) end
 ---All music event names found in the b617d scripts: pastebin.com/GnYt0R3P  
 ---```
 ---@param eventName string
----@return boolean
+---@return false | integer
 function TriggerMusicEvent(eventName) end
 
 ---**`AUDIO` `client`**  

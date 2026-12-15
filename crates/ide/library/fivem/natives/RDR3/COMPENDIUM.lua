@@ -11,14 +11,14 @@ function CompendiumAnimalGetSampleInventoryItem(compendiumEntry) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6FC24625E4FCAC27)  
 ---This native does not have an official description.
 ---@param compendiumEntry integer
----@return boolean
+---@return false | integer
 function CompendiumAnimalHasSample(compendiumEntry) end
 
 ---**`COMPENDIUM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBCF569FC32FFF456)  
 ---This native does not have an official description.
 ---@param compendiumEntry integer
----@return boolean
+---@return false | integer
 function CompendiumAnimalHasStamp(compendiumEntry) end
 
 ---**`COMPENDIUM` ``**  
@@ -233,7 +233,7 @@ function CompendiumHorseWildBroken(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x23B5E9C5160BC04F)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CompendiumWasAnimalObserved(ped) end
 
 ---**`COMPENDIUM` ``**  

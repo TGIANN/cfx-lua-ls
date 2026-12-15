@@ -3,25 +3,25 @@
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD1CE92D1D9BE170A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CashinventoryInitSessionIsFaulted() end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC019112F8995DC1C)  
 ---This native does not have an official description.
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function CashinventoryInitSessionStatus() end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6CE9FB6332B5E46E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CashinventoryIsConnectionFaulted() end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFCC24220FDDAC929)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CashinventoryIsSessionReady() end
 
 ---**`NETSHOPPING` ``**  
@@ -29,28 +29,28 @@ function CashinventoryIsSessionReady() end
 ---This native does not have an official description.
 ---@param id integer
 ---@param hash integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function CashinventoryTransactionAddAward(id, hash) end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x592BC00BF6629BE7)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function CashinventoryTransactionCheckout(id) end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x26C008791D066F37)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean, integer
+---@return false | integer, integer
 function CashinventoryTransactionCheckoutStatus(id) end
 
 ---**`NETSHOPPING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x59EF5D516E2D96B9)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function CashinventoryTransactionDelete(id) end
 
 ---**`NETSHOPPING` ``**  
@@ -58,7 +58,7 @@ function CashinventoryTransactionDelete(id) end
 ---This native does not have an official description.
 ---@param actionHash integer | string
 ---@param p3 integer
----@return boolean, integer, any
+---@return false | integer, integer, any
 function CashinventoryTransactionFireAndForgetItem(actionHash, p3) end
 
 ---**`NETSHOPPING` ``**  
@@ -72,7 +72,7 @@ function CashinventoryTransactionGetAction(id) end
 ---[Native Documentation](https://rdr3natives.com/?_0x52A226ADF4A270D2)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function CashinventoryTransactionGetBasketIsValid(id) end
 
 ---**`NETSHOPPING` ``**  
@@ -80,7 +80,7 @@ function CashinventoryTransactionGetBasketIsValid(id) end
 ---This native does not have an official description.
 ---@param id integer
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function CashinventoryTransactionGetItemInfo(id, index) end
 
 ---**`NETSHOPPING` ``**  
@@ -95,7 +95,7 @@ function CashinventoryTransactionGetNumOfItems(id) end
 ---This native does not have an official description.
 ---@param id integer
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function CashinventoryTransactionResponseGetItemInfo(id, index) end
 
 ---**`NETSHOPPING` ``**  
@@ -103,7 +103,7 @@ function CashinventoryTransactionResponseGetItemInfo(id, index) end
 ---This native does not have an official description.
 ---@param type integer | string
 ---@param actionHash integer | string
----@return boolean, integer
+---@return false | integer, integer
 function CashinventoryTransactionStart(type, actionHash) end
 
 ---**`NETSHOPPING` ``**  
@@ -128,7 +128,7 @@ function N_0x38640a8c2def011b(p0) end
 ---@param p2 integer
 ---@param p3 any
 ---@param p4 integer
----@return boolean
+---@return false | integer
 function N_0x3fa09dd57b93c0de(p0, p1, p2, p3, p4) end
 
 ---**`NETSHOPPING` ``**  
@@ -136,7 +136,7 @@ function N_0x3fa09dd57b93c0de(p0, p1, p2, p3, p4) end
 ---This native does not have an official description.
 ---@param id integer
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function N_0x92a32ba29622763f(id, index) end
 
 ---**`NETSHOPPING` ``**  
@@ -144,7 +144,7 @@ function N_0x92a32ba29622763f(id, index) end
 ---This native does not have an official description.
 ---@param p0 integer | string
 ---@param p1 any
----@return boolean
+---@return false | integer
 function N_0xa0b7094629724974(p0, p1) end
 
 ---**`NETSHOPPING` ``**  
@@ -154,7 +154,7 @@ function N_0xa0b7094629724974(p0, p1) end
 ---@param p1 integer | string
 ---@param p3 integer
 ---@param p5 integer
----@return boolean, any, any
+---@return false | integer, any, any
 function N_0xa3b8d31c13cb4239(p0, p1, p3, p5) end
 
 ---**`NETSHOPPING` ``**  
@@ -169,7 +169,7 @@ function N_0xb6f4557060ef0fb4(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCE54C9ABE6FBC6DB)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function N_0xce54c9abe6fbc6db(p0) end
 
 ---**`NETSHOPPING` ``**  
@@ -180,6 +180,6 @@ function N_0xce54c9abe6fbc6db(p0) end
 ---@param p2 integer
 ---@param p3 any
 ---@param p4 integer
----@return boolean
+---@return false | integer
 function N_0xd1555fbc96c88444(p0, p1, p2, p3, p4) end
 

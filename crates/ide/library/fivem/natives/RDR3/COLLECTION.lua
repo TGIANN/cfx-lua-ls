@@ -151,7 +151,7 @@ function N_0x3fd91f1a148a0468(collectableCategory, p1) end
 ---Params: collectableCategory = WEEKLY_COLLECTABLES
 ---@param collectableCategory integer | string
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x61befba3ce7a3bc8(collectableCategory, p1) end
 
 ---**`COLLECTION` ``**  
@@ -159,7 +159,7 @@ function N_0x61befba3ce7a3bc8(collectableCategory, p1) end
 ---Params: collectableCategory = WEEKLY_COLLECTABLES
 ---@param collectableCategory integer | string
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x6bab7aced1017204(collectableCategory, p1) end
 
 ---**`COLLECTION` ``**  
@@ -240,6 +240,6 @@ function N_0xd297f68928a58130(collectableCategory, p1) end
 ---This native does not have an official description.
 ---@param collectableCategory integer | string
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0xfc832b06127d8e99(collectableCategory, p1) end
 

@@ -6,7 +6,7 @@
 ---@param componentHash integer | string
 ---@param restrictionTagHash integer | string
 ---@param componentId integer
----@return boolean
+---@return false | integer
 function DoesShopPedApparelHaveRestrictionTag(componentHash, restrictionTagHash, componentId) end
 
 ---@deprecated
@@ -17,7 +17,7 @@ N_0x341de7ed1d2a1bfd = DoesShopPedApparelHaveRestrictionTag
 ---The Second item in the struct `*(Hash *)(outData + 1)` is the vehicle hash.
 ---@param dlcVehicleIndex integer
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetDlcVehicleData(dlcVehicleIndex, outData) end
 
 ---**`FILES` `client`**  
@@ -71,7 +71,7 @@ function GetDlcVehicleModel(dlcVehicleIndex) end
 ---@param dlcWeaponIndex integer
 ---@param dlcWeapCompIndex integer
 ---@param ComponentDataPtr? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetDlcWeaponComponentData(dlcWeaponIndex, dlcWeapCompIndex, ComponentDataPtr) end
 
 ---**`FILES` `client`**  
@@ -84,7 +84,7 @@ function GetDlcWeaponComponentData(dlcWeaponIndex, dlcWeapCompIndex, ComponentDa
 ---@param dlcWeaponIndex integer
 ---@param dlcWeapCompIndex integer
 ---@param ComponentDataPtr? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetDlcWeaponComponentDataSp(dlcWeaponIndex, dlcWeapCompIndex, ComponentDataPtr) end
 
 ---**`FILES` `client`**  
@@ -115,7 +115,7 @@ function GetDlcWeaponComponentDataSp(dlcWeaponIndex, dlcWeapCompIndex, Component
 ---```
 ---@param dlcWeaponIndex integer
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetDlcWeaponData(dlcWeaponIndex, outData) end
 
 ---**`FILES` `client`**  
@@ -127,7 +127,7 @@ function GetDlcWeaponData(dlcWeaponIndex, outData) end
 ---```
 ---@param dlcWeaponIndex integer
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetDlcWeaponDataSp(dlcWeaponIndex, outData) end
 
 ---**`FILES` `client`**  
@@ -300,7 +300,7 @@ function GetShopPedOutfit(p0, p1) end
 ---@param outfit integer | string
 ---@param slot integer
 ---@param outComponentVariant? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetShopPedOutfitComponentVariant(outfit, slot, outComponentVariant) end
 
 ---@deprecated
@@ -322,7 +322,7 @@ N_0x073ca26b079f956e = GetShopPedOutfitLocate
 ---@param outfitHash integer | string
 ---@param variantIndex integer
 ---@param outPropVariant? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetShopPedOutfitPropVariant(outfitHash, variantIndex, outPropVariant) end
 
 ---@deprecated
@@ -413,7 +413,7 @@ function GetShopPedQueryProp(componentId, outProp) end
 ---@param characterType integer
 ---@param decorationIndex integer
 ---@param outComponent? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetTattooShopDlcItemData(characterType, decorationIndex, outComponent) end
 
 ---@deprecated
@@ -472,7 +472,7 @@ function InitShopPedProp(outProp) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD4D7B033C3AA243C)  
 ---This native does not have an official description.
 ---@param itemHash integer | string
----@return boolean
+---@return false | integer
 function IsContentItemLocked(itemHash) end
 
 ---@deprecated
@@ -484,7 +484,7 @@ IsDlcDataEmpty = IsContentItemLocked
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0564B9FF9631B82C)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function IsDlcVehicleMod(hash) end
 
 ---@deprecated

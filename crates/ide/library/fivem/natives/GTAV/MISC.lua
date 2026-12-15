@@ -238,7 +238,7 @@ N_0xdea36202fc3382df = AllowMissionCreatorWarp
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5AA3BEFA29F03AD4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AreProfileSettingsValid() end
 
 ---@deprecated
@@ -249,7 +249,7 @@ N_0x5aa3befa29f03ad4 = AreProfileSettingsValid
 ---This native does not have an official description.
 ---@param string1 string
 ---@param string2 string
----@return boolean
+---@return false | integer
 function AreStringsEqual(string1, string2) end
 
 ---**`MISC` `client`**  
@@ -546,7 +546,7 @@ N_0x213aeb2b90cba7ac = CopyMemory
 ---@param numUnits integer
 ---@param radius number
 ---@param outIncidentID? integer
----@return boolean, integer
+---@return false | integer, integer
 function CreateIncident(dispatchService, x, y, z, numUnits, radius, outIncidentID) end
 
 ---**`MISC` `client`**  
@@ -560,7 +560,7 @@ function CreateIncident(dispatchService, x, y, z, numUnits, radius, outIncidentI
 ---@param numUnits integer
 ---@param radius number
 ---@param outIncidentID? integer
----@return boolean, integer
+---@return false | integer, integer
 function CreateIncidentWithEntity(dispatchService, ped, numUnits, radius, outIncidentID) end
 
 ---**`MISC` `client`**  
@@ -666,7 +666,7 @@ function DoAutoSave() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1327E2FE9746BAEE)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function DoesPopMultiplierAreaExist(id) end
 
 ---@deprecated
@@ -676,7 +676,7 @@ N_0x1327e2fe9746baee = DoesPopMultiplierAreaExist
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x171BAFB3C60389F4)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function DoesPopMultiplierSphereExist(id) end
 
 ---@deprecated
@@ -754,7 +754,7 @@ function EndReplayStats() end
 ---@param dirZ number
 ---@param distance number
 ---@param spawnPoint? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function FindSpawnPointInDirection(posX, posY, posZ, dirX, dirY, dirZ, distance, spawnPoint) end
 
 ---**`MISC` `client`**  
@@ -807,7 +807,7 @@ function GetAngleBetween_2dVectors(x1, y1, x2, y2) end
 ---This native does not have an official description.
 ---@param p3 any
 ---@param p4 boolean
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetBaseElementMetadata(p3, p4) end
 
 ---@deprecated
@@ -873,7 +873,7 @@ N_0x20ac25e781ae4a84 = GetCloudHatOpacity
 ---@param z2 number
 ---@param projectileHash integer | string
 ---@param ownedByPlayer boolean
----@return boolean, vector3
+---@return false | integer, vector3
 function GetCoordsOfProjectileTypeInArea(x1, y1, z1, x2, y2, z2, projectileHash, ownedByPlayer) end
 
 ---@deprecated
@@ -888,7 +888,7 @@ GetIsProjectileTypeInArea = GetCoordsOfProjectileTypeInArea
 ---@param weaponHash integer | string
 ---@param distance number
 ---@param ownedByPlayer boolean
----@return boolean, vector3
+---@return false | integer, vector3
 function GetCoordsOfProjectileTypeWithinDistance(ped, weaponHash, distance, ownedByPlayer) end
 
 ---@deprecated
@@ -962,7 +962,7 @@ N_0x24da7d7667fd7b09 = GetGlobalCharBuffer
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, number, vector3
+---@return false | integer, number, vector3
 function GetGroundZAndNormalFor_3dCoord(x, y, z) end
 
 ---@deprecated
@@ -985,7 +985,7 @@ GetGroundZCoordWithOffsets = GetGroundZAndNormalFor_3dCoord
 ---@param y number
 ---@param z number
 ---@param waterAsGround boolean
----@return boolean, number
+---@return false | integer, number
 function GetGroundZExcludingObjectsFor_3dCoord(x, y, z, waterAsGround) end
 
 ---@deprecated
@@ -1005,7 +1005,7 @@ GetGroundZFor_3dCoord_2 = GetGroundZExcludingObjectsFor_3dCoord
 ---@param y number
 ---@param z number
 ---@param includeWater boolean
----@return boolean, number
+---@return false | integer, number
 function GetGroundZFor_3dCoord(x, y, z, includeWater) end
 
 ---**`MISC` `client`**  
@@ -1037,7 +1037,7 @@ function GetIndexOfCurrentLevel() end
 ---```
 ---Returns true if profile setting 208 is equal to 0.
 ---```
----@return boolean
+---@return false | integer
 function GetIsAutoSaveOff() end
 
 ---@deprecated
@@ -1048,7 +1048,7 @@ N_0x6e04f06094c87047 = GetIsAutoSaveOff
 ---```
 ---Although we don't have a jenkins hash for this one, the name is 100% confirmed.
 ---```
----@return boolean
+---@return false | integer
 function GetIsPlayerInAnimalForm() end
 
 ---@deprecated
@@ -1074,7 +1074,7 @@ N_0x9689123e3f213aa5 = GetIsPlayerInAnimalForm
 ---@param planeNormalY number
 ---@param planeNormalZ number
 ---@param intersectionParameter? number
----@return boolean, number
+---@return false | integer, number
 function GetLinePlaneIntersection(x1, y1, z1, x2, y2, z2, planeX, planeY, planeZ, planeNormalX, planeNormalY, planeNormalZ, intersectionParameter) end
 
 ---@deprecated
@@ -1083,7 +1083,7 @@ N_0xf56dfb7b61be7276 = GetLinePlaneIntersection
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA33CDCCDA663159E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetMissionFlag() end
 
 ---**`MISC` `client`**  
@@ -1179,7 +1179,7 @@ function GetProfileSetting(profileSetting) end
 ---@param weaponHash integer | string
 ---@param distance number
 ---@param ownedByPlayer boolean
----@return boolean, vector3, integer
+---@return false | integer, vector3, integer
 function GetProjectileNearPed(ped, weaponHash, distance, ownedByPlayer) end
 
 ---@deprecated
@@ -1194,7 +1194,7 @@ function GetRainLevel() end
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD2D57F1D764117B1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetRandomEventFlag() end
 
 ---**`MISC` `client`**  
@@ -1280,7 +1280,7 @@ N_0x2b5e102e4a42f2bf = GetStatusOfMissionRepeatSave
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x17DF68D720AA77F8)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetTennisSwingAnimComplete(ped) end
 
 ---@deprecated
@@ -1318,7 +1318,7 @@ function GetWindSpeed() end
 ---```
 ---Hardcoded to always return true.
 ---```
----@return boolean
+---@return false | integer
 function HasAsyncInstallFinished() end
 
 ---@deprecated
@@ -1335,7 +1335,7 @@ N_0x14832bf2aba53fc5 = HasAsyncInstallFinished
 ---@param p3 number
 ---@param p4 boolean
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function HasBulletImpactedInArea(x, y, z, p3, p4, p5) end
 
 ---**`MISC` `client`**  
@@ -1349,7 +1349,7 @@ function HasBulletImpactedInArea(x, y, z, p3, p4, p5) end
 ---@param p5 number
 ---@param p6 boolean
 ---@param p7 boolean
----@return boolean
+---@return false | integer
 function HasBulletImpactedInBox(p0, p1, p2, p3, p4, p5, p6, p7) end
 
 ---**`MISC` `client`**  
@@ -1360,7 +1360,7 @@ function HasBulletImpactedInBox(p0, p1, p2, p3, p4, p5, p6, p7) end
 ---```
 ---@param hash integer | string
 ---@param amount integer
----@return boolean
+---@return false | integer
 function HasButtonCombinationJustBeenEntered(hash, amount) end
 
 ---@deprecated
@@ -1381,7 +1381,7 @@ N_0x071e2a839de82d90 = HasButtonCombinationJustBeenEntered
 ---Calling this will also set the last saved string hash to zero.
 ---```
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function HasCheatStringJustBeenEntered(hash) end
 
 ---@deprecated
@@ -1392,7 +1392,7 @@ N_0x557e43c447e700a8 = HasCheatStringJustBeenEntered
 ---```
 ---Hardcoded to return false.
 ---```
----@return boolean
+---@return false | integer
 function HasResumedFromSuspend() end
 
 ---@deprecated
@@ -1401,7 +1401,7 @@ N_0xe8b9c0ec9e183f35 = HasResumedFromSuspend
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x075F1D57402C93BA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HaveCreditsReachedEnd() end
 
 ---@deprecated
@@ -1429,7 +1429,7 @@ function IgnoreNextRestart(toggle) end
 ---@param p10 boolean
 ---@param p11 any
 ---@param p12 boolean
----@return boolean
+---@return false | integer
 function IsAreaOccupied(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12) end
 
 ---**`MISC` `client`**  
@@ -1442,13 +1442,13 @@ function IsAreaOccupied(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12) e
 ---}
 ---Used to block some of the prostitute stuff due to laws in Australia.
 ---```
----@return boolean
+---@return false | integer
 function IsAussieVersion() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x69240733738C19A0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAutoSaveInProgress() end
 
 ---**`MISC` `client`**  
@@ -1463,7 +1463,7 @@ function IsAutoSaveInProgress() end
 ---```
 ---@param address integer
 ---@param offset integer
----@return boolean
+---@return false | integer
 function IsBitSet(address, offset) end
 
 ---**`MISC` `client`**  
@@ -1479,7 +1479,7 @@ function IsBitSet(address, offset) end
 ---@param z2 number
 ---@param width number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsBulletInAngledArea(x1, y1, z1, x2, y2, z2, width, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1490,7 +1490,7 @@ function IsBulletInAngledArea(x1, y1, z1, x2, y2, z2, width, ownedByPlayer) end
 ---@param z number
 ---@param radius number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsBulletInArea(x, y, z, radius, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1503,7 +1503,7 @@ function IsBulletInArea(x, y, z, radius, ownedByPlayer) end
 ---@param y2 number
 ---@param z2 number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsBulletInBox(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1511,7 +1511,7 @@ function IsBulletInBox(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 ---```
 ---Returns true if command line option '-benchmark' is set.
 ---```
----@return boolean
+---@return false | integer
 function IsCommandLineBenchmarkValueSet() end
 
 ---@deprecated
@@ -1520,7 +1520,7 @@ N_0xa049a5be0f04f2f8 = IsCommandLineBenchmarkValueSet
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4D982ADB1978442D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsDurangoVersion() end
 
 ---**`MISC` `client`**  
@@ -1528,7 +1528,7 @@ function IsDurangoVersion() end
 ---```
 ---This function is hard-coded to always return 0.  
 ---```
----@return boolean
+---@return false | integer
 function IsFrontendFading() end
 
 ---**`MISC` `client`**  
@@ -1536,7 +1536,7 @@ function IsFrontendFading() end
 ---```
 ---aka "constrained"
 ---```
----@return boolean
+---@return false | integer
 function IsInPowerSavingMode() end
 
 ---@deprecated
@@ -1552,7 +1552,7 @@ N_0x684a41975f077262 = IsInPowerSavingMode
 ---=======================================================  
 ---```
 ---@param incidentId integer
----@return boolean
+---@return false | integer
 function IsIncidentValid(incidentId) end
 
 ---**`MISC` `client`**  
@@ -1560,38 +1560,38 @@ function IsIncidentValid(incidentId) end
 ---```
 ---NativeDB Introduced: 2545
 ---```
----@return boolean
+---@return false | integer
 function IsJapaneseVersion() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8A75CE2956274ADD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMemoryCardInUse() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2B4A15E44DE0F478)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMinigameInProgress() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2FAA3A30BEC0F25D)  
 ---Refer to [`SET_WEATHER_TYPE_NOW`](#\_0x29B487C359E19889) for weather types.
 ---@param weatherType string
----@return boolean
+---@return false | integer
 function IsNextWeatherType(weatherType) end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA72BC0B675B1519E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsOrbisVersion() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x48AF36444B965238)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPcVersion() end
 
 ---**`MISC` `client`**  
@@ -1604,7 +1604,7 @@ function IsPcVersion() end
 ---@param p4 number
 ---@param p5 number
 ---@param p6 any
----@return boolean
+---@return false | integer
 function IsPointObscuredByAMissionEntity(p0, p1, p2, p3, p4, p5, p6) end
 
 ---**`MISC` `client`**  
@@ -1613,7 +1613,7 @@ function IsPointObscuredByAMissionEntity(p0, p1, p2, p3, p4, p5, p6) end
 ---NativeDB Introduced: v1290
 ---```
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsPopMultiplierAreaUnk(id) end
 
 ---**`MISC` `client`**  
@@ -1630,14 +1630,14 @@ function IsPopMultiplierAreaUnk(id) end
 ---@param p8 boolean
 ---@param ignoreEntity integer
 ---@param p10 boolean
----@return boolean
+---@return false | integer
 function IsPositionOccupied(x, y, z, range, p4, checkVehicles, checkPeds, p7, p8, ignoreEntity, p10) end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x44F28F86433B10A9)  
 ---Refer to [`SET_WEATHER_TYPE_NOW`](#\_0x29B487C359E19889) for weather types.
 ---@param weatherType string
----@return boolean
+---@return false | integer
 function IsPrevWeatherType(weatherType) end
 
 ---**`MISC` `client`**  
@@ -1653,7 +1653,7 @@ function IsPrevWeatherType(weatherType) end
 ---@param y2 number
 ---@param z2 number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileInArea(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1673,7 +1673,7 @@ function IsProjectileInArea(x1, y1, z1, x2, y2, z2, ownedByPlayer) end
 ---@param p7 number
 ---@param weaponHash integer | string
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeInAngledArea(x1, y1, z1, x2, y2, z2, width, p7, weaponHash, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1689,7 +1689,7 @@ function IsProjectileTypeInAngledArea(x1, y1, z1, x2, y2, z2, width, p7, weaponH
 ---@param z2 number
 ---@param type integer
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeInArea(x1, y1, z1, x2, y2, z2, type, ownedByPlayer) end
 
 ---**`MISC` `client`**  
@@ -1701,7 +1701,7 @@ function IsProjectileTypeInArea(x1, y1, z1, x2, y2, z2, type, ownedByPlayer) end
 ---@param projHash integer | string
 ---@param radius number
 ---@param ownedByPlayer boolean
----@return boolean
+---@return false | integer
 function IsProjectileTypeWithinDistance(x, y, z, projHash, radius, ownedByPlayer) end
 
 ---@deprecated
@@ -1712,7 +1712,7 @@ IsProjectileTypeInRadius = IsProjectileTypeWithinDistance
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCCA1072C29D096C2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPs3Version() end
 
 ---**`MISC` `client`**  
@@ -1726,7 +1726,7 @@ function IsPs3Version() end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsSniperBulletInArea(x1, y1, z1, x2, y2, z2) end
 
 ---**`MISC` `client`**  
@@ -1734,7 +1734,7 @@ function IsSniperBulletInArea(x1, y1, z1, x2, y2, z2) end
 ---```
 ---This function is hard-coded to always return 0.  
 ---```
----@return boolean
+---@return false | integer
 function IsSniperInverted() end
 
 ---**`MISC` `client`**  
@@ -1742,33 +1742,33 @@ function IsSniperInverted() end
 ---```
 ---NativeDB Introduced: 2545
 ---```
----@return boolean
+---@return false | integer
 function IsSteamVersion() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF22B6C47C6EAB066)  
 ---This native does not have an official description.
 ---@param string string
----@return boolean
+---@return false | integer
 function IsStringNull(string) end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCA042B6957743895)  
 ---This native does not have an official description.
 ---@param string string
----@return boolean
+---@return false | integer
 function IsStringNullOrEmpty(string) end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7A3F19700A4D0525)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsStuntJumpInProgress() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2272B0A1343129F4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsStuntJumpMessageShowing() end
 
 ---@deprecated
@@ -1778,19 +1778,19 @@ N_0x2272b0a1343129f4 = IsStuntJumpMessageShowing
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5D5479D115290C3F)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTennisMode(ped) end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7B30F65D7B710098)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsThisAMinigameScript() end
 
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF6201B4DAF662A9D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsXbox360Version() end
 
 ---**`MISC` `client`**  
@@ -1798,7 +1798,7 @@ function IsXbox360Version() end
 ---```
 ---Returns true if the current frontend menu is FE_MENU_VERSION_LANDING_MENU
 ---```
----@return boolean
+---@return false | integer
 function LandingMenuIsActive() end
 
 ---@deprecated
@@ -1858,7 +1858,7 @@ function N_0x1178e104409fe58c(p0, p1) end
 ---GET_TENNIS_*; references 0xFBFEC0E9 = interruptswing
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x19bfed045c647c49(ped) end
 
 ---**`MISC` `client`**  
@@ -1866,7 +1866,7 @@ function N_0x19bfed045c647c49(ped) end
 ---```
 ---HAS_*
 ---```
----@return boolean
+---@return false | integer
 function N_0x2107a3773771186d() end
 
 ---**`MISC` `client`**  
@@ -1988,7 +1988,7 @@ function N_0x6f2135b6129620c1(toggle) end
 ---HAS_*
 ---Probably something like "has game been started for the first time".
 ---```
----@return boolean
+---@return false | integer
 function N_0x6fddf453c0c756ec() end
 
 ---**`MISC` `client`**  
@@ -2091,7 +2091,7 @@ function N_0xa0ad167e4b39d9a2(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 
 ---
 ---GET_SAVE_UNLESS_CUSTOM_DOT ?
 ---```
----@return boolean, vector3, number, integer, integer
+---@return false | integer, vector3, number, integer, integer
 function N_0xa4a0065e39c9f25c() end
 
 ---**`MISC` `client`**  
@@ -2145,7 +2145,7 @@ function N_0xe532ec1a63231b4f(p0, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE95B0C7D5BA3B96B)  
 ---Related to tennis mode. Checks for `0x0FCED5ADF = swung`
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xe95b0c7d5ba3b96b(ped) end
 
 ---**`MISC` `client`**  
@@ -2235,7 +2235,7 @@ N_0x3ed1438c1f5c6612 = NextOnscreenKeyboardResultWillDisplayUsingTheseFonts
 ---@param p3 number
 ---@param p4 number
 ---@param p5 boolean
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function OverrideSaveHouse(p0, p1, p2, p3, p4, p5) end
 
 ---**`MISC` `client`**  
@@ -2297,7 +2297,7 @@ N_0x11b56fbbf7224868 = PreloadCloudHat
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x72DE52178C291CB5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function QueueMissionRepeatLoad() end
 
 ---@deprecated
@@ -2306,7 +2306,7 @@ N_0x72de52178c291cb5 = QueueMissionRepeatLoad
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x44A0BDC559B35F6E)  
 ---Shows the screen which is visible before you redo a mission? The game will make a restoration point where you will cameback when the mission is over.
----@return boolean
+---@return false | integer
 function QueueMissionRepeatSave() end
 
 ---@deprecated
@@ -2491,7 +2491,7 @@ N_0x37deb0aa183fb6d8 = SaveBenchmarkRecording
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8EF5573A1F801A5C)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function ScriptRaceGetPlayerSplitTime(player) end
 
 ---@deprecated
@@ -3111,7 +3111,7 @@ ShootSingleBulletBetweenCoordsWithExtraParams = ShootSingleBulletBetweenCoordsIg
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD3D15555431AB793)  
 ---Returns true if the game is using the metric measurement system (profile setting 227), false if imperial is used.
----@return boolean
+---@return false | integer
 function ShouldUseMetricMeasurements() end
 
 ---@deprecated
@@ -3210,7 +3210,7 @@ function StopSaveStruct() end
 ---```
 ---@param string string
 ---@param outInteger? integer
----@return boolean, integer
+---@return false | integer, integer
 function StringToInt(string, outInteger) end
 
 ---**`MISC` `client`**  
@@ -3266,7 +3266,7 @@ N_0xfb80ab299d2ee1bd = ToggleShowOptionalStuntJumpCamera
 ---**`MISC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEA2F2061875EED90)  
 ---Returns whether the In-Game Pause Menu Launched the Benchmark Tests.
----@return boolean
+---@return false | integer
 function UiStartedEndUserBenchmark() end
 
 ---@deprecated

@@ -37,14 +37,14 @@ function UiStickyFeedGetMessageState(msgId) end
 ---**`UISTICKYFEED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF8806EC3FF840FDC)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function UiStickyFeedIsAlertScreenActive() end
 
 ---**`UISTICKYFEED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC5C395C60B542A3C)  
 ---stickyFeedChannel: https://github.com/Halen84/RDR3-Native-Flags-And-Enums/tree/main/eUIStickyFeedChannel
 ---@param stickyFeedChannel integer
----@return boolean
+---@return false | integer
 function UiStickyFeedIsChannelActive(stickyFeedChannel) end
 
 ---**`UISTICKYFEED` ``**  

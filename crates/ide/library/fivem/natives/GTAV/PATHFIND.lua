@@ -43,7 +43,7 @@ function AddNavmeshRequiredRegion(x, y, radius) end
 ---**`PATHFIND` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8415D95B194A3AEA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AreAllNavmeshRegionsLoaded() end
 
 ---**`PATHFIND` `client`**  
@@ -53,7 +53,7 @@ function AreAllNavmeshRegionsLoaded() end
 ---@param y1 number
 ---@param x2 number
 ---@param y2 number
----@return boolean
+---@return false | integer
 function AreNodesLoadedForArea(x1, y1, x2, y2) end
 
 ---@deprecated
@@ -102,7 +102,7 @@ function DisableNavmeshInArea(posMinX, posMinY, posMinZ, posMaxX, posMaxY, posMa
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0EAEB0DB4B132399)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DoesNavmeshBlockingObjectExist(p0) end
 
 ---@deprecated
@@ -140,7 +140,7 @@ function GenerateDirectionsToCoord(x, y, z, p3) end
 ---@param z number
 ---@param zMeasureMult number
 ---@param zTolerance integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestMajorVehicleNode(x, y, z, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
@@ -152,7 +152,7 @@ function GetClosestMajorVehicleNode(x, y, z, zMeasureMult, zTolerance) end
 ---@param minimumEdgeLength number
 ---@param minimumLaneCount integer
 ---@param onlyMajorRoads boolean
----@return boolean, vector3, vector3, integer, integer, number
+---@return false | integer, vector3, vector3, integer, integer, number
 function GetClosestRoad(x, y, z, minimumEdgeLength, minimumLaneCount, onlyMajorRoads) end
 
 ---**`PATHFIND` `client`**  
@@ -173,7 +173,7 @@ function GetClosestRoad(x, y, z, minimumEdgeLength, minimumLaneCount, onlyMajorR
 ---@param nodeFlags integer
 ---@param zMeasureMult number
 ---@param zTolerance number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestVehicleNode(x, y, z, nodeFlags, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
@@ -185,13 +185,13 @@ function GetClosestVehicleNode(x, y, z, nodeFlags, zMeasureMult, zTolerance) end
 ---@param nodeFlags integer
 ---@param zMeasureMult number
 ---@param zTolerance integer
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function GetClosestVehicleNodeWithHeading(x, y, z, nodeFlags, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x869DAACBBE9FA006)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetGpsBlipRouteFound() end
 
 ---@deprecated
@@ -286,7 +286,7 @@ N_0xd3a6a0ef48823a8c = GetNextGpsDisabledZoneIndex
 ---@param nodeFlags integer
 ---@param zMeasureMult number
 ---@param zTolerance number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetNthClosestVehicleNode(x, y, z, nthClosest, nodeFlags, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
@@ -302,7 +302,7 @@ function GetNthClosestVehicleNode(x, y, z, nthClosest, nodeFlags, zMeasureMult, 
 ---@param nodeFlags integer
 ---@param zMeasureMult number
 ---@param zTolerance number
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function GetNthClosestVehicleNodeFavourDirection(x, y, z, desiredX, desiredY, desiredZ, nthClosest, nodeFlags, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
@@ -341,7 +341,7 @@ function GetNthClosestVehicleNodeIdWithHeading(x, y, z, nthClosest, nodeFlags, z
 ---@param nodeFlags integer
 ---@param zMeasureMult number
 ---@param zTolerance number
----@return boolean, vector3, number, integer
+---@return false | integer, vector3, number, integer
 function GetNthClosestVehicleNodeWithHeading(x, y, z, nthClosest, nodeFlags, zMeasureMult, zTolerance) end
 
 ---**`PATHFIND` `client`**  
@@ -367,7 +367,7 @@ N_0x01708e8dd3ff8c65 = GetNumNavmeshesExistingInArea
 ---@param z number
 ---@param p3 integer
 ---@param outPosition? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function GetPointOnRoadSide(x, y, z, p3, outPosition) end
 
 ---@deprecated
@@ -388,7 +388,7 @@ N_0x16f46fb18c8009e4 = GetPointOnRoadSide
 ---@param bStartAtPlayerPos boolean
 ---@param fDistanceAlongRoute number
 ---@param slotType integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetPosAlongGpsTypeRoute(bStartAtPlayerPos, fDistanceAlongRoute, slotType) end
 
 ---@deprecated
@@ -406,7 +406,7 @@ GetGpsWaypointRouteEnd = GetPosAlongGpsTypeRoute
 ---@param p4 boolean
 ---@param p5 boolean
 ---@param p6 boolean
----@return boolean, vector3, integer
+---@return false | integer, vector3, integer
 function GetRandomVehicleNode(x, y, z, radius, p4, p5, p6) end
 
 ---**`PATHFIND` `client`**  
@@ -417,7 +417,7 @@ function GetRandomVehicleNode(x, y, z, radius, p4, p5, p6) end
 ---@param z number
 ---@param heading number
 ---@param outPosition? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function GetRoadBoundaryUsingHeading(x, y, z, heading, outPosition) end
 
 ---@deprecated
@@ -448,7 +448,7 @@ GetRoadSidePointWithHeading = GetRoadBoundaryUsingHeading
 ---@param z number
 ---@param onlyOnPavement boolean
 ---@param flags integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetSafeCoordForPed(x, y, z, onlyOnPavement, flags) end
 
 ---**`PATHFIND` `client`**  
@@ -474,7 +474,7 @@ function GetStreetNameAtCoord(x, y, z) end
 ---Nodes in Fort Zancudo and LSIA are false
 ---```
 ---@param nodeID integer
----@return boolean
+---@return false | integer
 function GetVehicleNodeIsGpsAllowed(nodeID) end
 
 ---@deprecated
@@ -489,7 +489,7 @@ GetSupportsGpsRouteFlag = GetVehicleNodeIsGpsAllowed
 ---Normal roads where plenty of Peds spawn will return false
 ---```
 ---@param nodeID integer
----@return boolean
+---@return false | integer
 function GetVehicleNodeIsSwitchedOff(nodeID) end
 
 ---@deprecated
@@ -532,7 +532,7 @@ function GetVehicleNodePosition(nodeId, outPosition) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetVehicleNodeProperties(x, y, z) end
 
 ---**`PATHFIND` `client`**  
@@ -547,7 +547,7 @@ function GetVehicleNodeProperties(x, y, z) end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsNavmeshLoadedInArea(x1, y1, z1, x2, y2, z2) end
 
 ---**`PATHFIND` `client`**  
@@ -555,7 +555,7 @@ function IsNavmeshLoadedInArea(x1, y1, z1, x2, y2, z2) end
 ---```
 ---IS_*
 ---```
----@return boolean
+---@return false | integer
 function IsNavmeshRequiredRegionOwnedByAnyThread() end
 
 ---@deprecated
@@ -571,7 +571,7 @@ N_0x705a844002b39dc0 = IsNavmeshRequiredRegionOwnedByAnyThread
 ---@param y number
 ---@param z number
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPointOnRoad(x, y, z, vehicle) end
 
 ---**`PATHFIND` `client`**  
@@ -580,7 +580,7 @@ function IsPointOnRoad(x, y, z, vehicle) end
 ---Returns true if the id is non zero.  
 ---```
 ---@param vehicleNodeId integer
----@return boolean
+---@return false | integer
 function IsVehicleNodeIdValid(vehicleNodeId) end
 
 ---**`PATHFIND` `client`**  
@@ -589,7 +589,7 @@ function IsVehicleNodeIdValid(vehicleNodeId) end
 ---This native has been removed in v1180.  
 ---```
 ---@param keepInMemory boolean
----@return boolean
+---@return false | integer
 function LoadAllPathNodes(keepInMemory) end
 
 ---**`PATHFIND` `client`**  
@@ -624,7 +624,7 @@ function RemoveNavmeshRequiredRegions() end
 ---@param y1 number
 ---@param x2 number
 ---@param y2 number
----@return boolean
+---@return false | integer
 function RequestPathsPreferAccurateBoundingstruct(x1, y1, x2, y2) end
 
 ---@deprecated

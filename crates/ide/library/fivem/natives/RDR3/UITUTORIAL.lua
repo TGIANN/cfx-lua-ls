@@ -3,13 +3,13 @@
 ---**`UITUTORIAL` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2CC24A2A7A1489C4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function UitutorialGetIsThreatIndicatorCapableRadarShown() end
 
 ---**`UITUTORIAL` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFC2E0A5E9ED4E1B4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function UitutorialGetIsThreatIndicatorOn() end
 
 ---**`UITUTORIAL` ``**  

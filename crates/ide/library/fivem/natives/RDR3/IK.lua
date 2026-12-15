@@ -5,7 +5,7 @@
 ---Get the ped ik activity state.
 ---@param ped integer
 ---@param ik integer
----@return boolean
+---@return false | integer
 function InverseKinematicsIsActive(ped, ik) end
 
 ---**`IK` ``**  

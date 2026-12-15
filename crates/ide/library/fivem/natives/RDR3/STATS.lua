@@ -13,7 +13,7 @@ function ChalAchievementGetProgressInt(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 integer | string
 ---@param p1 integer | string
----@return boolean
+---@return false | integer
 function ChalAchievementIsComplete(p0, p1) end
 
 ---**`STATS` ``**  
@@ -65,7 +65,7 @@ function ChalGetNumRanksCompleted(chalHash) end
 ---https://github.com/femga/rdr3_discoveries/blob/master/AI/EVENTS/challenge_goals.lua
 ---@param chalHash integer | string
 ---@param goalHash integer | string
----@return boolean
+---@return false | integer
 function ChalIsGoalActive(chalHash, goalHash) end
 
 ---**`STATS` ``**  
@@ -95,7 +95,7 @@ function ChalMissionGetNumGoalsComplete(missionHash) end
 ---This native does not have an official description.
 ---@param missionHash integer | string
 ---@param goalHash integer | string
----@return boolean
+---@return false | integer
 function ChalMissionIsGoalComplete(missionHash, goalHash) end
 
 ---**`STATS` ``**  
@@ -161,7 +161,7 @@ function N_0x218f7710a139d012() end
 ---[Native Documentation](https://rdr3natives.com/?_0x302E71C1D9EE75B9)  
 ---statId: see STAT_ID_IS_VALID
 ---@param p1 integer | string
----@return boolean, any, integer
+---@return false | integer, any, integer
 function N_0x302e71c1d9ee75b9(p1) end
 
 ---**`STATS` ``**  
@@ -173,7 +173,7 @@ function N_0x378d3b1b11d9385b(p0) end
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3AEABAE3F3C7600C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x3aeabae3f3c7600c() end
 
 ---**`STATS` ``**  
@@ -193,7 +193,7 @@ function N_0x3f6fd87d2030adc6() end
 ---[Native Documentation](https://rdr3natives.com/?_0x4DAC398297981B87)  
 ---Only used in R* SP Scripts
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0x4dac398297981b87(p0) end
 
 ---**`STATS` ``**  
@@ -301,7 +301,7 @@ function N_0xb112b9262ec29c20(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 integer | string
 ---@param p1 integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0xb5e2eda2135e0fa1(p0, p1) end
 
 ---**`STATS` ``**  
@@ -316,7 +316,7 @@ function N_0xbe66b26b6529e943(unlockHash, ped, animalType) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCA1F0B5103936891)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function N_0xca1f0b5103936891(p0) end
 
 ---**`STATS` ``**  
@@ -452,25 +452,25 @@ function StatIdDecrementInt(value) end
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x11B5E6D2AE73F48F)  
 ---statId: see STAT_ID_IS_VALID
----@return boolean, any, boolean
+---@return false | integer, any, boolean
 function StatIdGetBool() end
 
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8B0FACEFC36C824C)  
 ---statId: see STAT_ID_IS_VALID
----@return boolean, any, any
+---@return false | integer, any, any
 function StatIdGetDate() end
 
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD7AE6C9C9C6AC54D)  
 ---statId: see STAT_ID_IS_VALID
----@return boolean, any, number
+---@return false | integer, any, number
 function StatIdGetFloat() end
 
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x767FBC2AC802EF3E)  
 ---statId: see STAT_ID_IS_VALID
----@return boolean, any, integer
+---@return false | integer, any, integer
 function StatIdGetInt() end
 
 ---**`STATS` ``**  
@@ -494,7 +494,7 @@ function StatIdIncrementInt(amount) end
 ---	alignas(8) Hash BaseId;
 ---	alignas(8) Hash PermutationId;
 ---}
----@return boolean, any
+---@return false | integer, any
 function StatIdIsValid() end
 
 ---**`STATS` ``**  
@@ -502,14 +502,14 @@ function StatIdIsValid() end
 ---statId: see STAT_ID_IS_VALID
 ---@param value boolean
 ---@param p2 boolean
----@return boolean, any
+---@return false | integer, any
 function StatIdSetBool(value, p2) end
 
 ---**`STATS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1FAE9B2FAA2DFE06)  
 ---statId: see STAT_ID_IS_VALID
 ---@param p2 boolean
----@return boolean, any, any
+---@return false | integer, any, any
 function StatIdSetDate(p2) end
 
 ---**`STATS` ``**  
@@ -517,7 +517,7 @@ function StatIdSetDate(p2) end
 ---statId: see STAT_ID_IS_VALID
 ---@param value number
 ---@param p2 boolean
----@return boolean, any
+---@return false | integer, any
 function StatIdSetFloat(value, p2) end
 
 ---**`STATS` ``**  
@@ -525,7 +525,7 @@ function StatIdSetFloat(value, p2) end
 ---statId: see STAT_ID_IS_VALID
 ---@param label string
 ---@param p2 boolean
----@return boolean, any
+---@return false | integer, any
 function StatIdSetGxtLabel(label, p2) end
 
 ---**`STATS` ``**  
@@ -533,7 +533,7 @@ function StatIdSetGxtLabel(label, p2) end
 ---statId: see STAT_ID_IS_VALID
 ---@param value integer
 ---@param p2 boolean
----@return boolean, any
+---@return false | integer, any
 function StatIdSetInt(value, p2) end
 
 ---**`STATS` ``**  
@@ -555,7 +555,7 @@ function StatItemFishCaught(fish, weight, category, subcategory) end
 ---[Native Documentation](https://rdr3natives.com/?_0x5420D398A42917FC)  
 ---statId: see STAT_ID_IS_VALID
 ---@param entity integer
----@return boolean, any
+---@return false | integer, any
 function StatPheromoneCooldownLegendaryAnimal(entity) end
 
 ---**`STATS` ``**  
@@ -590,7 +590,7 @@ function StatstrackerDeedStatus(deedType, deedHash, missionStatus) end
 ---[Native Documentation](https://rdr3natives.com/?_0x01F4D242765C6B24)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function StatstrackerIsInitialized(p0) end
 
 ---**`STATS` ``**  
@@ -599,7 +599,7 @@ function StatstrackerIsInitialized(p0) end
 ---@param chalHash integer | string
 ---@param setIndex integer
 ---@param itemIndex integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function WeeklyCollectibleGetItemInSet(chalHash, setIndex, itemIndex) end
 
 ---**`STATS` ``**  

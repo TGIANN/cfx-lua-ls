@@ -4,19 +4,19 @@
 ---[Native Documentation](https://rdr3natives.com/?_0xCEEC64BD27A59312)  
 ---Hardcoded to return true.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function CloseVideoEditor(p0) end
 
 ---**`REPLAY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9EEB007317FA3B9C)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function IsVideoEditorRunning() end
 
 ---**`REPLAY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB3F2829907403C13)  
 ---Hardcoded to return true.
----@return boolean
+---@return false | integer
 function OpenVideoEditor() end
 
 ---**`REPLAY` ``**  
@@ -24,7 +24,7 @@ function OpenVideoEditor() end
 ---Hardcoded to return false.
 ---
 ---Old name: _IS_INTERIOR_RENDERING_DISABLED
----@return boolean
+---@return false | integer
 function ReplaySystemHasRequestedAScriptCleanup() end
 
 ---**`REPLAY` ``**  

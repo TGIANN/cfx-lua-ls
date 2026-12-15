@@ -31,14 +31,14 @@ function AddTrainTemporaryStop(train, trackIndex, x, y, z) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA0A424505A1B6429)  
 ---Returns false if every seat is occupied.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreAnyVehicleSeatsFree(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x18714953CCED17D3)  
 ---returns true if any wheel is destroyed/detached
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreAnyVehicleWheelsDestroyed(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -47,7 +47,7 @@ function AreAnyVehicleWheelsDestroyed(vehicle) end
 ---@param mount integer
 ---@param draft integer
 ---@param harnessId integer
----@return boolean
+---@return false | integer
 function AttachDraftVehicleHarnessPed(mount, draft, harnessId) end
 
 ---**`VEHICLE` ``**  
@@ -97,7 +97,7 @@ function BringVehicleToHalt(vehicle, distance, duration, unknown) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC075176CFB8B4128)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function CanAnchorBoatHere(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -105,7 +105,7 @@ function CanAnchorBoatHere(vehicle) end
 ---seatIndex: see CREATE_PED_INSIDE_VEHICLE
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function CanShuffleSeat(vehicle, seatIndex) end
 
 ---**`VEHICLE` ``**  
@@ -195,7 +195,7 @@ function DeleteVehicle(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE1A83D4A3B5D7938)  
 ---Spawn without lanterns set
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DeleteVehicleLanterns(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -203,7 +203,7 @@ function DeleteVehicleLanterns(vehicle) end
 ---This native does not have an official description.
 ---@param draft integer
 ---@param harnessId integer
----@return boolean
+---@return false | integer
 function DetachDraftVehicleHarnessFromIndex(draft, harnessId) end
 
 ---**`VEHICLE` ``**  
@@ -211,7 +211,7 @@ function DetachDraftVehicleHarnessFromIndex(draft, harnessId) end
 ---This native does not have an official description.
 ---@param draft integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function DetachDraftVehicleHarnessPed(draft, ped) end
 
 ---**`VEHICLE` ``**  
@@ -231,7 +231,7 @@ function DetachWagonEntityFromTrain(entity) end
 ---* 72 = Compartment opened, resolved or depleted
 ---@param vehicle integer
 ---@param ped integer
----@return boolean, any
+---@return false | integer, any
 function DetermineVehicleCompartmentState(vehicle, ped) end
 
 ---**`VEHICLE` ``**  
@@ -248,14 +248,14 @@ function DisableVehicleWeapon(disabled, weaponHash, vehicle, owner) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param extraId integer
----@return boolean
+---@return false | integer
 function DoesExtraExist(vehicle, extraId) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC29996A337BDD099)  
 ---This native does not have an official description.
 ---@param trackIndex integer
----@return boolean
+---@return false | integer
 function DoesTrainExistOnTrack(trackIndex) end
 
 ---**`VEHICLE` ``**  
@@ -373,7 +373,7 @@ function GetCurrentTrackForTrain(train) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA19447D83294E29F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetDraftAnimalCount(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -588,14 +588,14 @@ function GetTrainCarriageTrailerNumber(train) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3C9628A811CBD724)  
 ---This native does not have an official description.
 ---@param train integer
----@return boolean
+---@return false | integer
 function GetTrainDirection(train) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x67995318F5FAA496)  
 ---https://i.imgur.com/1rHibjW.jpg
 ---@param trackIndex integer
----@return boolean
+---@return false | integer
 function GetTrainDirectionFromIndex(trackIndex) end
 
 ---**`VEHICLE` ``**  
@@ -627,7 +627,7 @@ function GetTrainTrackFromTrainVehicle(train) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, integer
+---@return false | integer, integer
 function GetTrainTrackJunctionAtCoords(trainTrack, x, y, z) end
 
 ---**`VEHICLE` ``**  
@@ -658,7 +658,7 @@ function GetVehicleDoorLockStatus(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetVehicleDoorsLockedForPlayer(vehicle, player) end
 
 ---**`VEHICLE` ``**  
@@ -666,7 +666,7 @@ function GetVehicleDoorsLockedForPlayer(vehicle, player) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param team integer
----@return boolean
+---@return false | integer
 function GetVehicleDoorsLockedForTeam(vehicle, team) end
 
 ---**`VEHICLE` ``**  
@@ -695,7 +695,7 @@ function GetVehicleEstimatedMaxSpeed(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD798DF5DB67B1659)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleIsPropSetApplied(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -751,34 +751,34 @@ function GetVehicleTint(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCF867A239EC30741)  
 ---Gets the trailer of a vehicle and puts it into the trailer parameter.
 ---@param vehicle integer
----@return boolean, integer
+---@return false | integer, integer
 function GetVehicleTrailerVehicle(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFF5791B7639C2A46)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, integer
+---@return false | integer, integer
 function GetVehicleTurretSeat(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2701D01D5E18FC31)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasInstantFillVehiclePopulationFinished() end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBD3C4A2ED509205E)  
 ---This native does not have an official description.
 ---@param train integer
----@return boolean
+---@return false | integer
 function HasTrainLoaded(train) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB935F3154BC913C8)  
 ---This native does not have an official description.
 ---@param vehicleAsset integer | string
----@return boolean
+---@return false | integer
 function HasVehicleAssetLoaded(vehicleAsset) end
 
 ---**`VEHICLE` ``**  
@@ -786,7 +786,7 @@ function HasVehicleAssetLoaded(vehicleAsset) end
 ---See REQUEST_VEHICLE_RECORDING
 ---@param recording integer
 ---@param script string
----@return boolean
+---@return false | integer
 function HasVehicleRecordingBeenLoaded(recording, script) end
 
 ---**`VEHICLE` ``**  
@@ -807,21 +807,21 @@ function InstantlyFillVehiclePopulation() end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyVehicleNearPoint(x, y, z, radius) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x30D86B2B7622D0EB)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsBoatGrounded(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEA44E97849E9F3DD)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsDraftVehicle(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -832,7 +832,7 @@ function IsDraftVehicle(vehicle) end
 ---@param seatIndex integer
 ---@param side boolean
 ---@param onEnter boolean
----@return boolean
+---@return false | integer
 function IsEntryPointForSeatClear(ped, vehicle, seatIndex, side, onEnter) end
 
 ---**`VEHICLE` ``**  
@@ -840,21 +840,21 @@ function IsEntryPointForSeatClear(ped, vehicle, seatIndex, side, onEnter) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param vehicle integer
----@return boolean, integer
+---@return false | integer, integer
 function IsPedExclusiveDriverOfVehicle(ped, vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x02774B3A9034278F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPlaybackGoingOnForVehicle(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5A7472606EC5B7C1)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPlaybackUsingAiGoingOnForVehicle(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -862,7 +862,7 @@ function IsPlaybackUsingAiGoingOnForVehicle(vehicle) end
 ---seatIndex: see CREATE_PED_INSIDE_VEHICLE
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsSeatWarpOnly(vehicle, seatIndex) end
 
 ---**`VEHICLE` ``**  
@@ -874,49 +874,49 @@ function IsSeatWarpOnly(vehicle, seatIndex) end
 ---@param z number
 ---@param direction boolean
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function IsSpawnPositionValidForTrain(trainConfig, x, y, z, direction, p5) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x799CFC7C5B743B15)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelABoat(model) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB9D5BDDA88E1BB66)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelADraftVehicle(model) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFC08C8F8C1EDF174)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelATrain(model) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE887BD31D97793F6)  
 ---This native does not have an official description.
 ---@param train integer
----@return boolean
+---@return false | integer
 function IsTrainWaitingAtStation(train) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x404527BC03DA0E6C)  
 ---Only returns true if BRING_VEHICLE_TO_HALT is called on vehicle beforehand
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleBroughtToHalt(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x51C7694E140FAE43)  
 ---true if the vehicle is colliding with vegetation/bushes, false if it is in the clear.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleCollidingWithVegetation(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -924,7 +924,7 @@ function IsVehicleCollidingWithVegetation(vehicle) end
 ---doorId: see SET_VEHICLE_DOOR_SHUT
 ---@param vehicle integer
 ---@param doorId integer
----@return boolean
+---@return false | integer
 function IsVehicleDoorBroken(vehicle, doorId) end
 
 ---**`VEHICLE` ``**  
@@ -932,7 +932,7 @@ function IsVehicleDoorBroken(vehicle, doorId) end
 ---doorId: see SET_VEHICLE_DOOR_SHUT
 ---@param vehicle integer
 ---@param doorId integer
----@return boolean
+---@return false | integer
 function IsVehicleDoorFullyOpen(vehicle, doorId) end
 
 ---**`VEHICLE` ``**  
@@ -941,7 +941,7 @@ function IsVehicleDoorFullyOpen(vehicle, doorId) end
 ---@param vehicle integer
 ---@param p1 boolean
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsVehicleDriveable(vehicle, p1, p2) end
 
 ---**`VEHICLE` ``**  
@@ -949,21 +949,21 @@ function IsVehicleDriveable(vehicle, p1, p2) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param extraId integer
----@return boolean
+---@return false | integer
 function IsVehicleExtraTurnedOn(vehicle, extraId) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5136B284B67B35C7)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleFadingOut(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3F5029A8FC060C48)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleInBurnout(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -971,21 +971,21 @@ function IsVehicleInBurnout(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsVehicleModel(vehicle, model) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0D5D119529654EE0)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleOnAllWheels(vehicle) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0E3BF7ED4169EC43)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleOnFire(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -994,7 +994,7 @@ function IsVehicleOnFire(vehicle) end
 ---Use GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle) - 1 for last seat index.
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleSeatFree(vehicle, seatIndex) end
 
 ---**`VEHICLE` ``**  
@@ -1003,7 +1003,7 @@ function IsVehicleSeatFree(vehicle, seatIndex) end
 ---
 ---For some vehicles it returns true if the current speed is <= 0.00039999999.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleStopped(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -1015,14 +1015,14 @@ function IsVehicleStopped(vehicle) end
 ---@param vehicle integer
 ---@param stuckType integer
 ---@param ms integer
----@return boolean
+---@return false | integer
 function IsVehicleStuckTimerUp(vehicle, stuckType, ms) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x424910CD5DE8C246)  
 ---Requires a visibility tracker on the vehicle (TRACK_VEHICLE_VISIBILITY)
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleVisible(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -1030,7 +1030,7 @@ function IsVehicleVisible(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param wheel integer
----@return boolean
+---@return false | integer
 function IsVehicleWheelDestroyed(vehicle, wheel) end
 
 ---**`VEHICLE` ``**  
@@ -1038,14 +1038,14 @@ function IsVehicleWheelDestroyed(vehicle, wheel) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param windowIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleWindowIntact(vehicle, windowIndex) end
 
 ---**`VEHICLE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDDBEA5506C848227)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleWrecked(vehicle) end
 
 ---**`VEHICLE` ``**  
@@ -1086,7 +1086,7 @@ function N_0x04f0579dbdd32f34(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0516FAE561276EFC)  
 ---Takes value returned from 0x45853F4E17D847D5
 ---@param trackIndex integer
----@return boolean
+---@return false | integer
 function N_0x0516fae561276efc(trackIndex) end
 
 ---**`VEHICLE` ``**  
@@ -1285,7 +1285,7 @@ function N_0x34bcf6209b9668a7(trackIndex, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x37D238BE69F7378A)  
 ---This native does not have an official description.
 ---@param trackIndex integer
----@return boolean
+---@return false | integer
 function N_0x37d238be69f7378a(trackIndex) end
 
 ---**`VEHICLE` ``**  
@@ -1612,7 +1612,7 @@ function N_0xae7e66a61e7c17a5(train, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB4241AD8F5AEE9ED)  
 ---This native does not have an official description.
 ---@param trackIndex integer
----@return boolean
+---@return false | integer
 function N_0xb4241ad8f5aee9ed(trackIndex) end
 
 ---**`VEHICLE` ``**  
@@ -1802,7 +1802,7 @@ function N_0xe12f5ed49f44d40d(p0) end
 ---_GET_VEHICLE_T* - _GET_VO*
 ---@param wagon integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0xe1c0f8781bf130c2(wagon, p1) end
 
 ---**`VEHICLE` ``**  
@@ -1887,7 +1887,7 @@ function RecoverDraftVehicleFallingLog(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFE9AB3354ACE6C9C)  
 ---This native does not have an official description.
 ---@param speedzone integer
----@return boolean
+---@return false | integer
 function RemoveRoadNodeSpeedZone(speedzone) end
 
 ---**`VEHICLE` ``**  
@@ -1967,7 +1967,7 @@ function ResetVehicleStuckTimer(vehicle, nullAttributes) end
 ---Outputs track hash and junction index on given train vehicle handle.
 ---_RESET_VEHICLE_* (?)
 ---@param train integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function ReturnTrainInfoFromHandle(train) end
 
 ---**`VEHICLE` ``**  
@@ -2825,7 +2825,7 @@ function SetVehicleNotStealableAmbiently(vehicle, p1) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function SetVehicleOnGroundProperly(vehicle, p1) end
 
 ---**`VEHICLE` ``**  

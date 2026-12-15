@@ -17,7 +17,7 @@ N_0x49da8145672b2725 = ActivateRockstarEditor
 ---```
 ---Returns a bool if interior rendering is disabled, if yes, all "normal" rendered interiors are invisible  
 ---```
----@return boolean
+---@return false | integer
 function IsInteriorRenderingDisabled() end
 
 ---**`REPLAY` `client`**  

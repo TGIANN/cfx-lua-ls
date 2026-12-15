@@ -4,7 +4,7 @@
 ---[Native Documentation](https://rdr3natives.com/?_0x89D9BDE7334B110F)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetDisplayName(p0) end
 
 ---**`SOCIALCLUB` ``**  
@@ -12,7 +12,7 @@ function ScCommunityEventGetDisplayName(p0) end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetDisplayNameById(p0, p1) end
 
 ---**`SOCIALCLUB` ``**  
@@ -20,7 +20,7 @@ function ScCommunityEventGetDisplayNameById(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p1 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetDisplayNameForType(p0, p1) end
 
 ---**`SOCIALCLUB` ``**  
@@ -40,7 +40,7 @@ function ScCommunityEventGetEventIdForType(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x060BBAD634C2B44B)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean, number
+---@return false | integer, number
 function ScCommunityEventGetExtraDataFloat(p0) end
 
 ---**`SOCIALCLUB` ``**  
@@ -48,7 +48,7 @@ function ScCommunityEventGetExtraDataFloat(p0) end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1 string
----@return boolean, number
+---@return false | integer, number
 function ScCommunityEventGetExtraDataFloatById(p0, p1) end
 
 ---**`SOCIALCLUB` ``**  
@@ -56,14 +56,14 @@ function ScCommunityEventGetExtraDataFloatById(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p2 string
----@return boolean, number
+---@return false | integer, number
 function ScCommunityEventGetExtraDataFloatForType(p0, p2) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB4411D4D6B81438E)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean, integer
+---@return false | integer, integer
 function ScCommunityEventGetExtraDataInt(p0) end
 
 ---**`SOCIALCLUB` ``**  
@@ -71,7 +71,7 @@ function ScCommunityEventGetExtraDataInt(p0) end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1 string
----@return boolean, integer
+---@return false | integer, integer
 function ScCommunityEventGetExtraDataIntById(p0, p1) end
 
 ---**`SOCIALCLUB` ``**  
@@ -79,7 +79,7 @@ function ScCommunityEventGetExtraDataIntById(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p2 string
----@return boolean, integer
+---@return false | integer, integer
 function ScCommunityEventGetExtraDataIntForType(p0, p2) end
 
 ---**`SOCIALCLUB` ``**  
@@ -87,7 +87,7 @@ function ScCommunityEventGetExtraDataIntForType(p0, p2) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p1 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetExtraDataString(p0, p1) end
 
 ---**`SOCIALCLUB` ``**  
@@ -96,7 +96,7 @@ function ScCommunityEventGetExtraDataString(p0, p1) end
 ---@param p0 integer
 ---@param p1 string
 ---@param p2 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetExtraDataStringById(p0, p1, p2) end
 
 ---**`SOCIALCLUB` ``**  
@@ -105,34 +105,34 @@ function ScCommunityEventGetExtraDataStringById(p0, p1, p2) end
 ---@param p0 string
 ---@param p1 string
 ---@param p2 string
----@return boolean
+---@return false | integer
 function ScCommunityEventGetExtraDataStringForType(p0, p1, p2) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCBF743C984695CF3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ScCommunityEventIsActive() end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x62B384FEFDE06817)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function ScCommunityEventIsActiveById(p0) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x09937EB0CEBC2F9F)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean
+---@return false | integer
 function ScCommunityEventIsActiveForType(p0) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x74CF39E030A382C4)  
 ---This native does not have an official description.
 ---@param msgIndex integer
----@return boolean
+---@return false | integer
 function ScInboxGetMessageIsReadAtIndex(msgIndex) end
 
 ---**`SOCIALCLUB` ``**  
@@ -153,7 +153,7 @@ function ScInboxGetTotalNumMessages() end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param context string
----@return boolean, integer
+---@return false | integer, integer
 function ScInboxMessageGetDataInt(p0, context) end
 
 ---**`SOCIALCLUB` ``**  
@@ -162,7 +162,7 @@ function ScInboxMessageGetDataInt(p0, context) end
 ---@param p0 integer
 ---@param context string
 ---@param out string
----@return boolean
+---@return false | integer
 function ScInboxMessageGetDataString(p0, context, out) end
 
 ---**`SOCIALCLUB` ``**  
@@ -176,7 +176,7 @@ function ScInboxMessageGetRawTypeAtIndex(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x63CAC501FFF66DC4)  
 ---This native does not have an official description.
 ---@param msgIndex integer
----@return boolean
+---@return false | integer
 function ScInboxSetMessageAsReadAtIndex(msgIndex) end
 
 ---**`SOCIALCLUB` ``**  
@@ -184,7 +184,7 @@ function ScInboxSetMessageAsReadAtIndex(msgIndex) end
 ---This native does not have an official description.
 ---@param attrHash integer | string
 ---@param value number
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetFloat(attrHash, value) end
 
 ---**`SOCIALCLUB` ``**  
@@ -193,7 +193,7 @@ function ScPresenceAttrSetFloat(attrHash, value) end
 ---@param attrName string
 ---@param value number
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetFloatEx(attrName, value, p2) end
 
 ---**`SOCIALCLUB` ``**  
@@ -202,7 +202,7 @@ function ScPresenceAttrSetFloatEx(attrName, value, p2) end
 ---@param attrName string
 ---@param value integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetIntEx(attrName, value, p2) end
 
 ---**`SOCIALCLUB` ``**  
@@ -211,35 +211,35 @@ function ScPresenceAttrSetIntEx(attrName, value, p2) end
 ---@param attrName string
 ---@param value string
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetStringEx(attrName, value, p2) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9C74AC9D87B3FFF4)  
 ---Starts a task to check an entered string for profanity on the ROS/Social Club services.
 ---@param string string
----@return boolean, integer
+---@return false | integer, integer
 function ScProfanityCheckString(string) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3A10BCD0C8AA0B82)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetCheckIsPending(token) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x08C8052AF40C4247)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetCheckIsValid(token) end
 
 ---**`SOCIALCLUB` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF302973BB8BE70E6)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetStringPassed(token) end
 
 ---**`SOCIALCLUB` ``**  

@@ -3,7 +3,7 @@
 ---**`SOCIALCLUBFEED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x068332D20CB6F897)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ScFeedHubHasNewData() end
 
 ---**`SOCIALCLUBFEED` ``**  

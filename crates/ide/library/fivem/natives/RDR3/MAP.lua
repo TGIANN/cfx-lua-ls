@@ -111,7 +111,7 @@ function BlipAddForVolume(blipHash, volume) end
 ---Old name: _BLIP_SET_MODIFIER
 ---@param blip integer
 ---@param modifierHash integer | string
----@return boolean
+---@return false | integer
 function BlipAddModifier(blip, modifierHash) end
 
 ---**`MAP` ``**  
@@ -119,7 +119,7 @@ function BlipAddModifier(blip, modifierHash) end
 ---This native does not have an official description.
 ---@param blip integer
 ---@param styleHash integer | string
----@return boolean
+---@return false | integer
 function BlipAddStyle(blip, styleHash) end
 
 ---**`MAP` ``**  
@@ -134,7 +134,7 @@ function BlipDetachFromEntity(blip) end
 ---If modifierHash is 0, ALL modifiers will be removed.
 ---@param blip integer
 ---@param modifierHash integer | string
----@return boolean
+---@return false | integer
 function BlipRemoveModifier(blip, modifierHash) end
 
 ---**`MAP` ``**  
@@ -143,7 +143,7 @@ function BlipRemoveModifier(blip, modifierHash) end
 ---Removes any existing modifiers and sets the style.
 ---@param blip integer
 ---@param styleHash integer | string
----@return boolean
+---@return false | integer
 function BlipSetStyle(blip, styleHash) end
 
 ---**`MAP` `client`**  
@@ -195,14 +195,14 @@ function DisplayRadar(toggle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCD82FA174080B3B1)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function DoesBlipExist(blip) end
 
 ---**`MAP` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9FA00E2FC134A9D0)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHaveBlip(entity) end
 
 ---**`MAP` ``**  
@@ -211,7 +211,7 @@ function DoesEntityHaveBlip(entity) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, vector3
+---@return false | integer, vector3
 function FindClosestGpsPosition(x, y, z) end
 
 ---**`MAP` ``**  
@@ -261,7 +261,7 @@ function HideActivePointsOfInterest() end
 ---[Native Documentation](https://rdr3natives.com/?_0xE9F676788F8D5E1E)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipAttachedToAnyEntity(blip) end
 
 ---**`MAP` `client`**  
@@ -269,26 +269,26 @@ function IsBlipAttachedToAnyEntity(blip) end
 ---checks if the entity lockon prompt contains an icon
 ---@param entity integer
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipIconOnLockonEntityPrompt(entity, blip) end
 
 ---**`MAP` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x46534526B9CD2D17)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipOnMinimap(blip) end
 
 ---**`MAP` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF47A1EB2A538A3A3)  
 ---Checks if the GPS route to the waypoint is navigable along a road. If a route exists but there is no valid road path, this function returns false.
----@return boolean
+---@return false | integer
 function IsGpsRouteOnRoad() end
 
 ---**`MAP` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x202B1BBFC6AB5EE4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsWaypointActive() end
 
 ---**`MAP` ``**  
@@ -328,7 +328,7 @@ function MapEnableRegionBlip(regionHash, styleHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3F81EA4275D39D6F)  
 ---This native does not have an official description.
 ---@param discoveryHash integer | string
----@return boolean
+---@return false | integer
 function MapIsDiscoveryActive(discoveryHash) end
 
 ---**`MAP` ``**  
@@ -336,7 +336,7 @@ function MapIsDiscoveryActive(discoveryHash) end
 ---This native does not have an official description.
 ---@param regionHash integer | string
 ---@param styleHash integer | string
----@return boolean
+---@return false | integer
 function MapIsRegionHighlightedWithStyle(regionHash, styleHash) end
 
 ---**`MAP` ``**  
@@ -392,7 +392,7 @@ function SetBlipCoords(blip, posX, posY, posZ) end
 ---_GET_BLIP_MAP_CARD_INFO this should be the name there is no flash timer for blips
 ---
 ---@param blip integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function SetBlipFlashes(blip) end
 
 ---**`MAP` ``**  

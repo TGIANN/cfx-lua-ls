@@ -169,7 +169,7 @@ function DetachRopeFromEntity(ropeId, entity) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFD5448BE3111ED96)  
 ---This native does not have an official description.
 ---@param ropeId integer
----@return boolean
+---@return false | integer
 function DoesRopeExist(ropeId) end
 
 ---**`PHYSICS` ``**  
@@ -208,14 +208,14 @@ function HitchHorse(horse, x, y, z) end
 ---This native does not have an official description.
 ---@param ropeId integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsRopeAttachedToEntity(ropeId, entity) end
 
 ---**`PHYSICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x79C2BEC82CFD7F7F)  
 ---This native does not have an official description.
 ---@param ropeId integer
----@return boolean
+---@return false | integer
 function IsRopeBroken(ropeId) end
 
 ---**`PHYSICS` ``**  

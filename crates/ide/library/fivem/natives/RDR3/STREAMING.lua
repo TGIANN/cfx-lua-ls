@@ -19,7 +19,7 @@ function ClearHdArea() end
 ---[Native Documentation](https://rdr3natives.com/?_0x537F44CB0D7F150D)  
 ---This native does not have an official description.
 ---@param animDict string
----@return boolean
+---@return false | integer
 function DoesAnimDictExist(animDict) end
 
 ---**`STREAMING` ``**  
@@ -32,7 +32,7 @@ function EndSrl() end
 ---Outputs IPL position and radius (previously wrongly named heading)
 ---https://github.com/femga/rdr3_discoveries/blob/master/imaps/imaps_with_coords_and_heading.lua
 ---@param iplHash integer | string
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function GetIplBoundingSphere(iplHash) end
 
 ---**`STREAMING` ``**  
@@ -51,28 +51,28 @@ function GetPopulationBudgetMultiplier() end
 ---[Native Documentation](https://rdr3natives.com/?_0x27FF6FE8009B40CA)  
 ---This native does not have an official description.
 ---@param animDict string
----@return boolean
+---@return false | integer
 function HasAnimDictLoaded(animDict) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1F23D6B6DA1CC3B2)  
 ---Alias for HAS_ANIM_SET_LOADED.
 ---@param clipSet string
----@return boolean
+---@return false | integer
 function HasClipSetLoaded(clipSet) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x85B8F04555AB49B8)  
 ---This native does not have an official description.
 ---@param clipset string
----@return boolean
+---@return false | integer
 function HasClipSetLoaded_2(clipset) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x210A79C9EC89778F)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function HasCollisionForModelLoaded(model) end
 
 ---**`STREAMING` ``**  
@@ -81,41 +81,41 @@ function HasCollisionForModelLoaded(model) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function HasCollisionLoadedAtCoord(x, y, z) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1283B8B89DD5D1B6)  
 ---Checks if the specified model has loaded into memory.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function HasModelLoaded(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2C04D89A0FB4E244)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function HasMoveNetworkDefLoaded(name) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x65BB72F29138F5D6)  
 ---This native does not have an official description.
 ---@param fxNameHash integer | string
----@return boolean
+---@return false | integer
 function HasNamedPtfxAssetLoaded(fxNameHash) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x13A3F30A9ED0BC31)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasPtfxAssetLoaded() end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA0AE7653E8181725)  
 ---returns 1 if the scenario type for ped is loaded using the id returned by `_REQUEST_SCENARIO_TYPE_FOR_PED` or false
 ---@param scenarioTypeId integer
----@return boolean
+---@return false | integer
 function HasScenarioTypeForPedLoaded(scenarioTypeId) end
 
 ---**`STREAMING` ``**  
@@ -123,7 +123,7 @@ function HasScenarioTypeForPedLoaded(scenarioTypeId) end
 ---This native does not have an official description.
 ---@param scenarioType integer | string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function HasScenarioTypeLoaded(scenarioType, p1) end
 
 ---**`STREAMING` ``**  
@@ -139,13 +139,13 @@ function IplGroupSwapFinish() end
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFC464598F6EE97B0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IplGroupSwapIsActive() end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC2C05DEFE85A0B64)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IplGroupSwapIsReady() end
 
 ---**`STREAMING` ``**  
@@ -159,74 +159,74 @@ function IplGroupSwapStart(iplName1, iplName2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xF87DE697E9A06EC6)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityFocus(entity) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x93AC1B91CB6D9913)  
 ---Old name: _IS_IMAP_ACTIVE_2
 ---@param iplHash integer | string
----@return boolean
+---@return false | integer
 function IsIplActiveByHash(iplHash) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD779B9B910BD3B7C)  
 ---Old name: _IS_IMAP_ACTIVE
 ---@param iplHash integer | string
----@return boolean
+---@return false | integer
 function IsIplActiveHash(iplHash) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCF45DF50C7775F2A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsLoadSceneActive() end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0909F71B5C070797)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsLoadSceneLoaded() end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x274EE1B90CFA669E)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelAnObject(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC3F09DE9D6D17DDA)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelAPed(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x354F62672DE7DB0A)  
 ---Returns whether the specified model represents a vehicle.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelAVehicle(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD6F3B6D7716CFF8E)  
 ---Returns whether the specified model exists in the game.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelInCdimage(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x392C8D8E07B70EFC)  
 ---Returns whether the specified model is valid
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelValid(model) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xED20CB1F5297791D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPlayerSwitchInProgress() end
 
 ---**`STREAMING` ``**  
@@ -236,19 +236,19 @@ function IsPlayerSwitchInProgress() end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function IsPositionInsideIplStreamingExtents(iplHash, x, y, z) end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x45BF3A6239A576B7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRenderedSceneLoaded() end
 
 ---**`STREAMING` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5C2C88512CF6DAFB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSrlLoaded() end
 
 ---**`STREAMING` ``**  
@@ -262,7 +262,7 @@ function IsSrlLoaded() end
 ---@param offsetZ number
 ---@param radius number
 ---@param controlFlags integer
----@return boolean
+---@return false | integer
 function LoadSceneStart(posX, posY, posZ, offsetX, offsetY, offsetZ, radius, controlFlags) end
 
 ---**`STREAMING` `client`**  
@@ -273,7 +273,7 @@ function LoadSceneStart(posX, posY, posZ, offsetX, offsetY, offsetZ, radius, con
 ---@param z number
 ---@param radius number
 ---@param controlFlags integer
----@return boolean
+---@return false | integer
 function LoadSceneStartSphere(x, y, z, radius, controlFlags) end
 
 ---**`STREAMING` ``**  

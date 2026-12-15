@@ -3,7 +3,7 @@
 ---**`DLC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8D30F648014A92B5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetExtraContentPackHasBeenInstalled() end
 
 ---@deprecated
@@ -12,7 +12,7 @@ N_0x8d30f648014a92b5 = GetExtraContentPackHasBeenInstalled
 ---**`DLC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x10D0A8F259E93EC9)  
 ---When loading in, returns true until [`SHUTDOWN_LOADING_SCREEN`](#\_0x078EBE9809CCD637) was called. Note that this is referring to the game's loading screen, not the NUI loadingscreen and is therefore not impacted by [loadscreen_manual_shutdown](https://docs.fivem.net/docs/scripting-reference/resource-manifest/#loadscreen_manual_shutdown).
----@return boolean
+---@return false | integer
 function GetIsLoadingScreenActive() end
 
 ---**`DLC` `client`**  
@@ -22,7 +22,7 @@ function GetIsLoadingScreenActive() end
 ---Always returns true.
 ---```
 ---@param unused any
----@return boolean, integer
+---@return false | integer, integer
 function HasCloudRequestsFinished(unused) end
 
 ---@deprecated
@@ -39,7 +39,7 @@ Nullify = HasCloudRequestsFinished
 ---0x96F02EE6
 ---```
 ---@param dlcHash integer | string
----@return boolean
+---@return false | integer
 function IsDlcPresent(dlcHash) end
 
 ---**`DLC` `client`**  
@@ -54,19 +54,19 @@ function IsDlcPresent(dlcHash) end
 ---Likely used solely for the players ped. The function it's in seems to only be used for initialization/quitting. Called among natives to discard scaleforms, disable frontend, fading in/out, etc. Neighboring strings to some calls include "HUD_JOINING", "HUD_QUITTING".
 ---Most likely ARE_*
 ---```
----@return boolean
+---@return false | integer
 function N_0x241fca5b1aa14f75() end
 
 ---**`DLC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9489659372A81585)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x9489659372a81585() end
 
 ---**`DLC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA213B11DFF526300)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xa213b11dff526300() end
 
 ---**`DLC` `client`**  
@@ -76,13 +76,13 @@ function N_0xa213b11dff526300() end
 ---```
 ---NativeDB Introduced: v1734
 ---```
----@return boolean
+---@return false | integer
 function N_0xc4637a6d03c24cc3() end
 
 ---**`DLC` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF2E07819EF1A5289)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xf2e07819ef1a5289() end
 
 ---**`DLC` `client`**  

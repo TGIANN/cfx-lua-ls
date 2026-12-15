@@ -365,7 +365,7 @@ function DoScreenFadeOut(duration) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA7A932170592B50E)  
 ---Looks up a camera handle in the current camera pool and returns `true` if the handle is found, otherwise it returns `false`.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function DoesCamExist(cam) end
 
 ---**`CAM` `client`**  
@@ -820,7 +820,7 @@ N_0x9e4cfff989258472 = InvalidateVehicleIdleCam
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x68EDDA28A5976D07)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAimCamActive() end
 
 ---**`CAM` `client`**  
@@ -828,7 +828,7 @@ function IsAimCamActive() end
 ---```
 ---IS_A*
 ---```
----@return boolean
+---@return false | integer
 function IsAimCamThirdPersonActive() end
 
 ---@deprecated
@@ -837,7 +837,7 @@ N_0x74bd83ea840f6bc9 = IsAimCamThirdPersonActive
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEAF0FA793D05C592)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAllowedIndependentCameraModes() end
 
 ---@deprecated
@@ -846,7 +846,7 @@ N_0xeaf0fa793d05c592 = IsAllowedIndependentCameraModes
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD7360051C885628B)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsBonnetCinematicCamRendering() end
 
 ---@deprecated
@@ -858,14 +858,14 @@ N_0xd7360051c885628b = IsBonnetCinematicCamRendering
 ---Returns whether or not the passed camera handle is active.  
 ---```
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamActive(cam) end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x036F97C908C2B52C)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamInterpolating(cam) end
 
 ---**`CAM` `client`**  
@@ -874,28 +874,28 @@ function IsCamInterpolating(cam) end
 ---@param cam integer
 ---@param animName string
 ---@param animDictionary string
----@return boolean
+---@return false | integer
 function IsCamPlayingAnim(cam, animName, animDictionary) end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x02EC0AF5C5A49B7A)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamRendering(cam) end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6B24BFE83A2BE47B)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamShaking(cam) end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0290F35C0AD97864)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsCamSplinePaused(p0) end
 
 ---**`CAM` `client`**  
@@ -903,7 +903,7 @@ function IsCamSplinePaused(p0) end
 ---```
 ---NativeDB Introduced: v1493
 ---```
----@return boolean
+---@return false | integer
 function IsCinematicCamInputActive() end
 
 ---@deprecated
@@ -914,19 +914,19 @@ IsCinematicCamActive = IsCinematicCamInputActive
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB15162CB5826E9E8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCinematicCamRendering() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBBC08F6B4CB8FF0A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCinematicCamShaking() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCA9D2AA3E326D720)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCinematicIdleCamRendering() end
 
 ---@deprecated
@@ -936,31 +936,31 @@ N_0xca9d2aa3e326d720 = IsCinematicIdleCamRendering
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCC9F3371A7C28BC9)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsCinematicShotActive(p0) end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5E346D934122613F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFirstPersonAimCamActive() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC6D3D26810C8E0F9)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFollowPedCamActive() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCBBDE6D335D6D496)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFollowVehicleCamActive() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x70FDA869F3317EA9)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayCamLookingBehind() end
 
 ---**`CAM` `client`**  
@@ -972,25 +972,25 @@ function IsGameplayCamLookingBehind() end
 ---- When player is coming out from a police station.
 ---- When player is buying gun from AmmuNation.
 ---```
----@return boolean
+---@return false | integer
 function IsGameplayCamRendering() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x016C090630DF1F89)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayCamShaking() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE520FF1AD2785B40)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayHintActive() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4F32C0D5A90A9B40)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInVehicleCamDisabled() end
 
 ---@deprecated
@@ -999,25 +999,25 @@ N_0x4f32c0d5a90a9b40 = IsInVehicleCamDisabled
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5A859503B0C08678)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadedIn() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB16FCE9DDC7BA182)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadedOut() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5C544BC6C57AC575)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadingIn() end
 
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x797AC7CB535BA28F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadingOut() end
 
 ---**`CAM` `client`**  
@@ -1027,7 +1027,7 @@ function IsScreenFadingOut() end
 ---```
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function IsScriptGlobalShaking() end
 
 ---@deprecated
@@ -1040,7 +1040,7 @@ N_0xc912af078af19212 = IsScriptGlobalShaking
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsSphereVisible(x, y, z, radius) end
 
 ---**`CAM` `client`**  
@@ -1109,7 +1109,7 @@ function N_0x2f7f2b26dd3f18ee(p0, p1) end
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3044240D2E0FA842)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x3044240d2e0fa842() end
 
 ---**`CAM` `client`**  
@@ -1144,7 +1144,7 @@ function N_0x469f2ecdec046337(p0) end
 ---```
 ---A*
 ---```
----@return boolean
+---@return false | integer
 function N_0x4879e4fe39074cdf() end
 
 ---**`CAM` `client`**  
@@ -1169,7 +1169,7 @@ function N_0x5c41e6babc9e2112(p0) end
 ---W*
 ---```
 ---@param cam integer
----@return boolean
+---@return false | integer
 function N_0x5c48a1d6e3b33179(cam) end
 
 ---**`CAM` `client`**  
@@ -1197,7 +1197,7 @@ function N_0x62ecfcfdee7885d6() end
 ---**`CAM` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x705A276EBFF3133D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x705a276ebff3133d() end
 
 ---**`CAM` `client`**  
@@ -1371,7 +1371,7 @@ function OverrideCamSplineVelocity(cam, p1, p2, p3) end
 ---@param zRot number
 ---@param p9 boolean
 ---@param p10 integer
----@return boolean
+---@return false | integer
 function PlayCamAnim(cam, animName, animDictionary, x, y, z, xRot, yRot, zRot, p9, p10) end
 
 ---**`CAM` `client`**  
@@ -1387,7 +1387,7 @@ function PlayCamAnim(cam, animName, animDictionary, x, y, z, xRot, yRot, zRot, p
 ---@param scene integer
 ---@param animName string
 ---@param animDictionary string
----@return boolean
+---@return false | integer
 function PlaySynchronizedCamAnim(camera, scene, animName, animDictionary) end
 
 ---**`CAM` `client`**  
@@ -1961,7 +1961,7 @@ N_0xe827b9382cfb41ba = SetFlyCamVerticalSpeedMultiplier
 ---```
 ---@param camName string
 ---@param easeTime integer
----@return boolean
+---@return false | integer
 function SetFollowPedCamThisUpdate(camName, easeTime) end
 
 ---@deprecated
@@ -2245,7 +2245,7 @@ N_0xe9ea16d6e54cdca4 = SetInVehicleCamStateThisUpdate
 ---| `ARCADE_LOVE_PROFESSOR_P1_CAMERA` | `545868034` |   LoveProfessorP1   |
 ---| `ARCADE_LOVE_PROFESSOR_P2_CAMERA` | `935304251` |   LoveProfessorP2   |
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function SetTableGamesCameraThisUpdate(hash) end
 
 ---@deprecated

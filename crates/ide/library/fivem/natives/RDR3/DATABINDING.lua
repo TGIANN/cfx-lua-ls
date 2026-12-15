@@ -256,7 +256,7 @@ function DatabindingInsertUiItemToListFromPathStringAlias(p0, p1, p2, p3) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1E7130793AAAAB8D)  
 ---This native does not have an official description.
 ---@param entryId integer | string
----@return boolean
+---@return false | integer
 function DatabindingIsEntryValid(entryId) end
 
 ---**`DATABINDING` ``**  

@@ -58,7 +58,7 @@ function AttachWeaponToHorseHolster(horse, weaponHash, horseOwner) end
 ---- Commonly used to enable weapon wheel or stow prompts near the player’s own horse.
 ---- Will return false if the ped is near a non-owned horse or too far from their own.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanPedAccessMountWeapons(ped) end
 
 ---**`WEAPON` ``**  
@@ -118,7 +118,7 @@ function DisableAmmoTypeForPedWeapon(ped, weaponHash, ammoHash) end
 ---Returns whether the ped has a pistol p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHavePistol(ped, p1) end
 
 ---**`WEAPON` `client`**  
@@ -126,7 +126,7 @@ function DoesPedHavePistol(ped, p1) end
 ---Returns whether the ped has a repeater p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHaveRepeater(ped, p1) end
 
 ---**`WEAPON` `client`**  
@@ -134,7 +134,7 @@ function DoesPedHaveRepeater(ped, p1) end
 ---Returns whether the ped has a revolver p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHaveRevolver(ped, p1) end
 
 ---**`WEAPON` `client`**  
@@ -142,7 +142,7 @@ function DoesPedHaveRevolver(ped, p1) end
 ---Returns whether the ped has a rifle p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHaveRifle(ped, p1) end
 
 ---**`WEAPON` `client`**  
@@ -150,7 +150,7 @@ function DoesPedHaveRifle(ped, p1) end
 ---Returns whether the ped has a shotgun p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHaveShotgun(ped, p1) end
 
 ---**`WEAPON` `client`**  
@@ -158,7 +158,7 @@ function DoesPedHaveShotgun(ped, p1) end
 ---Returns whether the ped has a sniper p1: 0 or 1
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesPedHaveSniper(ped, p1) end
 
 ---**`WEAPON` ``**  
@@ -189,7 +189,7 @@ function EnableAmmoTypeForPedWeapon(ped, weaponHash, ammoHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC395355843BE134B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function EnableWeaponRestore(ped) end
 
 ---**`WEAPON` ``**  
@@ -208,7 +208,7 @@ function ExplodePedAmmoType(ped, ammoHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0x918990BD9CE08582)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetAllowDualWield(ped) end
 
 ---**`WEAPON` ``**  
@@ -216,14 +216,14 @@ function GetAllowDualWield(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash integer | string
----@return boolean, integer
+---@return false | integer, integer
 function GetAmmoInClip(ped, weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x678F00858980F516)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, integer, any
+---@return false | integer, integer, any
 function GetAmmoInClipByInventoryUid(ped) end
 
 ---**`WEAPON` ``**  
@@ -289,14 +289,14 @@ function GetBestPedWeaponInInventory(ped, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6554ECCE226F2A2A)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function GetCanTwirlWeapon(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCD356B42C57BFE01)  
 ---_GET_BEST_* - _GET_CLOSEST_*
 ---@param ped integer
----@return boolean, any
+---@return false | integer, any
 function GetCorrectKitEmoteTwirlGun(ped) end
 
 ---**`WEAPON` ``**  
@@ -310,7 +310,7 @@ function GetCurrentAmmoTypeFromGuid(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1017582BCD3832DC)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, integer
+---@return false | integer, integer
 function GetCurrentPedVehicleWeapon(ped) end
 
 ---**`WEAPON` ``**  
@@ -320,7 +320,7 @@ function GetCurrentPedVehicleWeapon(ped) end
 ---@param p2 boolean
 ---@param attachPoint integer
 ---@param p4 boolean
----@return boolean, integer
+---@return false | integer, integer
 function GetCurrentPedWeapon(ped, p2, attachPoint, p4) end
 
 ---**`WEAPON` ``**  
@@ -383,7 +383,7 @@ function GetLockonRangeCurrentWeapon(ped) end
 ---Returns the current state of longarm storage on dismount for the specified ped.
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function GetLongarmStoreOnDismountState(ped, p1) end
 
 ---**`WEAPON` ``**  
@@ -391,7 +391,7 @@ function GetLongarmStoreOnDismountState(ped, p1) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash integer | string
----@return boolean, integer
+---@return false | integer, integer
 function GetMaxAmmo(ped, weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -445,7 +445,7 @@ function GetPedBackupWeapon(ped, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xBC9444F2FF94A9C0)  
 ---Returns true if the ped can switch of weapon.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedCanSwitchWeapon(ped) end
 
 ---**`WEAPON` ``**  
@@ -482,7 +482,7 @@ function GetPedHogtieWeapon(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6C4D0409BA1A2BC2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetPedLastWeaponImpactCoord(ped) end
 
 ---**`WEAPON` ``**  
@@ -497,7 +497,7 @@ function GetPedWeaponAmmoFromGuid(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param attachPoint integer
----@return boolean, any
+---@return false | integer, any
 function GetPedWeaponGuidAtAttachPoint(ped, attachPoint) end
 
 ---**`WEAPON` ``**  
@@ -628,7 +628,7 @@ function GetWeaponGunSpinningWeaponEmoteTrickTypeHash(emote, weaponEmoteTrickTyp
 ---[Native Documentation](https://rdr3natives.com/?_0x58425FCA3D3A2D15)  
 ---Returns whether the weapon has multiple ammo types or not.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function GetWeaponHasMultipleAmmoTypes(weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -795,7 +795,7 @@ function GiveWeaponToPed(ped, weaponHash, ammoCount, bForceInHand, bForceInHolst
 ---[Native Documentation](https://rdr3natives.com/?_0xBE7E42B07FD317AC)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, any, any
+---@return false | integer, any, any
 function GiveWeaponToPedWithOptions(ped) end
 
 ---**`WEAPON` ``**  
@@ -804,7 +804,7 @@ function GiveWeaponToPedWithOptions(ped) end
 ---@param entity integer
 ---@param weaponName integer | string
 ---@param weaponType integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByWeapon(entity, weaponName, weaponType) end
 
 ---**`WEAPON` ``**  
@@ -813,7 +813,7 @@ function HasEntityBeenDamagedByWeapon(entity, weaponName, weaponType) end
 ---@param entity integer
 ---@param weaponHash integer | string
 ---@param ms integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByWeaponRecently(entity, weaponHash, ms) end
 
 ---**`WEAPON` `client`**  
@@ -823,7 +823,7 @@ function HasEntityBeenDamagedByWeaponRecently(entity, weaponHash, ms) end
 ---@param weaponHash integer | string
 ---@param p2 integer
 ---@param onlyCheckPlayerInventory boolean
----@return boolean
+---@return false | integer
 function HasPedGotWeapon(ped, weaponHash, p2, onlyCheckPlayerInventory) end
 
 ---**`WEAPON` ``**  
@@ -832,14 +832,14 @@ function HasPedGotWeapon(ped, weaponHash, p2, onlyCheckPlayerInventory) end
 ---@param ped integer
 ---@param componentHash integer | string
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function HasPedGotWeaponComponent(ped, componentHash, weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFF07CF465F48B830)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function HasWeaponAssetLoaded(weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -847,7 +847,7 @@ function HasWeaponAssetLoaded(weaponHash) end
 ---This native does not have an official description.
 ---@param weapon integer
 ---@param addonHash integer | string
----@return boolean
+---@return false | integer
 function HasWeaponGotWeaponComponent(weapon, addonHash) end
 
 ---**`WEAPON` ``**  
@@ -881,14 +881,14 @@ function HolsterPedWeapons(ped, p1, p2, p3, immediately) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD2866CBA797E872E)  
 ---This native does not have an official description.
 ---@param ammoHash integer | string
----@return boolean
+---@return false | integer
 function IsAmmoSilent(ammoHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7EFACC589B98C488)  
 ---This native does not have an official description.
 ---@param ammoHash integer | string
----@return boolean
+---@return false | integer
 function IsAmmoSilent_2(ammoHash) end
 
 ---**`WEAPON` ``**  
@@ -896,14 +896,14 @@ function IsAmmoSilent_2(ammoHash) end
 ---This native does not have an official description.
 ---@param weaponHash integer | string
 ---@param ammoHash integer | string
----@return boolean
+---@return false | integer
 function IsAmmoTypeValidForWeapon(weaponHash, ammoHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1F7977C9101F807F)  
 ---This native does not have an official description.
 ---@param ammoHash integer | string
----@return boolean
+---@return false | integer
 function IsAmmoValid(ammoHash) end
 
 ---**`WEAPON` ``**  
@@ -911,7 +911,7 @@ function IsAmmoValid(ammoHash) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param flags integer
----@return boolean
+---@return false | integer
 function IsPedArmed(ped, flags) end
 
 ---**`WEAPON` ``**  
@@ -919,7 +919,7 @@ function IsPedArmed(ped, flags) end
 ---true if there is a back up ped weapon get it using GET_PED_BACKUP_WEAPON
 ---@param ped integer
 ---@param attachPoint integer
----@return boolean
+---@return false | integer
 function IsPedCarryingBackupWeapon(ped, attachPoint) end
 
 ---**`WEAPON` ``**  
@@ -927,7 +927,7 @@ function IsPedCarryingBackupWeapon(ped, attachPoint) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsPedCarryingWeapon(ped, weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -935,14 +935,14 @@ function IsPedCarryingWeapon(ped, weaponHash) end
 ---Returns true if the ped has a sniper-type weapon equipped or stored in the specified attach point (slot).
 ---@param ped integer
 ---@param attachPoint integer
----@return boolean
+---@return false | integer
 function IsPedCarryingWeaponSniperAtAttachPoint(ped, attachPoint) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBDD9C235D8D1052E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCurrentWeaponHolstered(ped) end
 
 ---**`WEAPON` `client`**  
@@ -952,21 +952,21 @@ function IsPedCurrentWeaponHolstered(ped) end
 --- WEAPON_BOW, WEAPON_KIT_METAL_DETECTOR, WEAPON_MELEE_CLEAVER, WEAPON_MELEE_DAVY_LANTERN, WEAPON_MELEE_HATCHET, WEAPON_MELEE_HATCHET_HUNTER, WEAPON_MELEE_KNIFE_JAWBONE, WEAPON_MELEE_LANTERN WEAPON_MELEE_TORCH, WEAPON_MOONSHINEJUG_MP, WEAPON_RIFLE_BOLTACTION, WEAPON_SHOTGUN_PUMP, WEAPON_THROWN_BOLAS, WEAPON_THROWN_MOLOTOV
 ---@param ped integer
 ---@param weapon integer | string
----@return boolean
+---@return false | integer
 function IsPedHoldingWeapon(ped, weapon) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0DE0944ECCB3DF5D)  
 ---Checks whether the given ped is currently taking damage from poisonous gas/fog volumes (e.g., toxic moonshine cloud, scripted poison fog).
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedTakingPoisonGasDamage(ped) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB80CA294F2F26749)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWeaponReadyToShoot(ped) end
 
 ---**`WEAPON` ``**  
@@ -974,28 +974,28 @@ function IsPedWeaponReadyToShoot(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param targetPed integer
----@return boolean
+---@return false | integer
 function IsTargetPedConstrainedByPedUsingBolas(ped, targetPed) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x705BE297EEBDB95D)  
 ---Returns true if CWeaponInfoFlags::Flags::Gun is set.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponAGun(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC853230E76A152DF)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponBinoculars(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC4DEC3CA8C365A5D)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponBow(weaponHash) end
 
 ---**`WEAPON` `client`**  
@@ -1004,14 +1004,14 @@ function IsWeaponBow(weaponHash) end
 ---returns true when it's lassos , melee, thrown weapons (matchetes and unarmed return false)
 ---all guns ,bows and animal weapons return false
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponCloseRange(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2387D6E9C6B478AA)  
 ---Returns true if the ped is currently holstering or unholstering a weapon
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsWeaponHolsterStateChanging(ped) end
 
 ---**`WEAPON` ``**  
@@ -1019,7 +1019,7 @@ function IsWeaponHolsterStateChanging(ped) end
 ---Returns true when the weapon passed is either a lasso, the camera or the binoculars
 ---_IS_WEAPON_M* - _IS_WEAPON_P*
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponKit(weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -1027,119 +1027,119 @@ function IsWeaponKit(weaponHash) end
 ---Returns true when the weapon passed is either the fishingrod, a lasso, the camera or the binoculars
 ---_IS_WEAPON_M* - _IS_WEAPON_P*
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponKit_2(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x792E3EF76C911959)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponKnife(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x79407D33328286C6)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponLantern(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6E4E1A82081EABED)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponLasso(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x959383DCD42040DA)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponMeleeWeapon(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD955FEE4B87AFA07)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponOneHanded(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDDC64F5E31EEDAB6)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponPistol(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDDB2578E95EF7138)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponRepeater(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC212F1D05A8232BB)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponRevolver(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0A82317B7EBFC420)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponRifle(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC75386174ECE95D5)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponShotgun(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5809DBCA0A37C82B)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponSilent(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6AD66548840472E5)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponSniper(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x30E7C16B12DA8211)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponThrowable(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x506F1DE1BFC75304)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponTorch(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0556E9D2ECF39D01)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponTwoHanded(weaponHash) end
 
 ---**`WEAPON` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x937C71165CF334B3)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponValid(weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -1314,7 +1314,7 @@ function N_0xf08d8feb455f2c8c(ped, toggle) end
 ---This native does not have an official description.
 ---@param weaponCollection integer | string
 ---@param dualwieldVariant integer | string
----@return boolean
+---@return false | integer
 function N_0xf252a85b8f3f8c58(weaponCollection, dualwieldVariant) end
 
 ---**`WEAPON` ``**  
@@ -1502,7 +1502,7 @@ function SetAllowDualWield(ped, allow) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param ammo integer
----@return boolean
+---@return false | integer
 function SetAmmoInClip(ped, weaponHash, ammo) end
 
 ---**`WEAPON` ``**  
@@ -1541,7 +1541,7 @@ function SetArrowTrailFx(ped, trailHash) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function SetCurrentPedVehicleWeapon(ped, weaponHash) end
 
 ---**`WEAPON` ``**  
@@ -1843,6 +1843,6 @@ function SetWeaponSoot(weaponObject, level, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x2C83212A7AA51D3D)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function ShouldWeaponBeDiscardedWhenSwapped(weaponHash) end
 

@@ -4,7 +4,7 @@
 ---[Native Documentation](https://rdr3natives.com/?_0xAB1231D2DE52F2D3)  
 ---This native does not have an official description.
 ---@param arrayIndex integer
----@return boolean, any
+---@return false | integer, any
 function DataarrayGetBool(arrayIndex) end
 
 ---**`DATAFILE` ``**  
@@ -73,7 +73,7 @@ function DatadictGetArray(key) end
 ---[Native Documentation](https://rdr3natives.com/?_0x175E915A486EE548)  
 ---This native does not have an official description.
 ---@param key string
----@return boolean, any
+---@return false | integer, any
 function DatadictGetBool(key) end
 
 ---**`DATAFILE` ``**  
@@ -128,13 +128,13 @@ function DatadictGetVector(key) end
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB04B69CF277D15C0)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function DatadictIsArrayValid() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4607D57C5F7D332A)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function DatadictIsDictValid() end
 
 ---**`DATAFILE` ``**  
@@ -161,7 +161,7 @@ function DatafileDelete(index) end
 ---[Native Documentation](https://rdr3natives.com/?_0x604B8ED1A482F9DF)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileDeleteRequestedFile(p0) end
 
 ---**`DATAFILE` ``**  
@@ -175,14 +175,14 @@ function DatafileGetFileDict(index) end
 ---[Native Documentation](https://rdr3natives.com/?_0x17279C820464CEE0)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileHasLoadedFileData(p0) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE60100389E50EADE)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileHasValidFileData(p0) end
 
 ---**`DATAFILE` ``**  
@@ -190,7 +190,7 @@ function DatafileHasValidFileData(p0) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function DatafileSelectActiveFile(p0, p1) end
 
 ---**`DATAFILE` ``**  
@@ -281,13 +281,13 @@ function N_0xe13634bb6baf0734(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA63CD20F19B961AB)  
 ---This native does not have an official description.
 ---@param p2 integer | string
----@return boolean, boolean, any
+---@return false | integer, boolean, any
 function ParseddataGetBool(p2) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xED4413CEE1BF142C)  
 ---Returns false when there are no entries.
----@return boolean, any
+---@return false | integer, any
 function ParseddataGetEntries() end
 
 ---**`DATAFILE` ``**  
@@ -300,14 +300,14 @@ function ParseddataGetFile() end
 ---[Native Documentation](https://rdr3natives.com/?_0xB2B42607F7867576)  
 ---This native does not have an official description.
 ---@param p2 integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function ParseddataGetFloat(p2) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x52FC26D2D2FC2987)  
 ---This native does not have an official description.
 ---@param p2 integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function ParseddataGetInt(p2) end
 
 ---**`DATAFILE` ``**  
@@ -322,21 +322,21 @@ function ParseddataGetNumChildren(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x44B3A36933AC009C)  
 ---This native does not have an official description.
 ---@param section integer | string
----@return boolean, any, any
+---@return false | integer, any, any
 function ParseddataGetSection(section) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x603AC35FD4602C76)  
 ---This native does not have an official description.
 ---@param fileHandle integer
----@return boolean
+---@return false | integer
 function ParseddataIsFileLoaded(fileHandle) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7907969497EA92F5)  
 ---This native does not have an official description.
 ---@param fileHandle integer
----@return boolean
+---@return false | integer
 function ParseddataIsFileValid(fileHandle) end
 
 ---**`DATAFILE` ``**  
@@ -359,51 +359,51 @@ function ParseddataRegisterQuery(p0, p1, p2) end
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0D9138F3F8261DF7)  
 ---Old name: _DATAFILE_GET_BOOL
----@return boolean, boolean, any
+---@return false | integer, boolean, any
 function ParseddataRqFilloutBool() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7F034FC3E891B57A)  
 ---Old name: _DATAFILE_GET_FLOAT
----@return boolean, number, any
+---@return false | integer, number, any
 function ParseddataRqFilloutFloat() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFBFF3FF2F5E80C0B)  
 ---Old name: _DATAFILE_GET_HASH
----@return boolean, integer, any
+---@return false | integer, integer, any
 function ParseddataRqFilloutHash() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEF44ACC657352A35)  
 ---Old name: _DATAFILE_GET_INT
----@return boolean, integer, any
+---@return false | integer, integer, any
 function ParseddataRqFilloutInt() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x83C3ED532B6E5D07)  
 ---Old name: _DATAFILE_GET_DATA_NODE_INDEX
----@return boolean, integer, any
+---@return false | integer, integer, any
 function ParseddataRqFilloutNode() end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x951327435DC5164B)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean, any
+---@return false | integer, any
 function ParseddataRqFilloutString_127(p0) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x08EAF8E9F2EB7B2E)  
 ---Old name: _DATAFILE_GET_STRING
 ---@param p0 string
----@return boolean, any
+---@return false | integer, any
 function ParseddataRqFilloutString_63(p0) end
 
 ---**`DATAFILE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x06FBF89B12DA279C)  
 ---Old name: _DATAFILE_GET_VECTOR
----@return boolean, vector3, any
+---@return false | integer, vector3, any
 function ParseddataRqFilloutVector() end
 
 ---**`DATAFILE` ``**  

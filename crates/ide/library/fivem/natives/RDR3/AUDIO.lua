@@ -19,7 +19,7 @@ function AddPedToConversation(convoRoot, ped, characterName) end
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x845FFC3A4FEEFA3E)  
 ---Old name: AUDIO_IS_SCRIPTED_MUSIC_PLAYING
----@return boolean
+---@return false | integer
 function AudioIsMusicPlaying() end
 
 ---**`AUDIO` ``**  
@@ -42,7 +42,7 @@ function BlockSpeechContext(context, block) end
 ---[Native Documentation](https://rdr3natives.com/?_0x5B17A90291133DA5)  
 ---This native does not have an official description.
 ---@param eventName string
----@return boolean
+---@return false | integer
 function CancelMusicEvent(eventName) end
 
 ---**`AUDIO` ``**  
@@ -74,7 +74,7 @@ function ClearConversationHistoryForScriptedConversation(convoRoot) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD2C91A0B572AAE56)  
 ---This native does not have an official description.
 ---@param convoRoot string
----@return boolean
+---@return false | integer
 function CreateNewScriptedConversation(convoRoot) end
 
 ---**`AUDIO` ``**  
@@ -100,7 +100,7 @@ function DisablePedPainAudio(ped, toggle) end
 ---@param ped integer
 ---@param speechName string
 ---@param unk boolean
----@return boolean
+---@return false | integer
 function DoesContextExistForThisPed(ped, speechName, unk) end
 
 ---**`AUDIO` ``**  
@@ -169,63 +169,63 @@ function GetSoundId() end
 ---This native does not have an official description.
 ---@param audioName string
 ---@param soundsetName string
----@return boolean
+---@return false | integer
 function HasSoundAudioNameFinished(audioName, soundsetName) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x84848E1C0FC67DBB)  
 ---This native does not have an official description.
 ---@param soundId integer
----@return boolean
+---@return false | integer
 function HasSoundIdFinished(soundId) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x932C2D096A2C3FFF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAmbientSpeechDisabled(ped) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9072C8B49907BFAD)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAmbientSpeechPlaying(ped) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC265DF9FB44A9FBD)  
 ---This native does not have an official description.
 ---@param pedHandle integer
----@return boolean
+---@return false | integer
 function IsAnimalVocalizationPlaying(pedHandle) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA2CAC9DEF0195E6F)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function IsAnyConversationPlaying(p0) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x729072355FA39EC9)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAnySpeechPlaying(ped) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB65B60556E2A9225)  
 ---This native does not have an official description.
 ---@param scene string
----@return boolean
+---@return false | integer
 function IsAudioSceneActive(scene) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9D6BFC12B05C6121)  
 ---Checks whether the horn of a vehicle is currently played.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsHornActive(vehicle) end
 
 ---**`AUDIO` ``**  
@@ -233,7 +233,7 @@ function IsHornActive(vehicle) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedInAnyConversation(ped, p1) end
 
 ---**`AUDIO` ``**  
@@ -242,7 +242,7 @@ function IsPedInAnyConversation(ped, p1) end
 ---@param p0 string
 ---@param ped integer
 ---@param p2 any
----@return boolean
+---@return false | integer
 function IsPedInCurrentConversation(p0, ped, p2) end
 
 ---**`AUDIO` ``**  
@@ -251,49 +251,49 @@ function IsPedInCurrentConversation(p0, ped, p2) end
 ---soundSet: HUD_SHOP_SOUNDSET, COMPANIONS_ROBBERIES_SOUNDSET
 ---@param item integer | string
 ---@param soundSet integer | string
----@return boolean
+---@return false | integer
 function IsScriptedAudioCustom(item, soundSet) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD89504D9D7D5057D)  
 ---This native does not have an official description.
 ---@param convoRoot string
----@return boolean
+---@return false | integer
 function IsScriptedConversationCreated(convoRoot) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDF0D54BE7A776737)  
 ---This native does not have an official description.
 ---@param convoRoot string
----@return boolean
+---@return false | integer
 function IsScriptedConversationLoaded(convoRoot) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1ECC76792F661CF5)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean
+---@return false | integer
 function IsScriptedConversationPlaying(p0) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF01C570E0A0A1E67)  
 ---This native does not have an official description.
 ---@param p0 string
----@return boolean
+---@return false | integer
 function IsScriptedConversionOngoing(p0) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCC9AA18DCC7084F4)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsScriptedSpeechPlaying(p0) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD11FA52EB849D978)  
 ---This native does not have an official description.
 ---@param streamId integer
----@return boolean
+---@return false | integer
 function IsStreamPlaying(streamId) end
 
 ---**`AUDIO` ``**  
@@ -301,7 +301,7 @@ function IsStreamPlaying(streamId) end
 ---This native does not have an official description.
 ---@param streamName string
 ---@param soundSet string
----@return boolean
+---@return false | integer
 function LoadStream(streamName, soundSet) end
 
 ---**`AUDIO` ``**  
@@ -341,7 +341,7 @@ function N_0x078f77fd1a43eab3(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0CB3D1919E8D7CBA)  
 ---This native does not have an official description.
 ---@param convoRoot string
----@return boolean
+---@return false | integer
 function N_0x0cb3d1919e8d7cba(convoRoot) end
 
 ---**`AUDIO` ``**  
@@ -548,14 +548,14 @@ function N_0x569abc36e28ddeaa() end
 ---_IS_SOUND_RUNNING(?)
 ---@param audioName string
 ---@param audioRef string
----@return boolean
+---@return false | integer
 function N_0x580d71dfe0088e34(audioName, audioRef) end
 
 ---**`AUDIO` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5A13586A9447931F)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0x5a13586a9447931f(p0) end
 
 ---**`AUDIO` ``**  
@@ -655,7 +655,7 @@ function N_0x7678fe0455ed1145(p0, p1, p2) end
 ---Only used in R* SP Script cv_mus_shared
 ---@param convoRoot string
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function N_0x79f9c57b8d0dfe90(convoRoot, animScene) end
 
 ---**`AUDIO` ``**  
@@ -686,7 +686,7 @@ function N_0x839c9f124be74d94(p0, p1, p2, p3, p4) end
 ---[Native Documentation](https://rdr3natives.com/?_0x847748AE5D7B1071)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0x847748ae5d7b1071(p0) end
 
 ---**`AUDIO` ``**  
@@ -731,7 +731,7 @@ function N_0x935dbd96d4a3da1f(p0, currentScriptedConvoLine) end
 ---@param speechName string
 ---@param p2 boolean
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function N_0x9d6dec9791a4e501(ped, speechName, p2, p3) end
 
 ---**`AUDIO` ``**  
@@ -853,7 +853,7 @@ function N_0xd05a460328560477(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD0730C1FA40348D9)  
 ---_IS_SCRIPTED_CONVERSATION_*
 ---@param convoRoot string
----@return boolean
+---@return false | integer
 function N_0xd0730c1fa40348d9(convoRoot) end
 
 ---**`AUDIO` ``**  
@@ -893,7 +893,7 @@ function N_0xdc93f0948f2c28f4(p0) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function N_0xdf947fe0d551684e(ped, p1) end
 
 ---**`AUDIO` ``**  
@@ -986,7 +986,7 @@ function N_0xfd461d0aba5559b1(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFE5C6177064BD390)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0xfe5c6177064bd390(p0) end
 
 ---**`AUDIO` ``**  
@@ -1018,7 +1018,7 @@ function PauseScriptedConversation(p0, p1, p2, p3, p4) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, any
+---@return false | integer, any
 function PlayAmbientSpeechFromPositionNative(x, y, z) end
 
 ---**`AUDIO` ``**  
@@ -1090,7 +1090,7 @@ function PlayPain(ped, painId, p2, p3, isNetwork) end
 ---Old name: _PLAY_AMBIENT_SPEECH1
 ---https://github.com/femga/rdr3_discoveries/tree/master/audio/audio_banks
 ---@param speaker integer
----@return boolean, any
+---@return false | integer, any
 function PlayPedAmbientSpeechNative(speaker) end
 
 ---**`AUDIO` ``**  
@@ -1229,7 +1229,7 @@ function PreloadScriptConversation(convoRoot, p1, p2, clone) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1E5185B72EF5158A)  
 ---This native does not have an official description.
 ---@param eventName string
----@return boolean
+---@return false | integer
 function PrepareMusicEvent(eventName) end
 
 ---**`AUDIO` `client`**  
@@ -1238,7 +1238,7 @@ function PrepareMusicEvent(eventName) end
 ---@param soundName string
 ---@param soundsetName string
 ---@param soundId integer
----@return boolean
+---@return false | integer
 function PrepareSound(soundName, soundsetName, soundId) end
 
 ---**`AUDIO` `client`**  
@@ -1246,7 +1246,7 @@ function PrepareSound(soundName, soundsetName, soundId) end
 ---https://github.com/femga/rdr3_discoveries/tree/master/audio/soundsets
 ---@param soundsetName string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function PrepareSoundset(soundsetName, p1) end
 
 ---**`AUDIO` ``**  
@@ -1256,7 +1256,7 @@ function PrepareSoundset(soundsetName, p1) end
 ---@param entity integer
 ---@param soundsetName string
 ---@param soundId integer
----@return boolean
+---@return false | integer
 function PrepareSoundWithEntity(soundName, entity, soundsetName, soundId) end
 
 ---**`AUDIO` ``**  
@@ -1312,7 +1312,7 @@ function RemovePortalSettingsOverride(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x2F844A8B08D76685)  
 ---This native does not have an official description.
 ---@param audioBank string
----@return boolean
+---@return false | integer
 function RequestScriptAudioBank(audioBank) end
 
 ---**`AUDIO` ``**  
@@ -1395,7 +1395,7 @@ function SetAudioOnlineTransitionStage(p0) end
 ---This native does not have an official description.
 ---@param audioName string
 ---@param sceneset string
----@return boolean
+---@return false | integer
 function SetAudioSceneset(audioName, sceneset) end
 
 ---**`AUDIO` ``**  
@@ -1520,7 +1520,7 @@ function SkipToNextScriptedConversationLine(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x013A80FC08F6E4F2)  
 ---This native does not have an official description.
 ---@param scene string
----@return boolean
+---@return false | integer
 function StartAudioScene(scene) end
 
 ---**`AUDIO` ``**  
@@ -1528,7 +1528,7 @@ function StartAudioScene(scene) end
 ---This native does not have an official description.
 ---@param audioName string
 ---@param sceneset string
----@return boolean
+---@return false | integer
 function StartAudioSceneset(audioName, sceneset) end
 
 ---**`AUDIO` ``**  
@@ -1629,7 +1629,7 @@ function StopStream(streamId) end
 ---[Native Documentation](https://rdr3natives.com/?_0x706D57B0F50DA710)  
 ---https://github.com/femga/rdr3_discoveries/blob/master/audio/music_events/music_events.lua
 ---@param eventName string
----@return boolean
+---@return false | integer
 function TriggerMusicEvent(eventName) end
 
 ---**`AUDIO` ``**  

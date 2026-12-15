@@ -27,7 +27,7 @@ function N_0x6d85126f6ccf02c9(feedChannel, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB7223B91CD6B7E07)  
 ---This native does not have an official description.
 ---@param feedChannel integer
----@return boolean
+---@return false | integer
 function N_0xb7223b91cd6b7e07(feedChannel) end
 
 ---**`UIFEED` ``**  

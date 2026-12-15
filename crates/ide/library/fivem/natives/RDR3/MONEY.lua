@@ -4,7 +4,7 @@
 ---[Native Documentation](https://rdr3natives.com/?_0x466BC8769CF26A7A)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function MoneyDecrementCashBalance(amount) end
 
 ---**`MONEY` ``**  
@@ -18,7 +18,7 @@ function MoneyGetCashBalance() end
 ---This native does not have an official description.
 ---@param amount integer
 ---@param addReason integer | string
----@return boolean
+---@return false | integer
 function MoneyIncrementCashBalance(amount, addReason) end
 
 ---**`MONEY` ``**  
@@ -26,7 +26,7 @@ function MoneyIncrementCashBalance(amount, addReason) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function N_0x07ad9e43fd478527(p0, p1) end
 
 ---**`MONEY` ``**  
@@ -52,6 +52,6 @@ function NetworkGetStringCashBalance() end
 ---This native does not have an official description.
 ---@param cashBalance integer
 ---@param goldBarBalance integer
----@return boolean
+---@return false | integer
 function NetworkIsMoneyBalanceNotLessThan(cashBalance, goldBarBalance) end
 

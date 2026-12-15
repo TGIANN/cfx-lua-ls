@@ -256,7 +256,7 @@ function ApplyForceToEntity(entity, forceType, x, y, z, offX, offY, offZ, nCompo
 ---This native does not have an official description.
 ---@param numEntries integer
 ---@param msPerCycle integer
----@return boolean
+---@return false | integer
 function ApplyWeatherCycles(numEntries, msPerCycle) end
 
 ---**`CFX` `server`**  
@@ -265,7 +265,7 @@ function ApplyWeatherCycles(numEntries, msPerCycle) end
 ---
 ---Getter for [`SMASH_VEHICLE_WINDOW`](#_0x9E5B5E4D2CCD2259) and [`FIX_VEHICLE_WINDOW`](#_0x772282EBEB95E682).
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreAllVehicleWindowsIntact(vehicle) end
 
 ---**`CFX` `client`**  
@@ -286,7 +286,7 @@ function BreakOffVehicleWheel(vehicle, wheelIndex, leaveDebrisTrail, deleteWheel
 ---This is similar to the PushScaleformMovieFunction natives, except it calls in the `TIMELINE` of a minimap overlay.
 ---@param miniMap integer
 ---@param fnName string
----@return boolean
+---@return false | integer
 function CallMinimapScaleformFunction(miniMap, fnName) end
 
 ---**`CFX` `server`**  
@@ -295,7 +295,7 @@ function CallMinimapScaleformFunction(miniMap, fnName) end
 ---
 ---Returns whether or not the specified player has enough information to start a commerce session for.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function CanPlayerStartCommerceSession(playerSrc) end
 
 ---**`CFX` `shared`**  
@@ -716,7 +716,7 @@ function DisableIdleCamera(state) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function DisableRawKeyThisFrame(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -736,7 +736,7 @@ function DisableWorldhorizonRendering(state) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x43F15989)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesBoatSinkWhenWrecked(vehicle) end
 
 ---**`CFX` `shared`**  
@@ -745,21 +745,21 @@ function DoesBoatSinkWhenWrecked(vehicle) end
 ---
 ---Returns whether a collision shape with the given ID exists.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function DoesColshapeExist(colShapeId) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3AC90869)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityExist(entity) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x12038599)  
 ---Returns whether or not the player exists
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function DoesPlayerExist(playerSrc) end
 
 ---**`CFX` `server`**  
@@ -769,7 +769,7 @@ function DoesPlayerExist(playerSrc) end
 ---Requests whether or not the player owns the specified SKU.
 ---@param playerSrc integer | string
 ---@param skuId integer
----@return boolean
+---@return false | integer
 function DoesPlayerOwnSku(playerSrc, skuId) end
 
 ---**`CFX` `server`**  
@@ -777,7 +777,7 @@ function DoesPlayerOwnSku(playerSrc, skuId) end
 ---Requests whether or not the player owns the specified package.
 ---@param playerSrc integer | string
 ---@param skuId integer
----@return boolean
+---@return false | integer
 function DoesPlayerOwnSkuExt(playerSrc, skuId) end
 
 ---**`CFX` `client`**  
@@ -785,14 +785,14 @@ function DoesPlayerOwnSkuExt(playerSrc, skuId) end
 ---This native does not have an official description.
 ---@param modifierName string
 ---@param varName string
----@return boolean
+---@return false | integer
 function DoesTimecycleModifierHasVar(modifierName, varName) end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x77CC80DC)  
 ---This native does not have an official description.
 ---@param train integer
----@return boolean
+---@return false | integer
 function DoesTrainStopAtStations(train) end
 
 ---**`CFX` `client`**  
@@ -801,7 +801,7 @@ function DoesTrainStopAtStations(train) end
 ---
 ---You can customize petrol tank volume using [`SET_HANDLING_FLOAT`](#\_0x90DD01C)/[`SET_VEHICLE_HANDLING_FLOAT`](#\_0x488C86D2) natives with `fieldName` equal to `fPetrolTankVolume`.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleUseFuel(vehicle) end
 
 ---**`CFX` `client`**  
@@ -859,7 +859,7 @@ function DrawCorona(posX, posY, posZ, size, alpha, red, green, blue, intensity, 
 ---*   All other elements should be \[0, 0, 0, 1].
 ---@param matrixPtr integer
 ---@param id string
----@return boolean
+---@return false | integer
 function DrawGizmo(matrixPtr, id) end
 
 ---**`CFX` `client`**  
@@ -1054,7 +1054,7 @@ function FindKvp(handle) end
 ---This native does not have an official description.
 ---@param findHandle integer
 ---@param outEntity? integer
----@return boolean, integer
+---@return false | integer, integer
 function FindNextObject(findHandle, outEntity) end
 
 ---**`CFX` `client`**  
@@ -1062,7 +1062,7 @@ function FindNextObject(findHandle, outEntity) end
 ---This native does not have an official description.
 ---@param findHandle integer
 ---@param outEntity? integer
----@return boolean, integer
+---@return false | integer, integer
 function FindNextPed(findHandle, outEntity) end
 
 ---**`CFX` `client`**  
@@ -1070,7 +1070,7 @@ function FindNextPed(findHandle, outEntity) end
 ---This native does not have an official description.
 ---@param findHandle integer
 ---@param outEntity? integer
----@return boolean, integer
+---@return false | integer, integer
 function FindNextPickup(findHandle, outEntity) end
 
 ---**`CFX` `client`**  
@@ -1078,7 +1078,7 @@ function FindNextPickup(findHandle, outEntity) end
 ---This native does not have an official description.
 ---@param findHandle integer
 ---@param outEntity? integer
----@return boolean, integer
+---@return false | integer, integer
 function FindNextVehicle(findHandle, outEntity) end
 
 ---**`CFX` `server`**  
@@ -1231,7 +1231,7 @@ function GetAmbientVehicleRangeMultiplier() end
 ---
 ---Returns true when both headlights are broken. This does not include extralights.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetBothVehicleHeadlightsDamaged(vehicle) end
 
 ---**`CFX` `client`**  
@@ -1246,7 +1246,7 @@ function GetCalmingQuadAtCoords(x, y) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFF60E63)  
 ---This native does not have an official description.
 ---@param waterQuad integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetCalmingQuadBounds(waterQuad) end
 
 ---**`CFX` `client`**  
@@ -1260,7 +1260,7 @@ function GetCalmingQuadCount() end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param calmingQuadDampening? number
----@return boolean, number
+---@return false | integer, number
 function GetCalmingQuadDampening(waterQuad, calmingQuadDampening) end
 
 ---**`CFX` `client`**  
@@ -1284,7 +1284,7 @@ function GetClosestTrackNodes(position, radius) end
 ---
 ---Gets the circle collision shape data.
 ---@param colShapeId integer
----@return boolean, number, number, number
+---@return false | integer, number, number, number
 function GetColshapeCircleData(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -1293,7 +1293,7 @@ function GetColshapeCircleData(colShapeId) end
 ---
 ---Gets the cuboid collision shape data.
 ---@param colShapeId integer
----@return boolean, number, number, number, number, number, number
+---@return false | integer, number, number, number, number, number, number
 function GetColshapeCuboidData(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -1302,7 +1302,7 @@ function GetColshapeCuboidData(colShapeId) end
 ---
 ---Gets the cylinder collision shape data.
 ---@param colShapeId integer
----@return boolean, number, number, number, number, number
+---@return false | integer, number, number, number, number, number
 function GetColshapeCylinderData(colShapeId) end
 
 ---**`CFX` `server`**  
@@ -1329,7 +1329,7 @@ function GetColshapePolygonData(colShapeId) end
 ---
 ---Gets the rectangle collision shape data.
 ---@param colShapeId integer
----@return boolean, number, number, number, number, number, number
+---@return false | integer, number, number, number, number, number, number
 function GetColshapeRectangleData(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -1338,7 +1338,7 @@ function GetColshapeRectangleData(colShapeId) end
 ---
 ---Gets the sphere collision shape data.
 ---@param colShapeId integer
----@return boolean, number, number, number, number
+---@return false | integer, number, number, number, number
 function GetColshapeSphereData(colShapeId) end
 
 ---**`CFX` `server`**  
@@ -1360,7 +1360,7 @@ function GetConvar(varName, default_) end
 ---Can be used to get a console variable casted back to `bool`.
 ---@param varName string
 ---@param defaultValue boolean
----@return boolean
+---@return false | integer
 function GetConvarBool(varName, defaultValue) end
 
 ---**`CFX` `shared`**  
@@ -1480,7 +1480,7 @@ function GetEntityAttachedTo(entity) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE8C0C629)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityCollisionDisabled(entity) end
 
 ---**`CFX` `server`**  
@@ -1527,7 +1527,7 @@ function GetEntityIndexFromMapdata(mapdata, entity) end
 ---Retrieves the map data and entity handles from a specific entity.
 ---This function supports SDK infrastructure and is not intended to be used directly from your code.
 ---@param entity integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetEntityMapdataOwner(entity) end
 
 ---**`CFX` `server`**  
@@ -1562,7 +1562,7 @@ function GetEntityPopulationType(entity) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x91B38FB6)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityRemoteSyncedScenesAllowed(entity) end
 
 ---**`CFX` `server`**  
@@ -1693,7 +1693,7 @@ function GetFuelConsumptionRateMultiplier() end
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC66CD90C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetFuelConsumptionState() end
 
 ---**`CFX` `shared`**  
@@ -1797,7 +1797,7 @@ function GetHeliBodyHealth(heli) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x82AFC0A3)  
 ---This is a getter for [SET_DISABLE_HELI_EXPLODE_FROM_BODY_DAMAGE](#\_0xEDBC8405B3895CC9)
 ---@param heli integer
----@return boolean
+---@return false | integer
 function GetHeliDisableExplodeFromBodyDamage(heli) end
 
 ---**`CFX` `server`**  
@@ -2079,7 +2079,7 @@ function GetInvokingResource() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3EFE38D1)  
 ---This native does not have an official description.
 ---@param heli integer
----@return boolean
+---@return false | integer
 function GetIsHeliEngineRunning(heli) end
 
 ---**`CFX` `server`**  
@@ -2088,7 +2088,7 @@ function GetIsHeliEngineRunning(heli) end
 ---
 ---From the driver's perspective, is the left headlight broken.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsLeftVehicleHeadlightDamaged(vehicle) end
 
 ---**`CFX` `server`**  
@@ -2097,28 +2097,28 @@ function GetIsLeftVehicleHeadlightDamaged(vehicle) end
 ---
 ---From the driver's perspective, is the right headlight broken.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsRightVehicleHeadlightDamaged(vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7DC6D022)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleEngineRunning(vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD7EC8760)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehiclePrimaryColourCustom(vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x288AD228)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleSecondaryColourCustom(vehicle) end
 
 ---**`CFX` `client`**  
@@ -2146,7 +2146,7 @@ function GetLastPedInVehicleSeat(vehicle, seatIndex) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1363A998)  
 ---Returns the zoom level data by index from mapzoomdata.meta file.
 ---@param index integer
----@return boolean, number, number, number, number, number
+---@return false | integer, number, number, number, number, number
 function GetMapZoomDataLevel(index) end
 
 ---**`CFX` `client`**  
@@ -2156,7 +2156,7 @@ function GetMapZoomDataLevel(index) end
 ---@param mapDataHash integer
 ---@param entityInternalIdx integer
 ---@param entityHandle? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetMapdataEntityHandle(mapDataHash, entityInternalIdx, entityHandle) end
 
 ---**`CFX` `client`**  
@@ -2175,7 +2175,7 @@ function GetMapdataEntityHandle(mapDataHash, entityInternalIdx, entityHandle) en
 ---@param mapDataHash integer
 ---@param entityInternalIdx integer
 ---@param matrixPtr integer
----@return boolean
+---@return false | integer
 function GetMapdataEntityMatrix(mapDataHash, entityInternalIdx, matrixPtr) end
 
 ---**`CFX` `client`**  
@@ -2525,7 +2525,7 @@ function GetPedHairHighlightColor(ped) end
 ---A getter for [SET_PED_HEAD_OVERLAY](#\_0x48F44967FA05CC1E) and [\_SET_PED_HEAD_OVERLAY_COLOR](#\_0x497BF74A7B9CB952) natives.
 ---@param ped integer
 ---@param index integer
----@return boolean, integer, integer, integer, integer, number
+---@return false | integer, integer, integer, integer, integer, number
 function GetPedHeadOverlayData(ped, index) end
 
 ---**`CFX` `server`**  
@@ -2644,7 +2644,7 @@ function GetPedSpecificTaskType(ped, index) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x40321B83)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedStealthMovement(ped) end
 
 ---**`CFX` `client`**  
@@ -2737,14 +2737,14 @@ function GetPlayerIdentifierByType(playerSrc, identifierType) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x680C90EE)  
 ---This native does not have an official description.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function GetPlayerInvincible(playerSrc) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF2E3912B)  
 ---Unlike [GET_PLAYER_INVINCIBLE](#\_0xB721981B2B939E07) this native gets both [SET_PLAYER_INVINCIBLE_KEEP_RAGDOLL_ENABLED](#\_0x6BC97F4F4BB3C04B) and [SET_PLAYER_INVINCIBLE](#\_0x239528EACDC3E7DE) invincibility state.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetPlayerInvincible_2(player) end
 
 ---**`CFX` `client`**  
@@ -3203,7 +3203,7 @@ function GetTimecycleModifierStrength() end
 ---This native does not have an official description.
 ---@param modifierName string
 ---@param varName string
----@return boolean, number, number
+---@return false | integer, number, number
 function GetTimecycleModifierVar(modifierName, varName) end
 
 ---**`CFX` `client`**  
@@ -3261,7 +3261,7 @@ function GetTrackMaxSpeed(track) end
 ---@param trackIndex integer
 ---@param trackNode integer
 ---@param coords? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function GetTrackNodeCoords(trackIndex, trackNode, coords) end
 
 ---**`CFX` `client`**  
@@ -3310,7 +3310,7 @@ function GetTrainCurrentTrackNode(train) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8DAF79B6)  
 ---Gets the direction the train is facing
 ---@param train integer
----@return boolean
+---@return false | integer
 function GetTrainDirection(train) end
 
 ---**`CFX` `client`**  
@@ -3672,7 +3672,7 @@ function GetVehicleGravityAmount(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x483B013C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleHandbrake(vehicle) end
 
 ---**`CFX` `client`**  
@@ -3709,7 +3709,7 @@ function GetVehicleHandlingVector(vehicle, class_, fieldName) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9FDA8733)  
 ---> This native only works in FiveM for GTAV Enhanced.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleHasBulletResistantGlass(vehicle) end
 
 ---**`CFX` `client`**  
@@ -3719,7 +3719,7 @@ function GetVehicleHasBulletResistantGlass(vehicle) end
 ---Get vehicle.meta flag by index. Useful examples include `FLAG_LAW_ENFORCEMENT` (31), `FLAG_RICH_CAR` (36), `FLAG_IS_ELECTRIC` (43), `FLAG_IS_OFFROAD_VEHICLE` (48).
 ---@param vehicle integer
 ---@param flagIndex integer
----@return boolean
+---@return false | integer
 function GetVehicleHasFlag(vehicle, flagIndex) end
 
 ---**`CFX` `server`**  
@@ -3814,7 +3814,7 @@ function GetVehicleLightMultiplier(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C278621)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetVehicleLightsState(vehicle) end
 
 ---**`CFX` `server`**  
@@ -3853,7 +3853,7 @@ function GetVehicleNeonColour(vehicle) end
 ---```
 ---@param vehicle integer
 ---@param neonIndex integer
----@return boolean
+---@return false | integer
 function GetVehicleNeonEnabled(vehicle, neonIndex) end
 
 ---**`CFX` `client`**  
@@ -4096,7 +4096,7 @@ function GetVehicleWheelHealth(vehicle, wheelIndex) end
 ---This is a shortcut to a flag in GET_VEHICLE_WHEEL_FLAGS.
 ---@param vehicle integer
 ---@param wheelIndex integer
----@return boolean
+---@return false | integer
 function GetVehicleWheelIsPowered(vehicle, wheelIndex) end
 
 ---**`CFX` `client`**  
@@ -4253,7 +4253,7 @@ function GetVehicleWindowTint(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC715F730)  
 ---Returns vehicle xenon lights custom RGB color values. Do note this native doesn't return non-RGB colors that was set with [\_SET_VEHICLE_XENON_LIGHTS_COLOR](#\_0xE41033B25D003A07).
 ---@param vehicle integer
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function GetVehicleXenonLightsCustomColor(vehicle) end
 
 ---**`CFX` `client`**  
@@ -4273,7 +4273,7 @@ function GetVisualSettingFloat(name) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x14088095)  
 ---This native does not have an official description.
 ---@param waterQuad integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetWaterQuadAlpha(waterQuad) end
 
 ---**`CFX` `client`**  
@@ -4299,7 +4299,7 @@ function GetWaterQuadAtCoords_3d(x, y, z) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x42E9A06A)  
 ---This native does not have an official description.
 ---@param waterQuad integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetWaterQuadBounds(waterQuad) end
 
 ---**`CFX` `client`**  
@@ -4313,7 +4313,7 @@ function GetWaterQuadCount() end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param hasLimitedDepth? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWaterQuadHasLimitedDepth(waterQuad, hasLimitedDepth) end
 
 ---**`CFX` `client`**  
@@ -4321,7 +4321,7 @@ function GetWaterQuadHasLimitedDepth(waterQuad, hasLimitedDepth) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param isInvisible? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWaterQuadIsInvisible(waterQuad, isInvisible) end
 
 ---**`CFX` `client`**  
@@ -4329,7 +4329,7 @@ function GetWaterQuadIsInvisible(waterQuad, isInvisible) end
 ---*level is defined as "z" in water.xml*
 ---@param waterQuad integer
 ---@param waterQuadLevel? number
----@return boolean, number
+---@return false | integer, number
 function GetWaterQuadLevel(waterQuad, waterQuadLevel) end
 
 ---**`CFX` `client`**  
@@ -4337,7 +4337,7 @@ function GetWaterQuadLevel(waterQuad, waterQuadLevel) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param noStencil? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWaterQuadNoStencil(waterQuad, noStencil) end
 
 ---**`CFX` `client`**  
@@ -4351,7 +4351,7 @@ function GetWaterQuadNoStencil(waterQuad, noStencil) end
 ---*   **4** Right triangle where the 90 degree angle is at maxY, maxY
 ---@param waterQuad integer
 ---@param waterType? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWaterQuadType(waterQuad, waterType) end
 
 ---**`CFX` `client`**  
@@ -4359,7 +4359,7 @@ function GetWaterQuadType(waterQuad, waterType) end
 ---This native does not have an official description.
 ---@param waveQuad integer
 ---@param waveQuadAmplitude? number
----@return boolean, number
+---@return false | integer, number
 function GetWaveQuadAmplitude(waveQuad, waveQuadAmplitude) end
 
 ---**`CFX` `client`**  
@@ -4374,7 +4374,7 @@ function GetWaveQuadAtCoords(x, y) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF86136DB)  
 ---This native does not have an official description.
 ---@param waveQuad integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetWaveQuadBounds(waveQuad) end
 
 ---**`CFX` `client`**  
@@ -4387,7 +4387,7 @@ function GetWaveQuadCount() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCCE49A1C)  
 ---This native does not have an official description.
 ---@param waveQuad integer
----@return boolean, number, number
+---@return false | integer, number, number
 function GetWaveQuadDirection(waveQuad) end
 
 ---**`CFX` `client`**  
@@ -4501,28 +4501,28 @@ function GiveWeaponToPed(ped, weaponHash, ammoCount, isHidden, bForceInHand) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9C9A3BE0)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function HasEntityBeenMarkedAsNoLongerNeeded(vehicle) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF7535F32)  
 ---Returns whether or not the specific minimap overlay has loaded.
 ---@param id integer
----@return boolean
+---@return false | integer
 function HasMinimapOverlayLoaded(id) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB8AF3137)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function HasVehicleBeenDamagedByBullets(vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE4E83A5B)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function HasVehicleBeenOwnedByPlayer(vehicle) end
 
 ---**`CFX` `server`**  
@@ -4531,41 +4531,41 @@ function HasVehicleBeenOwnedByPlayer(vehicle) end
 ---
 ---Returns whether a timed explosion is pending for the vehicle, see [`SET_VEHICLE_TIMED_EXPLOSION`](#_0xDB8CB8E2).
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function HasVehicleTimedExplosion(vehicle) end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7EBB9929)  
 ---This native does not have an official description.
 ---@param object string
----@return boolean
+---@return false | integer
 function IsAceAllowed(object) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFFF65C63)  
 ---Returns true if the minimap is currently expanded. False if it's the normal minimap state.
 ---Use [`IsBigmapFull`](#\_0x66EE14B2) to check if the full map is currently revealed on the minimap.
----@return boolean
+---@return false | integer
 function IsBigmapActive() end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x66EE14B2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsBigmapFull() end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD5C39EE6)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsBoatAnchoredAndFrozen(vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9049DB44)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsBoatWrecked(vehicle) end
 
 ---**`CFX` `shared`**  
@@ -4574,7 +4574,7 @@ function IsBoatWrecked(vehicle) end
 ---
 ---Returns whether the collision shape is a circle type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapeCircle(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -4583,7 +4583,7 @@ function IsColshapeCircle(colShapeId) end
 ---
 ---Returns whether the collision shape is a cuboid type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapeCuboid(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -4592,7 +4592,7 @@ function IsColshapeCuboid(colShapeId) end
 ---
 ---Returns whether the collision shape is a cylinder type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapeCylinder(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -4602,7 +4602,7 @@ function IsColshapeCylinder(colShapeId) end
 ---Returns whether the collision shape has a specific entity type enabled for detection.
 ---@param colShapeId integer
 ---@param entityType integer
----@return boolean
+---@return false | integer
 function IsColshapeEntityTypeSet(colShapeId, entityType) end
 
 ---**`CFX` `shared`**  
@@ -4611,7 +4611,7 @@ function IsColshapeEntityTypeSet(colShapeId, entityType) end
 ---
 ---Returns whether the collision shape is a polygon type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapePolygon(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -4620,7 +4620,7 @@ function IsColshapePolygon(colShapeId) end
 ---
 ---Returns whether the collision shape is a rectangle type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapeRectangle(colShapeId) end
 
 ---**`CFX` `shared`**  
@@ -4629,7 +4629,7 @@ function IsColshapeRectangle(colShapeId) end
 ---
 ---Returns whether the collision shape is a sphere type.
 ---@param colShapeId integer
----@return boolean
+---@return false | integer
 function IsColshapeSphere(colShapeId) end
 
 ---**`CFX` `client`**  
@@ -4638,7 +4638,7 @@ function IsColshapeSphere(colShapeId) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsDisabledRawKeyDown(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4647,7 +4647,7 @@ function IsDisabledRawKeyDown(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsDisabledRawKeyPressed(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4656,7 +4656,7 @@ function IsDisabledRawKeyPressed(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsDisabledRawKeyReleased(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4665,80 +4665,80 @@ function IsDisabledRawKeyReleased(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsDisabledRawKeyUp(rawKeyIndex) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7AAC3B4C)  
 ---Returns whether or not a browser is created for a specified DUI browser object.
 ---@param duiObject integer
----@return boolean
+---@return false | integer
 function IsDuiAvailable(duiObject) end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCF24C52E)  
 ---Gets whether or not this is the CitizenFX server.
----@return boolean
+---@return false | integer
 function IsDuplicityVersion() end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEDBE6ADD)  
 ---A getter for [FREEZE_ENTITY_POSITION](#\_0x428CA6DBD1094446).
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityPositionFrozen(entity) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x120B4ED5)  
 ---This native checks if the given entity is visible.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityVisible(entity) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x76876154)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsFlashLightOn(ped) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4DD998F6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameEnhancedVersion() end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x23E46BD7)  
 ---This is a getter for [SET_HELI_TAIL_EXPLODE_THROW_DASHBOARD](#\_0x3EC8BF18AA453FE9)
 ---@param heli integer
----@return boolean
+---@return false | integer
 function IsHeliTailBoomBreakable(heli) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2C59F987)  
 ---This native does not have an official description.
 ---@param heli integer
----@return boolean
+---@return false | integer
 function IsHeliTailBoomBroken(heli) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x39C9DC92)  
 ---Checks if keyboard input is enabled during NUI focus using `SET_NUI_FOCUS_KEEP_INPUT`.
----@return boolean
+---@return false | integer
 function IsNuiFocusKeepingInput() end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x98545E6D)  
 ---Returns the current NUI focus state previously set with `SET_NUI_FOCUS`.
----@return boolean
+---@return false | integer
 function IsNuiFocused() end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x404794CA)  
 ---This native checks if the given ped is a player.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAPlayer(ped) end
 
 ---**`CFX` `client`**  
@@ -4752,7 +4752,7 @@ function IsPedAPlayer(ped) end
 ---@param componentId integer
 ---@param collection string
 ---@param drawableId integer
----@return boolean
+---@return false | integer
 function IsPedCollectionComponentVariationGen9Exclusive(ped, componentId, collection, drawableId) end
 
 ---**`CFX` `client`**  
@@ -4767,7 +4767,7 @@ function IsPedCollectionComponentVariationGen9Exclusive(ped, componentId, collec
 ---@param collection string
 ---@param drawableId integer
 ---@param textureId integer
----@return boolean
+---@return false | integer
 function IsPedCollectionComponentVariationValid(ped, componentId, collection, drawableId, textureId) end
 
 ---**`CFX` `client`**  
@@ -4776,21 +4776,21 @@ function IsPedCollectionComponentVariationValid(ped, componentId, collection, dr
 ---@param ped integer
 ---@param componentId integer
 ---@param drawableId integer
----@return boolean
+---@return false | integer
 function IsPedComponentVariationGen9Exclusive(ped, componentId, drawableId) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x25865633)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHandcuffed(ped) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3B0171EE)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyVehicle(ped) end
 
 ---**`CFX` `server`**  
@@ -4798,28 +4798,28 @@ function IsPedInAnyVehicle(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPedInVehicle(ped, vehicle) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC833BBE1)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRagdoll(ped) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEFEED13C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStrafing(ped) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5AE7EDA2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingActionMode(ped) end
 
 ---**`CFX` `server`**  
@@ -4827,7 +4827,7 @@ function IsPedUsingActionMode(ped) end
 ---This native does not have an official description.
 ---@param playerSrc integer | string
 ---@param object string
----@return boolean
+---@return false | integer
 function IsPlayerAceAllowed(playerSrc, object) end
 
 ---**`CFX` `server`**  
@@ -4836,14 +4836,14 @@ function IsPlayerAceAllowed(playerSrc, object) end
 ---
 ---Requests whether or not the commerce data for the specified player has loaded.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function IsPlayerCommerceInfoLoaded(playerSrc) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1D14F4FE)  
 ---Requests whether or not the commerce data for the specified player has loaded from Tebex.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function IsPlayerCommerceInfoLoadedExt(playerSrc) end
 
 ---**`CFX` `server`**  
@@ -4855,21 +4855,21 @@ function IsPlayerCommerceInfoLoadedExt(playerSrc) end
 ---If the player is not wanted, it simply returns false.
 ---```
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function IsPlayerEvadingWantedLevel(playerSrc) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1F14F2AC)  
 ---This native does not have an official description.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function IsPlayerInFreeCamMode(playerSrc) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC7D2C20C)  
 ---This native does not have an official description.
 ---@param playerSrc integer | string
----@return boolean
+---@return false | integer
 function IsPlayerUsingSuperJump(playerSrc) end
 
 ---**`CFX` `shared`**  
@@ -4881,7 +4881,7 @@ function IsPlayerUsingSuperJump(playerSrc) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function IsPointInsideColshape(colShapeId, x, y, z) end
 
 ---**`CFX` `shared`**  
@@ -4889,7 +4889,7 @@ function IsPointInsideColshape(colShapeId, x, y, z) end
 ---This native does not have an official description.
 ---@param principal string
 ---@param object string
----@return boolean
+---@return false | integer
 function IsPrincipalAceAllowed(principal, object) end
 
 ---**`CFX` `client`**  
@@ -4900,7 +4900,7 @@ function IsPrincipalAceAllowed(principal, object) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsRawKeyDown(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4911,7 +4911,7 @@ function IsRawKeyDown(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsRawKeyPressed(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4922,7 +4922,7 @@ function IsRawKeyPressed(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsRawKeyReleased(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4933,7 +4933,7 @@ function IsRawKeyReleased(rawKeyIndex) end
 ---
 ---Virtual key codes can be found [here](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)
 ---@param rawKeyIndex integer
----@return boolean
+---@return false | integer
 function IsRawKeyUp(rawKeyIndex) end
 
 ---**`CFX` `client`**  
@@ -4942,35 +4942,35 @@ function IsRawKeyUp(rawKeyIndex) end
 ---
 ---Returns whether an asynchronous streaming file registration completed.
 ---@param registerAs string
----@return boolean
+---@return false | integer
 function IsStreamingFileReady(registerAs) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x31E695CB)  
 ---Getter for [SET_TRACK_ENABLED](#\_0x4B41E84C)
 ---@param track integer
----@return boolean
+---@return false | integer
 function IsTrackEnabled(track) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE0C53765)  
 ---Getter for [SWITCH_TRAIN_TRACK](#\_0xFD813BB7DB977F20). Determines if ambient trains are able to spawn on this track.
 ---@param track integer
----@return boolean
+---@return false | integer
 function IsTrackSwitchedOff(track) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFA9336E5)  
 ---This native does not have an official description.
 ---@param train integer
----@return boolean
+---@return false | integer
 function IsTrainCaboose(train) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDC921211)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleAlarmSet(vehicle) end
 
 ---**`CFX` `server`**  
@@ -4979,7 +4979,7 @@ function IsVehicleAlarmSet(vehicle) end
 ---
 ---Returns whether the vehicle is synced as blown up (exploded). See also [`IS_VEHICLE_WRECKED`](#_0xA067F5AD).
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleBlownUp(vehicle) end
 
 ---**`CFX` `server`**  
@@ -4987,7 +4987,7 @@ function IsVehicleBlownUp(vehicle) end
 ---> This native only works in FiveM for GTAV Enhanced.
 ---@param vehicle integer
 ---@param front boolean
----@return boolean
+---@return false | integer
 function IsVehicleBumperBouncing(vehicle, front) end
 
 ---**`CFX` `server`**  
@@ -4995,14 +4995,14 @@ function IsVehicleBumperBouncing(vehicle, front) end
 ---> This native only works in FiveM for GTAV Enhanced.
 ---@param vehicle integer
 ---@param front boolean
----@return boolean
+---@return false | integer
 function IsVehicleBumperBrokenOff(vehicle, front) end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBB340D04)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleEngineStarting(vehicle) end
 
 ---**`CFX` `server`**  
@@ -5010,14 +5010,14 @@ function IsVehicleEngineStarting(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param extraId integer
----@return boolean
+---@return false | integer
 function IsVehicleExtraTurnedOn(vehicle, extraId) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA411F72C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleInteriorLightOn(vehicle) end
 
 ---**`CFX` `server`**  
@@ -5027,21 +5027,21 @@ function IsVehicleInteriorLightOn(vehicle) end
 ---Getter for [`SET_VEHICLE_LIGHT_BROKEN`](#_0x611A3234).
 ---@param vehicle integer
 ---@param lightIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleLightBroken(vehicle, lightIndex) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF9933BF4)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleNeedsToBeHotwired(vehicle) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF849ED67)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehiclePreviouslyOwnedByPlayer(vehicle) end
 
 ---**`CFX` `server`**  
@@ -5051,14 +5051,14 @@ function IsVehiclePreviouslyOwnedByPlayer(vehicle) end
 ---Getter for [`SET_VEHICLE_SIREN_BROKEN`](#_0xCA955101).
 ---@param vehicle integer
 ---@param sirenIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleSirenBroken(vehicle, sirenIndex) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x25EB5873)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSirenOn(vehicle) end
 
 ---**`CFX` `server`**  
@@ -5067,14 +5067,14 @@ function IsVehicleSirenOn(vehicle) end
 ---@param vehicle integer
 ---@param wheelID integer
 ---@param completely boolean
----@return boolean
+---@return false | integer
 function IsVehicleTyreBurst(vehicle, wheelID, completely) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA7DAF7C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleWanted(vehicle) end
 
 ---**`CFX` `client`**  
@@ -5084,7 +5084,7 @@ function IsVehicleWanted(vehicle) end
 ---**NOTE**: In FiveM for GTAV Enhanced, this native is also available on the server, where it returns whether the wheel is synced as broken off.
 ---@param vehicle integer
 ---@param wheelIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleWheelBrokenOff(vehicle, wheelIndex) end
 
 ---**`CFX` `shared`**  
@@ -5094,7 +5094,7 @@ function IsVehicleWheelBrokenOff(vehicle, wheelIndex) end
 ---Getter for [`SET_VEHICLE_WHEEL_ON_FIRE`](#_0xC3E1F461). On the server, this returns whether the tyre is synced as burning.
 ---@param vehicle integer
 ---@param wheelIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleWheelOnFire(vehicle, wheelIndex) end
 
 ---**`CFX` `server`**  
@@ -5102,7 +5102,7 @@ function IsVehicleWheelOnFire(vehicle, wheelIndex) end
 ---See the client-side [IS_VEHICLE_WINDOW_INTACT](#\_0x46E571A0E20D01F1) for a window indexes list.
 ---@param vehicle integer
 ---@param windowIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleWindowIntact(vehicle, windowIndex) end
 
 ---**`CFX` `server`**  
@@ -5111,7 +5111,7 @@ function IsVehicleWindowIntact(vehicle, windowIndex) end
 ---
 ---Returns whether the vehicle is synced as wrecked. See also [`SET_VEHICLE_WRECKED`](#_0xCBBF47AC) and [`IS_VEHICLE_BLOWN_UP`](#_0x3FDE5771).
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleWrecked(vehicle) end
 
 ---**`CFX` `client`**  
@@ -5154,7 +5154,7 @@ function LoadResourceFile(resourceName, fileName) end
 ---Define the xml in a resources fxmanifest, under the file(s) section.
 ---@param resourceName string
 ---@param fileName string
----@return boolean
+---@return false | integer
 function LoadWaterFromPath(resourceName, fileName) end
 
 ---**`CFX` `client`**  
@@ -5217,7 +5217,7 @@ function MumbleCreateChannel(id) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCC8CA25)  
 ---Check whether specified channel exists on the Mumble server.
 ---@param channel integer
----@return boolean
+---@return false | integer
 function MumbleDoesChannelExist(channel) end
 
 ---**`CFX` `client`**  
@@ -5236,28 +5236,28 @@ function MumbleGetVoiceChannelFromServerId(serverId) end
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE820BC10)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function MumbleIsActive() end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB816370A)  
 ---This native will return true if the user succesfully connected to the voice server.
 ---If the user disabled the voice-chat setting it will return false.
----@return boolean
+---@return false | integer
 function MumbleIsConnected() end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1D5D50C2)  
 ---Checks if the player is currently muted
 ---@param playerSrc integer
----@return boolean
+---@return false | integer
 function MumbleIsPlayerMuted(playerSrc) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x33EEF97F)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function MumbleIsPlayerTalking(player) end
 
 ---**`CFX` `client`**  
@@ -5518,7 +5518,7 @@ function ProfilerExitScope() end
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF8B7D7BB)  
 ---Returns true if the profiler is active.
----@return boolean
+---@return false | integer
 function ProfilerIsRecording() end
 
 ---**`CFX` `server`**  
@@ -5804,7 +5804,7 @@ function RemoveTimecycleModifierVar(modifierName, varName) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4F3D2B2A)  
 ---Removes the specified track junction.
 ---@param junctionIndex integer
----@return boolean
+---@return false | integer
 function RemoveTrackJunction(junctionIndex) end
 
 ---**`CFX` `server`**  
@@ -5860,7 +5860,7 @@ function RequestPlayerCommerceSession(playerSrc, skuId) end
 ---
 ---This command will trigger a script error if the request failed.
 ---@param setName string
----@return boolean
+---@return false | integer
 function RequestResourceFileSet(setName) end
 
 ---**`CFX` `client`**  
@@ -5885,7 +5885,7 @@ function ResetMapZoomDataLevel(index) end
 ---This function supports SDK infrastructure and is not intended to be used directly from your code.
 ---@param mapDataHash integer
 ---@param entityInternalIdx integer
----@return boolean
+---@return false | integer
 function ResetMapdataEntityMatrix(mapDataHash, entityInternalIdx) end
 
 ---**`CFX` `client`**  
@@ -5915,7 +5915,7 @@ function ResetWater() end
 ---@param fileName string
 ---@param data string
 ---@param dataLength integer
----@return boolean
+---@return false | integer
 function SaveResourceFile(resourceName, fileName, data, dataLength) end
 
 ---**`CFX` `server`**  
@@ -5991,14 +5991,14 @@ function SendDuiMouseWheel(duiObject, deltaY, deltaX) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8BBE6CC0)  
 ---Sends a message to the `loadingScreen` NUI frame, which contains the HTML page referenced in `loadscreen` resources.
 ---@param jsonString string
----@return boolean
+---@return false | integer
 function SendLoadingScreenMessage(jsonString) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x78608ACB)  
 ---This native does not have an official description.
 ---@param jsonString string
----@return boolean
+---@return false | integer
 function SendNuiMessage(jsonString) end
 
 ---**`CFX` `client`**  
@@ -6082,7 +6082,7 @@ function SetBlipSprite(blip, spriteId) end
 ---@param minY integer
 ---@param maxX integer
 ---@param maxY integer
----@return boolean
+---@return false | integer
 function SetCalmingQuadBounds(waterQuad, minX, minY, maxX, maxY) end
 
 ---**`CFX` `client`**  
@@ -6090,7 +6090,7 @@ function SetCalmingQuadBounds(waterQuad, minX, minY, maxX, maxY) end
 ---This native does not have an official description.
 ---@param calmingQuad integer
 ---@param dampening number
----@return boolean
+---@return false | integer
 function SetCalmingQuadDampening(calmingQuad, dampening) end
 
 ---**`CFX` `server`**  
@@ -6465,7 +6465,7 @@ function SetFlashLightKeepOnWhileMoving(state) end
 ---@param unkMinSpeed number
 ---@param unkModifier number
 ---@param minDamage number
----@return boolean
+---@return false | integer
 function SetFlyThroughWindscreenParams(vehMinSpeed, unkMinSpeed, unkModifier, minDamage) end
 
 ---**`CFX` `client`**  
@@ -8103,7 +8103,7 @@ function SetPlayerKillFallHeight(height) end
 ---This native does not have an official description.
 ---@param playerId integer
 ---@param maxStamina number
----@return boolean
+---@return false | integer
 function SetPlayerMaxStamina(playerId, maxStamina) end
 
 ---**`CFX` `server`**  
@@ -8130,7 +8130,7 @@ function SetPlayerRoutingBucket(playerSrc, bucket) end
 ---This native does not have an official description.
 ---@param playerId integer
 ---@param stamina number
----@return boolean
+---@return false | integer
 function SetPlayerStamina(playerId, stamina) end
 
 ---**`CFX` `client`**  
@@ -8152,7 +8152,7 @@ function SetPlayerTalkingOverride(player, state) end
 ---**This is a server-side only native. It sets the same range as the deprecated client native [`MUMBLE_SET_TALKER_PROXIMITY`](#_0x74E927B0).**
 ---@param playerSrc integer | string
 ---@param proximityRange number
----@return boolean
+---@return false | integer
 function SetPlayerVoiceProximityRange(playerSrc, proximityRange) end
 
 ---**`CFX` `server`**  
@@ -8263,7 +8263,7 @@ function SetRoutingBucketPopulationEnabled(bucketId, mode) end
 ---@param tex integer
 ---@param buffer string
 ---@param length integer
----@return boolean
+---@return false | integer
 function SetRuntimeTextureArgbData(tex, buffer, length) end
 
 ---**`CFX` `client`**  
@@ -8275,7 +8275,7 @@ function SetRuntimeTextureArgbData(tex, buffer, length) end
 ---This command may end up executed asynchronously, and only update the texture data at a later time.
 ---@param tex integer
 ---@param fileName string
----@return boolean
+---@return false | integer
 function SetRuntimeTextureImage(tex, fileName) end
 
 ---**`CFX` `client`**  
@@ -8312,7 +8312,7 @@ function SetStateBagValue(bagName, keyName, valueData, valueLength, replicated) 
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x97B2F9F8)  
 ---This native does not have an official description.
 ---@param enabled boolean
----@return boolean
+---@return false | integer
 function SetTextChatEnabled(enabled) end
 
 ---**`CFX` `client`**  
@@ -8343,7 +8343,7 @@ function SetTrackEnabled(track, enabled) end
 ---Sets the state of a track junction.
 ---@param junctionIndex integer
 ---@param state boolean
----@return boolean
+---@return false | integer
 function SetTrackJunctionActive(junctionIndex, state) end
 
 ---**`CFX` `client`**  
@@ -8650,7 +8650,7 @@ function SetVehicleFixed(vehicle) end
 ---@param vehicle integer
 ---@param flagIndex integer
 ---@param value boolean
----@return boolean
+---@return false | integer
 function SetVehicleFlag(vehicle, flagIndex, value) end
 
 ---**`CFX` `client`**  
@@ -8983,7 +8983,7 @@ function SetVehicleWheelRotationSpeed(vehicle, wheelIndex, speed) end
 ---Returns whether change was successful (can be false if trying to set size for non-default wheels).
 ---@param vehicle integer
 ---@param size number
----@return boolean
+---@return false | integer
 function SetVehicleWheelSize(vehicle, size) end
 
 ---**`CFX` `client`**  
@@ -9018,7 +9018,7 @@ function SetVehicleWheelTractionVectorLength(vehicle, wheelIndex, length) end
 ---Returns whether change was successful (can be false if trying to set width for non-default wheels).
 ---@param vehicle integer
 ---@param width number
----@return boolean
+---@return false | integer
 function SetVehicleWheelWidth(vehicle, width) end
 
 ---**`CFX` `client`**  
@@ -9117,7 +9117,7 @@ function SetWaterAreaClipRect(minX, minY, maxX, maxY) end
 ---@param a1 integer
 ---@param a2 integer
 ---@param a3 integer
----@return boolean
+---@return false | integer
 function SetWaterQuadAlpha(waterQuad, a0, a1, a2, a3) end
 
 ---**`CFX` `client`**  
@@ -9128,7 +9128,7 @@ function SetWaterQuadAlpha(waterQuad, a0, a1, a2, a3) end
 ---@param minY integer
 ---@param maxX integer
 ---@param maxY integer
----@return boolean
+---@return false | integer
 function SetWaterQuadBounds(waterQuad, minX, minY, maxX, maxY) end
 
 ---**`CFX` `client`**  
@@ -9136,7 +9136,7 @@ function SetWaterQuadBounds(waterQuad, minX, minY, maxX, maxY) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param hasLimitedDepth boolean
----@return boolean
+---@return false | integer
 function SetWaterQuadHasLimitedDepth(waterQuad, hasLimitedDepth) end
 
 ---**`CFX` `client`**  
@@ -9144,7 +9144,7 @@ function SetWaterQuadHasLimitedDepth(waterQuad, hasLimitedDepth) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param isInvisible boolean
----@return boolean
+---@return false | integer
 function SetWaterQuadIsInvisible(waterQuad, isInvisible) end
 
 ---**`CFX` `client`**  
@@ -9152,7 +9152,7 @@ function SetWaterQuadIsInvisible(waterQuad, isInvisible) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param level number
----@return boolean
+---@return false | integer
 function SetWaterQuadLevel(waterQuad, level) end
 
 ---**`CFX` `client`**  
@@ -9160,7 +9160,7 @@ function SetWaterQuadLevel(waterQuad, level) end
 ---This native does not have an official description.
 ---@param waterQuad integer
 ---@param noStencil boolean
----@return boolean
+---@return false | integer
 function SetWaterQuadNoStencil(waterQuad, noStencil) end
 
 ---**`CFX` `client`**  
@@ -9176,7 +9176,7 @@ function SetWaterQuadNoStencil(waterQuad, noStencil) end
 ---*   **4** Right triangle where the 90 degree angle is at maxY, maxY
 ---@param waterQuad integer
 ---@param type integer
----@return boolean
+---@return false | integer
 function SetWaterQuadType(waterQuad, type) end
 
 ---**`CFX` `client`**  
@@ -9184,7 +9184,7 @@ function SetWaterQuadType(waterQuad, type) end
 ---This native does not have an official description.
 ---@param waveQuad integer
 ---@param amplitude number
----@return boolean
+---@return false | integer
 function SetWaveQuadAmplitude(waveQuad, amplitude) end
 
 ---**`CFX` `client`**  
@@ -9195,7 +9195,7 @@ function SetWaveQuadAmplitude(waveQuad, amplitude) end
 ---@param minY integer
 ---@param maxX integer
 ---@param maxY integer
----@return boolean
+---@return false | integer
 function SetWaveQuadBounds(waveQuad, minX, minY, maxX, maxY) end
 
 ---**`CFX` `client`**  
@@ -9207,7 +9207,7 @@ function SetWaveQuadBounds(waveQuad, minX, minY, maxX, maxY) end
 ---@param waveQuad integer
 ---@param directionX number
 ---@param directionY number
----@return boolean
+---@return false | integer
 function SetWaveQuadDirection(waveQuad, directionX, directionY) end
 
 ---**`CFX` `client`**  
@@ -9249,7 +9249,7 @@ function SetWeaponsNoAutoswap(state) end
 ---@param index integer
 ---@param typeName string
 ---@param timeMult integer
----@return boolean
+---@return false | integer
 function SetWeatherCycleEntry(index, typeName, timeMult) end
 
 ---**`CFX` `client`**  
@@ -9302,7 +9302,7 @@ function StartFindKvp(prefix) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x29B440DC)  
 ---This native does not have an official description.
 ---@param resourceName string
----@return boolean
+---@return false | integer
 function StartResource(resourceName) end
 
 ---**`CFX` `shared`**  
@@ -9310,14 +9310,14 @@ function StartResource(resourceName) end
 ---This native does not have an official description.
 ---@param bagName string
 ---@param key string
----@return boolean
+---@return false | integer
 function StateBagHasKey(bagName, key) end
 
 ---**`CFX` `server`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x21783161)  
 ---This native does not have an official description.
 ---@param resourceName string
----@return boolean
+---@return false | integer
 function StopResource(resourceName) end
 
 ---**`CFX` `server`**  
@@ -9750,11 +9750,11 @@ function UpdateMapdataEntity(mapdata, entity, entityDef) end
 ---This native does not have an official description.
 ---@param password string
 ---@param hash string
----@return boolean
+---@return false | integer
 function VerifyPasswordHash(password, hash) end
 
 ---**`CFX` `shared`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x58382A19)  
 ---Returns whether or not the currently executing event was canceled.
----@return boolean
+---@return false | integer
 function WasEventCanceled() end

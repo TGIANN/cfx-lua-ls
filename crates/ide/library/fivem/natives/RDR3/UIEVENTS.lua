@@ -13,14 +13,14 @@
 ---
 ---Old name: _EVENT_MANAGER_GET_EVENT
 ---@param hash integer | string
----@return boolean, any
+---@return false | integer, any
 function EventsUiGetMessage(hash) end
 
 ---**`UIEVENTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x67ED5A7963F2F722)  
 ---Old name: _EVENT_MANAGER_IS_EVENT_PENDING
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function EventsUiIsPending(hash) end
 
 ---**`UIEVENTS` ``**  
@@ -29,7 +29,7 @@ function EventsUiIsPending(hash) end
 ---
 ---Old name: _EVENT_MANAGER_PEEK_EVENT
 ---@param hash integer | string
----@return boolean, any
+---@return false | integer, any
 function EventsUiPeekMessage(hash) end
 
 ---**`UIEVENTS` ``**  

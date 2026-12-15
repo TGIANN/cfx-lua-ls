@@ -99,7 +99,7 @@ function GetDisabledControlUnboundNormal(control, action) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6CD79468A1E595C6)  
 ---This native does not have an official description.
 ---@param control integer
----@return boolean
+---@return false | integer
 function HaveControlsChanged(control) end
 
 ---**`PAD` ``**  
@@ -107,7 +107,7 @@ function HaveControlsChanged(control) end
 ---This native does not have an official description.
 ---@param action integer | string
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsControlActionValid(action, control) end
 
 ---**`PAD` ``**  
@@ -115,7 +115,7 @@ function IsControlActionValid(action, control) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsControlEnabled(control, action) end
 
 ---**`PAD` ``**  
@@ -123,7 +123,7 @@ function IsControlEnabled(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsControlJustPressed(control, action) end
 
 ---**`PAD` ``**  
@@ -131,7 +131,7 @@ function IsControlJustPressed(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsControlJustReleased(control, action) end
 
 ---**`PAD` ``**  
@@ -139,7 +139,7 @@ function IsControlJustReleased(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsControlPressed(control, action) end
 
 ---**`PAD` ``**  
@@ -147,7 +147,7 @@ function IsControlPressed(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsControlReleased(control, action) end
 
 ---**`PAD` ``**  
@@ -155,7 +155,7 @@ function IsControlReleased(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsDisabledControlJustPressed(control, action) end
 
 ---**`PAD` ``**  
@@ -163,7 +163,7 @@ function IsDisabledControlJustPressed(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsDisabledControlJustReleased(control, action) end
 
 ---**`PAD` ``**  
@@ -171,13 +171,13 @@ function IsDisabledControlJustReleased(control, action) end
 ---This native does not have an official description.
 ---@param control integer
 ---@param action integer | string
----@return boolean
+---@return false | integer
 function IsDisabledControlPressed(control, action) end
 
 ---**`PAD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x77B612531280010D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsLookInverted() end
 
 ---**`PAD` ``**  
@@ -186,13 +186,13 @@ function IsLookInverted() end
 ---
 ---Old name: _IS_USING_KEYBOARD
 ---@param control integer
----@return boolean
+---@return false | integer
 function IsUsingKeyboardAndMouse(control) end
 
 ---**`PAD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1252C029FC8EBB4D)  
 ---_IS_R* - _IS_S*
----@return boolean
+---@return false | integer
 function N_0x1252c029fc8ebb4d() end
 
 ---**`PAD` ``**  
@@ -295,7 +295,7 @@ function SetControlTriggerShake(control, leftDuration, leftFrequency, rightDurat
 ---@param control integer
 ---@param action integer | string
 ---@param value number
----@return boolean
+---@return false | integer
 function SetControlValueNextFrame(control, action, value) end
 
 ---**`PAD` ``**  

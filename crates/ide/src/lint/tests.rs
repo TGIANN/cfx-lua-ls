@@ -220,11 +220,15 @@ fn or_after_an_always_truthy_and_narrows() {
 }
 
 /// A `BOOL*` out argument comes back from FiveM's Lua as an integer
-/// (`PointerValueInt`), the native's own `BOOL` result as a boolean.
+/// (`PointerValueInt`), the native's own `BOOL` result as `false` or that
+/// integer (`ReturnResultAnyway`), never `true`; a `BOOL` argument takes
+/// either back.
 #[test]
-fn native_bool_pointer_results_are_integers() {
-    let src = "---@param b boolean\nlocal function f(b) return b end\n---@param n integer\nlocal function g(n) return n end\nlocal _, hit = GetShapeTestResult(1)\nlocal on, lights = GetVehicleLightsState(1)\nprint(f(hit), g(hit), f(on), g(lights))\n";
-    assert_eq!(only(&codes(src), "param-type-mismatch"), ["hit"]);
+fn native_bool_results_are_false_or_an_integer() {
+    let src = "---@param b boolean\nlocal function f(b) return b end\n---@param n integer\nlocal function g(n) return n end\nlocal _, hit = GetShapeTestResult(1)\nlocal on, lights = GetVehicleLightsState(1)\nprint(f(hit), g(hit), f(on), g(lights))\nSetEntityVisible(1, IsEntityVisible(2), false)\nSetEntityVisible(1, hit, false)\n";
+    assert_eq!(only(&codes(src), "param-type-mismatch"), ["hit", "on"]);
+    let male = "local male = IsPedMale(1)\nif male == true then print(male) end\nif IsPedMale(2) == 1 then print(2) end\n";
+    assert_eq!(only(&codes(male), "type/no-overlap"), ["male == true"]);
 }
 
 #[test]

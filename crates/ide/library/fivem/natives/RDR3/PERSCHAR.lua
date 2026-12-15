@@ -59,14 +59,14 @@ function GetPerscharPedIndex(persChar) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEB98B38CA60742D7)  
 ---This native does not have an official description.
 ---@param persChar integer
----@return boolean
+---@return false | integer
 function IsPersistentCharacterDead(persChar) end
 
 ---**`PERSCHAR` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x800DF3FC913355F3)  
 ---This native does not have an official description.
 ---@param persChar integer
----@return boolean
+---@return false | integer
 function IsPersistentCharacterValid(persChar) end
 
 ---**`PERSCHAR` ``**  
@@ -325,7 +325,7 @@ function RetaskPersistentCharacter(persChar) end
 ---[Native Documentation](https://rdr3natives.com/?_0x49A8C2CD97815215)  
 ---This native does not have an official description.
 ---@param persChar integer
----@return boolean
+---@return false | integer
 function RevivePerschar(persChar) end
 
 ---**`PERSCHAR` `client`**  

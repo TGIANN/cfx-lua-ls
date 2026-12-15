@@ -3,7 +3,7 @@
 ---**`SOCIALCLUB` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBC1CC91205EC8D6E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRockstarMessageReadyForScript() end
 
 ---@deprecated
@@ -33,7 +33,7 @@ function N_0x16da8172459434aa() end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x19853b5b17d77bca(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -44,14 +44,14 @@ function N_0x19853b5b17d77bca(p0, p1) end
 ---NativeDB Added Parameter 3: char* p2
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x1d12a56fc95be92e() end
 
 ---**`SOCIALCLUB` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x225798743970412B)  
 ---This native does not have an official description.
 ---@param p0? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x225798743970412b(p0) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -62,7 +62,7 @@ function N_0x225798743970412b(p0) end
 ---NativeDB Added Parameter 3: char* p2
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x2570e26be63964e3() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -76,7 +76,7 @@ function N_0x2d874d4ae612a65f() end
 ---**`SOCIALCLUB` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3001BEF2FECA3680)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x3001bef2feca3680() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -86,7 +86,7 @@ function N_0x3001bef2feca3680() end
 ---NativeDB Added Parameter 2: char* p1
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x33df47cc0642061b() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -102,7 +102,7 @@ function N_0x44aca259d67651db(p1) end
 ---NativeDB Added Parameter 1: char* p0
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x450819d8cf90c416() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -110,7 +110,7 @@ function N_0x450819d8cf90c416() end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x4737980e8a283806(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -118,7 +118,7 @@ function N_0x4737980e8a283806(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 number
----@return boolean
+---@return false | integer
 function N_0x487912fd248efddf(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -143,7 +143,7 @@ function N_0x4ed9c8d6da297639() end
 ---NativeDB Added Parameter 2: float* p1
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x50a8a36201dbf83e() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -157,14 +157,14 @@ function N_0x675721c9f644d161() end
 ---@param p0 integer
 ---@param p1 string
 ---@param p2? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x699e4a5c8c893a18(p0, p1, p2) end
 
 ---**`SOCIALCLUB` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6BFB12CE158E3DD4)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0x6bfb12ce158e3dd4(p0) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -174,7 +174,7 @@ function N_0x6bfb12ce158e3dd4(p0) end
 ---NativeDB Added Parameter 2: int* p1
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x710bcda8071eded1() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -197,7 +197,7 @@ function N_0x7ffcbfee44ecfabf() end
 ---NativeDB Introduced: v1290
 ---```
 ---@param newsStoryData? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x8a4416c0db05fa66(newsStoryData) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -206,7 +206,7 @@ function N_0x8a4416c0db05fa66(newsStoryData) end
 ---@param p0 integer
 ---@param p1 string
 ---@param p2? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x8cc469ab4d349b7c(p0, p1, p2) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -221,7 +221,7 @@ function N_0x9237e334f6e43156(p0) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x92da6e70ef249bd1(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -231,7 +231,7 @@ function N_0x92da6e70ef249bd1(p0, p1) end
 ---NativeDB Added Parameter 2: char* p1
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x9de5d2f723575ed0() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -240,7 +240,7 @@ function N_0x9de5d2f723575ed0() end
 ---NativeDB Added Parameter 1: int p0
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0xa468e0be12b12c70() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -249,7 +249,7 @@ function N_0xa468e0be12b12c70() end
 ---NativeDB Added Parameter 1: char* p0
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0xc2c97ea97711d1ae() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -260,7 +260,7 @@ function N_0xc2c97ea97711d1ae() end
 ---NativeDB Added Parameter 3: float* p2
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0xc5a35c73b68f3c49() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -286,7 +286,7 @@ function N_0xe4f6e8d07a2f0f51(p0) end
 ---NativeDB Added Parameter 3: char* p2
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0xe75a4a2e5e316d86() end
 
 ---**`SOCIALCLUB` `client`**  
@@ -300,7 +300,7 @@ function N_0xea95c0853a27888e() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF22CA0FD74B80E7A)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xf22ca0fd74b80e7a(p0) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -308,7 +308,7 @@ function N_0xf22ca0fd74b80e7a(p0) end
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0xf6baaaf762e1bf40(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -316,7 +316,7 @@ function N_0xf6baaaf762e1bf40(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function N_0xfe4c1d0d3b9cc17e(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -357,7 +357,7 @@ function ScEmailMessagePushGamerToRecipList(networkHandle) end
 ---func_719(socialclub::_0x8416FE4E4629D7D7("bIgnoreBadSportOverride"));
 ---```
 ---@param name string
----@return boolean
+---@return false | integer
 function ScGamerdataGetBool(name) end
 
 ---@deprecated
@@ -372,7 +372,7 @@ ScGetIsProfileAttributeSet = ScGamerdataGetBool
 ---```
 ---@param name string
 ---@param outValue? number
----@return boolean, number
+---@return false | integer, number
 function ScGamerdataGetFloat(name, outValue) end
 
 ---@deprecated
@@ -385,7 +385,7 @@ N_0xa770c8eec6fb2ac5 = ScGamerdataGetFloat
 ---```
 ---@param name string
 ---@param outValue? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScGamerdataGetInt(name, outValue) end
 
 ---@deprecated
@@ -397,7 +397,7 @@ N_0xc85a7127e7ad02aa = ScGamerdataGetInt
 ---Same as HAS_ACHIEVEMENT_BEEN_PASSED
 ---```
 ---@param achievement integer
----@return boolean
+---@return false | integer
 function ScGetHasAchievementBeenPassed(achievement) end
 
 ---@deprecated
@@ -425,7 +425,7 @@ N_0x040addcbafa1018a = ScInboxGetEmails
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x93028F1DB42BFD08)  
 ---This native does not have an official description.
 ---@param msgIndex integer
----@return boolean
+---@return false | integer
 function ScInboxGetMessageIsReadAtIndex(msgIndex) end
 
 ---@deprecated
@@ -460,7 +460,7 @@ GetTotalScInboxIds = ScInboxGetTotalNumMessages
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9A2C8064B6C1E41A)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function ScInboxMessageDoApply(p0) end
 
 ---@deprecated
@@ -473,7 +473,7 @@ ScInboxMessagePush = ScInboxMessageDoApply
 ---This native does not have an official description.
 ---@param index integer
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScInboxMessageGetBountyData(index, outData) end
 
 ---@deprecated
@@ -484,7 +484,7 @@ N_0x87e0052f08bd64e6 = ScInboxMessageGetBountyData
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function ScInboxMessageGetDataBool(p0, p1) end
 
 ---@deprecated
@@ -496,7 +496,7 @@ N_0xffe5c16f402d851d = ScInboxMessageGetDataBool
 ---@param p0 integer
 ---@param context string
 ---@param out? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScInboxMessageGetDataInt(p0, context, out) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -505,7 +505,7 @@ function ScInboxMessageGetDataInt(p0, context, out) end
 ---@param p0 integer
 ---@param context string
 ---@param out string
----@return boolean
+---@return false | integer
 function ScInboxMessageGetDataString(p0, context, out) end
 
 ---**`SOCIALCLUB` `client`**  
@@ -523,14 +523,14 @@ N_0xf3e31d16cbdcb304 = ScInboxMessageGetString
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScInboxMessageGetUgcdata(p0, p1) end
 
 ---**`SOCIALCLUB` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2C015348CF19CA1D)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function ScInboxMessagePop(p0) end
 
 ---@deprecated
@@ -550,7 +550,7 @@ N_0xda024bdbd600f44a = ScInboxMessagePushGamerToEventRecipList
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6AFD2CD753FEEF83)  
 ---This native does not have an official description.
 ---@param data string
----@return boolean
+---@return false | integer
 function ScInboxMessageSendBountyPresenceEvent(data) end
 
 ---@deprecated
@@ -571,7 +571,7 @@ N_0xa68d3d229f4f3b06 = ScInboxMessageSendUgcStatUpdateEvent
 ---@param plateText string
 ---@param plateData string
 ---@param tokenOut? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScLicenseplateAdd(plateText, plateData, tokenOut) end
 
 ---@deprecated
@@ -581,7 +581,7 @@ N_0x1989c6e6f67e76a8 = ScLicenseplateAdd
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x07C61676E5BB52CD)  
 ---Returns true if the add license plate text request is still pending.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScLicenseplateGetAddIsPending(token) end
 
 ---@deprecated
@@ -612,7 +612,7 @@ N_0x700569dba175a77c = ScLicenseplateGetCount
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD302E99EDF0449CF)  
 ---Checks if the "is valid license plate" request is still pending.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScLicenseplateGetIsvalidIsPending(token) end
 
 ---@deprecated
@@ -652,7 +652,7 @@ N_0x2e89990ddff670c3 = ScLicenseplateGetPlateData
 ---SC native to start a request for if license plate text is valid
 ---@param plateText string
 ---@param tokenOut? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScLicenseplateIsvalid(plateText, tokenOut) end
 
 ---@deprecated
@@ -664,7 +664,7 @@ N_0x0f73393bac7e6730 = ScLicenseplateIsvalid
 ---@param oldPlateText string
 ---@param newPlateText string
 ---@param plateData string
----@return boolean
+---@return false | integer
 function ScLicenseplateSetPlateData(oldPlateText, newPlateText, plateData) end
 
 ---@deprecated
@@ -677,7 +677,7 @@ N_0xd0ee05fe193646ea = ScLicenseplateSetPlateData
 ---NativeDB Added Parameter 1: Hash attrHash
 ---NativeDB Added Parameter 2: float value
 ---```
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetFloat() end
 
 ---@deprecated
@@ -688,7 +688,7 @@ N_0xc4c4575f62534a24 = ScPresenceAttrSetFloat
 ---This native does not have an official description.
 ---@param attrHash integer | string
 ---@param value integer
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetInt(attrHash, value) end
 
 ---@deprecated
@@ -699,7 +699,7 @@ N_0x1f1e9682483697c7 = ScPresenceAttrSetInt
 ---This native does not have an official description.
 ---@param attrHash integer | string
 ---@param value string
----@return boolean
+---@return false | integer
 function ScPresenceAttrSetString(attrHash, value) end
 
 ---@deprecated
@@ -712,7 +712,7 @@ N_0x287f1f75d2803595 = ScPresenceAttrSetString
 ---See also: [`SC_PROFANITY_GET_CHECK_IS_VALID`](#\_0x1753344C770358AE) and [`SC_PROFANITY_GET_CHECK_IS_PENDING`](#\_0x82E4A58BABC15AE7).
 ---@param string string
 ---@param token? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScProfanityCheckString(string, token) end
 
 ---@deprecated
@@ -725,7 +725,7 @@ ScStartCheckStringTask = ScProfanityCheckString
 ---This native does not have an official description.
 ---@param string string
 ---@param token? integer
----@return boolean, integer
+---@return false | integer, integer
 function ScProfanityCheckUgcString(string, token) end
 
 ---@deprecated
@@ -735,7 +735,7 @@ N_0xeb2bf817463dfa28 = ScProfanityCheckUgcString
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x82E4A58BABC15AE7)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetCheckIsPending(token) end
 
 ---@deprecated
@@ -747,7 +747,7 @@ ScGetCheckStringStatus = ScProfanityGetCheckIsPending
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1753344C770358AE)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetCheckIsValid(token) end
 
 ---@deprecated
@@ -759,7 +759,7 @@ ScHasCheckStringTaskCompleted = ScProfanityGetCheckIsValid
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x85535ACF97FC0969)  
 ---This native does not have an official description.
 ---@param token integer
----@return boolean
+---@return false | integer
 function ScProfanityGetStringPassed(token) end
 
 ---@deprecated

@@ -3,7 +3,7 @@
 ---**`LOADINGSCREEN` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEF7D17BC6C85264C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function LoadingscreenGetLoadFreemode() end
 
 ---@deprecated
@@ -12,7 +12,7 @@ N_0xef7d17bc6c85264c = LoadingscreenGetLoadFreemode
 ---**`LOADINGSCREEN` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8AA464D4E0F6ACCD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function LoadingscreenGetLoadFreemodeWithEventName() end
 
 ---@deprecated
@@ -21,7 +21,7 @@ N_0x8aa464d4e0f6accd = LoadingscreenGetLoadFreemodeWithEventName
 ---**`LOADINGSCREEN` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC6DC823253FBB366)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function LoadingscreenIsLoadingFreemode() end
 
 ---@deprecated

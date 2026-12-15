@@ -25,7 +25,7 @@ function AddDoorToSystem(doorHash, modelHash, x, y, z, p5, scriptDoor, isLocal) 
 ---@param p2 boolean
 ---@param p3 boolean
 ---@param p4 any
----@return boolean
+---@return false | integer
 function AreEntitiesEntirelyInsideGarage(garageHash, p1, p2, p3, p4) end
 
 ---@deprecated
@@ -255,21 +255,21 @@ function DetachPortablePickupFromPed(pickupObject) end
 ---@param radius number
 ---@param hash integer | string
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function DoesObjectOfTypeExistAtCoords(x, y, z, radius, hash, p5) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAFC1CA75AD4074D1)  
 ---This native does not have an official description.
 ---@param pickup integer
----@return boolean
+---@return false | integer
 function DoesPickupExist(pickup) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD9EFB6DBF7DAAEA3)  
 ---This native does not have an official description.
 ---@param pickupObject integer
----@return boolean
+---@return false | integer
 function DoesPickupObjectExist(pickupObject) end
 
 ---**`OBJECT` `client`**  
@@ -280,7 +280,7 @@ function DoesPickupObjectExist(pickupObject) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function DoesPickupOfTypeExistInArea(pickupHash, x, y, z, radius) end
 
 ---@deprecated
@@ -292,7 +292,7 @@ IsPickupWithinRadius = DoesPickupOfTypeExistInArea
 ---Returns true if a destructible object with this handle exists, false otherwise.  
 ---```
 ---@param object integer
----@return boolean
+---@return false | integer
 function DoesRayfireMapObjectExist(object) end
 
 ---@deprecated
@@ -327,7 +327,7 @@ function DoorControl(modelHash, x, y, z, locked, xRotMult, yRotMult, zRotMult) e
 ---@param z number
 ---@param modelHash integer | string
 ---@param doorOutPointer? integer | string
----@return boolean, integer
+---@return false | integer, integer
 function DoorSystemFindExistingDoor(x, y, z, modelHash, doorOutPointer) end
 
 ---@deprecated
@@ -366,7 +366,7 @@ N_0x160aa1b32f6139b8 = DoorSystemGetDoorState
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDF97CDD4FC08FD34)  
 ---This native does not have an official description.
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function DoorSystemGetIsPhysicsLoaded(doorHash) end
 
 ---@deprecated
@@ -543,7 +543,7 @@ N_0x163f8b586bc95f2a = GetCoordsAndRotationOfClosestObjectOfType
 ---```
 ---@param entity integer
 ---@param p1 any
----@return boolean
+---@return false | integer
 function GetIsArenaPropPhysicsDisabled(entity, p1) end
 
 ---@deprecated
@@ -732,7 +732,7 @@ GetWeaponHashFromPickup = GetWeaponTypeFromPickupType
 ---@param p3 number
 ---@param modelHash integer | string
 ---@param p5 any
----@return boolean
+---@return false | integer
 function HasClosestObjectOfTypeBeenBroken(p0, p1, p2, p3, modelHash, p5) end
 
 ---**`OBJECT` `client`**  
@@ -744,7 +744,7 @@ function HasClosestObjectOfTypeBeenBroken(p0, p1, p2, p3, modelHash, p5) end
 ---@param radius number
 ---@param modelHash integer | string
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function HasClosestObjectOfTypeBeenCompletelyDestroyed(x, y, z, radius, modelHash, p5) end
 
 ---@deprecated
@@ -756,14 +756,14 @@ N_0x46494a2475701343 = HasClosestObjectOfTypeBeenCompletelyDestroyed
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param object integer
----@return boolean
+---@return false | integer
 function HasObjectBeenBroken(object) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x80EC48E6679313F9)  
 ---This native does not have an official description.
 ---@param pickup integer
----@return boolean
+---@return false | integer
 function HasPickupBeenCollected(pickup) end
 
 ---**`OBJECT` `client`**  
@@ -786,7 +786,7 @@ HidePickup = HidePortablePickupWhenDetached
 ---@param p2 boolean
 ---@param p3 boolean
 ---@param p4 any
----@return boolean
+---@return false | integer
 function IsAnyEntityEntirelyInsideGarage(garageHash, p1, p2, p3, p4) end
 
 ---@deprecated
@@ -800,14 +800,14 @@ N_0x673ed815d6e323b7 = IsAnyEntityEntirelyInsideGarage
 ---@param z number
 ---@param range number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function IsAnyObjectNearPoint(x, y, z, range, p4) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC531EE8A1145A149)  
 ---This native does not have an official description.
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorClosed(doorHash) end
 
 ---**`OBJECT` `client`**  
@@ -819,7 +819,7 @@ function IsDoorClosed(doorHash) end
 ---}
 ---```
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorRegisteredWithSystem(doorHash) end
 
 ---@deprecated
@@ -833,14 +833,14 @@ DoesDoorExist = IsDoorRegisteredWithSystem
 ---@param garageHash integer | string
 ---@param p1 boolean
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function IsGarageEmpty(garageHash, p1, p2) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFC481C641EBBD27D)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectAPickup(object) end
 
 ---@deprecated
@@ -852,7 +852,7 @@ N_0xfc481c641ebbd27d = IsObjectAPickup
 ---NativeDB Introduced: v1365
 ---```
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectAPortablePickup(object) end
 
 ---@deprecated
@@ -865,7 +865,7 @@ N_0x0378c08504160d0d = IsObjectAPortablePickup
 ---@param entity integer
 ---@param p2 number
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function IsObjectEntirelyInsideGarage(garageHash, entity, p2, p3) end
 
 ---@deprecated
@@ -879,7 +879,7 @@ N_0x372ef6699146a1e4 = IsObjectEntirelyInsideGarage
 ---@param y number
 ---@param z number
 ---@param range number
----@return boolean
+---@return false | integer
 function IsObjectNearPoint(objectHash, x, y, z, range) end
 
 ---**`OBJECT` `client`**  
@@ -888,7 +888,7 @@ function IsObjectNearPoint(objectHash, x, y, z, range) end
 ---@param garageHash integer | string
 ---@param entity integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function IsObjectPartiallyInsideGarage(garageHash, entity, p2) end
 
 ---@deprecated
@@ -898,14 +898,14 @@ N_0xf0eed5a6bc7b237a = IsObjectPartiallyInsideGarage
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8B32ACE6326A7546)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectVisible(object) end
 
 ---**`OBJECT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x11D1E53A726891FE)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsPickupWeaponObjectValid(object) end
 
 ---@deprecated
@@ -918,7 +918,7 @@ N_0x11d1e53a726891fe = IsPickupWeaponObjectValid
 ---@param player integer
 ---@param p2 number
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function IsPlayerEntirelyInsideGarage(garageHash, player, p2, p3) end
 
 ---@deprecated
@@ -930,7 +930,7 @@ N_0x024a60deb0ea69f0 = IsPlayerEntirelyInsideGarage
 ---@param garageHash integer | string
 ---@param player integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function IsPlayerPartiallyInsideGarage(garageHash, player, p2) end
 
 ---@deprecated
@@ -960,7 +960,7 @@ N_0x1761dc5d8471cbaa = IsPlayerPartiallyInsideGarage
 ---@param width number
 ---@param p10 boolean
 ---@param includez boolean
----@return boolean
+---@return false | integer
 function IsPointInAngledArea(xPos, yPos, zPos, x1, y1, z1, x2, y2, z2, width, p10, includez) end
 
 ---**`OBJECT` `client`**  
@@ -1262,7 +1262,7 @@ function N_0xaa059c615de9dd03(p0, p1) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0xadf084fb8f075d06(p0) end
 
 ---**`OBJECT` `client`**  
@@ -1274,7 +1274,7 @@ function N_0xadf084fb8f075d06(p0) end
 ---@param p1 number
 ---@param p2 number
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function N_0xafe24e4d29249e4a(object, p1, p2, p3) end
 
 ---**`OBJECT` `client`**  
@@ -1396,7 +1396,7 @@ function N_0xfdc07c58e8aab715(pickupHash) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD76EEEF746057FD6)  
 ---Casts a ray downward from the object's position and places the object on the surface it hits (including world surface and objects). Use [`PLACE_OBJECT_ON_GROUND_PROPERLY`](#\_0x58A850EAEE20FAA3) to not include objects when determining the surface.
 ---@param object integer
----@return boolean
+---@return false | integer
 function PlaceObjectOnGroundOrObjectProperly(object) end
 
 ---@deprecated
@@ -1408,7 +1408,7 @@ PlaceObjectOnGroundProperly_2 = PlaceObjectOnGroundOrObjectProperly
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x58A850EAEE20FAA3)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function PlaceObjectOnGroundProperly(object) end
 
 ---**`OBJECT` `client`**  
@@ -1808,7 +1808,7 @@ function SetTeamPickupObject(object, p1, p2) end
 ---@param radius number
 ---@param modelHash integer | string
 ---@param textureVariation integer
----@return boolean
+---@return false | integer
 function SetTextureVariationOfClosestObjectOfType(x, y, z, radius, modelHash, textureVariation) end
 
 ---@deprecated
@@ -1838,7 +1838,7 @@ function SetUnkGlobalBoolRelatedToDamage(value) end
 ---@param speedY number
 ---@param speedZ number
 ---@param collision boolean
----@return boolean
+---@return false | integer
 function SlideObject(object, toX, toY, toZ, speedX, speedY, speedZ, collision) end
 
 ---**`OBJECT` `client`**  

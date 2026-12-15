@@ -9,7 +9,7 @@
 ---See [`SET_CUTSCENE_PED_COMPONENT_VARIATION_FROM_PED`](#\_0x2A56C06EBEF2B0D9) and [`REGISTER_ENTITY_FOR_CUTSCENE`](#\_0xE40C1C56DF95C2E8) for an example.
 ---
 ---This will be true before the cutscene is considered loaded
----@return boolean
+---@return false | integer
 function CanRequestAssetsForCutsceneEntity() end
 
 ---@deprecated
@@ -22,7 +22,7 @@ N_0xb56bbbcc2955d9cb = CanRequestAssetsForCutsceneEntity
 ---```
 ---@param cutsceneEntName string
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function CanSetEnterStateForRegisteredEntity(cutsceneEntName, modelHash) end
 
 ---**`CUTSCENE` `client`**  
@@ -30,7 +30,7 @@ function CanSetEnterStateForRegisteredEntity(cutsceneEntName, modelHash) end
 ---Whether or not it is safe to run functions on the camera,
 ---as the camera is now no longer being used by the cutscene.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function CanSetExitStateForCamera(p0) end
 
 ---**`CUTSCENE` `client`**  
@@ -41,7 +41,7 @@ function CanSetExitStateForCamera(p0) end
 ---Whether it is safe to start doing scripted actions on the entity, like simulating walking out of a cutscene.
 ---@param cutsceneEntName string
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function CanSetExitStateForRegisteredEntity(cutsceneEntName, modelHash) end
 
 ---**`CUTSCENE` `client`**  
@@ -49,7 +49,7 @@ function CanSetExitStateForRegisteredEntity(cutsceneEntName, modelHash) end
 ---This native does not have an official description.
 ---@param cutsceneEntName string
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function DoesCutsceneEntityExist(cutsceneEntName, modelHash) end
 
 ---**`CUTSCENE` `client`**  
@@ -128,7 +128,7 @@ function GetEntityIndexOfRegisteredEntity(cutsceneEntName, modelHash) end
 ---Simply checks if the cutscene has loaded and doesn't check via CutSceneManager as opposed to HAS_[THIS]_CUTSCENE_LOADED.
 ---```
 ---@param cutsceneName string
----@return boolean
+---@return false | integer
 function HasCutFileLoaded(cutsceneName) end
 
 ---@deprecated
@@ -137,7 +137,7 @@ N_0xa1c996c2a744262e = HasCutFileLoaded
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x708BDD8CD795B043)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasCutsceneCutThisFrame() end
 
 ---@deprecated
@@ -146,33 +146,33 @@ N_0x708bdd8cd795b043 = HasCutsceneCutThisFrame
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C0A893088881D57)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasCutsceneFinished() end
 
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC59F528E9AB9F339)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasCutsceneLoaded() end
 
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x228D3D94F8A11C3C)  
 ---This native does not have an official description.
 ---@param cutsceneName string
----@return boolean
+---@return false | integer
 function HasThisCutsceneLoaded(cutsceneName) end
 
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x991251AFC3981F84)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCutsceneActive() end
 
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x71B74D2AE19338D0)  
 ---This native does not have an official description.
 ---@param flag integer
----@return boolean
+---@return false | integer
 function IsCutscenePlaybackFlagSet(flag) end
 
 ---@deprecated
@@ -181,7 +181,7 @@ N_0x71b74d2ae19338d0 = IsCutscenePlaybackFlagSet
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD3C2E180A40F031E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCutscenePlaying() end
 
 ---**`CUTSCENE` `client`**  
@@ -211,7 +211,7 @@ function N_0x2f137b508de238f2(p0) end
 ---This function is hard-coded to always return 1.  
 ---```
 ---@param cutsceneName string
----@return boolean
+---@return false | integer
 function N_0x4cebc1ed31e8925e(cutsceneName) end
 
 ---**`CUTSCENE` `client`**  
@@ -232,7 +232,7 @@ function N_0x583df8e3d4afbd98() end
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5EDEF0CF8C1DAB3C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x5edef0cf8c1dab3c() end
 
 ---**`CUTSCENE` `client`**  
@@ -472,5 +472,5 @@ function StopCutsceneImmediately() end
 ---**`CUTSCENE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x40C8656EDAEDD569)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function WasCutsceneSkipped() end

@@ -30,7 +30,7 @@ function DeleteHerd(herd) end
 ---Ped (horse) will run away from players and mounting will trigger them to buck until disabled.
 ---Used for: REL_DOMESTICATED_ANIMAL
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetAnimalIsWild(ped) end
 
 ---**`FLOCK` ``**  
@@ -52,7 +52,7 @@ function GetAnimalRarity(ped) end
 ---https://github.com/femga/rdr3_discoveries/tree/master/AI/ANIMAL_TUNING_BOOL_PARAMS
 ---@param animal integer
 ---@param index integer
----@return boolean
+---@return false | integer
 function GetAnimalTuningBoolParam(animal, index) end
 
 ---**`FLOCK` ``**  
@@ -77,7 +77,7 @@ function GetSpeciesTuningFloatParam(p0, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x8D913E493BAFE0A3)  
 ---This native does not have an official description.
 ---@param herdHandle integer
----@return boolean
+---@return false | integer
 function IsHerdValid(herdHandle) end
 
 ---**`FLOCK` ``**  
@@ -85,7 +85,7 @@ function IsHerdValid(herdHandle) end
 ---Return whether the ped is in the herd.
 ---@param herd integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInHerd(herd, ped) end
 
 ---**`FLOCK` ``**  

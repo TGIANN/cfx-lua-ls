@@ -6,7 +6,7 @@
 ---@param key integer | string
 ---@param category integer | string
 ---@param slotId integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseCanEquipItemOnCategory(key, category, slotId) end
 
 ---**`ITEMDATABASE` ``**  
@@ -22,7 +22,7 @@ function ItemdatabaseCreateItemCollection(comparisonType) end
 ---@param bundle integer | string
 ---@param tag integer | string
 ---@param tagType integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseDoesBundleHaveTag(bundle, tag, tagType) end
 
 ---**`ITEMDATABASE` ``**  
@@ -31,7 +31,7 @@ function ItemdatabaseDoesBundleHaveTag(bundle, tag, tagType) end
 ---@param item integer | string
 ---@param tag integer | string
 ---@param tagType integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseDoesItemHaveTag(item, tag, tagType) end
 
 ---**`ITEMDATABASE` ``**  
@@ -39,7 +39,7 @@ function ItemdatabaseDoesItemHaveTag(item, tag, tagType) end
 ---This native does not have an official description.
 ---@param key integer | string
 ---@param costtype integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutAcquireCost(key, costtype) end
 
 ---**`ITEMDATABASE` ``**  
@@ -48,7 +48,7 @@ function ItemdatabaseFilloutAcquireCost(key, costtype) end
 ---@param award integer | string
 ---@param costtype integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutAwardAcquireCost(award, costtype, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -56,7 +56,7 @@ function ItemdatabaseFilloutAwardAcquireCost(award, costtype, index) end
 ---This native does not have an official description.
 ---@param award integer | string
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseFilloutAwardItemInfo(award, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -64,7 +64,7 @@ function ItemdatabaseFilloutAwardItemInfo(award, index) end
 ---This native does not have an official description.
 ---@param award integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutAwardUnlockFlag(award, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -73,14 +73,14 @@ function ItemdatabaseFilloutAwardUnlockFlag(award, index) end
 ---@param bundle integer | string
 ---@param cost integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutBundle(bundle, cost, index) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x74C3B1093728D263)  
 ---This native does not have an official description.
 ---@param bundle integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutBundleUiData(bundle) end
 
 ---**`ITEMDATABASE` ``**  
@@ -88,14 +88,14 @@ function ItemdatabaseFilloutBundleUiData(bundle) end
 ---This native does not have an official description.
 ---@param award integer | string
 ---@param p3 integer
----@return boolean, any, integer
+---@return false | integer, any, integer
 function ItemdatabaseFilloutBuyAwardAcquireCosts(award, p3) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF8D09EF8CE61D7BF)  
 ---This native does not have an official description.
 ---@param award integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutBuyAwardUiData(award) end
 
 ---**`ITEMDATABASE` ``**  
@@ -104,35 +104,35 @@ function ItemdatabaseFilloutBuyAwardUiData(award) end
 ---@param key integer | string
 ---@param costtype integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutItem(key, costtype, index) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2A610BEE7D341CC4)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutItemByName(key) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCF2D360D27FD1ABF)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutItemEffectIdInfo(key) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9379BE60DC55BBE6)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutItemEffectIds(key) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFE90ABBCBFDC13B2)  
 ---outputs struct ItemInfo { Hash category; Hash itemType; Hash unk2; Hash model; Hash award; }
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutItemInfo(key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -140,21 +140,21 @@ function ItemdatabaseFilloutItemInfo(key) end
 ---This native does not have an official description.
 ---@param key integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutModifier(key, index) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x40C5D95818823C94)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutPriceModifierByKey(key) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4776EFD78F75C23F)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseFilloutSatchelData(key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -162,7 +162,7 @@ function ItemdatabaseFilloutSatchelData(key) end
 ---Params: sellType = SELL_SHOP_DEFAULT
 ---@param key integer | string
 ---@param sellType integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutSellPrice(key, sellType) end
 
 ---**`ITEMDATABASE` ``**  
@@ -170,14 +170,14 @@ function ItemdatabaseFilloutSellPrice(key, sellType) end
 ---This native does not have an official description.
 ---@param key integer | string
 ---@param p3 integer
----@return boolean, any, integer
+---@return false | integer, any, integer
 function ItemdatabaseFilloutTagData(key, p3) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB86F7CC2DC67AC60)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseFilloutUiData(key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -185,7 +185,7 @@ function ItemdatabaseFilloutUiData(key) end
 ---This native does not have an official description.
 ---@param key integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetAcquireCost(key, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -208,7 +208,7 @@ function ItemdatabaseGetAcquireCostsCountFromCostType(key, costtype) end
 ---This native does not have an official description.
 ---@param award integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetAwardAcquireCost(award, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -230,14 +230,14 @@ function ItemdatabaseGetAwardAcquireCostCountFromCostType(award, costtype) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE81D0378A384E755)  
 ---This native does not have an official description.
 ---@param award integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetAwardCostModifiers(award) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD076DB9B96FAADF1)  
 ---This native does not have an official description.
 ---@param award integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetAwardInfo(award) end
 
 ---**`ITEMDATABASE` ``**  
@@ -259,14 +259,14 @@ function ItemdatabaseGetAwardUnlockFlagCount(award) end
 ---eg: BUNDLE_CLOTHING_ITEM_F_OFFHAND_000_TINT_001 index: To use with 0x7A35A72A692BE9DB
 ---@param bundle integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetBundleAcquireCost(bundle, index) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA97EE5E4589FCF5A)  
 ---This native does not have an official description.
 ---@param bundle integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetBundleAcquireCostModifiers(bundle) end
 
 ---**`ITEMDATABASE` ``**  
@@ -305,7 +305,7 @@ function ItemdatabaseGetBundleItemCount(bundleId) end
 ---This native does not have an official description.
 ---@param bundleId integer
 ---@param index integer
----@return boolean, any, integer
+---@return false | integer, any, integer
 function ItemdatabaseGetBundleItemInfo(bundleId, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -330,7 +330,7 @@ function ItemdatabaseGetCollectionSize(collectionId) end
 ---Params: p2 can be a component item hash
 ---@param collectionId integer
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseGetComponentItem(collectionId, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -345,7 +345,7 @@ function ItemdatabaseGetFitsSlotCount(category) end
 ---This native does not have an official description.
 ---@param category integer | string
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseGetFitsSlotInfo(category, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -360,7 +360,7 @@ function ItemdatabaseGetHasSlotCount(category) end
 ---This native does not have an official description.
 ---@param category integer | string
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseGetHasSlotInfo(category, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -375,7 +375,7 @@ function ItemdatabaseGetItemPathset(key, defaultPathset) end
 ---[Native Documentation](https://rdr3natives.com/?_0x4EB37AAB79AB0C48)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetItemPriceModifiers(key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -421,7 +421,7 @@ function ItemdatabaseGetNumberOfModifiers(key) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEF254F1A4C08B7E6)  
 ---_ITEMDATABASE_GET_* - _ITEMDATABASE_IS_*
 ---@param award integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseGetPriorityAccessAward(award) end
 
 ---**`ITEMDATABASE` ``**  
@@ -429,7 +429,7 @@ function ItemdatabaseGetPriorityAccessAward(award) end
 ---This native does not have an official description.
 ---@param shopType integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopInventoriesItemInfo(shopType, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -437,7 +437,7 @@ function ItemdatabaseGetShopInventoriesItemInfo(shopType, index) end
 ---Same Native Function as 0x17721003A66C72BF
 ---@param shopType integer | string
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopInventoriesItemInfoByKey(shopType, key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -453,7 +453,7 @@ function ItemdatabaseGetShopInventoriesItemsCount(shopType) end
 ---@param shopType integer | string
 ---@param key integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopInventoriesRequirementGroupInfo(shopType, key, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -463,14 +463,14 @@ function ItemdatabaseGetShopInventoriesRequirementGroupInfo(shopType, key, index
 ---@param key integer | string
 ---@param groupIndex integer
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopInventoriesRequirementInfo(shopType, key, groupIndex, index) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x66A6D76B6BB999B4)  
 ---This native does not have an official description.
 ---@param layout integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopLayoutInfo(layout) end
 
 ---**`ITEMDATABASE` ``**  
@@ -478,7 +478,7 @@ function ItemdatabaseGetShopLayoutInfo(layout) end
 ---This native does not have an official description.
 ---@param layout integer | string
 ---@param menu integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopLayoutMenuInfoById(layout, menu) end
 
 ---**`ITEMDATABASE` ``**  
@@ -487,7 +487,7 @@ function ItemdatabaseGetShopLayoutMenuInfoById(layout, menu) end
 ---@param layout integer | string
 ---@param menu integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopLayoutMenuInfoByIndex(layout, menu, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -496,7 +496,7 @@ function ItemdatabaseGetShopLayoutMenuInfoByIndex(layout, menu, index) end
 ---@param layout integer | string
 ---@param menu integer | string
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseGetShopLayoutMenuPageKey(layout, menu, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -504,7 +504,7 @@ function ItemdatabaseGetShopLayoutMenuPageKey(layout, menu, index) end
 ---Returns the layout page info at the selected index
 ---@param layout integer | string
 ---@param index integer
----@return boolean, integer
+---@return false | integer, integer
 function ItemdatabaseGetShopLayoutPageInfoByIndex(layout, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -512,7 +512,7 @@ function ItemdatabaseGetShopLayoutPageInfoByIndex(layout, index) end
 ---This native does not have an official description.
 ---@param layout integer | string
 ---@param pageKey integer | string
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopLayoutPageInfoByKey(layout, pageKey) end
 
 ---**`ITEMDATABASE` ``**  
@@ -521,7 +521,7 @@ function ItemdatabaseGetShopLayoutPageInfoByKey(layout, pageKey) end
 ---@param layout integer | string
 ---@param pageKey integer | string
 ---@param index integer
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function ItemdatabaseGetShopLayoutPageItemKey(layout, pageKey, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -529,7 +529,7 @@ function ItemdatabaseGetShopLayoutPageItemKey(layout, pageKey, index) end
 ---This native does not have an official description.
 ---@param layout integer | string
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function ItemdatabaseGetShopLayoutRootMenuInfo(layout, index) end
 
 ---**`ITEMDATABASE` ``**  
@@ -537,21 +537,21 @@ function ItemdatabaseGetShopLayoutRootMenuInfo(layout, index) end
 ---Params: mode is 0
 ---@param bundle integer | string
 ---@param mode integer
----@return boolean
+---@return false | integer
 function ItemdatabaseIsBundleValid(bundle, mode) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4CE753203FA42214)  
 ---This native does not have an official description.
 ---@param award integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseIsBuyableAwardValid(award) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x337F88E3A063995E)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseIsIntrinsicItem(key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -559,28 +559,28 @@ function ItemdatabaseIsIntrinsicItem(key) end
 ---Params: mode is 0
 ---@param key integer | string
 ---@param mode integer
----@return boolean
+---@return false | integer
 function ItemdatabaseIsKeyValid(key, mode) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x337F88E3A063995F)  
 ---This native does not have an official description.
 ---@param key integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseIsOverpoweredItem(key) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x00B9507D8E1D8716)  
 ---This native does not have an official description.
 ---@param shopType integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseIsShopKeyValid(shopType) end
 
 ---**`ITEMDATABASE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3AFE5182C45A84F6)  
 ---This native does not have an official description.
 ---@param layout integer | string
----@return boolean
+---@return false | integer
 function ItemdatabaseIsShopLayoutKeyValid(layout) end
 
 ---**`ITEMDATABASE` ``**  
@@ -619,7 +619,7 @@ function ItemdatabaseLocalizationGetValue(p0, label, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCBB7B6EDFA933ADE)  
 ---This native does not have an official description.
 ---@param collectionId integer
----@return boolean
+---@return false | integer
 function ItemdatabaseReleaseItemCollection(collectionId) end
 
 ---**`ITEMDATABASE` ``**  
@@ -627,7 +627,7 @@ function ItemdatabaseReleaseItemCollection(collectionId) end
 ---This native does not have an official description.
 ---@param shopType integer | string
 ---@param key integer | string
----@return boolean, any
+---@return false | integer, any
 function N_0x17721003a66c72bf(shopType, key) end
 
 ---**`ITEMDATABASE` ``**  
@@ -635,7 +635,7 @@ function N_0x17721003a66c72bf(shopType, key) end
 ---This native does not have an official description.
 ---@param key integer | string
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x537a0555f62ca01a(key, p1) end
 
 ---**`ITEMDATABASE` ``**  
@@ -653,6 +653,6 @@ function N_0x799fcd53358ed5fa(bundle, p1) end
 ---@param p1 any
 ---@param index integer
 ---@param p3 any
----@return boolean
+---@return false | integer
 function N_0xc4146375d8a0b374(bundle, p1, index, p3) end
 

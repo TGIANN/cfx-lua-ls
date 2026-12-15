@@ -4,21 +4,21 @@
 ---[Native Documentation](https://rdr3natives.com/?_0x2B8B605F2A9E64BF)  
 ---Returns true if player is moving mouse while cursor is active
 ---_PI* - _PO*
----@return boolean
+---@return false | integer
 function PointerIsBeingMoved() end
 
 ---**`INTERACTION` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x61CAE9D1FD055E44)  
 ---Returns true if player is holding LMB while cursor is active
 ---_PI* - _PO*
----@return boolean
+---@return false | integer
 function PointerIsLeftButtonHeld() end
 
 ---**`INTERACTION` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF7F51A57349739F2)  
 ---Returns true if player releases LMB if cursor is active
 ---_PI* - _PO*
----@return boolean
+---@return false | integer
 function PointerIsLeftButtonJustReleased() end
 
 ---**`INTERACTION` ``**  

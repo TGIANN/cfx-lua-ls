@@ -140,7 +140,7 @@ N_0x792271ab35c356a4 = HiredLimo
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC30713A383BFBF0E)  
 ---This native does not have an official description.
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function Leaderboards2ReadByHandle() end
 
 ---**`STATS` `client`**  
@@ -148,7 +148,7 @@ function Leaderboards2ReadByHandle() end
 ---This native does not have an official description.
 ---@param gamerHandleCsv string
 ---@param platformName string
----@return boolean, integer
+---@return false | integer, integer
 function Leaderboards2ReadByPlatform(gamerHandleCsv, platformName) end
 
 ---@deprecated
@@ -158,7 +158,7 @@ N_0xf1ae5dcdbfca2721 = Leaderboards2ReadByPlatform
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5CE587FB5A42C8C4)  
 ---This native does not have an official description.
 ---@param p1 any
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function Leaderboards2ReadByRadius(p1) end
 
 ---**`STATS` `client`**  
@@ -166,7 +166,7 @@ function Leaderboards2ReadByRadius(p1) end
 ---This native does not have an official description.
 ---@param p1 any
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function Leaderboards2ReadByRank(p1, p2) end
 
 ---**`STATS` `client`**  
@@ -175,7 +175,7 @@ function Leaderboards2ReadByRank(p1, p2) end
 ---@param p2 any
 ---@param p4 any
 ---@param p6 any
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function Leaderboards2ReadByRow(p2, p4, p6) end
 
 ---**`STATS` `client`**  
@@ -183,7 +183,7 @@ function Leaderboards2ReadByRow(p2, p4, p6) end
 ---This native does not have an official description.
 ---@param p1 number
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function Leaderboards2ReadByScoreFloat(p1, p2) end
 
 ---**`STATS` `client`**  
@@ -191,7 +191,7 @@ function Leaderboards2ReadByScoreFloat(p1, p2) end
 ---This native does not have an official description.
 ---@param p1 any
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function Leaderboards2ReadByScoreInt(p1, p2) end
 
 ---**`STATS` `client`**  
@@ -201,13 +201,13 @@ function Leaderboards2ReadByScoreInt(p1, p2) end
 ---@param p3 boolean
 ---@param p4 any
 ---@param p5 any
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function Leaderboards2ReadFriendsByRow(p2, p3, p4, p5) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC38DC1E90D22547C)  
 ---This native does not have an official description.
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function Leaderboards2ReadRankPrediction() end
 
 ---@deprecated
@@ -217,13 +217,13 @@ N_0xc38dc1e90d22547c = Leaderboards2ReadRankPrediction
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAE2206545888AE49)  
 ---This native does not have an official description.
 ---@param p0? integer
----@return boolean, integer
+---@return false | integer, integer
 function Leaderboards2WriteData(p0) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC980E62E33DF1D5C)  
 ---This native does not have an official description.
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function Leaderboards2WriteDataForEventType() end
 
 ---@deprecated
@@ -233,7 +233,7 @@ N_0xc980e62e33df1d5c = Leaderboards2WriteDataForEventType
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB9BB18E2C40142ED)  
 ---This native does not have an official description.
 ---@param p0? integer
----@return boolean, integer
+---@return false | integer, integer
 function LeaderboardsCacheDataRow(p0) end
 
 ---**`STATS` `client`**  
@@ -257,14 +257,14 @@ N_0x428eaf89e24f6c36 = LeaderboardsDeaths
 ---@param p0 any
 ---@param p1 any
 ---@param p2? integer
----@return boolean, integer
+---@return false | integer, integer
 function LeaderboardsGetCacheDataRow(p0, p1, p2) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9C51349BE6CDFE2C)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function LeaderboardsGetCacheExists(p0) end
 
 ---**`STATS` `client`**  
@@ -313,7 +313,7 @@ function LeaderboardsGetNumberOfColumns(p0, p1) end
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA31FD15197B192BD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function LeaderboardsReadAnyPending() end
 
 ---@deprecated
@@ -340,7 +340,7 @@ function LeaderboardsReadClearAll() end
 ---@param p0 any
 ---@param p1 any
 ---@param p2 any
----@return boolean
+---@return false | integer
 function LeaderboardsReadPending(p0, p1, p2) end
 
 ---**`STATS` `client`**  
@@ -349,7 +349,7 @@ function LeaderboardsReadPending(p0, p1, p2) end
 ---@param p0 any
 ---@param p1 any
 ---@param p2 any
----@return boolean
+---@return false | integer
 function LeaderboardsReadSuccessful(p0, p1, p2) end
 
 ---**`STATS` `client`**  
@@ -587,7 +587,7 @@ function N_0x33d72899e24c3365(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x34770b9ce0e03b91(p0, p1) end
 
 ---**`STATS` `client`**  
@@ -703,7 +703,7 @@ function N_0x5688585e6d563cd8(p0) end
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5A556B229A169402)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x5a556b229a169402() end
 
 ---**`STATS` `client`**  
@@ -742,7 +742,7 @@ function N_0x5cdaed54b34b0ed0(p0) end
 ---            STATS::_11FF1C80276097ED(0xe9ec4dd1, 200, 0);
 ---        }
 ---```
----@return boolean
+---@return false | integer
 function N_0x5ead2bf6484852e4() end
 
 ---**`STATS` `client`**  
@@ -795,7 +795,7 @@ function N_0x6a60e43998228229(p0) end
 ---```
 ---NativeDB Introduced: v2060
 ---```
----@return boolean
+---@return false | integer
 function N_0x6a7f19756f1a9016() end
 
 ---**`STATS` `client`**  
@@ -818,7 +818,7 @@ function N_0x6bccf9948492fd85(p0, p1, p2, p3, p4) end
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6DEE77AFF8C21BD1)  
 ---This native does not have an official description.
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function N_0x6dee77aff8c21bd1() end
 
 ---**`STATS` `client`**  
@@ -893,7 +893,7 @@ function N_0x7d8ba05688ad64c7(p0) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7E6946F68A38B74F)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0x7e6946f68a38b74f(p0) end
 
 ---**`STATS` `client`**  
@@ -910,7 +910,7 @@ function N_0x7eec2a316c250073(p0, p1, p2) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7F2C4CDF2E82DF4C)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0x7f2c4cdf2e82df4c(p0) end
 
 ---**`STATS` `client`**  
@@ -1047,7 +1047,7 @@ function N_0x9ec8858184cd253a() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA0F93D5465B3094D)  
 ---This native does not have an official description.
 ---@param p0? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0xa0f93d5465b3094d(p0) end
 
 ---**`STATS` `client`**  
@@ -1118,7 +1118,7 @@ function N_0xaff47709f1d5dcce() end
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB1D2BB1E1631F5B1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xb1d2bb1e1631f5b1() end
 
 ---**`STATS` `client`**  
@@ -1136,7 +1136,7 @@ function N_0xb26f670685631727(p0) end
 ---This function is hard-coded to always return 1.
 ---NETWORK_IS_*
 ---```
----@return boolean
+---@return false | integer
 function N_0xb3da2606774a8e2d() end
 
 ---**`STATS` `client`**  
@@ -1163,7 +1163,7 @@ function N_0xbe3db208333d9844() end
 ---@param statName integer | string
 ---@param p1 integer
 ---@param outValue? number
----@return boolean, number
+---@return false | integer, number
 function N_0xbed9f5693f34ed17(statName, p1, outValue) end
 
 ---**`STATS` `client`**  
@@ -1350,7 +1350,7 @@ function N_0xe8853fbce7d8d0d6() end
 ---```
 ---STAT_LOAD_*
 ---```
----@return boolean
+---@return false | integer
 function N_0xecb41ac6ab754401() end
 
 ---**`STATS` `client`**  
@@ -2394,7 +2394,7 @@ function StatDeleteSlot(p0) end
 ---This native does not have an official description.
 ---@param statHash integer | string
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function StatGetBool(statHash, p2) end
 
 ---**`STATS` `client`**  
@@ -2405,7 +2405,7 @@ function StatGetBool(statHash, p2) end
 ---@param statName integer | string
 ---@param mask integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function StatGetBoolMasked(statName, mask, p2) end
 
 ---**`STATS` `client`**  
@@ -2423,7 +2423,7 @@ N_0x567384dfa67029e6 = StatGetCancelSaveMigrationStatus
 ---@param statHash integer | string
 ---@param p2 any
 ---@param p3 any
----@return boolean, integer
+---@return false | integer, integer
 function StatGetDate(statHash, p2, p3) end
 
 ---**`STATS` `client`**  
@@ -2431,7 +2431,7 @@ function StatGetDate(statHash, p2, p3) end
 ---This native does not have an official description.
 ---@param statHash integer | string
 ---@param p2 any
----@return boolean, number
+---@return false | integer, number
 function StatGetFloat(statHash, p2) end
 
 ---**`STATS` `client`**  
@@ -2441,7 +2441,7 @@ function StatGetFloat(statHash, p2) end
 ---```
 ---@param statHash integer | string
 ---@param p2 integer
----@return boolean, integer
+---@return false | integer, integer
 function StatGetInt(statHash, p2) end
 
 ---**`STATS` `client`**  
@@ -2458,7 +2458,7 @@ function StatGetLicensePlate(statName) end
 ---@param p2 any
 ---@param p3 any
 ---@param p4 any
----@return boolean, integer
+---@return false | integer, integer
 function StatGetMaskedInt(p0, p2, p3, p4) end
 
 ---**`STATS` `client`**  
@@ -2530,7 +2530,7 @@ N_0x94f12abf9c79e339 = StatGetPackedIntMask
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p4 any
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function StatGetPos(p0, p4) end
 
 ---**`STATS` `client`**  
@@ -2583,14 +2583,14 @@ function StatIncrement(statName, value) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA651443F437B1CE6)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function StatLoad(p0) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA1750FFAFA181661)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function StatLoadPending(p0) end
 
 ---**`STATS` `client`**  
@@ -2599,7 +2599,7 @@ function StatLoadPending(p0) end
 ---platformName must be one of the following: ps3, xbox360, ps4, xboxone
 ---```
 ---@param platformName string
----@return boolean
+---@return false | integer
 function StatMigrateSave(platformName) end
 
 ---@deprecated
@@ -2613,13 +2613,13 @@ N_0xa5c80d8e768a9e66 = StatMigrateSave
 ---@param p0 integer
 ---@param p1 boolean
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function StatSave(p0, p1, p2) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4FEF53183C3C6414)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function StatSaveMigrationCancel() end
 
 ---@deprecated
@@ -2631,7 +2631,7 @@ N_0x4fef53183c3c6414 = StatSaveMigrationCancel
 ---@param contentId integer | string
 ---@param srcPlatform string
 ---@param srcGamerHandle string
----@return boolean
+---@return false | integer
 function StatSaveMigrationConsumeContentUnlock(contentId, srcPlatform, srcGamerHandle) end
 
 ---@deprecated
@@ -2640,7 +2640,7 @@ N_0x3270f67eed31fbc1 = StatSaveMigrationConsumeContentUnlock
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC70DDCE56D0D3A99)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function StatSaveMigrationStatusStart() end
 
 ---@deprecated
@@ -2649,13 +2649,13 @@ N_0xc70ddce56d0d3a99 = StatSaveMigrationStatusStart
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7D3A583856F2C5AC)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function StatSavePending() end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBBB6AD006F1BBEA3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function StatSavePendingOrRequested() end
 
 ---**`STATS` `client`**  
@@ -2676,7 +2676,7 @@ N_0xf434a10ba01c37d0 = StatSetBlockSaves
 ---@param statName integer | string
 ---@param value boolean
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetBool(statName, value, save) end
 
 ---**`STATS` `client`**  
@@ -2686,7 +2686,7 @@ function StatSetBool(statName, value, save) end
 ---@param value boolean
 ---@param mask integer
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetBoolMasked(statName, value, mask, save) end
 
 ---**`STATS` `client`**  
@@ -2704,7 +2704,7 @@ N_0x047cbed6f6f8b63c = StatSetCheatIsActive
 ---```
 ---@param statName integer | string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function StatSetCurrentPosixTime(statName, p1) end
 
 ---**`STATS` `client`**  
@@ -2724,7 +2724,7 @@ function StatSetCurrentPosixTime(statName, p1) end
 ---@param statName integer | string
 ---@param numFields integer
 ---@param save boolean
----@return boolean, integer
+---@return false | integer, integer
 function StatSetDate(statName, numFields, save) end
 
 ---**`STATS` `client`**  
@@ -2736,7 +2736,7 @@ function StatSetDate(statName, numFields, save) end
 ---@param statName integer | string
 ---@param value number
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetFloat(statName, value, save) end
 
 ---**`STATS` `client`**  
@@ -2810,7 +2810,7 @@ function StatSetFloat(statName, value, save) end
 ---@param statName integer | string
 ---@param value string
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetGxtLabel(statName, value, save) end
 
 ---**`STATS` `client`**  
@@ -2819,7 +2819,7 @@ function StatSetGxtLabel(statName, value, save) end
 ---@param statName integer | string
 ---@param value integer
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetInt(statName, value, save) end
 
 ---**`STATS` `client`**  
@@ -2827,7 +2827,7 @@ function StatSetInt(statName, value, save) end
 ---This native does not have an official description.
 ---@param statName integer | string
 ---@param str string
----@return boolean
+---@return false | integer
 function StatSetLicensePlate(statName, str) end
 
 ---**`STATS` `client`**  
@@ -2838,7 +2838,7 @@ function StatSetLicensePlate(statName, str) end
 ---@param p2 any
 ---@param p3 integer
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetMaskedInt(statName, p1, p2, p3, save) end
 
 ---**`STATS` `client`**  
@@ -2849,7 +2849,7 @@ function StatSetMaskedInt(statName, p1, p2, p3, save) end
 ---@param y number
 ---@param z number
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetPos(statName, x, y, z, save) end
 
 ---**`STATS` `client`**  
@@ -2873,7 +2873,7 @@ StatSetProfileSetting = StatSetProfileSettingValue
 ---@param statName integer | string
 ---@param value string
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetString(statName, value, save) end
 
 ---**`STATS` `client`**  
@@ -2882,12 +2882,12 @@ function StatSetString(statName, value, save) end
 ---@param statName integer | string
 ---@param value string
 ---@param save boolean
----@return boolean
+---@return false | integer
 function StatSetUserId(statName, value, save) end
 
 ---**`STATS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0D0A9F0E7BD91E3C)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function StatSlotIsLoaded(p0) end

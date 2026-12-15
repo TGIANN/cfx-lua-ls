@@ -112,7 +112,7 @@ function UilogGetCachedObjective() end
 ---**`UILOG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCC48FFBB45B54F71)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function UilogHasDisplayedCachedObjective() end
 
 ---**`UILOG` ``**  
@@ -120,7 +120,7 @@ function UilogHasDisplayedCachedObjective() end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p1 integer | string
----@return boolean
+---@return false | integer
 function UilogIsEntryRegistered(p0, p1) end
 
 ---**`UILOG` ``**  

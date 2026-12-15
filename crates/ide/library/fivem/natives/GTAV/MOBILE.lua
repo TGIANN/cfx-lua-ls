@@ -6,7 +6,7 @@
 ---This one is weird and seems to return a TRUE state regardless of whether the phone is visible on screen or tucked away.  
 ---I can confirm the above. This function is hard-coded to always return 1.  
 ---```
----@return boolean
+---@return false | integer
 function CanPhoneBeSeenOnScreen() end
 
 ---**`MOBILE` `client`**  
@@ -33,7 +33,7 @@ CellCamDisableThisFrame = CellCamActivateSelfieMode
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x439E9BC95B7E7FBE)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function CellCamIsCharVisibleNoFaceCheck(entity) end
 
 ---**`MOBILE` `client`**  

@@ -146,20 +146,20 @@ function SavegameGetTextLabel_63(variableName) end
 ---**`SAVE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1431540BCA1A1BD2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SavegameHasSaveFailed() end
 
 ---**`SAVE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3CF46F55C6585590)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SavegameIsSavePending() end
 
 ---**`SAVE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1840F3B30ED0105F)  
 ---See SAVEGAME_SAVE_SP
 ---@param savegameType integer | string
----@return boolean
+---@return false | integer
 function SavegameSaveMp(savegameType) end
 
 ---**`SAVE` ``**  
@@ -181,6 +181,6 @@ function SavegameSaveMp(savegameType) end
 ---	SAVEGAMETYPE_SP_PROPERTY = 0xAE0AB38E
 ---};
 ---@param savegameType integer | string
----@return boolean
+---@return false | integer
 function SavegameSaveSp(savegameType) end
 

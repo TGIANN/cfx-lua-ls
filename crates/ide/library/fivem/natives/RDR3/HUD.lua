@@ -8,7 +8,7 @@ function AllowPauseWhenNotInStateOfPlayThisFrame() end
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x823BF7B1DF613A21)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BusyspinnerIsOn() end
 
 ---**`HUD` ``**  
@@ -94,14 +94,14 @@ function DisplayText(text, xPos, yPos) end
 ---[Native Documentation](https://rdr3natives.com/?_0x2C729F2B94CEA911)  
 ---This native does not have an official description.
 ---@param textDatabase string
----@return boolean
+---@return false | integer
 function DoesTextBlockExist(textDatabase) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x73C258C68D6F55B6)  
 ---Checks if the passed gxt name exists in the game files.
 ---@param label string
----@return boolean
+---@return false | integer
 function DoesTextLabelExist(label) end
 
 ---**`HUD` `client`**  
@@ -256,14 +256,14 @@ function HudWeaponWheelGetSelectedItemHash() end
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x71B72B478F8189DC)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHudHidden() end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6E1C31E14C7A5F97)  
 ---This native does not have an official description.
 ---@param gamerTagId integer
----@return boolean
+---@return false | integer
 function IsMpGamerTagActive(gamerTagId) end
 
 ---**`HUD` ``**  
@@ -271,51 +271,51 @@ function IsMpGamerTagActive(gamerTagId) end
 ---This native does not have an official description.
 ---@param gamerTagId integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsMpGamerTagActiveOnEntity(gamerTagId, entity) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x707032835FF09AE7)  
 ---This native does not have an official description.
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsNamedRendertargetLinked(modelHash) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3EE32F7964C40FE6)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function IsNamedRendertargetRegistered(name) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x535384D6067BA42E)  
 ---Returns true when either Pause Menu, a Frontend Menu, Online Policies menu or Social Club menu is active.
----@return boolean
+---@return false | integer
 function IsPauseMenuActive() end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1B82FD5FFA4D666E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadarHidden() end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x66F35DD9D2B58579)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadarHiddenByScript() end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x81E47F0EE1F2B21E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadarPreferenceSwitchedOn() end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7C4AC9573587F2DF)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSubtitlePreferenceSwitchedOn() end
 
 ---**`HUD` ``**  
@@ -509,14 +509,14 @@ function N_0xf1e6979c0b779985(uiscene) end
 ---This native does not have an official description.
 ---@param name string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function RegisterNamedRendertarget(name, p1) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0E692EE61761361F)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function ReleaseNamedRendertarget(name) end
 
 ---**`HUD` `client`**  
@@ -662,14 +662,14 @@ function TextBlockDelete(textBlock) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD0976CC34002DB57)  
 ---This native does not have an official description.
 ---@param textBlock string
----@return boolean
+---@return false | integer
 function TextBlockIsLoaded(textBlock) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3CF96E16265B7DC8)  
 ---This native does not have an official description.
 ---@param textBlock string
----@return boolean
+---@return false | integer
 function TextBlockIsStreamed(textBlock) end
 
 ---**`HUD` ``**  
@@ -774,7 +774,7 @@ function UiPromptDisablePromptTypeThisFrame(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEB550B927B34A1BB)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function UiPromptDoesAmbientGroupExist(hash) end
 
 ---**`HUD` ``**  
@@ -828,77 +828,77 @@ function UiPromptGetProgress(prompt) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1FBA0DABECDDB52B)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptGetUrgentPulsingEnabled(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8010BEBD0D5ED5BC)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasHoldAutoFillMode(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB60C9F9ED47ABB76)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasHoldMode(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE0F65F0640EF0617)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasHoldModeCompleted(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA6C6A4ADB3BAC409)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasManualMashMode(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCD072523791DDC1B)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasMashMode(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x845CE958416DC473)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasMashModeCompleted(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x25B18E530CF39D6F)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasMashModeFailed(prompt) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB0E8599243B3F568)  
 ---returns true if the mash mode have just been pressed
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasMashModeJustPressed(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3CE854D250A88DAF)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasPressedTimedModeCompleted(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1A17B9ECFF617562)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptHasPressedTimedModeFailed(prompt) end
 
 ---**`HUD` ``**  
@@ -906,70 +906,70 @@ function UiPromptHasPressedTimedModeFailed(prompt) end
 ---Params: p1 is 0
 ---@param prompt integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function UiPromptHasStandardModeCompleted(prompt, p1) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x546E342E01DE71CF)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsActive(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1BE19185B8AFE299)  
 ---This native does not have an official description.
 ---@param controlAction integer | string
----@return boolean
+---@return false | integer
 function UiPromptIsControlActionActive(controlAction) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0D00EDDFB58B7F28)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsEnabled(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC7D70EAEF92EFF48)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsHoldModeRunning(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2787CC611D3FACC5)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsJustPressed(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x635CC82FA297A827)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsJustReleased(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x21E60E230086697F)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsPressed(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAFC887BA7A7756D6)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsReleased(prompt) end
 
 ---**`HUD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x347469FBDD1589A9)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptIsValid(prompt) end
 
 ---**`HUD` ``**  
@@ -1339,7 +1339,7 @@ function UiPromptSetVisible(prompt, toggle) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1FE4788AB1430C55)  
 ---This native does not have an official description.
 ---@param prompt integer
----@return boolean
+---@return false | integer
 function UiPromptWasBeatModePressedInTimeWindow(prompt) end
 
 ---**`HUD` ``**  

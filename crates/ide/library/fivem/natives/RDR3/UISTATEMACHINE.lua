@@ -66,7 +66,7 @@ function UiStateMachineExists(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x11E73195E735B25B)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function UiStateMachineIsExited(p0) end
 
 ---**`UISTATEMACHINE` ``**  

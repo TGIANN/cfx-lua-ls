@@ -23,20 +23,20 @@ function BountyClearBeingTarget() end
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4EF23E04A0C8FF51)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyGetBountyOnPlayer() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8FAF4D262FABA99C)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyGetCooldownCollection() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x85E4D7B225A30ED1)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean, any
+---@return false | integer, any
 function BountyGetLegendaryTarget(p0) end
 
 ---**`BOUNTY` ``**  
@@ -44,19 +44,19 @@ function BountyGetLegendaryTarget(p0) end
 ---This native does not have an official description.
 ---@param p0 integer | string
 ---@param p1 integer | string
----@return boolean, any
+---@return false | integer, any
 function BountyGetWantedPosterSlot(p0, p1) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x03B61CD51097DE60)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyIsRequestPending() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB096547D61868254)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestBecomeTargetOfCharacterBountyHunt() end
 
 ---**`BOUNTY` ``**  
@@ -64,7 +64,7 @@ function BountyRequestBecomeTargetOfCharacterBountyHunt() end
 ---This native does not have an official description.
 ---@param p1 integer
 ---@param p2 integer
----@return boolean, any
+---@return false | integer, any
 function BountyRequestBeginLegendaryMission(p1, p2) end
 
 ---**`BOUNTY` ``**  
@@ -72,58 +72,58 @@ function BountyRequestBeginLegendaryMission(p1, p2) end
 ---This native does not have an official description.
 ---@param p1 integer
 ---@param p2 integer
----@return boolean, any
+---@return false | integer, any
 function BountyRequestBeginLegendaryMissionForPosse(p1, p2) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFFA13742E43507E3)  
 ---This native does not have an official description.
 ---@param p1 integer
----@return boolean, any
+---@return false | integer, any
 function BountyRequestBeginWantedPoster(p1) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x28717806D3BDD0D0)  
 ---This native does not have an official description.
 ---@param p1 integer
----@return boolean, any
+---@return false | integer, any
 function BountyRequestBribeJailGuard(p1) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA9C3B0F746375162)  
 ---This native does not have an official description.
 ---@param p1 integer
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestClaimCharacterBounty(p1) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA7309AC0DCF6D950)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestCompleteLegendaryMission() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFBD137BF0EC50FC9)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestCompleteSplitWantedPoster() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x727AB6F008BB9F29)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestCompleteWantedPoster() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x12E981D53B07BF48)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestEscapedCharacterBountyHunt() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x537CE992BD2D7BCB)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestPayOffBounty() end
 
 ---**`BOUNTY` ``**  
@@ -131,32 +131,32 @@ function BountyRequestPayOffBounty() end
 ---This native does not have an official description.
 ---@param p1 integer | string
 ---@param costType integer | string
----@return boolean, any
+---@return false | integer, any
 function BountyRequestPayOffBountyEx(p1, costType) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5B53CA0E2AC3FF45)  
 ---This native does not have an official description.
 ---@param p1 integer
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestPosseLeaderClaimCharacterBounty(p1) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2D874BA20E8E1F20)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestPosseLeaderEscapedCharacterBountyHunt() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x22D3A61CE053270C)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function BountyRequestPosseMemberClaimCharacterBountyShare() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8521C2E235558278)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestPosseMemberEscapedCharacterBountyHunt() end
 
 ---**`BOUNTY` ``**  
@@ -164,37 +164,37 @@ function BountyRequestPosseMemberEscapedCharacterBountyHunt() end
 ---crimeType: see _REPORT_CRIME
 ---@param crimeType integer | string
 ---@param p2 boolean
----@return boolean, any
+---@return false | integer, any
 function BountyRequestSelfReportCrime(crimeType, p2) end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB462D69D406A2602)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestSelfReportKilledByBountyHunter() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3F73AED12A5EF0FF)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function BountyRequestServedFullJailSentence() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x27D3A0E1FE090A43)  
 ---_BOUNTY_IS_* or _BOUNTY_REQUEST_*
----@return boolean, any
+---@return false | integer, any
 function N_0x27d3a0e1fe090a43() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x81847C2134039BDC)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function N_0x81847c2134039bdc() end
 
 ---**`BOUNTY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x86EC5F83867C4B70)  
 ---_BOUNTY_C* or _BOUNTY_GET_*
----@return boolean, any
+---@return false | integer, any
 function N_0x86ec5f83867c4b70() end
 
 ---**`BOUNTY` ``**  

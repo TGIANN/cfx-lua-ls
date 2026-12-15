@@ -24,7 +24,7 @@ function AddScriptedCoverPoint() end
 ---[Native Documentation](https://rdr3natives.com/?_0x8CBE916CFC64AD5C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function AreLoadCoverAnimsLoaded(ped) end
 
 ---**`AICOVERPOINT` ``**  
@@ -37,7 +37,7 @@ function DeactivateCoverLayer(coverLayer) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC276FE69DDA22BAD)  
 ---This native does not have an official description.
 ---@param handle integer
----@return boolean
+---@return false | integer
 function DoesCoverPointExist(handle) end
 
 ---**`AICOVERPOINT` ``**  

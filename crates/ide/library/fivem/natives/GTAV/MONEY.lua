@@ -8,7 +8,7 @@
 ---NativeDB Added Parameter 3: int amount
 ---NativeDB Added Parameter 4: int* p3
 ---```
----@return boolean
+---@return false | integer
 function CanPayGoon() end
 
 ---@deprecated
@@ -20,7 +20,7 @@ N_0x9777734dad16992f = CanPayGoon
 ---Does nothing and always returns false.
 ---```
 ---@param amount integer
----@return boolean
+---@return false | integer
 function DepositVc(amount) end
 
 ---@deprecated
@@ -34,7 +34,7 @@ N_0xe260e0bb9cd995ac = DepositVc
 ---NativeDB Introduced: v323
 ---```
 ---@param amount integer
----@return boolean
+---@return false | integer
 function N_0x08e8eeadfd0dc4a0(amount) end
 
 ---**`MONEY` `client`**  
@@ -229,7 +229,7 @@ function N_0x6b7e4fb50d5f3d65(p0, p1, p2, p3, p4) end
 ---This function is hard-coded to always return 1.
 ---```
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0x6fcf8ddea146c45b(p0) end
 
 ---**`MONEY` `client`**  
@@ -244,7 +244,7 @@ function N_0x6fd97159fe3c971a(p0, p1, p2, p3) end
 ---**`MONEY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C4FCCD2E4DEB394)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x7c4fccd2e4deb394() end
 
 ---**`MONEY` `client`**  
@@ -441,7 +441,7 @@ function N_0xe0f82d68c7039158(p0) end
 ---This function is hard-coded to always return 1.  
 ---```
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xe154b48b68ef72bc(p0) end
 
 ---**`MONEY` `client`**  
@@ -630,7 +630,7 @@ function NetworkBuySmokes(p0, p1, p2) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3A54E33660DED67F)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function NetworkCanBet(amount) end
 
 ---@deprecated
@@ -642,7 +642,7 @@ N_0x3a54e33660ded67f = NetworkCanBet
 ---NativeDB Introduced: v323
 ---```
 ---@param cost integer
----@return boolean
+---@return false | integer
 function NetworkCanBuyLotteryTicket(cost) end
 
 ---**`MONEY` `client`**  
@@ -652,13 +652,13 @@ function NetworkCanBuyLotteryTicket(cost) end
 ---@param p1 any
 ---@param p2 any
 ---@param p3 any
----@return boolean
+---@return false | integer
 function NetworkCanReceivePlayerCash(p0, p1, p2, p3) end
 
 ---**`MONEY` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1C2473301B1C66BA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkCanShareJobCash() end
 
 ---@deprecated
@@ -674,7 +674,7 @@ N_0x1c2473301b1c66ba = NetworkCanShareJobCash
 ---@param p2 boolean
 ---@param p3 boolean
 ---@param p4 any
----@return boolean
+---@return false | integer
 function NetworkCanSpendMoney(p0, p1, p2, p3, p4) end
 
 ---@deprecated
@@ -694,7 +694,7 @@ N_0xab3caa6b422164da = NetworkCanSpendMoney
 ---@param p2 boolean
 ---@param p3 boolean
 ---@param p5 any
----@return boolean, integer
+---@return false | integer, integer
 function NetworkCanSpendMoney_2(p0, p1, p2, p3, p5) end
 
 ---@deprecated
@@ -708,7 +708,7 @@ N_0x7303e27cc6532080 = NetworkCanSpendMoney_2
 ---NativeDB Introduced: v1734
 ---```
 ---@param p0 any
----@return boolean
+---@return false | integer
 function NetworkCasinoCanGamble(p0) end
 
 ---**`MONEY` `client`**  
@@ -719,7 +719,7 @@ function NetworkCasinoCanGamble(p0) end
 ---```
 ---NativeDB Introduced: v1734
 ---```
----@return boolean
+---@return false | integer
 function NetworkCasinoCanPurchaseChipsWithPvc() end
 
 ---**`MONEY` `client`**  
@@ -730,7 +730,7 @@ function NetworkCasinoCanPurchaseChipsWithPvc() end
 ---```
 ---NativeDB Introduced: v1734
 ---```
----@return boolean
+---@return false | integer
 function NetworkCasinoCanPurchaseChipsWithPvc_2() end
 
 ---**`MONEY` `client`**  
@@ -748,7 +748,7 @@ function NetworkCasinoCanPurchaseChipsWithPvc_2() end
 ---NativeDB Introduced: v1734
 ---```
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function NetworkCasinoCanUseGamblingType(hash) end
 
 ---**`MONEY` `client`**  
@@ -760,7 +760,7 @@ function NetworkCasinoCanUseGamblingType(hash) end
 ---```
 ---@param p0 integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function NetworkCasinoPurchaseChips(p0, p1) end
 
 ---**`MONEY` `client`**  
@@ -772,7 +772,7 @@ function NetworkCasinoPurchaseChips(p0, p1) end
 ---```
 ---@param p0 integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function NetworkCasinoSellChips(p0, p1) end
 
 ---**`MONEY` `client`**  
@@ -1751,7 +1751,7 @@ function NetworkGetEvcBalance() end
 ---```
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function NetworkGetIsHighEarner() end
 
 ---**`MONEY` `client`**  
@@ -1846,7 +1846,7 @@ N_0x76ef28da05ea395a = NetworkGetVcBankBalance
 ---NativeDB Introduced: v323
 ---```
 ---@param amount integer
----@return boolean
+---@return false | integer
 function NetworkGetVcBankBalanceIsNotLessThan(amount) end
 
 ---**`MONEY` `client`**  
@@ -1856,7 +1856,7 @@ function NetworkGetVcBankBalanceIsNotLessThan(amount) end
 ---```
 ---@param amount integer
 ---@param characterSlot integer
----@return boolean
+---@return false | integer
 function NetworkGetVcBankWalletBalanceIsNotLessThan(amount, characterSlot) end
 
 ---@deprecated
@@ -1881,7 +1881,7 @@ N_0xa40f9c2623f6a8b5 = NetworkGetVcWalletBalance
 ---```
 ---@param amount integer
 ---@param characterSlot integer
----@return boolean
+---@return false | integer
 function NetworkGetVcWalletBalanceIsNotLessThan(amount, characterSlot) end
 
 ---**`MONEY` `client`**  
@@ -1917,7 +1917,7 @@ N_0x821418c727fcacd7 = NetworkManualDeleteCharacter
 ---@param amount integer
 ---@param p1 boolean
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function NetworkMoneyCanBet(amount, p1, p2) end
 
 ---@deprecated
@@ -2197,7 +2197,7 @@ function NetworkSpentBoatPickup(p0, p1, p2) end
 ---NativeDB Added Parameter 2: BOOL p1
 ---NativeDB Added Parameter 3: BOOL p2
 ---```
----@return boolean
+---@return false | integer
 function NetworkSpentBoss() end
 
 ---@deprecated

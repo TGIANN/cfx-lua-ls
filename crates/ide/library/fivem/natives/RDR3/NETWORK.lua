@@ -21,35 +21,35 @@ function AnimSceneToNet(animScene) end
 ---@param vehicle_amt integer
 ---@param object_amt integer
 ---@param pickup_amt integer
----@return boolean
+---@return false | integer
 function CanRegisterMissionEntities(ped_amt, vehicle_amt, object_amt, pickup_amt) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x800DD4721A8B008B)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function CanRegisterMissionObjects(amount) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBCBF4FEF9FA5D781)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function CanRegisterMissionPeds(amount) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF0460C7BF80011EA)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function CanRegisterMissionPickups(amount) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7277F1F2E085EE74)  
 ---This native does not have an official description.
 ---@param amount integer
----@return boolean
+---@return false | integer
 function CanRegisterMissionVehicles(amount) end
 
 ---**`NETWORK` ``**  
@@ -67,26 +67,26 @@ function ClearServiceEventArguments() end
 ---[Native Documentation](https://rdr3natives.com/?_0x3A3D5568AF297CD5)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function CloudDidRequestSucceed(id) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4C61B39930D045DA)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function CloudHasRequestCompleted(id) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDBC754CB6CCB9378)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CommerceStoreIsEnabled() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCE5E79D9E303628E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function CommerceStoreIsOpen() end
 
 ---**`NETWORK` ``**  
@@ -122,7 +122,7 @@ function GetCloudTimeAsInt() end
 ---[Native Documentation](https://rdr3natives.com/?_0x02E97CE283648CD9)  
 ---This native does not have an official description.
 ---@param paramName string
----@return boolean
+---@return false | integer
 function GetLaunchParamExists(paramName) end
 
 ---**`NETWORK` ``**  
@@ -240,7 +240,7 @@ function GetNumReservedMissionVehicles(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xDCC4B7F7112E8AB7)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetPlayerWaypointIsActive(player) end
 
 ---**`NETWORK` ``**  
@@ -266,7 +266,7 @@ function GetReservedMissionEntitiesInArea(x, y, z, p3) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD0541EF28E9C4783)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetSocialMatchmakingAllowed() end
 
 ---**`NETWORK` ``**  
@@ -304,34 +304,34 @@ function GetUniqueIntForPlayer(player) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x46718ACEEDEAFC84)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasNetworkTimeStarted() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6E192E33AD436366)  
 ---This native does not have an official description.
 ---@param netID integer
----@return boolean
+---@return false | integer
 function IsDamageTrackerActiveOnNetworkId(netID) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x21D04D7BC538C146)  
 ---Old name: _IS_ENTITY_GHOSTED_TO_LOCAL_PLAYER
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAGhost(entity) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA1607996431332DF)  
 ---This native does not have an official description.
 ---@param netId integer
----@return boolean
+---@return false | integer
 function IsNetworkIdOwnedByParticipant(netId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8FE9EB11EC9CC23A)  
 ---Note: this native was added in build 1311.16
----@return boolean
+---@return false | integer
 function IsObjectReassignmentInProgress() end
 
 ---**`NETWORK` ``**  
@@ -342,7 +342,7 @@ function IsObjectReassignmentInProgress() end
 ---@param p2 any
 ---@param p3 any
 ---@param p4 any
----@return boolean
+---@return false | integer
 function IsSphereVisibleToAnotherMachine(p0, p1, p2, p3, p4) end
 
 ---**`NETWORK` ``**  
@@ -354,7 +354,7 @@ function IsSphereVisibleToAnotherMachine(p0, p1, p2, p3, p4) end
 ---@param p3 any
 ---@param p4 any
 ---@param p5 any
----@return boolean
+---@return false | integer
 function IsSphereVisibleToPlayer(p0, p1, p2, p3, p4, p5) end
 
 ---**`NETWORK` ``**  
@@ -362,7 +362,7 @@ function IsSphereVisibleToPlayer(p0, p1, p2, p3, p4, p5) end
 ---Subtracts the second argument from the first, then returns whether the result is negative.
 ---@param timeA integer
 ---@param timeB integer
----@return boolean
+---@return false | integer
 function IsTimeLessThan(timeA, timeB) end
 
 ---**`NETWORK` ``**  
@@ -370,7 +370,7 @@ function IsTimeLessThan(timeA, timeB) end
 ---Subtracts the first argument from the second, then returns whether the result is negative.
 ---@param timeA integer
 ---@param timeB integer
----@return boolean
+---@return false | integer
 function IsTimeMoreThan(timeA, timeB) end
 
 ---**`NETWORK` ``**  
@@ -429,13 +429,13 @@ function N_0x039b692b3318fab6(p0) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x062842D61D0D53FD)  
 ---Note: this native was added in build 1311.23
----@return boolean
+---@return false | integer
 function N_0x062842d61d0d53fd() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0B6B4507AC5EA8B8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x0b6b4507ac5ea8b8() end
 
 ---**`NETWORK` ``**  
@@ -459,7 +459,7 @@ function N_0x0d183d8490ee4366(p0, p1) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0E54D4DA6018FF8E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x0e54d4da6018ff8e() end
 
 ---**`NETWORK` ``**  
@@ -495,13 +495,13 @@ function N_0x160f0ce6d76a39c9() end
 ---[Native Documentation](https://rdr3natives.com/?_0x16EFB123C4451032)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean, any
+---@return false | integer, any
 function N_0x16efb123c4451032(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x18B94666CF610AEB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x18b94666cf610aeb() end
 
 ---**`NETWORK` ``**  
@@ -528,7 +528,7 @@ function N_0x1e4e097d71d449fb(p0) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x232E1EB23CDB313C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x232e1eb23cdb313c() end
 
 ---**`NETWORK` ``**  
@@ -536,7 +536,7 @@ function N_0x232e1eb23cdb313c() end
 ---_NETWORK_GET_A* - _NETWORK_GET_D*
 ---@param player integer
 ---@param ped integer
----@return boolean, any
+---@return false | integer, any
 function N_0x236321f1178a5446(player, ped) end
 
 ---**`NETWORK` ``**  
@@ -552,7 +552,7 @@ function N_0x2686bd9566b65eda(x, y, z) end
 ---_GET_LAUNCH_PARAM_(RESPOT?)*
 ---Name is probably invalid since this native only reads data from parsed entity.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function N_0x26a867c0b7a456d1(entity) end
 
 ---**`NETWORK` ``**  
@@ -566,7 +566,7 @@ function N_0x271f95e55c663b8b(p0, p1) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x273E04A3A7AD1F2D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x273e04a3a7ad1f2d() end
 
 ---**`NETWORK` ``**  
@@ -596,7 +596,7 @@ function N_0x3034c77c79a58880(p0) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x316FD416C432C761)  
 ---Note: this native was added in build 1311.23
----@return boolean
+---@return false | integer
 function N_0x316fd416c432c761() end
 
 ---**`NETWORK` ``**  
@@ -615,7 +615,7 @@ function N_0x34bc1e79546ba543(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3AA0CDC63696166D)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0x3aa0cdc63696166d(p0) end
 
 ---**`NETWORK` ``**  
@@ -629,7 +629,7 @@ function N_0x3cbd6565d9c3b133(p0, p1, p2) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3E4A16BC669E71B3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x3e4a16bc669e71b3() end
 
 ---**`NETWORK` ``**  
@@ -793,7 +793,7 @@ function N_0x5f0e99071582deca(p0, index, p2) end
 ---@param p1 integer
 ---@param p2 integer
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function N_0x5f328fc909f0e0ff(p0, p1, p2, p3) end
 
 ---**`NETWORK` ``**  
@@ -820,7 +820,7 @@ function N_0x64a36ba85ce01a81(p0, p1, p2, p3) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x67CCDF74C4DF7169)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x67ccdf74c4df7169() end
 
 ---**`NETWORK` ``**  
@@ -878,7 +878,7 @@ function N_0x744bfbb0ca908161(p0) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param player integer
----@return boolean, any
+---@return false | integer, any
 function N_0x75fc34a2ba345bd1(entity, player) end
 
 ---**`NETWORK` ``**  
@@ -960,7 +960,7 @@ function N_0x814729078aed6d30() end
 ---This native does not have an official description.
 ---@param player1 integer
 ---@param player2 integer
----@return boolean
+---@return false | integer
 function N_0x862c5040f4888741(player1, player2) end
 
 ---**`NETWORK` ``**  
@@ -971,7 +971,7 @@ function N_0x862c5040f4888741(player1, player2) end
 ---@param z number
 ---@param p5 number
 ---@param p6 any
----@return boolean, any, any
+---@return false | integer, any, any
 function N_0x880a7202301e282b(x, y, z, p5, p6) end
 
 ---**`NETWORK` ``**  
@@ -1018,7 +1018,7 @@ function N_0x97bce4c4b3191228() end
 ---[Native Documentation](https://rdr3natives.com/?_0x981146E5C9CE9250)  
 ---This native does not have an official description.
 ---@param inviteIndex integer
----@return boolean
+---@return false | integer
 function N_0x981146e5c9ce9250(inviteIndex) end
 
 ---**`NETWORK` ``**  
@@ -1037,20 +1037,20 @@ function N_0x9b39b0555cc692b5() end
 ---[Native Documentation](https://rdr3natives.com/?_0x9E5A47744C0F0376)  
 ---Note: this native was added in build 1311.23
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0x9e5a47744c0f0376(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA2837A5E21FB5A58)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xa2837a5e21fb5a58(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA47D48D06AA5A188)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xa47d48d06aa5a188() end
 
 ---**`NETWORK` ``**  
@@ -1090,7 +1090,7 @@ function N_0xacc44768af229042() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAFA14F98327791CE)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function N_0xafa14f98327791ce() end
 
 ---**`NETWORK` ``**  
@@ -1140,7 +1140,7 @@ function N_0xbf8276e51761f9da() end
 ---[Native Documentation](https://rdr3natives.com/?_0xC028B3F52C707C49)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xc028b3f52c707c49(p0) end
 
 ---**`NETWORK` ``**  
@@ -1186,7 +1186,7 @@ function N_0xcc4e72c339461ed1() end
 ---[Native Documentation](https://rdr3natives.com/?_0xCD53E6CBF609C012)  
 ---This native does not have an official description.
 ---@param ugcRequestId integer
----@return boolean
+---@return false | integer
 function N_0xcd53e6cbf609c012(ugcRequestId) end
 
 ---**`NETWORK` ``**  
@@ -1199,7 +1199,7 @@ function N_0xcf23ab5bd47b384d(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD1FFB246F4E088AC)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0xd1ffb246f4e088ac(p0) end
 
 ---**`NETWORK` ``**  
@@ -1250,27 +1250,27 @@ function N_0xd78a26024bb13e08(player) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD7BAD4062074B9C1)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xd7bad4062074b9c1(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD7D0DF27CB1765B5)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0xd7d0df27cb1765b5(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDA1BFED8582F61F0)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xda1bfed8582f61f0() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDBDF80673BBA3D65)  
 ---Note: this native was added in build 1491.50
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0xdbdf80673bba3d65(p0) end
 
 ---**`NETWORK` ``**  
@@ -1284,7 +1284,7 @@ function N_0xdc6ad5c046f33ab4(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0xDCA4A74135E1DEA5)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xdca4a74135e1dea5(p0) end
 
 ---**`NETWORK` ``**  
@@ -1299,7 +1299,7 @@ function N_0xe10f2d7715ababec(p0) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function N_0xe39600e50d608693(p0, p1) end
 
 ---**`NETWORK` ``**  
@@ -1349,7 +1349,7 @@ function N_0xec089f84a9c16c62() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF23A6D6C11D8EC15)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function N_0xf23a6d6c11d8ec15() end
 
 ---**`NETWORK` ``**  
@@ -1455,7 +1455,7 @@ function NetToVeh(netHandle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB2CEA5105AAC8DDE)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function NetworkAcceptRsInvite(p0) end
 
 ---**`NETWORK` ``**  
@@ -1463,7 +1463,7 @@ function NetworkAcceptRsInvite(p0) end
 ---This native does not have an official description.
 ---@param tunableContext integer | string
 ---@param tunableName integer | string
----@return boolean
+---@return false | integer
 function NetworkAccessTunableBool(tunableContext, tunableName) end
 
 ---**`NETWORK` ``**  
@@ -1471,13 +1471,13 @@ function NetworkAccessTunableBool(tunableContext, tunableName) end
 ---This native does not have an official description.
 ---@param tunableContext integer | string
 ---@param tunableName integer | string
----@return boolean, integer
+---@return false | integer, integer
 function NetworkAccessTunableInt(tunableContext, tunableName) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3B82ACC3F4B6240C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkActionPlatformInvite() end
 
 ---**`NETWORK` ``**  
@@ -1495,7 +1495,7 @@ function NetworkActivitySetCurrent(netPlaylistActivity) end
 ---[Native Documentation](https://rdr3natives.com/?_0x8E02D73914064223)  
 ---This native does not have an official description.
 ---@param message string
----@return boolean, any
+---@return false | integer, any
 function NetworkAddFriend(message) end
 
 ---**`NETWORK` ``**  
@@ -1537,19 +1537,19 @@ function NetworkAllowRemoteAttachmentModification(entity, toggle) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x57DBA049E110F217)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function NetworkAreHandlesTheSame() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF5C5929E07512F80)  
 ---Returns value of fwuiCachedSetting "general.onlineNotificationsInStoryMode"
----@return boolean
+---@return false | integer
 function NetworkAreOnlineNotificationsShownInStoryMode() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x11820D1AE80DEA39)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function NetworkArePlayersInSamePlatformParty() end
 
 ---**`NETWORK` ``**  
@@ -1557,13 +1557,13 @@ function NetworkArePlayersInSamePlatformParty() end
 ---Old name: _NETWORK_IS_PLAYER_EQUAL_TO_INDEX
 ---@param player integer
 ---@param index integer
----@return boolean
+---@return false | integer
 function NetworkArePlayersInSameTutorialSession(player, index) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE404BFF0ABA23CDC)  
 ---This native does not have an official description.
----@return boolean, integer
+---@return false | integer, integer
 function NetworkAutoSessionCanSplitSession() end
 
 ---**`NETWORK` ``**  
@@ -1574,31 +1574,31 @@ function NetworkAutoSessionFinishInstance() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAADED99A6B268A27)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionIsAllowedToMerge() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE258570E0C116A66)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionIsAutoWarpDisabled() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x277865A734918AE6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionIsInstancedSession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0E2C3AEE6CE603B7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionIsObjectCreationPaused() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA021095C983F20D8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionIsProcessingSessionSplit() end
 
 ---**`NETWORK` ``**  
@@ -1628,76 +1628,76 @@ function NetworkAutoSessionSetAutoWarpEnabled(toggle) end
 ---@param maxInstancePlayers integer
 ---@param sessionFlags integer
 ---@param bucketId integer
----@return boolean
+---@return false | integer
 function NetworkAutoSessionSplitSession(playersToTake, maxInstancePlayers, sessionFlags, bucketId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6D87BA8EF15226CD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkAutoSessionSplitSessionSuccessful() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFBE782B3165AC8EC)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function NetworkAwardHasReachedMaxclaim(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAF50DA1A3F8B1BA4)  
 ---This native does not have an official description.
----@return boolean, integer
+---@return false | integer, integer
 function NetworkCanAccessMultiplayer() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x99ABE9BF9DADA162)  
 ---On PC this returns true if gamerHandle is a valid handle.
----@return boolean, any
+---@return false | integer, any
 function NetworkCanAddFriend() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF23D6475640D29EB)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkCanReceiveInviteFromHandle() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1AF5E28E64A76A9F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkCanRefreshFriendPage() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4EEBC3694E49C572)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkCanSessionEnd() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x246545C37C27A717)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkCanViewGamerUserContent() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2A8112A974DE1EF6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkCheckAccessAndAlertIfFail() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x83F28CE49FBBFFBA)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function NetworkCheckCommunicationPrivileges(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x595F028698072DD9)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function NetworkCheckUserContentPrivileges(p0) end
 
 ---**`NETWORK` ``**  
@@ -1763,19 +1763,19 @@ function NetworkDebugRequestEntityPosition() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF9B83B77929D8863)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkDidFindGamersSucceed() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5AE17C6B0134B7F1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkDidGetGamerStatusSucceed() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x12AEB56B489415C5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkDidRecentGamerNamesRequestSucceed() end
 
 ---**`NETWORK` ``**  
@@ -1806,7 +1806,7 @@ function NetworkDisplaynamesFromHandlesStart(p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x38CE16C96BD11344)  
 ---This native does not have an official description.
 ---@param netID integer
----@return boolean
+---@return false | integer
 function NetworkDoesNetworkIdExist(netID) end
 
 ---**`NETWORK` ``**  
@@ -1814,7 +1814,7 @@ function NetworkDoesNetworkIdExist(netID) end
 ---This native does not have an official description.
 ---@param tunableContext integer | string
 ---@param tunableName integer | string
----@return boolean
+---@return false | integer
 function NetworkDoesTunableExist(tunableContext, tunableName) end
 
 ---**`NETWORK` ``**  
@@ -1832,7 +1832,7 @@ function NetworkEndTutorialSession() end
 ---This native does not have an official description.
 ---@param player integer
 ---@param entity integer
----@return boolean, integer
+---@return false | integer, integer
 function NetworkGetAssistedDamageOfEntity(player, entity) end
 
 ---**`NETWORK` ``**  
@@ -1861,7 +1861,7 @@ function NetworkGetAveragePing(player) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA3EEC0A5AFF3FC5B)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkGetCurrentFriendPageData() end
 
 ---**`NETWORK` ``**  
@@ -1881,7 +1881,7 @@ function NetworkGetDestroyerOfNetworkId(netId) end
 ---	// use displayName
 ---}
 ---@param displayName string
----@return boolean, any
+---@return false | integer, any
 function NetworkGetDisplayNameFromHandle(displayName) end
 
 ---**`NETWORK` ``**  
@@ -1904,7 +1904,7 @@ function NetworkGetEntityFromNetworkId(netId) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC7827959479DCC78)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function NetworkGetEntityIsNetworked(entity) end
 
 ---**`NETWORK` ``**  
@@ -1924,7 +1924,7 @@ function NetworkGetGameMode() end
 ---[Native Documentation](https://rdr3natives.com/?_0xFBDFE1C1356E12E8)  
 ---This native does not have an official description.
 ---@param count integer
----@return boolean, any
+---@return false | integer, any
 function NetworkGetGamerSessionFromHandle(count) end
 
 ---**`NETWORK` ``**  
@@ -1949,7 +1949,7 @@ function NetworkGetGamertagFromHandle() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x11A7ADCD629E170F)  
 ---This native does not have an official description.
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function NetworkGetGlobalClock() end
 
 ---**`NETWORK` ``**  
@@ -2170,7 +2170,7 @@ function NetworkGetRank() end
 ---@param p0 integer
 ---@param p1 integer
 ---@param dataSize integer
----@return boolean, any
+---@return false | integer, any
 function NetworkGetRecentGamerNames(p0, p1, dataSize) end
 
 ---**`NETWORK` ``**  
@@ -2213,7 +2213,7 @@ function NetworkGetSizeOfPlayerBroadcastDataStorage() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2910669969E9535E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkGetThisScriptIsNetworkScript() end
 
 ---**`NETWORK` ``**  
@@ -2270,55 +2270,55 @@ function NetworkHandleFromPlayer(player) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDD73C9838CE7181D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHasCompletedMpIntroFlowOnCurrentSlot() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x26A5C12FACFF8724)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function NetworkHasControlOfAnimScene(animScene) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x01BF60A500E28887)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function NetworkHasControlOfEntity(entity) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4D36070FE0215186)  
 ---This native does not have an official description.
 ---@param netId integer
----@return boolean
+---@return false | integer
 function NetworkHasControlOfNetworkId(netId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5BC9495F0B3B6FA6)  
 ---This native does not have an official description.
 ---@param pickup integer
----@return boolean
+---@return false | integer
 function NetworkHasControlOfPickup(pickup) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x51EABCF2786515AB)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function NetworkHasControlOfPickupPlacement(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x25189F9908E9CD65)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHasCurrentGetGamerStatusStarted() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB07D3185E11657A5)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function NetworkHasEntityBeenRegisteredWithThisThread(entity) end
 
 ---**`NETWORK` ``**  
@@ -2331,212 +2331,212 @@ function NetworkHashFromPlayerHandle(player) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD0498AD30E16B6BD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHasPendingInviteFailure() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5D10B3795F3FC886)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHasReceivedHostBroadcastData() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA699957E60D80214)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function NetworkHasRosPrivilege(index) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x67A5589628E0CFF6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHasSocialClubAccount() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x85443FF4C328F53B)  
 ---Returns whether the signed-in user has valid Rockstar Online Services (ROS) credentials.
----@return boolean
+---@return false | integer
 function NetworkHasValidRosCredentials() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x25CB5A9F37BFD063)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHaveOnlinePrivileges() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8020A73847E0CA7D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkHaveRosBannedPriv() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8E7CE19219669AEB)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsAimCamActive(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD7C95D322FF57522)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsClockTimeOverridden() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9A4CF4F48AD77302)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsCloudAvailable() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x16D3D49902F697BB)  
 ---Old name: _NETWORK_IS_CONNECTION_ENDPOINT_RELAY_SERVER
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsConnectedViaRelay(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x78A9535AF83715C6)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkIsCustomUpsellEnabled() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9C725D149622BFDE)  
 ---This native does not have an official description.
 ---@param featureId integer
----@return boolean
+---@return false | integer
 function NetworkIsFeatureSupported(featureId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDDDF64C91BFCF0AA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsFindingGamers() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1A24A179F9B31654)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsFriend() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x665161D250850A9F)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsFriendHandleInSameTitle() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE348D1404BD80146)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsFriendHandleOnline() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x10FAB35428CCC9D7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsGameInProgress() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0F10B05DDF8D16E9)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsGamerInMySession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6F79B93B0A8E4133)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsHandleValid() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8DB296B814EDDA07)  
 ---If you are host, returns true else returns false.
----@return boolean
+---@return false | integer
 function NetworkIsHost() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x83CD99A1E6061AB5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsHostOfThisScript() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6CC27C9FA2040220)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsInMpCutscene() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2FC5650B0271CB57)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkIsInPlatformParty() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFD8B834A8BA05048)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkIsInPlatformPartyChat() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCA97246103B63917)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsInSession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC5196C42DE19F646)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkIsInSessionLobby() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x048746E388762E11)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsInSpectatorMode() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xADA24309FE08DACF)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsInTutorialSession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6FF8FF40B6357D45)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function NetworkIsParticipantActive(p0) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0BE73DA6984A6E33)  
 ---Hardcoded to return false.
----@return boolean, any
+---@return false | integer, any
 function NetworkIsPendingFriend() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFC4165C9165C166F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsPlatformInvitePending() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB8DFD30D6973E135)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerActive(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3CA58F6CB7CBD784)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerAParticipant(player) end
 
 ---**`NETWORK` ``**  
@@ -2544,66 +2544,66 @@ function NetworkIsPlayerAParticipant(player) end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param p2 any
----@return boolean, any
+---@return false | integer, any
 function NetworkIsPlayerAParticipantOnScript(p0, p2) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x919B3C98ED8292F9)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerConcealed(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x93DC1BE4E1ABE9D1)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerConnected(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x255A5EF65EDA9167)  
 ---Returns true if the passed value is less than 32.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerIndexValid(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x63F9EE203C3619F2)  
 ---Note: scripts seem to indicate that this was renamed to NETWORK_IS_PLAYER_IN_MP_FAST_INSTANCE
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerInMpCutscene(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5B709519997ECF0F)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsPlayerInSpectatorMode(player) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA21E3BAD0A42D199)  
 ---_NETWORK_IS_T* - _NETWORK_RE*
----@return boolean
+---@return false | integer
 function NetworkIsPreviousUploadPending() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8FF6059DA26E688A)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkIsPromotionEnabled() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4664D213A0CCAF40)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsRecentGamerNamesRequestInProgress() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1BB50CD340A996E6)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsResettingPopulation() end
 
 ---**`NETWORK` ``**  
@@ -2613,7 +2613,7 @@ function NetworkIsResettingPopulation() end
 ---@param p1 integer
 ---@param p2 boolean
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function NetworkIsScriptActive(scriptName, p1, p2, p3) end
 
 ---**`NETWORK` ``**  
@@ -2623,32 +2623,32 @@ function NetworkIsScriptActive(scriptName, p1, p2, p3) end
 ---@param p1 integer
 ---@param p2 boolean
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function NetworkIsScriptActiveByHash(scriptHash, p1, p2, p3) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD83C2B94E7508980)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsSessionActive() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9DE624D2FC4B603F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsSessionStarted() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1077788E268557C2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsSignedOnline() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x31DAD2CD6D49546E)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean
+---@return false | integer
 function NetworkIsThreadActive(threadId) end
 
 ---**`NETWORK` ``**  
@@ -2656,19 +2656,19 @@ function NetworkIsThreadActive(threadId) end
 ---This native does not have an official description.
 ---@param player integer
 ---@param trackedPlayer integer
----@return boolean
+---@return false | integer
 function NetworkIsTrackedPlayerVisible(player, trackedPlayer) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0467C11ED88B7D28)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsTunableCloudRequestPending() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x35F0B98A8387274D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkIsTutorialSessionChangePending() end
 
 ---**`NETWORK` ``**  
@@ -2678,7 +2678,7 @@ function NetworkIsTutorialSessionChangePending() end
 ---@param playerSlot integer
 ---@param p2 integer
 ---@param personaPhotoLocalCacheType integer
----@return boolean
+---@return false | integer
 function NetworkPersonaPhotoWriteLocal(texture, playerSlot, p2, personaPhotoLocalCacheType) end
 
 ---**`NETWORK` ``**  
@@ -2687,7 +2687,7 @@ function NetworkPersonaPhotoWriteLocal(texture, playerSlot, p2, personaPhotoLoca
 ---@param texture string
 ---@param personaPhotoType integer
 ---@param formatIndex integer
----@return boolean
+---@return false | integer
 function NetworkPersonaPhotoWriteScProfile(texture, personaPhotoType, formatIndex) end
 
 ---**`NETWORK` ``**  
@@ -2698,7 +2698,7 @@ function NetworkPreventScriptHostMigration() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1F51F367B710A832)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkRefreshCurrentFriendPage() end
 
 ---**`NETWORK` ``**  
@@ -2726,7 +2726,7 @@ function NetworkRegisterPlayerBroadcastVariables(p0, p1, p2) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x55F618F68AB854D3)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkRemoveFriend() end
 
 ---**`NETWORK` ``**  
@@ -2738,28 +2738,28 @@ function NetworkRequestCloudTunables() end
 ---[Native Documentation](https://rdr3natives.com/?_0xAAA92B631B13F614)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function NetworkRequestControlOfAnimScene(animScene) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB69317BF5E782347)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function NetworkRequestControlOfEntity(entity) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA670B3662FAFFBD0)  
 ---This native does not have an official description.
 ---@param netId integer
----@return boolean
+---@return false | integer
 function NetworkRequestControlOfNetworkId(netId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x56ED2C48558DAB78)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function NetworkRequestControlOfPickupPlacement(p0) end
 
 ---**`NETWORK` ``**  
@@ -2774,7 +2774,7 @@ function NetworkRequestJoin(p0) end
 ---This native does not have an official description.
 ---@param p0 integer
 ---@param playerCount integer
----@return boolean
+---@return false | integer
 function NetworkRequestRecentGamerNames(p0, playerCount) end
 
 ---**`NETWORK` ``**  
@@ -2796,7 +2796,7 @@ function NetworkRequestRecentGamerNames(p0, playerCount) end
 ---};
 ---@param flags integer
 ---@param seamlessType integer
----@return boolean, any
+---@return false | integer, any
 function NetworkRequestSessionSeamless(flags, seamlessType) end
 
 ---**`NETWORK` ``**  
@@ -2804,7 +2804,7 @@ function NetworkRequestSessionSeamless(flags, seamlessType) end
 ---This native does not have an official description.
 ---@param p0 boolean
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function NetworkResetPopulation(p0, p1) end
 
 ---**`NETWORK` ``**  
@@ -2839,7 +2839,7 @@ function NetworkSeedRandomNumberGenerator(seed) end
 ---@param dataSize integer
 ---@param p4 integer
 ---@param flags integer
----@return boolean, any, any
+---@return false | integer, any, any
 function NetworkSendSessionInvite(contentId, dataSize, p4, flags) end
 
 ---**`NETWORK` ``**  
@@ -2861,19 +2861,19 @@ function NetworkSendSessionInvite(contentId, dataSize, p4, flags) end
 ---	SF_MATCHMAKING_BACKFILL_IS_BLOCKED = (1 << 11)
 ---};
 ---@param flags integer
----@return boolean
+---@return false | integer
 function NetworkSessionAddSessionFlags(flags) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4DEC5000F7B508F0)  
 ---Note: this native was added in build 1311.23
----@return boolean, any, any
+---@return false | integer, any, any
 function NetworkSessionAreSessionIdsEqual() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE72E5C1289BD1F40)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionCancelRequest() end
 
 ---**`NETWORK` ``**  
@@ -2912,62 +2912,62 @@ function NetworkSessionGetSessionType() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBAFFDE5F953720D9)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkSessionIsAnyRequestInProgress() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0F44A5C78D114922)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionIsNsrrSuccess() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCEF70AA5B3F89BA1)  
 ---Checks for session flag 'SF_PRIVATE'
----@return boolean
+---@return false | integer
 function NetworkSessionIsPrivate() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8FB7C254CFCBF78E)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionIsRequestInProgress() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9E762A595CF88E4A)  
 ---This native does not have an official description.
 ---@param queueGroup integer
----@return boolean
+---@return false | integer
 function NetworkSessionIsRequestInProgressByQueueGroup(queueGroup) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCCF878D50F8AB10D)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionIsRequestPendingTransition() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2F54B146D3EDCE4D)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionIsSessionRequestIdValid() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF2CBC969C4F090C7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkSessionIsTransitioning() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x17C21B7319A05047)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkSessionLeaveSession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xECE6A0C1B59CD8BE)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionLeftQueueOrRequestedSession() end
 
 ---**`NETWORK` ``**  
@@ -2984,14 +2984,14 @@ function NetworkSessionPlaylistGoToNextContent() end
 ---[Native Documentation](https://rdr3natives.com/?_0x3215BBE34D3418C5)  
 ---This native does not have an official description.
 ---@param flags integer
----@return boolean
+---@return false | integer
 function NetworkSessionRemovePlayerFlags(flags) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x78335E12DB0BF961)  
 ---See _NETWORK_SESSION_ADD_SESSION_FLAGS
 ---@param flags integer
----@return boolean
+---@return false | integer
 function NetworkSessionRemoveSessionFlags(flags) end
 
 ---**`NETWORK` ``**  
@@ -3010,7 +3010,7 @@ function NetworkSessionRemoveSessionFlags(flags) end
 ---@param matchType integer
 ---@param userHash integer
 ---@param p3 integer
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionRequestSessionCompetitive(flags, matchType, userHash, p3) end
 
 ---**`NETWORK` ``**  
@@ -3019,7 +3019,7 @@ function NetworkSessionRequestSessionCompetitive(flags, matchType, userHash, p3)
 ---@param flags integer
 ---@param userHash integer
 ---@param p2 integer
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionRequestSessionNominated(flags, userHash, p2) end
 
 ---**`NETWORK` ``**  
@@ -3033,7 +3033,7 @@ function NetworkSessionRequestSessionNominated(flags, userHash, p2) end
 ---@param flags integer
 ---@param category integer
 ---@param userHash integer
----@return boolean, any, any
+---@return false | integer, any, any
 function NetworkSessionRequestSessionOnCall(flags, category, userHash) end
 
 ---**`NETWORK` ``**  
@@ -3043,7 +3043,7 @@ function NetworkSessionRequestSessionOnCall(flags, category, userHash) end
 ---@param flags integer
 ---@param numPlayers integer
 ---@param userHash integer
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionRequestSessionPrivate(flags, numPlayers, userHash) end
 
 ---**`NETWORK` ``**  
@@ -3055,14 +3055,14 @@ function NetworkSessionRequestSessionPrivate(flags, numPlayers, userHash) end
 ---@param flags integer
 ---@param seamlessType integer
 ---@param userHash integer
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionRequestSessionSeamless(flags, seamlessType, userHash) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0AE241A4A9ADEEEC)  
 ---This native does not have an official description.
 ---@param flags integer
----@return boolean
+---@return false | integer
 function NetworkSessionSetPlayerFlags(flags) end
 
 ---**`NETWORK` `client`**  
@@ -3073,14 +3073,14 @@ function NetworkSessionShutdown() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF20B18A330E6DB5C)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function NetworkSessionTransitionToSession() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2C5BD9A43987AA27)  
 ---This native does not have an official description.
 ---@param completed boolean
----@return boolean
+---@return false | integer
 function NetworkSetCompletedMpIntroFlowOnCurrentSlot(completed) end
 
 ---**`NETWORK` ``**  
@@ -3165,7 +3165,7 @@ function NetworkSetMissionFinished() end
 ---This native does not have an official description.
 ---@param enabled boolean
 ---@param flagIndex integer
----@return boolean
+---@return false | integer
 function NetworkSetMpMissionFlagOnCurrentSlot(enabled, flagIndex) end
 
 ---**`NETWORK` ``**  
@@ -3206,7 +3206,7 @@ function NetworkSetThisScriptIsNetworkScript(maxNumMissionParticipants, p1, inst
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDA4B1A479C414FB2)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function NetworkShouldShowPromotionDlg() end
 
 ---**`NETWORK` ``**  
@@ -3270,7 +3270,7 @@ function NetworkSpawnConfigRemoveExclusionVolume(volume) end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x89EC2FC89ECB1005)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkSpawnConfigSearchInProgress() end
 
 ---**`NETWORK` ``**  
@@ -3327,7 +3327,7 @@ function NetworkTriggerDamageEventForZeroDamage(entity, p1) end
 ---@param tunableContext integer | string
 ---@param tunableName integer | string
 ---@param defaultValue boolean
----@return boolean
+---@return false | integer
 function NetworkTryAccessTunableBoolHash(tunableContext, tunableName, defaultValue) end
 
 ---**`NETWORK` ``**  
@@ -3390,7 +3390,7 @@ function PedmugshotRequestSend() end
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCD954F330693F5F2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function PedmugshotTake() end
 
 ---**`NETWORK` ``**  
@@ -3653,7 +3653,7 @@ function TextureDownloadRequest(filePath, name, p3) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE2C3CEC3C0903A00)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function TextureDownloadTextureNameIsValid(name) end
 
 ---**`NETWORK` ``**  
@@ -3666,14 +3666,14 @@ function UgcClearQueryResults(ugcRequestId) end
 ---[Native Documentation](https://rdr3natives.com/?_0x162C23CA83ED0A62)  
 ---This native does not have an official description.
 ---@param description integer | string
----@return boolean
+---@return false | integer
 function UgcDidDescriptionRequestSucceed(description) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0B6009A90B8495F1)  
 ---This native does not have an official description.
 ---@param ugcRequestId integer
----@return boolean
+---@return false | integer
 function UgcDidRequestSucceed(ugcRequestId) end
 
 ---**`NETWORK` ``**  
@@ -3688,48 +3688,48 @@ function UgcGetCachedDescription(description, length) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEBFA8D50ADDC54C4)  
 ---This native does not have an official description.
 ---@param description integer | string
----@return boolean
+---@return false | integer
 function UgcHasDescriptionRequestFinished(description) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6506BFA755FB209C)  
 ---Checks if the user has ROS privilege 14.
----@return boolean
+---@return false | integer
 function UgcHasPrivilege() end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA9EB4D606076615D)  
 ---This native does not have an official description.
 ---@param ugcRequestId integer
----@return boolean
+---@return false | integer
 function UgcHasRequestFinished(ugcRequestId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE42D1042F09865FE)  
 ---This native does not have an official description.
 ---@param contentId string
----@return boolean
+---@return false | integer
 function UgcIsBookMarked(contentId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2D5DC831176D0114)  
 ---This native does not have an official description.
 ---@param description integer | string
----@return boolean
+---@return false | integer
 function UgcIsDescriptionRequestInProgress(description) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF53E48461B71EECB)  
 ---This native does not have an official description.
 ---@param languageId integer
----@return boolean
+---@return false | integer
 function UgcIsLanguageSupported(languageId) end
 
 ---**`NETWORK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF4AC4FA844FD559A)  
 ---This native does not have an official description.
 ---@param ugcRequestId integer
----@return boolean
+---@return false | integer
 function UgcIsRequestPending(ugcRequestId) end
 
 ---**`NETWORK` ``**  
@@ -3770,7 +3770,7 @@ function UgcQueryByContentType(p0, maxGet, contentTypeName, p3, p4, p5) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param index integer
----@return boolean
+---@return false | integer
 function UgcQueryGetBookMarked(p0, index) end
 
 ---**`NETWORK` ``**  
@@ -3778,7 +3778,7 @@ function UgcQueryGetBookMarked(p0, index) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param index integer
----@return boolean
+---@return false | integer
 function UgcQueryGetContentHasPlayerRecord(p0, index) end
 
 ---**`NETWORK` ``**  
@@ -3874,7 +3874,7 @@ function UgcQueryGetPosixUpdatedDate(p0, p1) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function UgcQueryGetPublished(p0, p1) end
 
 ---**`NETWORK` ``**  
@@ -3907,7 +3907,7 @@ function UgcQueryGetVersion(p0, index, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xF8F0705E77A0E705)  
 ---This native does not have an official description.
 ---@param ugcRequestId integer
----@return boolean
+---@return false | integer
 function UgcQueryWasForceCancelled(ugcRequestId) end
 
 ---**`NETWORK` ``**  
@@ -3919,7 +3919,7 @@ function UgcReleaseAllCachedDescriptions() end
 ---[Native Documentation](https://rdr3natives.com/?_0x5A34CD9C3C5BEC44)  
 ---This native does not have an official description.
 ---@param description integer | string
----@return boolean
+---@return false | integer
 function UgcReleaseCachedDescription(description) end
 
 ---**`NETWORK` ``**  

@@ -163,7 +163,7 @@ function AnimpostfxGetStackhash(effectName) end
 ---@param effectName string
 ---@param eventType integer
 ---@param peekOnly boolean
----@return boolean, boolean
+---@return false | integer, boolean
 function AnimpostfxHasEventTriggered(effectName, eventType, peekOnly) end
 
 ---**`GRAPHICS` ``**  
@@ -172,42 +172,42 @@ function AnimpostfxHasEventTriggered(effectName, eventType, peekOnly) end
 ---@param effectNameHash integer | string
 ---@param eventType integer
 ---@param peekOnly boolean
----@return boolean, boolean
+---@return false | integer, boolean
 function AnimpostfxHasEventTriggeredByStackhash(effectNameHash, eventType, peekOnly) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBF2DD155B2ADCD0A)  
 ---This native does not have an official description.
 ---@param effectName string
----@return boolean
+---@return false | integer
 function AnimpostfxHasLoaded(effectName) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x59EA80079B86D8C7)  
 ---This native does not have an official description.
 ---@param effectNameHash integer | string
----@return boolean
+---@return false | integer
 function AnimpostfxIsPreloadingByStackhash(effectNameHash) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4A123E85D7C4CA0B)  
 ---This native does not have an official description.
 ---@param effectName string
----@return boolean
+---@return false | integer
 function AnimpostfxIsRunning(effectName) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEEF83A759AE06A27)  
 ---This native does not have an official description.
 ---@param effectNameHash integer | string
----@return boolean
+---@return false | integer
 function AnimpostfxIsStackhashPlaying(effectNameHash) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2D4F9C852CE8A253)  
 ---This native does not have an official description.
 ---@param effectName string
----@return boolean
+---@return false | integer
 function AnimpostfxIsTagPlaying(effectName) end
 
 ---**`GRAPHICS` ``**  
@@ -308,13 +308,13 @@ function AttachTvAudioToEntity(entity) end
 ---[Native Documentation](https://rdr3natives.com/?_0x494A9874F17A7D50)  
 ---Called together with FREE_MEMORY_FOR_LOW_QUALITY_PHOTO
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function BeginCreateLowQualityCopyOfPhoto(p0) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA15BFFC0A01B34E1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BeginTakeHighQualityPhoto() end
 
 ---**`GRAPHICS` ``**  
@@ -424,7 +424,7 @@ function CreateCheckpointWithNamehash(typeHash, posX1, posY1, posZ1, posX2, posY
 ---[Native Documentation](https://rdr3natives.com/?_0x3D084D5568FB4028)  
 ---This native does not have an official description.
 ---@param slots integer
----@return boolean
+---@return false | integer
 function CreateSwatchTextureDict(slots) end
 
 ---**`GRAPHICS` ``**  
@@ -477,14 +477,14 @@ function DisableStaticVegModifier(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x4C11CCACB7C02B6E)  
 ---This native does not have an official description.
 ---@param checkpoint integer
----@return boolean
+---@return false | integer
 function DoesCheckpointHaveFx(checkpoint) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9DD5AFF561E88F2A)  
 ---This native does not have an official description.
 ---@param ptfxHandle integer
----@return boolean
+---@return false | integer
 function DoesParticleFxLoopedExist(ptfxHandle) end
 
 ---**`GRAPHICS` ``**  
@@ -687,7 +687,7 @@ function GetCurrentNumberOfLocalPhotos() end
 ---[Native Documentation](https://rdr3natives.com/?_0xE8A8378BF651079C)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean, number, number, number, number
+---@return false | integer, number, number, number, number
 function GetEntityMaskLayers(entity) end
 
 ---**`GRAPHICS` ``**  
@@ -727,7 +727,7 @@ function GetProxyInteriorIndex(interiorId) end
 ---@param worldX number
 ---@param worldY number
 ---@param worldZ number
----@return boolean, number, number
+---@return false | integer, number, number
 function GetScreenCoordFromWorldCoord(worldX, worldY, worldZ) end
 
 ---**`GRAPHICS` ``**  
@@ -787,7 +787,7 @@ function GetTimecycleTransitionModifierIndex() end
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x86ED21BDB2791CE8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetTogglePausedRenderphasesStatus() end
 
 ---**`GRAPHICS` ``**  
@@ -800,27 +800,27 @@ function GetTvChannel() end
 ---[Native Documentation](https://rdr3natives.com/?_0x3E4B4E5CF5D3EEB5)  
 ---This native does not have an official description.
 ---@param decal integer
----@return boolean
+---@return false | integer
 function IsDecalAlive(decal) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x86076AE35CBBE55F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPhotoFrame() end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x113857D66A9CABE6)  
 ---This native does not have an official description.
 ---@param proxyInteriorIndex integer
----@return boolean
+---@return false | integer
 function IsProxyInteriorIndexArtificialLightsEnabled(proxyInteriorIndex) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDE9BAD3292AA6D5E)  
 ---This native does not have an official description.
 ---@param p0 integer | string
----@return boolean
+---@return false | integer
 function IsStaticVegModifierEnabled(p0) end
 
 ---**`GRAPHICS` ``**  
@@ -828,28 +828,28 @@ function IsStaticVegModifierEnabled(p0) end
 ---This native does not have an official description.
 ---@param txdHash integer | string
 ---@param dict integer | string
----@return boolean
+---@return false | integer
 function IsTextureInDict(txdHash, dict) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF2FDDCC8C6BAE1B3)  
 ---This native does not have an official description.
 ---@param point integer
----@return boolean
+---@return false | integer
 function IsTrackedPointValid(point) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCBB056BA159FB48D)  
 ---This native does not have an official description.
 ---@param point integer
----@return boolean
+---@return false | integer
 function IsTrackedPointVisible(point) end
 
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4D562223E0EB65F3)  
 ---Old name: _IS_TV_PLAYLIST_ITEM_PLAYING
 ---@param videoCliphash integer | string
----@return boolean
+---@return false | integer
 function IsTvshowCurrentlyPlaying(videoCliphash) end
 
 ---**`GRAPHICS` ``**  
@@ -858,7 +858,7 @@ function IsTvshowCurrentlyPlaying(videoCliphash) end
 ---@param p1 any
 ---@param p2 any
 ---@param p3 any
----@return boolean, any
+---@return false | integer, any
 function LoadMissionCreatorPhoto(p1, p2, p3) end
 
 ---**`GRAPHICS` ``**  
@@ -940,7 +940,7 @@ function N_0x38d9d50f2085e9b3(effectNameHash) end
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3DA7A10583A4BEC0)  
 ---ANIMPOSTFX_*
----@return boolean
+---@return false | integer
 function N_0x3da7a10583a4bec0() end
 
 ---**`GRAPHICS` ``**  
@@ -953,7 +953,7 @@ function N_0x3da7a10583a4bec0() end
 ---@param p4 number
 ---@param p5 number
 ---@param heading number
----@return boolean
+---@return false | integer
 function N_0x402e1a61d2587fcd(p0, x, y, z, p4, p5, heading) end
 
 ---**`GRAPHICS` ``**  
@@ -1154,7 +1154,7 @@ function N_0xb032c085d9a03907() end
 ---[Native Documentation](https://rdr3natives.com/?_0xB958D97A0DFAA0C2)  
 ---ANIMPOSTFX_*
 ---@param effectName string
----@return boolean
+---@return false | integer
 function N_0xb958d97a0dfaa0c2(effectName) end
 
 ---**`GRAPHICS` ``**  
@@ -1238,7 +1238,7 @@ function N_0xe63d68f455ca0b47(p0, p1, p2, p3, p4, p5, p6) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE75CDDEBF618C8FF)  
 ---ANIMPOSTFX_*
 ---@param effectNameHash integer | string
----@return boolean
+---@return false | integer
 function N_0xe75cddebf618c8ff(effectNameHash) end
 
 ---**`GRAPHICS` ``**  
@@ -1251,7 +1251,7 @@ function N_0xeb48ce48eec41fd4(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEC3D8C228FE553D7)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0xec3d8c228fe553d7(p0) end
 
 ---**`GRAPHICS` ``**  
@@ -1286,7 +1286,7 @@ function N_0xfc9b53c072f418e0() end
 ---[Native Documentation](https://rdr3natives.com/?_0xFD05B1DDE83749FA)  
 ---R* Script spd_agnesdow1: p0 = SPD_AGNES_DOWD_01
 ---@param p0 string
----@return boolean
+---@return false | integer
 function N_0xfd05b1dde83749fa(p0) end
 
 ---**`GRAPHICS` ``**  
@@ -1294,7 +1294,7 @@ function N_0xfd05b1dde83749fa(p0) end
 ---Returns whether the 'killFX' setting is enabled.
 ---
 ---ANIMPOSTFX_*
----@return boolean
+---@return false | integer
 function N_0xff584f097c17fa8f() end
 
 ---**`GRAPHICS` ``**  
@@ -1321,7 +1321,7 @@ function PedshotFinishCleanupData() end
 ---@param texture string
 ---@param ped integer
 ---@param playerSlot integer
----@return boolean
+---@return false | integer
 function PedshotGeneratePersonaPhoto(texture, ped, playerSlot) end
 
 ---**`GRAPHICS` ``**  
@@ -1332,7 +1332,7 @@ function PedshotInitCleanupData() end
 ---**`GRAPHICS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAF6E67D073D2DCE2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function PedshotIsAvailable() end
 
 ---**`GRAPHICS` ``**  
@@ -1445,7 +1445,7 @@ function ResetPausedRenderphases() end
 ---[Native Documentation](https://rdr3natives.com/?_0x57639FD876B68A91)  
 ---This native does not have an official description.
 ---@param unused integer
----@return boolean
+---@return false | integer
 function SaveHighQualityPhoto(unused) end
 
 ---**`GRAPHICS` ``**  
@@ -1930,7 +1930,7 @@ function StartNetworkedParticleFxLoopedOnEntityBone(effectName, entity, xOffset,
 ---@param xAxis boolean
 ---@param yAxis boolean
 ---@param zAxis boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, xRot, yRot, zRot, scale, xAxis, yAxis, zAxis) end
 
 ---**`GRAPHICS` ``**  
@@ -1948,7 +1948,7 @@ function StartNetworkedParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, 
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` ``**  
@@ -2039,7 +2039,7 @@ function StartParticleFxLoopedOnPedBone(effectName, ped, xOffset, yOffset, zOffs
 ---@param xAxis integer
 ---@param yAxis boolean
 ---@param zAxis boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, xRot, yRot, zRot, scale, xAxis, yAxis, zAxis) end
 
 ---**`GRAPHICS` ``**  
@@ -2057,7 +2057,7 @@ function StartParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, xRot, yRo
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` ``**  
@@ -2076,7 +2076,7 @@ function StartParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, 
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedOnPedBone(effectName, ped, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, boneIndex, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` ``**  
@@ -2095,7 +2095,7 @@ function StartParticleFxNonLoopedOnPedBone(effectName, ped, offsetX, offsetY, of
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedOnPedBone_2(effectName, ped, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, boneIndex, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` ``**  

@@ -53,7 +53,7 @@ function N_0x53a94294fddcf98c(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6102830F764B3DE1)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x6102830f764b3de1(player) end
 
 ---**`GANG` ``**  
@@ -118,7 +118,7 @@ function N_0xc81a9e2c8efd28d5(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xDA801F7F6A5278D3)  
 ---_NETWORK_GET_* or _NETWORK_IS_*
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0xda801f7f6a5278d3(player) end
 
 ---**`GANG` ``**  
@@ -157,7 +157,7 @@ function NetworkGetGangLeader(gangId) end
 ---[Native Documentation](https://rdr3natives.com/?_0xCE88A261DCBBA0D9)  
 ---This native does not have an official description.
 ---@param gangId any
----@return boolean, any
+---@return false | integer, any
 function NetworkGetGangLeaderHandle(gangId) end
 
 ---**`GANG` ``**  
@@ -191,28 +191,28 @@ function NetworkGetNumGangMembers(gangId) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0F99F6436528A089)  
 ---This native does not have an official description.
 ---@param gangId any
----@return boolean
+---@return false | integer
 function NetworkIsGangActive(gangId) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD6F6ACF4392187FB)  
 ---This native does not have an official description.
 ---@param gangId any
----@return boolean
+---@return false | integer
 function NetworkIsGangIdValid(gangId) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x93A91A351A07360E)  
 ---This native does not have an official description.
 ---@param gangId any
----@return boolean
+---@return false | integer
 function NetworkIsGangInSession(gangId) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x424B17A7DC5C90BC)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsGangLeader(player) end
 
 ---**`GANG` ``**  
@@ -220,21 +220,21 @@ function NetworkIsGangLeader(player) end
 ---This native does not have an official description.
 ---@param gangId any
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsGangMember(gangId, player) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFCF96CCBD81B24C8)  
 ---This native does not have an official description.
 ---@param gangId any
----@return boolean
+---@return false | integer
 function NetworkIsGangOpen(gangId) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x81FB74C83C2ED69F)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function NetworkIsInMyGang(player) end
 
 ---**`GANG` ``**  
@@ -242,7 +242,7 @@ function NetworkIsInMyGang(player) end
 ---This native does not have an official description.
 ---@param player1 integer
 ---@param player2 integer
----@return boolean
+---@return false | integer
 function NetworkIsInSameGang(player1, player2) end
 
 ---**`GANG` ``**  
@@ -262,21 +262,21 @@ function NetworkLeaveGang(disband) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC0474C8BCF6787AD)  
 ---Returns true if join succeeded, false if failed.
 ---@param gangId any
----@return boolean
+---@return false | integer
 function NetworkRequestGangJoin(gangId) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC5BF29F4035277C2)  
 ---This native does not have an official description.
 ---@param privacyType integer
----@return boolean
+---@return false | integer
 function NetworkSetGangPrivacy(privacyType) end
 
 ---**`GANG` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x833D8268D51B4522)  
 ---This native does not have an official description.
 ---@param size integer
----@return boolean
+---@return false | integer
 function NetworkSetGangSize(size) end
 
 ---**`GANG` ``**  

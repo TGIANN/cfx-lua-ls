@@ -98,14 +98,14 @@ function AddPatrolRouteNode(nodeId, scenarioName, x, y, z, lookPosX, lookPosY, l
 ---[Native Documentation](https://rdr3natives.com/?_0x5E5D96BE25E9DF68)  
 ---Returns true when requested asset is loaded
 ---@param asset integer | string
----@return boolean
+---@return false | integer
 function AreCompositeLootableEntityDefAssetsLoaded(asset) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x60F9A4393A21F741)  
 ---This native does not have an official description.
 ---@param route string
----@return boolean
+---@return false | integer
 function AssistedMovementIsRouteLoaded(route) end
 
 ---**`TASK` ``**  
@@ -128,7 +128,7 @@ function AssistedMovementSetRouteProperties(route, props) end
 ---@param entity integer
 ---@param propName string
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function AssociatePropWithScenario(scenario, entity, propName, p3) end
 
 ---**`TASK` ``**  
@@ -155,7 +155,7 @@ function CancelPedHogtie(ped) end
 ---@param itemHash integer | string
 ---@param interactionAnimHash integer | string
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function CanStartItemInteraction(ped, itemHash, interactionAnimHash, p3) end
 
 ---**`TASK` ``**  
@@ -268,7 +268,7 @@ function CreateScenarioPointHashAttachedToEntity(entity, scenarioHash, x, y, z, 
 ---@param p1 any
 ---@param nodes integer
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function CreateWaypointPath(pathName, p1, nodes, p3) end
 
 ---**`TASK` ``**  
@@ -307,7 +307,7 @@ function DetachCarriablePed(ped) end
 ---This native does not have an official description.
 ---@param scenario integer
 ---@param propName string
----@return boolean
+---@return false | integer
 function DisassociatePropFromScenario(scenario, propName) end
 
 ---**`TASK` ``**  
@@ -320,21 +320,21 @@ function DisassociatePropFromScenario(scenario, propName) end
 ---@param p4 boolean
 ---@param p5 any
 ---@param p6 boolean
----@return boolean
+---@return false | integer
 function DoesScenarioExistInArea(x, y, z, radius, p4, p5, p6) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF9034C136C9E00D3)  
 ---This native does not have an official description.
 ---@param scenarioGroup string
----@return boolean
+---@return false | integer
 function DoesScenarioGroupExist(scenarioGroup) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x76E98B52369A289C)  
 ---This native does not have an official description.
 ---@param scenarioGroup integer | string
----@return boolean
+---@return false | integer
 function DoesScenarioGroupExistHash(scenarioGroup) end
 
 ---**`TASK` ``**  
@@ -346,21 +346,21 @@ function DoesScenarioGroupExistHash(scenarioGroup) end
 ---@param typeHash integer | string
 ---@param radius number
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function DoesScenarioOfTypeExistInAreaHash(x, y, z, typeHash, radius, p5) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x841475AC96E794D1)  
 ---This native does not have an official description.
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function DoesScenarioPointExist(scenario) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEA31F199A73801D3)  
 ---This native does not have an official description.
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function DoesScenarioPointHaveProps(scenario) end
 
 ---**`TASK` ``**  
@@ -370,7 +370,7 @@ function DoesScenarioPointHaveProps(scenario) end
 ---@param p1 any
 ---@param p2 any
 ---@param p3 any
----@return boolean
+---@return false | integer
 function DoesScriptedCoverPointExistAtCoords(p0, p1, p2, p3) end
 
 ---**`TASK` ``**  
@@ -399,7 +399,7 @@ function EndDuel(ped, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6AFD84AEAA3EA538)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function EvaluatePedCarriableStruggleAvailable(ped) end
 
 ---**`TASK` ``**  
@@ -463,7 +463,7 @@ function FindScenarioOfTypeHash(xPos, yPos, zPos, scenarioType, distance, p5, p6
 ---Attempts to finish/advance a ped’s ongoing scenario transition (between scenario clips/anims). Returns true if the ped is in a scenario transition and the given value pushes it forward, otherwise returns false
 ---@param ped integer
 ---@param phaseOrDelta number
----@return boolean
+---@return false | integer
 function FinishScenarioTransition(ped, phaseOrDelta) end
 
 ---**`TASK` ``**  
@@ -524,14 +524,14 @@ function GetHorseInRevivalState() end
 ---[Native Documentation](https://rdr3natives.com/?_0x0CCFE72B43C9CF96)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetIsCarriableEntity(entity) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8785E6E40C7A8819)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetIsPedAimingInTheAir(ped) end
 
 ---**`TASK` ``**  
@@ -539,14 +539,14 @@ function GetIsPedAimingInTheAir(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param taskIndex integer
----@return boolean
+---@return false | integer
 function GetIsTaskActive(ped, taskIndex) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCB4E8BE8A0063C5D)  
 ---This native does not have an official description.
 ---@param waypointRecording string
----@return boolean
+---@return false | integer
 function GetIsWaypointRecordingLoaded(waypointRecording) end
 
 ---**`TASK` ``**  
@@ -615,7 +615,7 @@ function GetPedDesiredMoveBlendRatio(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1948BBE561A2375A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedIsIgnoringDeadBodies(ped) end
 
 ---**`TASK` ``**  
@@ -679,7 +679,7 @@ function GetScenarioContainerNumOpenCompartments(entity) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB219612B5568E9EC)  
 ---Returns m_eContainerState
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetScenarioContainerOpeningState(entity) end
 
 ---**`TASK` `client`**  
@@ -803,7 +803,7 @@ function GetSequenceProgress(ped) end
 ---Fishing Research: https://pastebin.com/NmK5ZLVs
 ---Only used in R* Scripts fishing_core and av_fishing_river
 ---@param ped integer
----@return boolean, any
+---@return false | integer, any
 function GetTaskFishing(ped) end
 
 ---**`TASK` `client`**  
@@ -811,7 +811,7 @@ function GetTaskFishing(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param eventName string
----@return boolean
+---@return false | integer
 function GetTaskMoveNetworkEvent(ped, eventName) end
 
 ---**`TASK` ``**  
@@ -902,14 +902,14 @@ function GetWhistleRangeMinForBondingLevel(bondingLevel) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB8F52A3F84A7CC59)  
 ---list of carriable configs  https://gist.github.com/outsider31000/6272561fb992ccff80efbd130e0e9b9f
 ---@param carriableConfig integer | string
----@return boolean
+---@return false | integer
 function HasCarriableConfigHashLoaded(carriableConfig) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7CB99FADDE73CD1B)  
 ---Returns true if the specified ped (animal) has been flagged as sampled. This is presumed to read a boolean flag set by:`_FORCE_ANIMAL_SAMPLED`
 ---@param animal integer
----@return boolean
+---@return false | integer
 function HasPedAnimalBeenSampled(animal) end
 
 ---**`TASK` ``**  
@@ -921,7 +921,7 @@ function HasPedAnimalBeenSampled(animal) end
 ---TaskCombatPed(ped, targetPed, ...)
 ---TaskWarpPedIntoVehicle(ped, vehicle)
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasPedDirectedTaskActive(entity) end
 
 ---**`TASK` ``**  
@@ -929,14 +929,14 @@ function HasPedDirectedTaskActive(entity) end
 ---old name _IS_HAT_BEING_PICKED_UP_2
 ---Returns whether a carriable hat equip request is currently active Usually becomes true right after `_REQUEST_CARRIABLE_HAT_EQUIP_TO_PED` is called
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsCarriableHatPickupRequestActive(object) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8785E6E40C7A8818)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsDrivebyTaskUnderneathDrivingTask(ped) end
 
 ---**`TASK` ``**  
@@ -944,56 +944,56 @@ function IsDrivebyTaskUnderneathDrivingTask(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsEmoteTaskRunning(ped, p1) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6C50B9DCCCA70023)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsEntityRevivable(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x11CD066F54DA0133)  
 ---new name _IS_CARRIABLE_HAT_PICKUP_AVAILABLE, Checks if a carriable hat object on the ground can currently be picked up
 ---@param hatObject integer
----@return boolean
+---@return false | integer
 function IsHatBeingPickedUp(hatObject) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA320EF046186FA3B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMountedWeaponTaskUnderneathDrivingTask(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD4D8636C0199A939)  
 ---This native does not have an official description.
 ---@param moveBlendRatio number
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioRunning(moveBlendRatio) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x24A2AD74FA9814E2)  
 ---This native does not have an official description.
 ---@param moveBlendRatio number
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioSprinting(moveBlendRatio) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x349CE7B56DAFD95C)  
 ---This native does not have an official description.
 ---@param moveBlendRatio number
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioStill(moveBlendRatio) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF133BBBE91E1691F)  
 ---This native does not have an official description.
 ---@param moveBlendRatio number
----@return boolean
+---@return false | integer
 function IsMoveBlendRatioWalking(moveBlendRatio) end
 
 ---**`TASK` ``**  
@@ -1001,42 +1001,42 @@ function IsMoveBlendRatioWalking(moveBlendRatio) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function IsPedActiveInScenario(ped, scenario) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA9CC7856D52DBD25)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedArrestingAnyPed(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x90A09F3A45FED688)  
 ---This function is hard-coded to always return false.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingArrested(ped) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAC5045AB7F1A34FD)  
 ---returns true if the specified mount (horse) is currently being led by the player, otherwise false.
 ---@param mount integer
----@return boolean
+---@return false | integer
 function IsPedBeingLed(mount) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x74E559B3BC910685)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCuffed(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC8B29D18022EA2B7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDuelling(ped) end
 
 ---**`TASK` ``**  
@@ -1044,56 +1044,56 @@ function IsPedDuelling(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedExitingScenario(ped, p1) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2A74E1D5F2F00EEC)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGettingUp(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF330A5C062B29BED)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInHitReact(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDEB6D52126E7D640)  
 ---This native checks if a ped is on the ground, in pain from a (gunshot) wound.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInWrithe(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEFC4303DDC6E60D3)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedLeadingHorse(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC5286FFC176F28A2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunning(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x038B1F1674F0E242)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningInspectionTask(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEC7E480FF8BD0BED)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningTaskItemInteraction(ped) end
 
 ---**`TASK` ``**  
@@ -1101,63 +1101,63 @@ function IsPedRunningTaskItemInteraction(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedScenarioReactLooking(ped, p1) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x57E457CD2C0FC168)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSprinting(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAC29253EEF8F0180)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStill(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB520DBDA7FCF573F)  
 ---Returns true while the ped has cast the fishing line and is waiting for a fish to bite Once the ped hooks a fish and enters the struggle/reeled-in phase, this returns false.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWaitingOnFishToBite(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDE4C184B2B9B071A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWalking(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x756C7B4C43DF0422)  
 ---Returns true if a revivable horse prompt is currently visibled (i.e., visible and interactable) near the player.This indicates that there is a downed horse nearby which can be revived
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function IsReviveHorsePromptVisible(p0) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x367A09DED4E05B99)  
 ---This native does not have an official description.
 ---@param scenarioGroup string
----@return boolean
+---@return false | integer
 function IsScenarioGroupEnabled(scenarioGroup) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDCC374913DE6AAA6)  
 ---This native does not have an official description.
 ---@param scenarioGroup integer | string
----@return boolean
+---@return false | integer
 function IsScenarioGroupEnabledHash(scenarioGroup) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1ACBC313966C21F3)  
 ---Checks whether a specified scenario is currently being used (actively played) by any entity (player or ped). Returns true if the scenario is already occupied, otherwise false.
 ---@param scenarioHash integer | string
----@return boolean
+---@return false | integer
 function IsScenarioInUse(scenarioHash) end
 
 ---**`TASK` ``**  
@@ -1168,14 +1168,14 @@ function IsScenarioInUse(scenarioHash) end
 ---@param p2 number
 ---@param p3 number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function IsScenarioOccupied(p0, p1, p2, p3, p4) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0CC36D4156006509)  
 ---This native does not have an official description.
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function IsScenarioPointActive(scenario) end
 
 ---**`TASK` ``**  
@@ -1183,28 +1183,28 @@ function IsScenarioPointActive(scenario) end
 ---This native does not have an official description.
 ---@param scenario integer
 ---@param flag integer
----@return boolean
+---@return false | integer
 function IsScenarioPointFlagSet(scenario, flag) end
 
 ---**`TASK` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3A815DB3EA088722)  
 ---This native does not have an official description.
 ---@param scenarioType string
----@return boolean
+---@return false | integer
 function IsScenarioTypeEnabled(scenarioType) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x921CE12C489C4C41)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTaskMoveNetworkActive(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x30ED88D5E0C56A37)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTaskMoveNetworkReadyForTransition(ped) end
 
 ---**`TASK` ``**  
@@ -1212,7 +1212,7 @@ function IsTaskMoveNetworkReadyForTransition(ped) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsTeamCarriableEntity(p0, p1) end
 
 ---**`TASK` `client`**  
@@ -1220,7 +1220,7 @@ function IsTeamCarriableEntity(p0, p1) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param waypointRecording string
----@return boolean
+---@return false | integer
 function IsWaypointPlaybackGoingOnForPed(ped, waypointRecording) end
 
 ---**`TASK` ``**  
@@ -1228,7 +1228,7 @@ function IsWaypointPlaybackGoingOnForPed(ped, waypointRecording) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsWaypointPlaybackGoingOnForVehicle(p0, p1) end
 
 ---**`TASK` `client`**  
@@ -1516,7 +1516,7 @@ function N_0x3bbeecc5b8f35318(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3F8387DB1B9F31B7)  
 ---Used for HORSE_REVIVE
 ---@param p1 boolean
----@return boolean, any
+---@return false | integer, any
 function N_0x3f8387db1b9f31b7(p1) end
 
 ---**`TASK` ``**  
@@ -1568,7 +1568,7 @@ function N_0x4f57397388e1dff8() end
 ---@param y number
 ---@param z number
 ---@param p4 number
----@return boolean
+---@return false | integer
 function N_0x508f5053e3f6f0c4(ped, x, y, z, p4) end
 
 ---**`TASK` ``**  
@@ -1966,7 +1966,7 @@ function N_0xbd70108d01875299(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xBEDBE39B5FD98FD6)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xbedbe39b5fd98fd6(ped) end
 
 ---**`TASK` ``**  
@@ -2210,14 +2210,14 @@ function PedFishingrodHookObject(ped, object) end
 ---[Native Documentation](https://rdr3natives.com/?_0x295E3CCEC879CCD7)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function PedHasUseScenarioTask(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x02EBBB3989B7E695)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function PedIsInScenarioBase(ped) end
 
 ---**`TASK` `client`**  
@@ -2301,7 +2301,7 @@ function RequestCarriableHatEquipToPed(object, ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x73F0D0327BFA0812)  
 ---https://github.com/femga/rdr3_discoveries/tree/master/objects/composites
 ---@param asset integer | string
----@return boolean
+---@return false | integer
 function RequestHerbCompositeAsset(asset) end
 
 ---**`TASK` `client`**  
@@ -2440,7 +2440,7 @@ function SetEnableSpeedRestrainForWaypointRecordingLeader(p0, p1) end
 ---@param ped integer
 ---@param p1 boolean
 ---@param clipset string
----@return boolean
+---@return false | integer
 function SetEnhancedBreakFree(ped, p1, clipset) end
 
 ---**`TASK` `client`**  
@@ -2736,7 +2736,7 @@ function SetSequenceToRepeat(taskSequenceId, repeatMode) end
 ---Only used in R* Scripts fishing_core and av_fishing_river
 ---@param ped integer
 ---@param p1 any
----@return boolean
+---@return false | integer
 function SetTaskFishing(ped, p1) end
 
 ---**`TASK` `client`**  
@@ -3181,7 +3181,7 @@ function TaskCompanionAmbient(ped, p1) end
 ---@param ped integer
 ---@param targetPed integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function TaskConfront(ped, targetPed, p2) end
 
 ---**`TASK` `client`**  
@@ -3297,7 +3297,7 @@ function TaskEat(ped, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6A1AF481407BF6E9)  
 ---Triggers the 'action / flourish' sub-clip of the ped's currently playing emote.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function TaskEmoteAction(ped) end
 
 ---**`TASK` ``**  
@@ -4053,7 +4053,7 @@ function TaskGoToWhistle(ped, p1, whistleType) end
 ---@param p4 number
 ---@param p5 integer
 ---@param p6 integer
----@return boolean
+---@return false | integer
 function TaskGrapple(ped, targetPed, grappleStyle, p3, p4, p5, p6) end
 
 ---**`TASK` ``**  
@@ -4147,7 +4147,7 @@ function TaskHorseAction(ped, action, targetPed, p3) end
 ---@param p2 any
 ---@param p3 any
 ---@param p4 any
----@return boolean
+---@return false | integer
 function TaskIntimidated(p0, ped, p2, p3, p4) end
 
 ---**`TASK` ``**  
@@ -4162,7 +4162,7 @@ function TaskIntimidated(p0, ped, p2, p3, p4) end
 ---@param p6 boolean
 ---@param p7 boolean
 ---@param flag integer
----@return boolean
+---@return false | integer
 function TaskIntimidated_2(victim, attacker, p2, p3, p4, everyFrame, p6, p7, flag) end
 
 ---**`TASK` ``**  
@@ -4349,7 +4349,7 @@ function TaskLootNearestEntity(ped, x, y, z, p4, p5) end
 ---@param p5 number
 ---@param p6 any
 ---@param p7 number
----@return boolean
+---@return false | integer
 function TaskMelee(ped, targetPed, p2, p3, p4, p5, p6, p7) end
 
 ---**`TASK` ``**  
@@ -4734,7 +4734,7 @@ function TaskPointAtEntity(ped, targetEntity, durationMs) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function TaskPolice(ped, p1) end
 
 ---**`TASK` ``**  
@@ -5487,7 +5487,7 @@ function TaskVehicleGotoNavmesh(ped, vehicle, x, y, z, speed, behaviorFlag, stop
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function TaskVehicleHasDestination(vehicle, x, y, z) end
 
 ---**`TASK` ``**  
@@ -5664,7 +5664,7 @@ function TaskWhistleAnim(ped, audPedWhistleType, p2) end
 ---@param clipsetName string
 ---@param fromConditionalAnim string
 ---@param flags integer
----@return boolean
+---@return false | integer
 function TransitionScenarioToConditionalAnim(ped, scenarioPoint, clipsetDict, clipsetName, fromConditionalAnim, flags) end
 
 ---**`TASK` ``**  
@@ -5761,21 +5761,21 @@ function VehicleWaypointPlaybackUseDefaultSpeed(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD73A5D1F0325C71C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WaypointPlaybackGetIsAiming(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x701375A7D43F01CB)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WaypointPlaybackGetIsPaused(ped) end
 
 ---**`TASK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA5B94DF8AF058F46)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WaypointPlaybackGetIsShooting(ped) end
 
 ---**`TASK` ``**  
@@ -5887,7 +5887,7 @@ function WaypointPlaybackUseDefaultSpeed(ped) end
 ---@param y number
 ---@param z number
 ---@param point integer
----@return boolean
+---@return false | integer
 function WaypointRecordingGetClosestWaypoint(waypointRecording, x, y, z, point) end
 
 ---**`TASK` ``**  
@@ -5895,7 +5895,7 @@ function WaypointRecordingGetClosestWaypoint(waypointRecording, x, y, z, point) 
 ---This native does not have an official description.
 ---@param waypointRecording string
 ---@param point integer
----@return boolean, vector3
+---@return false | integer, vector3
 function WaypointRecordingGetCoord(waypointRecording, point) end
 
 ---**`TASK` ``**  
@@ -5903,7 +5903,7 @@ function WaypointRecordingGetCoord(waypointRecording, point) end
 ---This native does not have an official description.
 ---@param waypointRecording string
 ---@param points integer
----@return boolean
+---@return false | integer
 function WaypointRecordingGetNumPoints(waypointRecording, points) end
 
 ---**`TASK` ``**  

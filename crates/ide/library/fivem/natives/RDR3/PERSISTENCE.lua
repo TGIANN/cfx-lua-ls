@@ -125,7 +125,7 @@ function PersistenceAddScenarioLooted(scenario) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFB7CF1DE938A3E22)  
 ---This native does not have an official description.
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function PersistenceIsScenarioMarkedAsLooted(scenario) end
 
 ---**`PERSISTENCE` ``**  
@@ -134,7 +134,7 @@ function PersistenceIsScenarioMarkedAsLooted(scenario) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function PersistenceIsScenarioMarkedAsLootedAtCoords(x, y, z) end
 
 ---**`PERSISTENCE` ``**  
@@ -144,7 +144,7 @@ function PersistenceIsScenarioMarkedAsLootedAtCoords(x, y, z) end
 ---@param y number
 ---@param z number
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function PersistenceIsScenarioMarkedAsLootedAtCoordsWithModel(x, y, z, model) end
 
 ---**`PERSISTENCE` ``**  

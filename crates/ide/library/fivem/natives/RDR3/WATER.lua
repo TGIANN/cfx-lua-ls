@@ -16,7 +16,7 @@ function EnableWaterLookup() end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, number
+---@return false | integer, number
 function GetWaterHeight(x, y, z) end
 
 ---**`WATER` ``**  
@@ -25,7 +25,7 @@ function GetWaterHeight(x, y, z) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, number
+---@return false | integer, number
 function GetWaterHeightNoWaves(x, y, z) end
 
 ---**`WATER` ``**  

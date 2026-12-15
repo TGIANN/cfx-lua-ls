@@ -54,7 +54,7 @@ function MinigameIsRequestPending(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x8593A8CB0ED2C3B4)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function MinigameIsSeatOccupied(p0) end
 
 ---**`MINIGAME` ``**  
@@ -72,7 +72,7 @@ function MinigamePopNextEvent() end
 ---**`MINIGAME` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF6AC6085D8D6C004)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function MinigameRequestSeatAtTable() end
 
 ---**`MINIGAME` ``**  

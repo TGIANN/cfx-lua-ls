@@ -18,7 +18,7 @@ function AddWitnessResponse(player, crimeType, pedGroup) end
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xECE3C34B270428D5)  
 ---Only used in rcm_homerob00 R* Script
----@return boolean
+---@return false | integer
 function AreAnyLawPedsInvestigating() end
 
 ---**`LAW` ``**  
@@ -27,27 +27,27 @@ function AreAnyLawPedsInvestigating() end
 ---@param player integer
 ---@param areInvestigatorsActive boolean
 ---@param p2 any
----@return boolean
+---@return false | integer
 function AreInvestigatorsActive(player, areInvestigatorsActive, p2) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA22C46F16359471C)  
 ---Only used in trainrobbery_ambient R* Script
----@return boolean
+---@return false | integer
 function AreLawPedsEnabledForTrain() end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x69E181772886F48B)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function AreWitnessesActive(player) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0BB6DE7D23C60626)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function AreWitnessesPending(player) end
 
 ---**`LAW` ``**  
@@ -82,7 +82,7 @@ function CreateGuardZone(name) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function CreateGuardZoneForEntity(guardZoneName, entity, x, y, z) end
 
 ---**`LAW` ``**  
@@ -170,7 +170,7 @@ function GetHudPlayerCrimeType(player) end
 ---Returns the player registed crime data at the index
 ---@param player integer
 ---@param index integer
----@return boolean, any
+---@return false | integer, any
 function GetPlayerRegisteredCrime(player, index) end
 
 ---**`LAW` ``**  
@@ -191,27 +191,27 @@ function GetWantedScore(player) end
 ---[Native Documentation](https://rdr3natives.com/?_0x9945A3E2528A02E8)  
 ---returns true when law finds player after searching for player for the first time , false when player evades or dies.Note: must use SET_LAW_REGION for law to get aware of crimes.
 ---@param player integer
----@return boolean
+---@return false | integer
 function HasPlayerBeenFoundByLawActiveSearch(player) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD743C4293F47AFAD)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsGuardPedInvestigating(ped) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAD401C63158ACBAA)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function IsLawIncidentActive(player) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF46108C50A22B029)  
 ---returns true if law is searching player
----@return boolean
+---@return false | integer
 function IsLawSearchActive() end
 
 ---**`LAW` ``**  
@@ -224,7 +224,7 @@ function IsLawSearchActive() end
 ---@param y number
 ---@param z number
 ---@param crimeType integer | string
----@return boolean
+---@return false | integer
 function LawWitnessResponseTask(pedGroup1, ped, pedGroup2, x, y, z, crimeType) end
 
 ---**`LAW` ``**  
@@ -270,21 +270,21 @@ function N_0x0c392db374655176(x, y, z, p3, itemSet) end
 ---Only used in sisikapenitentiary R* Script: name = SISIKA
 ---_IS_G* or _IS_H*
 ---@param name string
----@return boolean
+---@return false | integer
 function N_0x0dbaca9c38c9a686(name) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0EAF918F751F27BA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x0eaf918f751f27ba(ped) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0F230DE0DDBE3649)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x0f230de0ddbe3649(player) end
 
 ---**`LAW` ``**  
@@ -320,7 +320,7 @@ function N_0x22741652985c84d0(player, lawRegionHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0x26934083D3F2579C)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x26934083d3f2579c(player) end
 
 ---**`LAW` ``**  
@@ -348,7 +348,7 @@ function N_0x331d349e0380b097(p0) end
 ---@param player integer
 ---@param p1 integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function N_0x3738b784ddd35cc6(player, p1, p2) end
 
 ---**`LAW` ``**  
@@ -367,14 +367,14 @@ function N_0x390710d2dafa6bff(player, p1) end
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3D2674828A4E6B3C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x3d2674828a4e6b3c() end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x40851BCC33ACD9AB)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x40851bcc33acd9ab(ped) end
 
 ---**`LAW` ``**  
@@ -409,7 +409,7 @@ function N_0x6abc50979655bee7(player, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7351DA734F989F4E)  
 ---Only used in shoprobberies
 ---@param entity integer
----@return boolean
+---@return false | integer
 function N_0x7351da734f989f4e(entity) end
 
 ---**`LAW` ``**  
@@ -437,7 +437,7 @@ function N_0x82f11e1296996574(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x856CE8FDE2416602)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x856ce8fde2416602(ped) end
 
 ---**`LAW` ``**  
@@ -446,7 +446,7 @@ function N_0x856ce8fde2416602(ped) end
 ---@param player integer
 ---@param p1 integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function N_0x89e005b1662f6e48(player, p1, p2) end
 
 ---**`LAW` ``**  
@@ -498,13 +498,13 @@ function N_0x9c8a2bf37e966464(player, itemSet) end
 ---[Native Documentation](https://rdr3natives.com/?_0x9D5C9A5A3321B128)  
 ---This native does not have an official description.
 ---@param player integer
----@return boolean
+---@return false | integer
 function N_0x9d5c9a5a3321b128(player) end
 
 ---**`LAW` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9EF07CFBB19A9733)  
 ---Only used in shoprobberies R* Scripts
----@return boolean
+---@return false | integer
 function N_0x9ef07cfbb19a9733() end
 
 ---**`LAW` ``**  
@@ -512,7 +512,7 @@ function N_0x9ef07cfbb19a9733() end
 ---This native does not have an official description.
 ---@param player integer
 ---@param p1 integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0xb527099d1e1eed49(player, p1) end
 
 ---**`LAW` ``**  
@@ -524,7 +524,7 @@ function N_0xbd944a3d36e992de() end
 ---[Native Documentation](https://rdr3natives.com/?_0xC0DF161950FB101E)  
 ---Only used in rcm_serial_killer1 R* Script
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xc0df161950fb101e(ped) end
 
 ---**`LAW` ``**  
@@ -543,7 +543,7 @@ function N_0xc687a23e166dcf68() end
 ---[Native Documentation](https://rdr3natives.com/?_0xC7DC5A0A7DF608CB)  
 ---_GET_DISPATCH_*
 ---@param flag integer
----@return boolean
+---@return false | integer
 function N_0xc7dc5a0a7df608cb(flag) end
 
 ---**`LAW` ``**  

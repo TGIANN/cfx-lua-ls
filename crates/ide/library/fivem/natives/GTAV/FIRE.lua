@@ -151,7 +151,7 @@ function AddOwnedExplosion(ped, x, y, z, explosionType, damageScale, isAudible, 
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestFirePos(x, y, z) end
 
 ---**`FIRE` `client`**  
@@ -200,7 +200,7 @@ function GetNumberOfFiresInRange(x, y, z, radius) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x28D3FED7190D3A0B)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOnFire(entity) end
 
 ---**`FIRE` `client`**  
@@ -213,7 +213,7 @@ function IsEntityOnFire(entity) end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsExplosionActiveInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 
 ---@deprecated
@@ -230,7 +230,7 @@ N_0x6070104b699b2ef4 = IsExplosionActiveInArea
 ---@param y2 number
 ---@param z2 number
 ---@param width number
----@return boolean
+---@return false | integer
 function IsExplosionInAngledArea(explosionType, x1, y1, z1, x2, y2, z2, width) end
 
 ---**`FIRE` `client`**  
@@ -243,7 +243,7 @@ function IsExplosionInAngledArea(explosionType, x1, y1, z1, x2, y2, z2, width) e
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsExplosionInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 
 ---**`FIRE` `client`**  
@@ -254,7 +254,7 @@ function IsExplosionInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsExplosionInSphere(explosionType, x, y, z, radius) end
 
 ---**`FIRE` `client`**  

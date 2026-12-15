@@ -140,7 +140,7 @@ function GetMaxAttributeRank(ped, attributeIndex) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param coreIndex integer
----@return boolean
+---@return false | integer
 function IsAttributeCoreOverpowered(ped, coreIndex) end
 
 ---**`ATTRIBUTE` ``**  
@@ -148,7 +148,7 @@ function IsAttributeCoreOverpowered(ped, coreIndex) end
 ---attributeIndex: see SET_ATTRIBUTE_BASE_RANK
 ---@param ped integer
 ---@param attributeIndex integer
----@return boolean
+---@return false | integer
 function IsAttributeOverpowered(ped, attributeIndex) end
 
 ---**`ATTRIBUTE` ``**  

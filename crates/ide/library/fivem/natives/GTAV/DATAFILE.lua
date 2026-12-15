@@ -66,7 +66,7 @@ ArrayValueAddVector3 = DataarrayAddVector
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x50C1B2874E50C114)  
 ---This native does not have an official description.
 ---@param arrayIndex integer
----@return boolean, integer
+---@return false | integer, integer
 function DataarrayGetBool(arrayIndex) end
 
 ---@deprecated
@@ -185,7 +185,7 @@ ObjectValueGetArray = DatadictGetArray
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1186940ED72FFEEC)  
 ---This native does not have an official description.
 ---@param key string
----@return boolean, integer
+---@return false | integer, integer
 function DatadictGetBool(key) end
 
 ---@deprecated
@@ -343,7 +343,7 @@ function DatafileDelete() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8F5EA1C01D65A100)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileDeleteRequestedFile(p0) end
 
 ---@deprecated
@@ -372,7 +372,7 @@ N_0x906b778ca1dc72b6 = DatafileGetFileDict
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x15FF52B809DB2353)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileHasLoadedFileData(p0) end
 
 ---@deprecated
@@ -382,7 +382,7 @@ N_0x15ff52b809db2353 = DatafileHasLoadedFileData
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF8CC1EBE0B62E29F)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileHasValidFileData(p0) end
 
 ---@deprecated
@@ -410,7 +410,7 @@ N_0xf8cc1ebe0b62e29f = DatafileHasValidFileData
 ---    }  
 ---}  
 ---```
----@return boolean
+---@return false | integer
 function DatafileIsSavePending() end
 
 ---@deprecated
@@ -420,7 +420,7 @@ N_0xbedb96a7584aa8cf = DatafileIsSavePending
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFCCAE5B92A830878)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function DatafileIsValidRequestId(index) end
 
 ---@deprecated
@@ -439,7 +439,7 @@ N_0xfccae5b92a830878 = DatafileIsValidRequestId
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param filename string
----@return boolean
+---@return false | integer
 function DatafileLoadOfflineUgc(filename) end
 
 ---@deprecated
@@ -451,7 +451,7 @@ LoadUgcFile = DatafileLoadOfflineUgc
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DatafileSelectActiveFile(p0) end
 
 ---@deprecated
@@ -463,7 +463,7 @@ N_0x22da66936e0fff37 = DatafileSelectActiveFile
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function DatafileSelectCreatorStats(p0) end
 
 ---@deprecated
@@ -475,7 +475,7 @@ N_0x01095c95cd46b624 = DatafileSelectCreatorStats
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function DatafileSelectUgcData(p0) end
 
 ---@deprecated
@@ -487,7 +487,7 @@ N_0xa69ac4ade82b57a4 = DatafileSelectUgcData
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function DatafileSelectUgcPlayerData(p0) end
 
 ---@deprecated
@@ -500,7 +500,7 @@ N_0x52818819057f2b40 = DatafileSelectUgcPlayerData
 ---```
 ---@param p0 integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function DatafileSelectUgcStats(p0, p1) end
 
 ---@deprecated
@@ -512,7 +512,7 @@ N_0x9cb0bfa7a9342c3d = DatafileSelectUgcStats
 ---NativeDB Added Parameter 2: Any p1
 ---```
 ---@param filename string
----@return boolean
+---@return false | integer
 function DatafileStartSaveToCloud(filename) end
 
 ---@deprecated
@@ -532,7 +532,7 @@ N_0x2ed61456317b8178 = DatafileStoreMissionHeader
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4DFDD9EB705F8140)  
 ---This native does not have an official description.
 ---@param p0? boolean
----@return boolean, integer
+---@return false | integer, integer
 function DatafileUpdateSaveToCloud(p0) end
 
 ---@deprecated
@@ -588,7 +588,7 @@ function N_0xdbf860cf1db8e599(p0) end
 ---@param tagsCsv string
 ---@param contentTypeName string
 ---@param publish boolean
----@return boolean
+---@return false | integer
 function UgcCreateContent(data, dataCount, contentName, description, tagsCsv, contentTypeName, publish) end
 
 ---@deprecated
@@ -604,7 +604,7 @@ N_0xc84527e235fca219 = UgcCreateContent
 ---@param tagsCsv string
 ---@param contentTypeName string
 ---@param publish boolean
----@return boolean
+---@return false | integer
 function UgcCreateMission(contentName, description, tagsCsv, contentTypeName, publish) end
 
 ---@deprecated
@@ -618,7 +618,7 @@ N_0xa5efc3e847d60507 = UgcCreateMission
 ---@param contentId string
 ---@param rating number
 ---@param contentTypeName string
----@return boolean
+---@return false | integer
 function UgcSetPlayerData(contentId, rating, contentTypeName) end
 
 ---@deprecated
@@ -635,7 +635,7 @@ N_0x692d808c34a82143 = UgcSetPlayerData
 ---@param description string
 ---@param tagsCsv string
 ---@param contentTypeName string
----@return boolean, integer
+---@return false | integer, integer
 function UgcUpdateContent(contentId, dataCount, contentName, description, tagsCsv, contentTypeName) end
 
 ---@deprecated
@@ -651,7 +651,7 @@ N_0x648e7a5434af7969 = UgcUpdateContent
 ---@param description string
 ---@param tagsCsv string
 ---@param contentTypeName string
----@return boolean
+---@return false | integer
 function UgcUpdateMission(contentId, contentName, description, tagsCsv, contentTypeName) end
 
 ---@deprecated

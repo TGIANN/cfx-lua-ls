@@ -26,7 +26,7 @@ function GetPedInTransportSeat(transportEntity, seatIndex) end
 ---@param transportEntity integer
 ---@param flagId integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function GetTransportConfigFlag(transportEntity, flagId, p2) end
 
 ---**`AITRANSPORT` ``**  
@@ -42,7 +42,7 @@ function GetTransportUsageFlags(transportEntity) end
 ---@param ped integer
 ---@param transportEntity integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsPedEnteringTransport(ped, transportEntity, p2) end
 
 ---**`AITRANSPORT` ``**  
@@ -50,7 +50,7 @@ function IsPedEnteringTransport(ped, transportEntity, p2) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param transportEntity integer
----@return boolean
+---@return false | integer
 function IsPedExitingTransport(ped, transportEntity) end
 
 ---**`AITRANSPORT` ``**  
@@ -58,7 +58,7 @@ function IsPedExitingTransport(ped, transportEntity) end
 ---Checks if ped is placed on target transportEntity
 ---@param ped integer
 ---@param transportEntity integer
----@return boolean
+---@return false | integer
 function IsPedOnTransportEntity(ped, transportEntity) end
 
 ---**`AITRANSPORT` ``**  
@@ -66,7 +66,7 @@ function IsPedOnTransportEntity(ped, transportEntity) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedOnTransportSeat(ped, p1) end
 
 ---**`AITRANSPORT` ``**  
@@ -74,7 +74,7 @@ function IsPedOnTransportSeat(ped, p1) end
 ---Called together with IS_VEHICLE_SEAT_FREE
 ---@param transportEntity integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsTransportSeatFree(transportEntity, seatIndex) end
 
 ---**`AITRANSPORT` ``**  
@@ -82,7 +82,7 @@ function IsTransportSeatFree(transportEntity, seatIndex) end
 ---This native does not have an official description.
 ---@param transportEntity integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsTransportSeatOccupied(transportEntity, seatIndex) end
 
 ---**`AITRANSPORT` ``**  

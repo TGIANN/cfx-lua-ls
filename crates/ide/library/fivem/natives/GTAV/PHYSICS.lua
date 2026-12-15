@@ -139,7 +139,7 @@ function DetachRopeFromEntity(ropeId, entity) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x271C9D3ACA5D6409)  
 ---Return if the rope was generated or not by the script where the native is called.
 ---@param ropeId integer
----@return boolean
+---@return false | integer
 function DoesRopeBelongToThisScript(ropeId) end
 
 ---@deprecated
@@ -149,7 +149,7 @@ N_0x271c9d3aca5d6409 = DoesRopeBelongToThisScript
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFD5448BE3111ED96)  
 ---For an example on how to use this native please refer to [ADD_ROPE](#\_0xE832D760399EB220)
 ---@param ropeId? integer
----@return boolean, integer
+---@return false | integer, integer
 function DoesRopeExist(ropeId) end
 
 ---**`PHYSICS` `client`**  
@@ -175,7 +175,7 @@ function GetDamping(entity, type) end
 ---GET_*
 ---```
 ---@param object integer
----@return boolean
+---@return false | integer
 function GetHasObjectFragInst(object) end
 
 ---@deprecated
@@ -227,7 +227,7 @@ function N_0x36ccb9be67b970fd(ropeId, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x84DE3B5FB3E666F0)  
 ---This native does not have an official description.
 ---@param ropeId? integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x84de3b5fb3e666f0(ropeId) end
 
 ---**`PHYSICS` `client`**  
@@ -308,7 +308,7 @@ function PinRopeVertex(ropeId, vertex, x, y, z) end
 ---**`PHYSICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF2D0E6A75CC05597)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function RopeAreTexturesLoaded() end
 
 ---**`PHYSICS` `client`**  

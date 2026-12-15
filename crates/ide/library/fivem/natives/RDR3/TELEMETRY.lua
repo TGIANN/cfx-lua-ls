@@ -131,7 +131,7 @@ function TelemetryCraftItem(p0, p1, p2, quantity) end
 ---**`TELEMETRY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE692D336F8A2A97F)  
 ---Works in MP only.
----@return boolean, any
+---@return false | integer, any
 function TelemetryCreateUuid() end
 
 ---**`TELEMETRY` ``**  
@@ -652,12 +652,12 @@ function TelemetryStartGunLockerInteraction() end
 ---**`TELEMETRY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x80A02D9F948A8BCA)  
 ---Returns false when transaction request is failing
----@return boolean, any, any
+---@return false | integer, any, any
 function TelemetryTriggerTransactionRequest() end
 
 ---**`TELEMETRY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF184B3ECE36219CF)  
 ---This native does not have an official description.
----@return boolean, any, any
+---@return false | integer, any, any
 function TryGetTelemetryIdFromTransactionId() end
 

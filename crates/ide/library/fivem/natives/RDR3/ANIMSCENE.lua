@@ -34,7 +34,7 @@ function BlockAnimSceneFadingNextFrame(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x661B8683611B9B97)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function CheckOwnershipOfAnimScene(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -56,7 +56,7 @@ function ClearBreakoutArchetype(ped) end
 ---@param entityName string
 ---@param p2 any
 ---@param p3 any
----@return boolean
+---@return false | integer
 function CouldAnimSceneEntityReachExitNextFrame(animScene, entityName, p2, p3) end
 
 ---**`ANIMSCENE` ``**  
@@ -105,7 +105,7 @@ function DetachAnimScenePreservingLocation(animScene) end
 ---[Native Documentation](https://rdr3natives.com/?_0x25557E324489393C)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function DoesAnimSceneExist(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -113,7 +113,7 @@ function DoesAnimSceneExist(animScene) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param entityName string
----@return boolean
+---@return false | integer
 function DoesAnimSceneOwnershipOfEntityExist(animScene, entityName) end
 
 ---**`ANIMSCENE` ``**  
@@ -121,7 +121,7 @@ function DoesAnimSceneOwnershipOfEntityExist(animScene, entityName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param playbackListName string
----@return boolean
+---@return false | integer
 function DoesAnimScenePlayListExist(animScene, playbackListName) end
 
 ---**`ANIMSCENE` ``**  
@@ -129,7 +129,7 @@ function DoesAnimScenePlayListExist(animScene, playbackListName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param entityId string
----@return boolean
+---@return false | integer
 function DoesEntityWithIdExistInAnimScene(animScene, entityId) end
 
 ---**`ANIMSCENE` ``**  
@@ -151,7 +151,7 @@ function FadeAnimSceneAudioOut(animScene, p1) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param name string
----@return boolean
+---@return false | integer
 function GetAnimSceneBool(animScene, name) end
 
 ---**`ANIMSCENE` ``**  
@@ -183,7 +183,7 @@ function GetAnimSceneDuration(animScene) end
 ---@param p3 boolean
 ---@param playbackListName string
 ---@param p5 integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetAnimSceneEntityLocationData(animScene, entityName, p3, playbackListName, p5) end
 
 ---**`ANIMSCENE` ``**  
@@ -271,7 +271,7 @@ function GetAnimSceneVehicle(animScene, name, isNetwork) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function HasAnimSceneExited(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -279,7 +279,7 @@ function HasAnimSceneExited(animScene, p1) end
 ---_HAS_L* (?)
 ---@param animScene integer
 ---@param entityName string
----@return boolean
+---@return false | integer
 function HasEntityEnteredAnimScene(animScene, entityName) end
 
 ---**`ANIMSCENE` ``**  
@@ -287,21 +287,21 @@ function HasEntityEnteredAnimScene(animScene, entityName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param entityName string
----@return boolean
+---@return false | integer
 function HasEntityExitedAnimScene(animScene, entityName) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x34A0671BE613D3D0)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function IsAnimSceneAborted(animScene) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCDC5512A407CF08D)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function IsAnimSceneExitingThisFrame(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -309,7 +309,7 @@ function IsAnimSceneExitingThisFrame(animScene) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneFinished(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -318,7 +318,7 @@ function IsAnimSceneFinished(animScene, p1) end
 ---@param animScene integer
 ---@param sectionName string
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneInSection(animScene, sectionName, p2) end
 
 ---**`ANIMSCENE` ``**  
@@ -327,7 +327,7 @@ function IsAnimSceneInSection(animScene, sectionName, p2) end
 ---@param animScene integer
 ---@param p1 boolean
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneLoaded(animScene, p1, p2) end
 
 ---**`ANIMSCENE` ``**  
@@ -335,7 +335,7 @@ function IsAnimSceneLoaded(animScene, p1, p2) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneLoading(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -343,7 +343,7 @@ function IsAnimSceneLoading(animScene, p1) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneMetadataAssetInRangeLoading(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -351,14 +351,14 @@ function IsAnimSceneMetadataAssetInRangeLoading(animScene, p1) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneMetadataLoaded(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4B4038796F0D6566)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function IsAnimScenePaused(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -366,7 +366,7 @@ function IsAnimScenePaused(animScene) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param phaseName string
----@return boolean
+---@return false | integer
 function IsAnimScenePlaybackListPhaseActive(animScene, phaseName) end
 
 ---**`ANIMSCENE` ``**  
@@ -374,7 +374,7 @@ function IsAnimScenePlaybackListPhaseActive(animScene, phaseName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param phaseName string
----@return boolean
+---@return false | integer
 function IsAnimScenePlaybackListPhaseLoaded(animScene, phaseName) end
 
 ---**`ANIMSCENE` ``**  
@@ -382,7 +382,7 @@ function IsAnimScenePlaybackListPhaseLoaded(animScene, phaseName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param phaseName string
----@return boolean
+---@return false | integer
 function IsAnimScenePlaybackListPhaseLoading(animScene, phaseName) end
 
 ---**`ANIMSCENE` ``**  
@@ -390,14 +390,14 @@ function IsAnimScenePlaybackListPhaseLoading(animScene, phaseName) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsAnimSceneRunning(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4CDFFE3189EBDBD0)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function IsAnimSceneSkippable(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -405,7 +405,7 @@ function IsAnimSceneSkippable(animScene) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param entityName string
----@return boolean
+---@return false | integer
 function IsEntityExitingAnimSceneThisFrame(animScene, entityName) end
 
 ---**`ANIMSCENE` ``**  
@@ -413,14 +413,14 @@ function IsEntityExitingAnimSceneThisFrame(animScene, entityName) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function IsEntityPlayingAnimScene(entity, animScene) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFDFC14799373283F)  
 ---MGM stands for MiniGameMoments.
 ---@param mgmFilename string
----@return boolean
+---@return false | integer
 function IsMgmSystemLoaded(mgmFilename) end
 
 ---**`ANIMSCENE` ``**  
@@ -440,7 +440,7 @@ function LoadAnimScene(animScene) end
 ---PokerJohn
 ---PokerJohnCamp
 ---@param mgmFilename string
----@return boolean
+---@return false | integer
 function LoadMgmAssets(mgmFilename) end
 
 ---**`ANIMSCENE` ``**  
@@ -449,7 +449,7 @@ function LoadMgmAssets(mgmFilename) end
 ---Params: p1 = 2B-LowHonor, 2A-HighHonor
 ---@param animScene integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function N_0x1407f5115fb9583e(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -464,14 +464,14 @@ function N_0x1ad896bf43619551() end
 ---_IS_ANIM_SCENE_P*
 ---@param animScene integer
 ---@param phaseName string
----@return boolean
+---@return false | integer
 function N_0x1c5d33a4293e6dde(animScene, phaseName) end
 
 ---**`ANIMSCENE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2DB524750DC41ED4)  
 ---Used in SP R* Scripts only
 ---_IS_PED_* - _IS_SC*
----@return boolean
+---@return false | integer
 function N_0x2db524750dc41ed4() end
 
 ---**`ANIMSCENE` ``**  
@@ -488,7 +488,7 @@ function N_0x3641fcd53e59b335(mgmHandle, ped, secondaryVoiceString) end
 ---Used in SP R* Scripts only
 ---_IS_*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x3b393716c3fd8237(ped) end
 
 ---**`ANIMSCENE` ``**  
@@ -496,7 +496,7 @@ function N_0x3b393716c3fd8237(ped) end
 ---Used in Script Function CUTSCENE_MANAGE_SKIP
 ---_CHECK_* (?)
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function N_0x4b85b3cf91972222(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -504,7 +504,7 @@ function N_0x4b85b3cf91972222(animScene) end
 ---Used in SP R* Scripts only
 ---_IS_ANIM_SCENE_R* - _IS_ANIM_SCENE_S*
 ---@param p0 string
----@return boolean
+---@return false | integer
 function N_0x5d7bfda2290b4e39(p0) end
 
 ---**`ANIMSCENE` ``**  
@@ -517,7 +517,7 @@ function N_0x5d7bfda2290b4e39(p0) end
 ---@param seatId integer
 ---@param p3 integer
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function N_0x61b2aaef645ddaf0(mgmEventHandle, p1, seatId, p3, p4) end
 
 ---**`ANIMSCENE` ``**  
@@ -526,7 +526,7 @@ function N_0x61b2aaef645ddaf0(mgmEventHandle, p1, seatId, p3, p4) end
 ---_CO* - _CR*
 ---@param animScene integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function N_0x73616e64696c132e(animScene, p1) end
 
 ---**`ANIMSCENE` ``**  
@@ -534,7 +534,7 @@ function N_0x73616e64696c132e(animScene, p1) end
 ---Used in SP R* Scripts only
 ---_IS_ANIM_SCENE_*
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function N_0x9aae3c1148a09bca(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -542,7 +542,7 @@ function N_0x9aae3c1148a09bca(animScene) end
 ---Used in SP R* Scripts only
 ---_WAS_ANIM_SCENE_*
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function N_0xa96619fe85159ed2(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -579,7 +579,7 @@ function N_0xcdcd7b2d49aee73a(p0) end
 ---Used in SP R* Scripts only
 ---_IS_ANIM_SCENE_*
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function N_0xd70c7a30412f8fa0(animScene) end
 
 ---**`ANIMSCENE` ``**  
@@ -592,7 +592,7 @@ function N_0xe12d7b4b959644cd() end
 ---[Native Documentation](https://rdr3natives.com/?_0xEA41D44A8D42057B)  
 ---Used in SP R* Scripts only
 ---_PAUSE_* - _PLAY_*
----@return boolean
+---@return false | integer
 function N_0xea41d44a8d42057b() end
 
 ---**`ANIMSCENE` ``**  
@@ -606,7 +606,7 @@ function PauseScriptThreads(toggle) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param playlistName string
----@return boolean
+---@return false | integer
 function ReleaseAnimScenePlayList(animScene, playlistName) end
 
 ---**`ANIMSCENE` ``**  
@@ -622,7 +622,7 @@ function RemoveAnimSceneEntity(animScene, entityName, entity) end
 ---This native does not have an official description.
 ---@param animScene integer
 ---@param playlistName string
----@return boolean
+---@return false | integer
 function RequestAnimScenePlayList(animScene, playlistName) end
 
 ---**`ANIMSCENE` ``**  
@@ -766,6 +766,6 @@ function TriggerAnimSceneSkip(animScene) end
 ---[Native Documentation](https://rdr3natives.com/?_0xEF324E9550A394D5)  
 ---This native does not have an official description.
 ---@param animScene integer
----@return boolean
+---@return false | integer
 function WasAnimSceneSkipped(animScene) end
 

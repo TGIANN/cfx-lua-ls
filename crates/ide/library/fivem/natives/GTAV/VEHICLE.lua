@@ -77,7 +77,7 @@ N_0xb264c4d2f2b0a78b = AllowAmbientVehiclesToAvoidAdverseConditions
 ---Appears to return false if any window is broken.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreAllVehicleWindowsIntact(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -86,7 +86,7 @@ function AreAllVehicleWindowsIntact(vehicle) end
 ---
 ---For per-seat queries use [IS_VEHICLE_SEAT_FREE](#\_0x22AC59A870E6A669), to find which ped is in a specific seat use [GET_PED_IN_VEHICLE_SEAT](#\_0xBB40BBB9B9A067B).
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreAnyVehicleSeatsFree(vehicle) end
 
 ---@deprecated
@@ -96,7 +96,7 @@ IsAnyVehicleSeatEmpty = AreAnyVehicleSeatsFree
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD0917A423314BBA8)  
 ---Returns true when the bomb bay doors of this plane are open. False if they're closed.
 ---@param aircraft integer
----@return boolean
+---@return false | integer
 function AreBombBayDoorsOpen(aircraft) end
 
 ---@deprecated
@@ -112,7 +112,7 @@ GetAreBombBayDoorsOpen = AreBombBayDoorsOpen
 ---NativeDB Introduced: v1290
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreHeliStubWingsDeployed(vehicle) end
 
 ---@deprecated
@@ -127,7 +127,7 @@ N_0xaef12960fa943792 = AreHeliStubWingsDeployed
 ---NativeDB Introduced: v1290
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function AreOutriggerLegsDeployed(vehicle) end
 
 ---@deprecated
@@ -138,7 +138,7 @@ N_0x3a9128352eac9e85 = AreOutriggerLegsDeployed
 ---Queries whether the control panels of a plane are intact. This native is used to determine the operational status of a plane's cockpit controls, which can affect the plane's flyability.
 ---@param vehicle integer
 ---@param checkForZeroHealth boolean
----@return boolean
+---@return false | integer
 function ArePlaneControlPanelsIntact(vehicle, checkForZeroHealth) end
 
 ---@deprecated
@@ -148,7 +148,7 @@ N_0xf78f94d60248c737 = ArePlaneControlPanelsIntact
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x755D6D5267CBBD7E)  
 ---This native does not have an official description.
 ---@param plane integer
----@return boolean
+---@return false | integer
 function ArePlanePropellersIntact(plane) end
 
 ---@deprecated
@@ -160,7 +160,7 @@ ArePropellersUndamaged = ArePlanePropellersIntact
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5991A01434CE9677)  
 ---This native does not have an official description.
 ---@param plane integer
----@return boolean
+---@return false | integer
 function ArePlaneWingsIntact(plane) end
 
 ---@deprecated
@@ -265,7 +265,7 @@ SetVehicleHalt = BringVehicleToHalt
 ---NativeDB Introduced: v323
 ---```
 ---@param boat integer
----@return boolean
+---@return false | integer
 function CanAnchorBoatHere(boat) end
 
 ---@deprecated
@@ -283,7 +283,7 @@ CanBoatBeAnchored = CanAnchorBoatHere
 ---NativeDB Introduced: v678
 ---```
 ---@param boat integer
----@return boolean
+---@return false | integer
 function CanAnchorBoatHereIgnorePlayers(boat) end
 
 ---@deprecated
@@ -296,7 +296,7 @@ CanAnchorBoatHere_2 = CanAnchorBoatHereIgnorePlayers
 ---Determines whether the specified Cargobob can pick up a given entity.
 ---@param cargobob integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function CanCargobobPickUpEntity(cargobob, entity) end
 
 ---@deprecated
@@ -307,7 +307,7 @@ N_0x2c1d8b3b19e517cc = CanCargobobPickUpEntity
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function CanShuffleSeat(vehicle, seatIndex) end
 
 ---**`VEHICLE` `client`**  
@@ -578,14 +578,14 @@ N_0xaf03011701811146 = DetachEntityFromCargobob
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xADF7BE450512C12F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DetachVehicleFromAnyCargobob(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD0E9CE05A1E68CD8)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DetachVehicleFromAnyTowTruck(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -690,7 +690,7 @@ N_0x75627043c6aa90ad = DisableVehicleWorldCollision
 ---Returns true only when the hook is active, will return false if the magnet is active  
 ---```
 ---@param cargobob integer
----@return boolean
+---@return false | integer
 function DoesCargobobHavePickUpRope(cargobob) end
 
 ---@deprecated
@@ -702,7 +702,7 @@ IsCargobobHookActive = DoesCargobobHavePickUpRope
 ---Returns true only when the magnet is active, will return false if the hook is active  
 ---```
 ---@param cargobob integer
----@return boolean
+---@return false | integer
 function DoesCargobobHavePickupMagnet(cargobob) end
 
 ---@deprecated
@@ -715,14 +715,14 @@ IsCargobobMagnetActive = DoesCargobobHavePickupMagnet
 ---```
 ---@param vehicle integer
 ---@param extraId integer
----@return boolean
+---@return false | integer
 function DoesExtraExist(vehicle, extraId) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF6086BC836400876)  
 ---This native does not have an official description.
 ---@param vehicleGenerator integer
----@return boolean
+---@return false | integer
 function DoesScriptVehicleGeneratorExist(vehicleGenerator) end
 
 ---**`VEHICLE` `client`**  
@@ -731,7 +731,7 @@ function DoesScriptVehicleGeneratorExist(vehicleGenerator) end
 ---Returns true if the vehicle has the FLAG_ALLOWS_RAPPEL flag set.
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleAllowRappel(vehicle) end
 
 ---@deprecated
@@ -741,7 +741,7 @@ N_0x4e417c547182c84d = DoesVehicleAllowRappel
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x956B409B984D9BF7)  
 ---This native does not have an official description.
 ---@param decorator string
----@return boolean
+---@return false | integer
 function DoesVehicleExistWithDecorator(decorator) end
 
 ---**`VEHICLE` `client`**  
@@ -750,7 +750,7 @@ function DoesVehicleExistWithDecorator(decorator) end
 ---NativeDB Introduced: v1180
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveLandingGear(vehicle) end
 
 ---@deprecated
@@ -766,7 +766,7 @@ GetVehicleHasLandingGear = DoesVehicleHaveLandingGear
 ---NativeDB Introduced: v323
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveRoof(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -777,7 +777,7 @@ function DoesVehicleHaveRoof(vehicle) end
 ---NativeDB Introduced: v2189
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveSearchlight(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -786,14 +786,14 @@ function DoesVehicleHaveSearchlight(vehicle) end
 ---Maximum amount of vehicles with vehicle stuck check appears to be 16.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveStuckVehicleCheck(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x25ECB9F8017D98E0)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveWeapons(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -807,7 +807,7 @@ function DoesVehicleHaveWeapons(vehicle) end
 ---```
 ---@param vehicle integer
 ---@param tyreIndex integer
----@return boolean
+---@return false | integer
 function DoesVehicleTyreExist(vehicle, tyreIndex) end
 
 ---@deprecated
@@ -1014,7 +1014,7 @@ GetVehicleModelMoveResistance = GetBoatVehicleModelAgility
 ---Returns true if the vehicle has the FLAG_JUMPING_CAR flag set.
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetCanVehicleJump(vehicle) end
 
 ---@deprecated
@@ -1101,7 +1101,7 @@ function GetDisplayNameFromVehicleModel(modelHash) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetDoesVehicleHaveTombstone(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -1110,7 +1110,7 @@ function GetDoesVehicleHaveTombstone(vehicle) end
 ---NativeDB Introduced: v2372
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetDriftTyresEnabled(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -1142,7 +1142,7 @@ function GetEntryPositionOfDoor(vehicle, doorIndex) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDCA174A42133F08C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetHasRetractableWheels(vehicle) end
 
 ---@deprecated
@@ -1154,7 +1154,7 @@ DoesVehicleHaveRetractableWheels = GetHasRetractableWheels
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x36D782F68B309BDA)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetHasRocketBoost(vehicle) end
 
 ---@deprecated
@@ -1208,7 +1208,7 @@ function GetHydraulicWheelValue(vehicle, wheelId) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBA91D045575699AD)  
 ---Checks whether the specified boat vehicle is capsized, meaning it has overturned or is upside down in the water.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsBoatCapsized(vehicle) end
 
 ---@deprecated
@@ -1219,7 +1219,7 @@ N_0xba91d045575699ad = GetIsBoatCapsized
 ---See eDoorId declared in [`SET_VEHICLE_DOOR_SHUT`](#\_0x93D9BD300D7789E5)
 ---@param vehicle integer
 ---@param doorIndex integer
----@return boolean
+---@return false | integer
 function GetIsDoorValid(vehicle, doorIndex) end
 
 ---@deprecated
@@ -1231,7 +1231,7 @@ DoesVehicleHaveDoor = GetIsDoorValid
 ---From the driver's perspective, is the left headlight broken.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsLeftVehicleHeadlightDamaged(vehicle) end
 
 ---@deprecated
@@ -1243,7 +1243,7 @@ IsHeadlightLBroken = GetIsLeftVehicleHeadlightDamaged
 ---From the driver's perspective, is the right headlight broken.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsRightVehicleHeadlightDamaged(vehicle) end
 
 ---@deprecated
@@ -1257,7 +1257,7 @@ IsHeadlightRBroken = GetIsRightVehicleHeadlightDamaged
 ---NativeDB Introduced: v3258
 ---```
 ---@param vehicleModel integer | string
----@return boolean
+---@return false | integer
 function GetIsVehicleElectric(vehicleModel) end
 
 ---**`VEHICLE` `client`**  
@@ -1268,7 +1268,7 @@ function GetIsVehicleElectric(vehicleModel) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleEmpDisabled(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -1277,7 +1277,7 @@ function GetIsVehicleEmpDisabled(vehicle) end
 ---Returns true when in a vehicle, false whilst entering/exiting.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleEngineRunning(vehicle) end
 
 ---@deprecated
@@ -1287,7 +1287,7 @@ IsVehicleEngineOn = GetIsVehicleEngineRunning
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF095C0405307B21B)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehiclePrimaryColourCustom(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -1296,7 +1296,7 @@ function GetIsVehiclePrimaryColourCustom(vehicle) end
 ---Check if Vehicle Secondary is avaliable for customize  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleSecondaryColourCustom(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -1305,14 +1305,14 @@ function GetIsVehicleSecondaryColourCustom(vehicle) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsVehicleShuntBoostActive(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1DA0DA9CB3F0C8BF)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetIsWheelsLoweredStateActive(vehicle) end
 
 ---@deprecated
@@ -1636,7 +1636,7 @@ N_0xf0f2103efaf8cba7 = GetRotationOfVehicleRecordingIdAtTime
 ---NativeDB Introduced: v2189
 ---```
 ---@param submarine integer
----@return boolean
+---@return false | integer
 function GetSubmarineIsUnderDesignDepth(submarine) end
 
 ---@deprecated
@@ -1761,7 +1761,7 @@ GetAircraftBombCount = GetVehicleBombCount
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA916396DF4154EE3)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleCanActivateParachute(vehicle) end
 
 ---@deprecated
@@ -1998,7 +1998,7 @@ function GetVehicleDoorLockStatus(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetVehicleDoorsLockedForPlayer(vehicle, player) end
 
 ---**`VEHICLE` `client`**  
@@ -2098,7 +2098,7 @@ GetPlaneVtolDirection = GetVehicleFlightNozzlePosition
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x50634E348C8D44EF)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleHasKers(vehicle) end
 
 ---@deprecated
@@ -2110,7 +2110,7 @@ HasVehicleKersBoost = GetVehicleHasKers
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBC9CFF381338CB4F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleHasParachute(vehicle) end
 
 ---@deprecated
@@ -2178,7 +2178,7 @@ GetVehicleInteriorColour = GetVehicleInteriorColor
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD4C4642CB7F50B5D)  
 ---Returns whether the specified vehicle is designated as a mercenary vehicle
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleIsMercenary(vehicle) end
 
 ---@deprecated
@@ -2195,7 +2195,7 @@ function GetVehicleLayoutHash(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB91B4C20085BD12F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function GetVehicleLightsState(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2221,7 +2221,7 @@ function GetVehicleLiveryCount(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param entity? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetVehicleLockOnTarget(vehicle, entity) end
 
 ---@deprecated
@@ -2342,7 +2342,7 @@ function GetVehicleModModifierValue(vehicle, modType, modIndex) end
 ---```
 ---@param vehicle integer
 ---@param modType integer
----@return boolean
+---@return false | integer
 function GetVehicleModVariation(vehicle, modType) end
 
 ---**`VEHICLE` `client`**  
@@ -2612,7 +2612,7 @@ function GetVehicleSuspensionHeight(vehicle) end
 ---```
 ---@param vehicle integer
 ---@param trailer? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetVehicleTrailerVehicle(vehicle, trailer) end
 
 ---**`VEHICLE` `client`**  
@@ -2626,7 +2626,7 @@ function GetVehicleTyreSmokeColor(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x678B9BB8C3F58FEB)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function GetVehicleTyresCanBurst(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2718,7 +2718,7 @@ GetVehicleXenonLightsColour = GetVehicleXenonLightsColor
 ---```
 ---HAS_*
 ---```
----@return boolean
+---@return false | integer
 function HasFilledVehiclePopulation() end
 
 ---@deprecated
@@ -2728,20 +2728,20 @@ N_0x91d6dd290888cbab = HasFilledVehiclePopulation
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x06F43E5175EB6D96)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function HasPreloadModsFinished(p0) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1BBE0523B8DB9A21)  
 ---This native does not have an official description.
 ---@param vehicleAsset integer
----@return boolean
+---@return false | integer
 function HasVehicleAssetLoaded(vehicleAsset) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6ADAABD3068C5235)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasVehiclePhoneExplosiveDevice() end
 
 ---@deprecated
@@ -2752,14 +2752,14 @@ N_0x6adaabd3068c5235 = HasVehiclePhoneExplosiveDevice
 ---This native does not have an official description.
 ---@param recording integer
 ---@param script string
----@return boolean
+---@return false | integer
 function HasVehicleRecordingBeenLoaded(recording, script) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9A83F5F9963775EF)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function HaveVehicleModsStreamedIn(vehicle) end
 
 ---@deprecated
@@ -2788,7 +2788,7 @@ N_0x48adc8a773564670 = InstantlyFillVehiclePopulation
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x62CA17B74C435651)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsAnyEntityAttachedToHandlerFrame(vehicle) end
 
 ---@deprecated
@@ -2798,7 +2798,7 @@ N_0x62ca17b74c435651 = IsAnyEntityAttachedToHandlerFrame
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x291E373D483E7EE7)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsAnyPedRappellingFromHeli(vehicle) end
 
 ---@deprecated
@@ -2815,14 +2815,14 @@ IsAnyPassengerRappelingFromVehicle = IsAnyPedRappellingFromHeli
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyVehicleNearPoint(x, y, z, radius) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9F243D3919F442FE)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsBigVehicle(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2835,7 +2835,7 @@ function IsBigVehicle(vehicle) end
 ---NativeDB Introduced: v573
 ---```
 ---@param boat integer
----@return boolean
+---@return false | integer
 function IsBoatAnchored(boat) end
 
 ---@deprecated
@@ -2858,7 +2858,7 @@ IsBoatAnchoredAndFrozen = IsBoatAnchored
 ---@param y2 number
 ---@param z1 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsCopVehicleInArea_3d(x1, x2, y1, y2, z1, z2) end
 
 ---**`VEHICLE` `client`**  
@@ -2866,7 +2866,7 @@ function IsCopVehicleInArea_3d(x1, x2, y1, y2, z1, z2) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToHandlerFrame(vehicle, entity) end
 
 ---@deprecated
@@ -2885,7 +2885,7 @@ IsVehicleNearEntity = IsEntityAttachedToHandlerFrame
 ---@param seatIndex integer
 ---@param checkSide boolean
 ---@param leftSide boolean
----@return boolean
+---@return false | integer
 function IsEntryPointForSeatClear(ped, vehicle, seatIndex, checkSide, leftSide) end
 
 ---@deprecated
@@ -2898,7 +2898,7 @@ IsVehicleSeatAccessible = IsEntryPointForSeatClear
 ---This native does not have an official description.
 ---@param handler integer
 ---@param container integer
----@return boolean
+---@return false | integer
 function IsHandlerFrameAboveContainer(handler, container) end
 
 ---@deprecated
@@ -2908,7 +2908,7 @@ N_0x89d630cf5ea96d23 = IsHandlerFrameAboveContainer
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x634148744F385576)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsHeliLandingAreaBlocked(vehicle) end
 
 ---@deprecated
@@ -2921,7 +2921,7 @@ N_0x634148744f385576 = IsHeliLandingAreaBlocked
 ---@param p1 boolean
 ---@param p2 boolean
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function IsHeliPartBroken(vehicle, p1, p2, p3) end
 
 ---**`VEHICLE` `client`**  
@@ -2930,7 +2930,7 @@ function IsHeliPartBroken(vehicle, p1, p2, p3) end
 ---NativeDB Introduced: v2372
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsMissionTrain(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2941,7 +2941,7 @@ function IsMissionTrain(vehicle) end
 ---
 ---Determines if the nitrous is currently activated in the specified vehicle.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsNitrousActive(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2950,7 +2950,7 @@ function IsNitrousActive(vehicle) end
 ---@param ped integer
 ---@param vehicle integer
 ---@param outIndex? integer
----@return boolean, integer
+---@return false | integer, integer
 function IsPedExclusiveDriverOfVehicle(ped, vehicle, outIndex) end
 
 ---@deprecated
@@ -2960,7 +2960,7 @@ N_0xb09d25e77c33eb3f = IsPedExclusiveDriverOfVehicle
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4198AB0022B15F87)  
 ---This native does not have an official description.
 ---@param plane integer
----@return boolean
+---@return false | integer
 function IsPlaneLandingGearIntact(plane) end
 
 ---@deprecated
@@ -2972,14 +2972,14 @@ VehicleHasLandingGear = IsPlaneLandingGearIntact
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1C8A4C2C19E68EEC)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPlaybackGoingOnForVehicle(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAEA8FD591FAD4106)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPlaybackUsingAiGoingOnForVehicle(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -2987,7 +2987,7 @@ function IsPlaybackUsingAiGoingOnForVehicle(vehicle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsSeatWarpOnly(vehicle, seatIndex) end
 
 ---@deprecated
@@ -2997,28 +2997,28 @@ N_0xf7f203e31f96f6a1 = IsSeatWarpOnly
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7504C0F113AB50FC)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsTaxiLightOn(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBF94DD42F63BDED2)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelABicycle(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB50C0B0CEDC6CE84)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelABike(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x45A9187928F4B9E3)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelABoat(model) end
 
 ---**`VEHICLE` `client`**  
@@ -3027,14 +3027,14 @@ function IsThisModelABoat(model) end
 ---To check if the model is an amphibious car, see gtaforums.com/topic/717612-v-scriptnative-documentation-and-research/page-33#entry1069317363 (for build 944 and above only!)  
 ---```
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelACar(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDCE4334788AF94EA)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAHeli(model) end
 
 ---**`VEHICLE` `client`**  
@@ -3043,7 +3043,7 @@ function IsThisModelAHeli(model) end
 ---Checks if model is a boat, then checks for FLAG_IS_JETSKI.
 ---```
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAJetski(model) end
 
 ---@deprecated
@@ -3055,35 +3055,35 @@ IsThisModelAnEmergencyBoat = IsThisModelAJetski
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA0948AB42D7BA0DE)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAPlane(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x39DAC362EE65FA28)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAQuadbike(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAB935175B22E822B)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelATrain(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x633F6F44A537EBB6)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAnAmphibiousCar(model) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA1A9FC1C76A6730D)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAnAmphibiousQuadbike(model) end
 
 ---@deprecated
@@ -3094,7 +3094,7 @@ N_0xa1a9fc1c76a6730d = IsThisModelAnAmphibiousQuadbike
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param modType integer
----@return boolean
+---@return false | integer
 function IsToggleModOn(vehicle, modType) end
 
 ---**`VEHICLE` `client`**  
@@ -3102,7 +3102,7 @@ function IsToggleModOn(vehicle, modType) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsTurretSeat(vehicle, seatIndex) end
 
 ---@deprecated
@@ -3117,14 +3117,14 @@ N_0xe33ffa906ce74880 = IsTurretSeat
 ---```
 ---@param vehicle integer
 ---@param checkRoofExtras boolean
----@return boolean
+---@return false | integer
 function IsVehicleAConvertible(vehicle, checkRoofExtras) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4319E335B71FFF34)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleAlarmActivated(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3132,7 +3132,7 @@ function IsVehicleAlarmActivated(vehicle) end
 ---This native does not have an official description.
 ---@param cargobob integer
 ---@param vehicleAttached integer
----@return boolean
+---@return false | integer
 function IsVehicleAttachedToCargobob(cargobob, vehicleAttached) end
 
 ---**`VEHICLE` `client`**  
@@ -3142,14 +3142,14 @@ function IsVehicleAttachedToCargobob(cargobob, vehicleAttached) end
 ---```
 ---@param towTruck integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleAttachedToTowTruck(towTruck, vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE7CF3C4F9F489F0C)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleAttachedToTrailer(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3163,7 +3163,7 @@ function IsVehicleAttachedToTrailer(vehicle) end
 ---NativeDB Introduced: v1493
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleBeingHalted(vehicle) end
 
 ---@deprecated
@@ -3174,7 +3174,7 @@ N_0xc69bb1d832a710ef = IsVehicleBeingHalted
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param frontBumper boolean
----@return boolean
+---@return false | integer
 function IsVehicleBumperBouncing(vehicle, frontBumper) end
 
 ---@deprecated
@@ -3185,7 +3185,7 @@ N_0x27b926779deb502d = IsVehicleBumperBouncing
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param front boolean
----@return boolean
+---@return false | integer
 function IsVehicleBumperBrokenOff(vehicle, front) end
 
 ---**`VEHICLE` `client`**  
@@ -3195,7 +3195,7 @@ function IsVehicleBumperBrokenOff(vehicle, front) end
 ---GET_*
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleDamaged(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3203,7 +3203,7 @@ function IsVehicleDamaged(vehicle) end
 ---See eDoorId declared in [`SET_VEHICLE_DOOR_SHUT`](#\_0x93D9BD300D7789E5)
 ---@param veh integer
 ---@param doorID integer
----@return boolean
+---@return false | integer
 function IsVehicleDoorDamaged(veh, doorID) end
 
 ---**`VEHICLE` `client`**  
@@ -3211,7 +3211,7 @@ function IsVehicleDoorDamaged(veh, doorID) end
 ---See eDoorId declared in [`SET_VEHICLE_DOOR_SHUT`](#\_0x93D9BD300D7789E5)
 ---@param vehicle integer
 ---@param doorIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleDoorFullyOpen(vehicle, doorIndex) end
 
 ---**`VEHICLE` `client`**  
@@ -3222,7 +3222,7 @@ function IsVehicleDoorFullyOpen(vehicle, doorIndex) end
 ---```
 ---@param vehicle integer
 ---@param isOnFireCheck boolean
----@return boolean
+---@return false | integer
 function IsVehicleDriveable(vehicle, isOnFireCheck) end
 
 ---**`VEHICLE` `client`**  
@@ -3234,7 +3234,7 @@ function IsVehicleDriveable(vehicle, isOnFireCheck) end
 ---
 ---This usually returns true even if there are no visible flames yet (engine health > 0). However if you monitor engine health you'll see that it starts decreasing as soon as this returns true.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleEngineOnFire(vehicle) end
 
 ---@deprecated
@@ -3245,14 +3245,14 @@ N_0xec69adf931aae0c3 = IsVehicleEngineOnFire
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param extraId integer
----@return boolean
+---@return false | integer
 function IsVehicleExtraTurnedOn(vehicle, extraId) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1F25887F3C104278)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleHighDetail(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3265,7 +3265,7 @@ function IsVehicleHighDetail(vehicle) end
 ---    End Function  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleInBurnout(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3275,7 +3275,7 @@ function IsVehicleInBurnout(vehicle) end
 ---```
 ---@param garageName string
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleInGarageArea(garageName, vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3284,7 +3284,7 @@ function IsVehicleInGarageArea(garageName, vehicle) end
 ---NativeDB Introduced: v1290
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleInSubmarineMode(vehicle) end
 
 ---@deprecated
@@ -3296,7 +3296,7 @@ GetIsSubmarineVehicleTransformed = IsVehicleInSubmarineMode
 ---@param vehicle integer
 ---@param modType integer
 ---@param modIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleModGen9Exclusive(vehicle, modType, modIndex) end
 
 ---@deprecated
@@ -3309,7 +3309,7 @@ IsVehicleModHswExclusive = IsVehicleModGen9Exclusive
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsVehicleModel(vehicle, model) end
 
 ---**`VEHICLE` `client`**  
@@ -3323,7 +3323,7 @@ function IsVehicleModel(vehicle, model) end
 ---```
 ---@param vehicle integer
 ---@param index integer
----@return boolean
+---@return false | integer
 function IsVehicleNeonLightEnabled(vehicle, index) end
 
 ---**`VEHICLE` `client`**  
@@ -3334,7 +3334,7 @@ function IsVehicleNeonLightEnabled(vehicle, index) end
 ---		    End Function  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleOnAllWheels(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3343,14 +3343,14 @@ function IsVehicleOnAllWheels(vehicle) end
 ---NativeDB Introduced: v3407
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleOnBoostPad(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3DE51E9C80B116CF)  
 ---Does not work for vehicle of type: CBike, CBmx, CBoat, CTrain, CSubmarine.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleParachuteActive(vehicle) end
 
 ---@deprecated
@@ -3360,7 +3360,7 @@ N_0x3de51e9c80b116cf = IsVehicleParachuteActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3D34E80EED4AE3BE)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleRocketBoostActive(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3369,7 +3369,7 @@ function IsVehicleRocketBoostActive(vehicle) end
 ---Possibly: Returns whether the searchlight (found on police vehicles) is toggled on.  
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSearchlightOn(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3398,7 +3398,7 @@ function IsVehicleSearchlightOn(vehicle) end
 ---```
 ---@param vehicle integer
 ---@param seatIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleSeatFree(vehicle, seatIndex) end
 
 ---**`VEHICLE` `client`**  
@@ -3407,7 +3407,7 @@ function IsVehicleSeatFree(vehicle, seatIndex) end
 ---
 ---This only checks the sound not the lights. A vehicle can have its siren lights active while the audio is silent, for example when [`SET_VEHICLE_HAS_MUTED_SIRENS`](#\_0xD8050E0EB60CF274) has been used to suppress the sound.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSirenAudioOn(vehicle) end
 
 ---@deprecated
@@ -3419,14 +3419,14 @@ IsVehicleSirenSoundOn = IsVehicleSirenAudioOn
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4C9BF537BE2634B2)  
 ---Returns whether the vehicle's lights and sirens are on.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSirenOn(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x48C633E94A8142A7)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSlipstreamLeader(vehicle) end
 
 ---@deprecated
@@ -3438,7 +3438,7 @@ N_0x48c633e94a8142a7 = IsVehicleSlipstreamLeader
 ---Returns false if the vehicle has the FLAG_NO_RESPRAY flag set.
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleSprayable(vehicle) end
 
 ---@deprecated
@@ -3450,7 +3450,7 @@ IsVehicleShopResprayAllowed = IsVehicleSprayable
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4AF9BD80EEBEB453)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleStolen(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3460,21 +3460,21 @@ function IsVehicleStolen(vehicle) end
 ---For some vehicles it returns true if the current speed is <= 0.00039999999.
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleStopped(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2959F696AE390A99)  
 ---This native checks if the given vehicle is stopped at a red or amber traffic light junction, provided the driver's personality is set to not run amber lights.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleStoppedAtTrafficLights(vehicle) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB497F06B288DCFDF)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleStuckOnRoof(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3485,7 +3485,7 @@ function IsVehicleStuckOnRoof(vehicle) end
 ---@param vehicle integer
 ---@param p1 integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function IsVehicleStuckTimerUp(vehicle, p1, p2) end
 
 ---**`VEHICLE` `client`**  
@@ -3507,14 +3507,14 @@ function IsVehicleStuckTimerUp(vehicle, p1, p2) end
 ---@param vehicle integer
 ---@param wheelID integer
 ---@param isBurstToRim boolean
----@return boolean
+---@return false | integer
 function IsVehicleTyreBurst(vehicle, wheelID, isBurstToRim) end
 
 ---**`VEHICLE` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAA0A52D24FB98293)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleVisible(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -3523,7 +3523,7 @@ function IsVehicleVisible(vehicle) end
 ---@param weaponHash integer | string
 ---@param vehicle integer
 ---@param owner integer
----@return boolean
+---@return false | integer
 function IsVehicleWeaponDisabled(weaponHash, vehicle, owner) end
 
 ---@deprecated
@@ -3545,7 +3545,7 @@ N_0x563b65a643ed072e = IsVehicleWeaponDisabled
 ---```
 ---@param vehicle integer
 ---@param windowIndex integer
----@return boolean
+---@return false | integer
 function IsVehicleWindowIntact(vehicle, windowIndex) end
 
 ---**`VEHICLE` `client`**  
@@ -3809,7 +3809,7 @@ function N_0x51db102f4a3ba5e0(toggle) end
 ---@param rotZ number
 ---@param p7 integer
 ---@param p8 any
----@return boolean
+---@return false | integer
 function N_0x51f30db60626a20e(vehicle, x, y, z, rotX, rotY, rotZ, p7, p8) end
 
 ---**`VEHICLE` `client`**  
@@ -4157,7 +4157,7 @@ function N_0xa247f9ef01d8082e(p0) end
 ---@param p6 any
 ---@param p7 any
 ---@param p8 any
----@return boolean, vector3, vector3, vector3
+---@return false | integer, vector3, vector3, vector3
 function N_0xa4822f1cf23f4810(p3, p4, p5, p6, p7, p8) end
 
 ---**`VEHICLE` `client`**  
@@ -4202,7 +4202,7 @@ function N_0xab31ef4de6800ce9(p0, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAE3FEE8709B39DCB)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function N_0xae3fee8709b39dcb(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -4384,7 +4384,7 @@ function N_0xe851e480b814d4ba(vehicle, p1) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function N_0xe8718faf591fd224(vehicle) end
 
 ---**`VEHICLE` `client`**  
@@ -4538,7 +4538,7 @@ RetractCargobobHook = RemovePickUpRopeForCargobob
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1033371FC8E842A7)  
 ---This native does not have an official description.
 ---@param speedzone integer
----@return boolean
+---@return false | integer
 function RemoveRoadNodeSpeedZone(speedzone) end
 
 ---@deprecated
@@ -7443,7 +7443,7 @@ function SetVehicleNumberPlateTextIndex(vehicle, plateIndex) end
 ---NativeDB Added Parameter 2: float p1
 ---```
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function SetVehicleOnGroundProperly(vehicle) end
 
 ---**`VEHICLE` `client`**  

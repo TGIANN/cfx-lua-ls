@@ -11,7 +11,7 @@ function ActivateGoalContext(goalContext) end
 ---This native does not have an official description.
 ---@param awardHash integer | string
 ---@param itemIndex integer
----@return boolean, any, any
+---@return false | integer, any, any
 function AwardsGetResultItem(awardHash, itemIndex) end
 
 ---**`SCRIPTS` ``**  
@@ -19,7 +19,7 @@ function AwardsGetResultItem(awardHash, itemIndex) end
 ---This native does not have an official description.
 ---@param awardHash integer | string
 ---@param dataIndex integer
----@return boolean, any, any
+---@return false | integer, any, any
 function AwardsGetUnlockClaimData(awardHash, dataIndex) end
 
 ---**`SCRIPTS` ``**  
@@ -39,7 +39,7 @@ function BailWithPassThroughParams(params) end
 ---This native does not have an official description.
 ---@param scriptIndex integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function BgDoesLaunchParamExist(scriptIndex, p1) end
 
 ---**`SCRIPTS` ``**  
@@ -74,7 +74,7 @@ function BgGetScriptIdFromNameHash(p0) end
 ---Returns true if GtaThread+0x77C is equal to 1.
 ---
 ---Old name: _BG_EXITED_BECAUSE_BACKGROUND_THREAD_STOPPED
----@return boolean
+---@return false | integer
 function BgIsExitflagSet() end
 
 ---**`SCRIPTS` ``**  
@@ -145,28 +145,28 @@ function DisplayLoadingScreens(p0, p1, p2, gamemodeName, title, subtitle) end
 ---[Native Documentation](https://rdr3natives.com/?_0x66EE5B93C308F734)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function DoesCompressedGlobalBlockBufferExist(index) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x552B171E3F69E5AE)  
 ---This native does not have an official description.
 ---@param scriptName string
----@return boolean
+---@return false | integer
 function DoesScriptExist(scriptName) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA34E89749F628284)  
 ---This native does not have an official description.
 ---@param scriptHash integer | string
----@return boolean
+---@return false | integer
 function DoesScriptWithNameHashExist(scriptHash) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFF975BC4435A0FA3)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean
+---@return false | integer
 function DoesThreadExist(threadId) end
 
 ---**`SCRIPTS` ``**  
@@ -196,7 +196,7 @@ function GetEventAtIndex(eventGroup, eventIndex) end
 ---@param eventGroup integer
 ---@param eventIndex integer
 ---@param eventDataSize integer
----@return boolean, any
+---@return false | integer, any
 function GetEventData(eventGroup, eventIndex, eventDataSize) end
 
 ---**`SCRIPTS` ``**  
@@ -204,14 +204,14 @@ function GetEventData(eventGroup, eventIndex, eventDataSize) end
 ---eventGroup: 0 = SCRIPT_EVENT_QUEUE_AI (CEventGroupScriptAI), 1 = SCRIPT_EVENT_QUEUE_NETWORK (CEventGroupScriptNetwork), 2 = unk, 3 = unk, 4 = SCRIPT_EVENT_QUEUE_SCRIPT_ERRORS (CEventGroupScriptErrors)
 ---@param eventGroup integer
 ---@param eventType integer | string
----@return boolean
+---@return false | integer
 function GetEventExists(eventGroup, eventType) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x42A7EB5C814C2DE0)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function GetGlobalBlockCanBeAccessed(index) end
 
 ---**`SCRIPTS` ``**  
@@ -236,7 +236,7 @@ function GetIdOfThisThread() end
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x323DAF00687E0F28)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetNoLoadingScreen() end
 
 ---**`SCRIPTS` ``**  
@@ -264,7 +264,7 @@ function GetNumberOfThreadsRunningTheScriptWithThisHash(scriptHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0xD92FA81B64920E85)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean, boolean
+---@return false | integer, boolean
 function GetThreadExistenceDetails(threadId) end
 
 ---**`SCRIPTS` ``**  
@@ -284,54 +284,54 @@ function GetThreadExitReason() end
 ---[Native Documentation](https://rdr3natives.com/?_0xE97BD36574F8B0A6)  
 ---Returns if a script has been loaded into the game. Used to see if a script was loaded after requesting.
 ---@param scriptName string
----@return boolean
+---@return false | integer
 function HasScriptLoaded(scriptName) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA5D8E0C2F3C7EEBC)  
 ---This native does not have an official description.
 ---@param scriptHash integer | string
----@return boolean
+---@return false | integer
 function HasScriptWithNameHashLoaded(scriptHash) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x380FFA15B72408FB)  
 ---Waiting for child scripts to terminate / waiting for collapse of child scripts
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function HaveAllChildScriptsTerminated(p0) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x179A6F0EE2E79026)  
 ---This native does not have an official description.
----@return boolean, integer
+---@return false | integer, integer
 function IsAnyPlayerBitSet() end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x20B7F69B40C6B755)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean
+---@return false | integer
 function IsBackgroundScript(threadId) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7409669C5ED50144)  
 ---goalContext: see _ACTIVATE_GOAL_CONTEXT
 ---@param goalContext integer | string
----@return boolean
+---@return false | integer
 function IsGoalContextActive(goalContext) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB54ADBE65D528FCB)  
 ---Same as GET_IS_LOADING_SCREEN_ACTIVE
----@return boolean
+---@return false | integer
 function IsLoadingScreenVisible() end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x72B2E00C9BAC6789)  
 ---This native does not have an official description.
 ---@param bitIndex integer
----@return boolean, any
+---@return false | integer, any
 function IsPlayerBitSetAtIndex(bitIndex) end
 
 ---**`SCRIPTS` ``**  
@@ -339,34 +339,34 @@ function IsPlayerBitSetAtIndex(bitIndex) end
 ---This native does not have an official description.
 ---@param threadId integer
 ---@param ignoreKilledState boolean
----@return boolean
+---@return false | integer
 function IsThreadActive(threadId, ignoreKilledState) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9E4EF615E307FBBE)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsThreadExitRequested() end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x30BED53646C86D11)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean
+---@return false | integer
 function IsThreadExitRequestedForThreadWithThisId(threadId) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF1E9045F5AA9E428)  
 ---This native does not have an official description.
 ---@param dataIndex integer
----@return boolean, any, any
+---@return false | integer, any, any
 function LootGetLootClaimData(dataIndex) end
 
 ---**`SCRIPTS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4293B44A855F82CC)  
 ---This native does not have an official description.
 ---@param itemIndex integer
----@return boolean, any, any
+---@return false | integer, any, any
 function LootGetResultItem(itemIndex) end
 
 ---**`SCRIPTS` ``**  
@@ -510,7 +510,7 @@ function RequestThreadExitForAllThreadsWithThisName(nameHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0xDC3914A99B4A5FDF)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function RestoreGlobalBlock(index) end
 
 ---**`SCRIPTS` ``**  
@@ -635,7 +635,7 @@ function StopDisplayingMpTransitionLoadingScreens(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB952A3AC41D58F2F)  
 ---This native does not have an official description.
 ---@param index integer
----@return boolean
+---@return false | integer
 function StoreGlobalBlock(index) end
 
 ---**`SCRIPTS` ``**  

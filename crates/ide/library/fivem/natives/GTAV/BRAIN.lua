@@ -30,7 +30,7 @@ function EnableScriptBrainSet(brainSet) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCCBA154209823057)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectWithinBrainActivationRange(object) end
 
 ---**`BRAIN` `client`**  
@@ -38,7 +38,7 @@ function IsObjectWithinBrainActivationRange(object) end
 ---```
 ---Gets whether the world point the calling script is registered to is within desired range of the player.  
 ---```
----@return boolean
+---@return false | integer
 function IsWorldPointWithinBrainActivationRange() end
 
 ---**`BRAIN` `client`**  

@@ -53,7 +53,7 @@ function ClearDecisionMakerEventResponse(name, eventType) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsShockingEventInSphere(eventType, x, y, z, radius) end
 
 ---**`EVENT` `client`**  
@@ -66,7 +66,7 @@ function RemoveAllShockingEvents(p0) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2CDA538C44C6CCE5)  
 ---This native does not have an official description.
 ---@param event integer
----@return boolean
+---@return false | integer
 function RemoveShockingEvent(event) end
 
 ---**`EVENT` `client`**  

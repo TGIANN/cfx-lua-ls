@@ -27,7 +27,7 @@ AddPedAmmo = AddAmmoToPedByType
 ---this returns if you can use the weapon while using a parachute  
 ---```
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function CanUseWeaponOnParachute(weaponHash) end
 
 ---**`WEAPON` `client`**  
@@ -108,7 +108,7 @@ function CreateWeaponObject(weaponHash, ammoCount, x, y, z, bCreateDefaultCompon
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCD79A550999D7D4F)  
 ---This native does not have an official description.
 ---@param zoneId integer
----@return boolean
+---@return false | integer
 function DoesAirDefenseZoneExist(zoneId) end
 
 ---@deprecated
@@ -119,7 +119,7 @@ N_0xcd79a550999d7d4f = DoesAirDefenseZoneExist
 ---This native does not have an official description.
 ---@param weaponHash integer | string
 ---@param componentHash integer | string
----@return boolean
+---@return false | integer
 function DoesWeaponTakeWeaponComponent(weaponHash, componentHash) end
 
 ---**`WEAPON` `client`**  
@@ -159,7 +159,7 @@ N_0x44f1012b69313374 = FireAirDefenseWeapon
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param ammo? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetAmmoInClip(ped, weaponHash, ammo) end
 
 ---**`WEAPON` `client`**  
@@ -184,7 +184,7 @@ function GetAmmoInPedWeapon(ped, weaponhash) end
 ---@param vehicle integer
 ---@param seat integer
 ---@param ammo integer
----@return boolean
+---@return false | integer
 function GetAmmoInVehicleWeaponClip(vehicle, seat, ammo) end
 
 ---**`WEAPON` `client`**  
@@ -200,7 +200,7 @@ function GetBestPedWeapon(ped, ignoreAmmoCount) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash? integer | string
----@return boolean, integer
+---@return false | integer, integer
 function GetCurrentPedVehicleWeapon(ped, weaponHash) end
 
 ---**`WEAPON` `client`**  
@@ -211,7 +211,7 @@ function GetCurrentPedVehicleWeapon(ped, weaponHash) end
 ---```
 ---@param ped integer
 ---@param p2 boolean
----@return boolean, integer
+---@return false | integer, integer
 function GetCurrentPedWeapon(ped, p2) end
 
 ---**`WEAPON` `client`**  
@@ -230,7 +230,7 @@ function GetCurrentPedWeaponEntityIndex(ped) end
 ---```
 ---@param ped integer
 ---@param gadgetHash integer | string
----@return boolean
+---@return false | integer
 function GetIsPedGadgetEquipped(ped, gadgetHash) end
 
 ---**`WEAPON` `client`**  
@@ -251,7 +251,7 @@ GetLockonRangeOfCurrentPedWeapon = GetLockonDistanceOfCurrentPedWeapon
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param ammo? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetMaxAmmo(ped, weaponHash, ammo) end
 
 ---**`WEAPON` `client`**  
@@ -260,7 +260,7 @@ function GetMaxAmmo(ped, weaponHash, ammo) end
 ---@param ped integer
 ---@param ammoType integer | string
 ---@param ammo? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetMaxAmmoByType(ped, ammoType, ammo) end
 
 ---@deprecated
@@ -332,7 +332,7 @@ function GetPedAmmoTypeFromWeapon_2(ped, weaponHash) end
 ---```
 ---@param ped integer
 ---@param coords? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function GetPedLastWeaponImpactCoord(ped, coords) end
 
 ---**`WEAPON` `client`**  
@@ -416,7 +416,7 @@ function GetWeaponClipSize(weaponHash) end
 ---This native does not have an official description.
 ---@param componentHash integer | string
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWeaponComponentHudStats(componentHash, outData) end
 
 ---**`WEAPON` `client`**  
@@ -500,7 +500,7 @@ function GetWeaponDamageType(weaponHash) end
 ---```
 ---@param weaponHash integer | string
 ---@param outData? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetWeaponHudStats(weaponHash, outData) end
 
 ---**`WEAPON` `client`**  
@@ -692,7 +692,7 @@ function GiveWeaponToPed(ped, weaponHash, ammoCount, isHidden, bForceInHand) end
 ---@param entity integer
 ---@param weaponHash integer | string
 ---@param weaponType integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByWeapon(entity, weaponHash, weaponType) end
 
 ---**`WEAPON` `client`**  
@@ -706,7 +706,7 @@ function HasEntityBeenDamagedByWeapon(entity, weaponHash, weaponType) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param weaponType integer
----@return boolean
+---@return false | integer
 function HasPedBeenDamagedByWeapon(ped, weaponHash, weaponType) end
 
 ---**`WEAPON` `client`**  
@@ -718,7 +718,7 @@ function HasPedBeenDamagedByWeapon(ped, weaponHash, weaponType) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function HasPedGotWeapon(ped, weaponHash, p2) end
 
 ---**`WEAPON` `client`**  
@@ -727,7 +727,7 @@ function HasPedGotWeapon(ped, weaponHash, p2) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param componentHash integer | string
----@return boolean
+---@return false | integer
 function HasPedGotWeaponComponent(ped, weaponHash, componentHash) end
 
 ---**`WEAPON` `client`**  
@@ -741,14 +741,14 @@ function HasPedGotWeaponComponent(ped, weaponHash, componentHash) end
 ---@param vehicle integer
 ---@param weaponHash integer | string
 ---@param p3 any
----@return boolean
+---@return false | integer
 function HasVehicleGotProjectileAttached(driver, vehicle, weaponHash, p3) end
 
 ---**`WEAPON` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x36E353271F0E90EE)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function HasWeaponAssetLoaded(weaponHash) end
 
 ---**`WEAPON` `client`**  
@@ -756,7 +756,7 @@ function HasWeaponAssetLoaded(weaponHash) end
 ---This native does not have an official description.
 ---@param weapon integer
 ---@param addonHash integer | string
----@return boolean
+---@return false | integer
 function HasWeaponGotWeaponComponent(weapon, addonHash) end
 
 ---**`WEAPON` `client`**  
@@ -766,7 +766,7 @@ function HasWeaponGotWeaponComponent(weapon, addonHash) end
 ---```
 ---@param vehicle integer
 ---@param seat integer
----@return boolean
+---@return false | integer
 function HasWeaponReloadingInVehicle(vehicle, seat) end
 
 ---**`WEAPON` `client`**  
@@ -786,7 +786,7 @@ function HidePedWeaponForScriptedCutscene(ped, toggle) end
 ---@param z number
 ---@param radius number
 ---@param SphereIndex? integer
----@return boolean, integer
+---@return false | integer, integer
 function IsAnyAirDefenseZoneInsideSphere(x, y, z, radius, SphereIndex) end
 
 ---@deprecated
@@ -798,7 +798,7 @@ IsAirDefenseZoneInsideSphere = IsAnyAirDefenseZoneInsideSphere
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4B7620C47217126C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsFlashLightOn(ped) end
 
 ---@deprecated
@@ -817,7 +817,7 @@ SetWeaponSmokegrenadeAssigned = IsFlashLightOn
 ---Not specifying any bit will lead to the native *always* returning 'false', and for example specifying '4 | 2' will check for any weapon except fists and melee weapons.
 ---@param ped integer
 ---@param typeFlags integer
----@return boolean
+---@return false | integer
 function IsPedArmed(ped, typeFlags) end
 
 ---**`WEAPON` `client`**  
@@ -827,7 +827,7 @@ function IsPedArmed(ped, typeFlags) end
 ---Ped ped = The ped whose weapon you want to check.  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCurrentWeaponSilenced(ped) end
 
 ---**`WEAPON` `client`**  
@@ -836,28 +836,28 @@ function IsPedCurrentWeaponSilenced(ped) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param componentHash integer | string
----@return boolean
+---@return false | integer
 function IsPedWeaponComponentActive(ped, weaponHash, componentHash) end
 
 ---**`WEAPON` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB80CA294F2F26749)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedWeaponReadyToShoot(ped) end
 
 ---**`WEAPON` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x937C71165CF334B3)  
 ---This native does not have an official description.
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function IsWeaponValid(weaponHash) end
 
 ---**`WEAPON` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x20AE33F3AC9C0033)  
 ---Forces a ped to reload only if they are able to; if they have a full magazine, they will not reload.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function MakePedReload(ped) end
 
 ---**`WEAPON` `client`**  
@@ -905,7 +905,7 @@ function N_0xe6d2cedd370ff98e(p0, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8C0D57EA686FAD87)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function RefillAmmoInstantly(ped) end
 
 ---@deprecated
@@ -915,7 +915,7 @@ PedSkipNextReloading = RefillAmmoInstantly
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0ABF535877897560)  
 ---This native does not have an official description.
 ---@param zoneId integer
----@return boolean
+---@return false | integer
 function RemoveAirDefenseZone(zoneId) end
 
 ---@deprecated
@@ -1004,7 +1004,7 @@ function RequestWeaponHighDetailModel(weaponObject) end
 ---@param ped integer
 ---@param weaponHash integer | string
 ---@param ammo integer
----@return boolean
+---@return false | integer
 function SetAmmoInClip(ped, weaponHash, ammo) end
 
 ---**`WEAPON` `client`**  
@@ -1015,7 +1015,7 @@ function SetAmmoInClip(ped, weaponHash, ammo) end
 ---@param vehicle integer
 ---@param seat integer
 ---@param ammo integer
----@return boolean
+---@return false | integer
 function SetAmmoInVehicleWeaponClip(vehicle, seat, ammo) end
 
 ---**`WEAPON` `client`**  
@@ -1046,7 +1046,7 @@ SetCanPedSelectWeapon = SetCanPedEquipWeapon
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function SetCurrentPedVehicleWeapon(ped, weaponHash) end
 
 ---**`WEAPON` `client`**  
@@ -1375,5 +1375,5 @@ function SetWeaponObjectTintIndex(weapon, tintIndex) end
 ---@param vehicle integer
 ---@param seat integer
 ---@param ped integer
----@return boolean
+---@return false | integer
 function TriggerVehicleWeaponReload(vehicle, seat, ped) end

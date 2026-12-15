@@ -4,28 +4,28 @@
 ---[Native Documentation](https://rdr3natives.com/?_0x7332461FC59EB7EC)  
 ---This native does not have an official description.
 ---@param textureDict string
----@return boolean
+---@return false | integer
 function DoesStreamedTextureDictExist(textureDict) end
 
 ---**`TXD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBA0163B277C2D2D0)  
 ---This native does not have an official description.
 ---@param txdHash integer | string
----@return boolean
+---@return false | integer
 function DoesStreamedTxdExist(txdHash) end
 
 ---**`TXD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x54D6900929CCF162)  
 ---This native does not have an official description.
 ---@param textureDict string
----@return boolean
+---@return false | integer
 function HasStreamedTextureDictLoaded(textureDict) end
 
 ---**`TXD` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBE72591D1509FFE4)  
 ---This native does not have an official description.
 ---@param txdHash integer | string
----@return boolean
+---@return false | integer
 function HasStreamedTxdLoaded(txdHash) end
 
 ---**`TXD` ``**  

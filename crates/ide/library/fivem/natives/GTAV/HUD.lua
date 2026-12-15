@@ -504,7 +504,7 @@ SetNotificationTextEntry = BeginTextCommandThefeedPost
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB2A592B04648A9CB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BusyspinnerIsDisplaying() end
 
 ---@deprecated
@@ -513,7 +513,7 @@ N_0xb2a592b04648a9cb = BusyspinnerIsDisplaying
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD422FCC5F239A915)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BusyspinnerIsOn() end
 
 ---@deprecated
@@ -838,14 +838,14 @@ function DisplaySniperScopeThisFrame() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA6DB27D19ECBB7DA)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function DoesBlipExist(blip) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDD2238F57B977751)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function DoesBlipHaveGpsRoute(blip) end
 
 ---@deprecated
@@ -858,14 +858,14 @@ N_0xdd2238f57b977751 = DoesBlipHaveGpsRoute
 ---It's the default blip you can see on enemies during freeroam in singleplayer (the one that fades out quickly).  
 ---```
 ---@param ped integer
----@return boolean
+---@return false | integer
 function DoesPedHaveAiBlip(ped) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1C7302E725259789)  
 ---This native does not have an official description.
 ---@param gxt string
----@return boolean
+---@return false | integer
 function DoesTextBlockExist(gxt) end
 
 ---**`HUD` `client`**  
@@ -874,7 +874,7 @@ function DoesTextBlockExist(gxt) end
 ---Checks if the passed gxt name exists in the game files.  
 ---```
 ---@param gxt string
----@return boolean
+---@return false | integer
 function DoesTextLabelExist(gxt) end
 
 ---**`HUD` `client`**  
@@ -971,7 +971,7 @@ GetTextScreenWidth = EndTextCommandGetWidth
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8A9BA1AB3E237613)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function EndTextCommandIsMessageDisplayed() end
 
 ---@deprecated
@@ -989,7 +989,7 @@ N_0x8a9ba1ab3e237613 = EndTextCommandIsMessageDisplayed
 ---}
 ---```
 ---@param hudIndex integer
----@return boolean
+---@return false | integer
 function EndTextCommandIsThisHelpMessageBeingDisplayed(hudIndex) end
 
 ---@deprecated
@@ -1840,7 +1840,7 @@ function GetHudComponentPosition(id) end
 ---@param worldX number
 ---@param worldY number
 ---@param worldZ number
----@return boolean, number, number
+---@return false | integer, number, number
 function GetHudScreenPositionFromWorldPosition(worldX, worldY, worldZ) end
 
 ---@deprecated
@@ -1905,7 +1905,7 @@ GetPauseMenuSelectionData = GetMenuLayoutChangedEventDetails
 ---```
 ---@param p0 integer | string
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetMenuPedBoolStat(p0, p1) end
 
 ---@deprecated
@@ -1916,7 +1916,7 @@ N_0x052991e59076e4e4 = GetMenuPedBoolStat
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1? number
----@return boolean, number
+---@return false | integer, number
 function GetMenuPedFloatStat(p0, p1) end
 
 ---@deprecated
@@ -1927,7 +1927,7 @@ N_0x5fbd7095fe7ae57f = GetMenuPedFloatStat
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1? integer
----@return boolean, integer
+---@return false | integer, integer
 function GetMenuPedIntStat(p0, p1) end
 
 ---@deprecated
@@ -1941,7 +1941,7 @@ N_0xef4ced81cebedc6d = GetMenuPedIntStat
 ---@param p0 any
 ---@param p2 any
 ---@param p3 any
----@return boolean, integer
+---@return false | integer, integer
 function GetMenuPedMaskedIntStat(p0, p2, p3) end
 
 ---@deprecated
@@ -1953,7 +1953,7 @@ N_0x90a6526cf0381030 = GetMenuPedMaskedIntStat
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function GetMinimapFowCoordinateIsRevealed(x, y, z) end
 
 ---@deprecated
@@ -2000,7 +2000,7 @@ GetMinimapRevealPercentage = GetMinimapFowDiscoveryRatio
 ---    In order to use this Native you MUST have controls 239, 240, 237, 238 enabled!
 ---    This native, due to its erroneous redundancy of the returned boolean value, works differently in C#: shifting the parameters (where `received` becomes `selectionType` and so on making the fourth parameter unused and always 0).
 ---@param scaleformHandle integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetMouseEvent(scaleformHandle) end
 
 ---@deprecated
@@ -2210,7 +2210,7 @@ function GivePedToPauseMenu(ped, p1) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x02245FE4BED318B8)  
 ---This native does not have an official description.
 ---@param slot integer
----@return boolean
+---@return false | integer
 function HasAdditionalTextLoaded(slot) end
 
 ---**`HUD` `client`**  
@@ -2218,7 +2218,7 @@ function HasAdditionalTextLoaded(slot) end
 ---```
 ---HAS_*
 ---```
----@return boolean
+---@return false | integer
 function HasDirectorModeBeenTriggered() end
 
 ---@deprecated
@@ -2227,7 +2227,7 @@ N_0xa277800a9eae340e = HasDirectorModeBeenTriggered
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2E22FEFA0100275E)  
 ---Make sure to use [`GET_MENU_LAYOUT_CHANGED_EVENT_DETAILS`](#\_0x7E17BE53E1AAABAF) when this function returns true in a frame.
----@return boolean
+---@return false | integer
 function HasMenuLayoutChangedEventOccurred() end
 
 ---@deprecated
@@ -2240,7 +2240,7 @@ N_0x2e22fefa0100275e = HasMenuLayoutChangedEventOccurred
 ---```
 ---@param gxt string
 ---@param slot integer
----@return boolean
+---@return false | integer
 function HasThisAdditionalTextLoaded(gxt, slot) end
 
 ---**`HUD` `client`**  
@@ -2423,28 +2423,28 @@ N_0x0afc4af510774b47 = HudWeaponWheelIgnoreSelection
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA5E41FD83AD6CEF0)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipFlashing(blip) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE41CA53051197A27)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipOnMinimap(blip) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDA5F8727EB75B926)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsBlipShortRange(blip) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2432784ACA090DA4)  
 ---This native does not have an official description.
 ---@param hudIndex integer
----@return boolean
+---@return false | integer
 function IsFloatingHelpTextOnScreen(hudIndex) end
 
 ---@deprecated
@@ -2453,7 +2453,7 @@ N_0x2432784aca090da4 = IsFloatingHelpTextOnScreen
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3BAB9A4E4F2FF5C7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFrontendReadyForControl() end
 
 ---@deprecated
@@ -2462,25 +2462,25 @@ N_0x3bab9a4e4f2ff5c7 = IsFrontendReadyForControl
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4D79439A6B55AC67)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHelpMessageBeingDisplayed() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x327EDEEEAC55C369)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHelpMessageFadingOut() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDAD37F45428801AE)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHelpMessageOnScreen() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4167EFE0527D706E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHoveringOverMissionCreatorBlip() end
 
 ---@deprecated
@@ -2516,31 +2516,31 @@ N_0x4167efe0527d706e = IsHoveringOverMissionCreatorBlip
 ---MAX_SCRIPTED_HUD_COMPONENTS = 141;  
 ---```
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsHudComponentActive(id) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA86478C6958735C5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHudHidden() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1930DFA731813EC4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsHudPreferenceSwitchedOn() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7984C03AA5CC2F41)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMessageBeingDisplayed() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAF754F20EB5CD51A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMinimapRendering() end
 
 ---@deprecated
@@ -2552,13 +2552,13 @@ IsRadarEnabled = IsMinimapRendering
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x26F49BF3381D933D)  
 ---This native does not have an official description.
 ---@param blip integer
----@return boolean
+---@return false | integer
 function IsMissionCreatorBlip(blip) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3D9ACB1EB139E702)  
 ---**Note:** The buttons need to support mouse (with the `TOGGLE_MOUSE_SUPPORT` scaleform movie method) for it to return `true`.
----@return boolean
+---@return false | integer
 function IsMouseRolledOverInstructionalButtons() end
 
 ---@deprecated
@@ -2570,7 +2570,7 @@ IsMouseCursorAboveInstructionalButtons = IsMouseRolledOverInstructionalButtons
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4E929E7A5796FD26)  
 ---This native does not have an official description.
 ---@param gamerTagId integer
----@return boolean
+---@return false | integer
 function IsMpGamerTagActive(gamerTagId) end
 
 ---@deprecated
@@ -2580,7 +2580,7 @@ N_0x4e929e7a5796fd26 = IsMpGamerTagActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x595B5178E412E199)  
 ---This native does not have an official description.
 ---@param gamerTagId integer
----@return boolean
+---@return false | integer
 function IsMpGamerTagFree(gamerTagId) end
 
 ---@deprecated
@@ -2589,7 +2589,7 @@ AddTrevorRandomModifier = IsMpGamerTagFree
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6E0EB3EB47C8D7AA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsMpGamerTagMovieActive() end
 
 ---@deprecated
@@ -2602,7 +2602,7 @@ HasMpGamerTag = IsMpGamerTagMovieActive
 ---```
 ---Returns whether or not the text chat (MULTIPLAYER_CHAT Scaleform component) is active.  
 ---```
----@return boolean
+---@return false | integer
 function IsMultiplayerChatActive() end
 
 ---@deprecated
@@ -2612,14 +2612,14 @@ IsTextChatActive = IsMultiplayerChatActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x113750538FA31298)  
 ---This native does not have an official description.
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsNamedRendertargetLinked(modelHash) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x78DCDC15C9F116B4)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function IsNamedRendertargetRegistered(name) end
 
 ---**`HUD` `client`**  
@@ -2634,7 +2634,7 @@ N_0x4e3cd0ef8a489541 = IsNavigatingMenuContent
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6F72CD94F7B5B68C)  
 ---Returns the same as `IS_SOCIAL_CLUB_ACTIVE`.
----@return boolean
+---@return false | integer
 function IsOnlinePoliciesMenuActive() end
 
 ---@deprecated
@@ -2643,19 +2643,19 @@ N_0x6f72cd94f7b5b68c = IsOnlinePoliciesMenuActive
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB0034A223497FFCB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPauseMenuActive() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1C491717107431C7)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPauseMenuRestarting() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9049FE339D5F6F6F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsPausemapInInteriorMode() end
 
 ---@deprecated
@@ -2666,19 +2666,19 @@ IsMinimapInInterior = IsPausemapInInteriorMode
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x157F93B036700462)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadarHidden() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9EB6522EA68F22FE)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsRadarPreferenceSwitchedOn() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x9135584D09A3437E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsReportugcMenuOpen() end
 
 ---@deprecated
@@ -2688,14 +2688,14 @@ N_0x9135584d09a3437e = IsReportugcMenuOpen
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDD100EB17A94FF65)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsScriptedHudComponentActive(id) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x09C0403ED9A751C2)  
 ---This native does not have an official description.
 ---@param id integer
----@return boolean
+---@return false | integer
 function IsScriptedHudComponentHiddenThisFrame(id) end
 
 ---@deprecated
@@ -2704,7 +2704,7 @@ N_0x09c0403ed9a751c2 = IsScriptedHudComponentHiddenThisFrame
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC406BE343FC4B9AF)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSocialClubActive() end
 
 ---@deprecated
@@ -2714,20 +2714,20 @@ N_0xc406be343fc4b9af = IsSocialClubActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8B6817B71B85EBF0)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function IsStreamingAdditionalText(p0) end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAD6DACA4BA53E0A4)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSubtitlePreferenceSwitchedOn() end
 
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEB709A36958ABE0D)  
 ---When this native returns true, do not call [`SET_MP_GAMER_TAG_NAME`](#\_0xDEA2B8283BAA3944).
 ---@param playerId integer
----@return boolean
+---@return false | integer
 function IsUpdatingMpGamerTagNameAndCrewDetails(playerId) end
 
 ---@deprecated
@@ -2742,7 +2742,7 @@ IsValidMpGamerTagMovie = IsUpdatingMpGamerTagNameAndCrewDetails
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE18B138FABC53103)  
 ---Returns true if a Warning Message or ReportUGC menu is active.
----@return boolean
+---@return false | integer
 function IsWarningMessageActive() end
 
 ---@deprecated
@@ -2751,7 +2751,7 @@ IsMedicalDisabled = IsWarningMessageActive
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xAF42195A42C63BBA)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsWarningMessageReadyForControl() end
 
 ---@deprecated
@@ -2762,7 +2762,7 @@ IsWarningMessageActive_2 = IsWarningMessageReadyForControl
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1DD1F58F493F1DA5)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsWaypointActive() end
 
 ---**`HUD` `client`**  
@@ -2833,7 +2833,7 @@ function N_0x211c4ef450086857() end
 ---```
 ---HAS_S*
 ---```
----@return boolean
+---@return false | integer
 function N_0x214cd562a939246a() end
 
 ---**`HUD` `client`**  
@@ -2850,7 +2850,7 @@ function N_0x243296a510b562b6() end
 ---@param p2 any
 ---@param p3 any
 ---@param p4 any
----@return boolean, integer
+---@return false | integer, integer
 function N_0x24a49beaf468dc90(p0, p2, p3, p4) end
 
 ---**`HUD` `client`**  
@@ -2881,7 +2881,7 @@ function N_0x2c9f302398e13141(blip, p1) end
 ---```
 ---Appears to return whether the player is using the pause menu store. Can't be sure though.  
 ---```
----@return boolean
+---@return false | integer
 function N_0x2f057596f2bd0061() end
 
 ---**`HUD` `client`**  
@@ -2943,7 +2943,7 @@ function N_0x7c226d5346d4d10a(p0) end
 ---```
 ---IS_*
 ---```
----@return boolean
+---@return false | integer
 function N_0x801879a9b4f4b2fb() end
 
 ---**`HUD` `client`**  
@@ -2967,7 +2967,7 @@ function N_0x8410c5e0cd847b9d() end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function N_0x8f08017f9d7c47bd(p0, p2) end
 
 ---**`HUD` `client`**  
@@ -3002,7 +3002,7 @@ function N_0xa17784fca9548d15(p0, p1, p2) end
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA238192F33110615)  
 ---This native does not have an official description.
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function N_0xa238192f33110615() end
 
 ---**`HUD` `client`**  
@@ -3036,7 +3036,7 @@ function N_0xba8d65c1c65702e5(toggle) end
 ---
 ---GET_*
 ---```
----@return boolean
+---@return false | integer
 function N_0xc2d2ad9eaae265b8() end
 
 ---**`HUD` `client`**  
@@ -3048,7 +3048,7 @@ function N_0xc594b315edf2d4af(ped) end
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC8E1071177A23BE5)  
 ---This native does not have an official description.
----@return boolean, integer, integer, integer
+---@return false | integer, integer, integer, integer
 function N_0xc8e1071177a23be5() end
 
 ---**`HUD` `client`**  
@@ -3056,7 +3056,7 @@ function N_0xc8e1071177a23be5() end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p2 any
----@return boolean, integer
+---@return false | integer, integer
 function N_0xca6b2f7ce32ab653(p0, p2) end
 
 ---**`HUD` `client`**  
@@ -3084,7 +3084,7 @@ function N_0xd2049635deb9c375() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDAF87174BE7454FF)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function N_0xdaf87174be7454ff(p0) end
 
 ---**`HUD` `client`**  
@@ -3111,7 +3111,7 @@ function N_0xeb81a3dadd503187() end
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF13FE2A80C05C561)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xf13fe2a80c05c561() end
 
 ---**`HUD` `client`**  
@@ -3284,7 +3284,7 @@ PauseMenuGetUniqueIdOfMouseHoveredSlot = PauseMenuGetMouseHoverUniqueId
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x84698AB38D0C6636)  
 ---This native does not have an official description.
 ---@param contextHash integer | string
----@return boolean
+---@return false | integer
 function PauseMenuIsContextActive(contextHash) end
 
 ---@deprecated
@@ -3421,7 +3421,7 @@ function RefreshWaypoint() end
 ---This native does not have an official description.
 ---@param name string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function RegisterNamedRendertarget(name, p1) end
 
 ---**`HUD` `client`**  
@@ -3438,7 +3438,7 @@ N_0x14621bb1df14e2b2 = ReleaseControlOfFrontend
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE9F6FFE837354DD4)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function ReleaseNamedRendertarget(name) end
 
 ---**`HUD` `client`**  
@@ -5335,7 +5335,7 @@ function SetWarningMessage(entryLine1, instructionalKey, entryLine2, p3, p4, bac
 ---@param rp integer
 ---@param lvl integer
 ---@param colour integer
----@return boolean
+---@return false | integer
 function SetWarningMessageOptionItems(index, name, cash, rp, lvl, colour) end
 
 ---@deprecated
@@ -5875,7 +5875,7 @@ HideHudNotificationsThisFrame = ThefeedHideThisFrame
 ---**`HUD` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA9CBFD40B3FA3010)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function ThefeedIsPaused() end
 
 ---@deprecated

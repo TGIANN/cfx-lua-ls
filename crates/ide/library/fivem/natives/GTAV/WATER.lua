@@ -41,7 +41,7 @@ GetCurrentIntensity = GetDeepOceanScaler
 ---@param y number
 ---@param z number
 ---@param height? number
----@return boolean, number
+---@return false | integer, number
 function GetWaterHeight(x, y, z, height) end
 
 ---**`WATER` `client`**  
@@ -53,7 +53,7 @@ function GetWaterHeight(x, y, z, height) end
 ---@param y number
 ---@param z number
 ---@param height? number
----@return boolean, number
+---@return false | integer, number
 function GetWaterHeightNoWaves(x, y, z, height) end
 
 ---**`WATER` `client`**  
@@ -125,7 +125,7 @@ SetCurrentIntensity = SetDeepOceanScaler
 ---@param z2 number
 ---@param flag integer
 ---@param result? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function TestProbeAgainstAllWater(x1, y1, z1, x2, y2, z2, flag, result) end
 
 ---**`WATER` `client`**  
@@ -138,7 +138,7 @@ function TestProbeAgainstAllWater(x1, y1, z1, x2, y2, z2, flag, result) end
 ---@param y2 number
 ---@param z2 number
 ---@param result? vector3
----@return boolean, vector3
+---@return false | integer, vector3
 function TestProbeAgainstWater(x1, y1, z1, x2, y2, z2, result) end
 
 ---**`WATER` `client`**  
@@ -149,5 +149,5 @@ function TestProbeAgainstWater(x1, y1, z1, x2, y2, z2, result) end
 ---@param z number
 ---@param flag integer
 ---@param height? number
----@return boolean, number
+---@return false | integer, number
 function TestVerticalProbeAgainstAllWater(x, y, z, flag, height) end

@@ -24,7 +24,7 @@ function AddCustomFormationLocation(groupId, x, y, z, position) end
 ---@param p1 number
 ---@param p2 number
 ---@param p3 number
----@return boolean
+---@return false | integer
 function AddFormationLocation(groupId, p1, p2, p3) end
 
 ---**`PED` ``**  
@@ -32,14 +32,14 @@ function AddFormationLocation(groupId, p1, p2, p3) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param volume integer
----@return boolean
+---@return false | integer
 function AddPedStayOutVolume(ped, volume) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE37287EE358939C3)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function AddPedSubscribeToLegendaryBlips(ped) end
 
 ---**`PED` ``**  
@@ -47,7 +47,7 @@ function AddPedSubscribeToLegendaryBlips(ped) end
 ---The hash of the created relationship group is output in the second parameter.
 ---@param name string
 ---@param groupHash integer | string
----@return boolean
+---@return false | integer
 function AddRelationshipGroup(name, groupHash) end
 
 ---**`PED` ``**  
@@ -158,7 +158,7 @@ function ApplyPedDamagePackToBone(ped, boneId, xOffset, yOffset, zOffset, xRot, 
 ---@param ped integer
 ---@param p2 boolean
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function ApplyPedMetaPedOutfit(requestId, ped, p2, p3) end
 
 ---**`PED` ``**  
@@ -182,7 +182,7 @@ function ApplyTextureOnPed(ped, componentHash, textureId) end
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5E420FF293EE5472)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function AreAllAmbientPedReservationsReady() end
 
 ---**`PED` ``**  
@@ -204,14 +204,14 @@ function AttachVolumeToEntity(volume, entity, offsetX, offsetY, offsetZ, rotX, r
 ---[Native Documentation](https://rdr3natives.com/?_0x51AC07A44D4F5B8A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanKnockPedOffVehicle(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2D64376CF437363E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanPedBeMounted(ped) end
 
 ---**`PED` ``**  
@@ -230,14 +230,14 @@ function CanPedHearTargetPed(source, listener, includeNoiseBoost) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param target integer
----@return boolean
+---@return false | integer
 function CanPedInCombatSeeTarget(ped, target) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x128F79EDCECE4FD5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function CanPedRagdoll(ped) end
 
 ---**`PED` ``**  
@@ -270,7 +270,7 @@ function CanPedSeePedCached(ped, targetPed, p2) end
 ---@param p2 any
 ---@param p3 any
 ---@param p4 any
----@return boolean
+---@return false | integer
 function CanPedUseScenarioPoint(ped, scenario, p2, p3, p4) end
 
 ---**`PED` ``**  
@@ -278,7 +278,7 @@ function CanPedUseScenarioPoint(ped, scenario, p2, p3, p4) end
 ---Alters entity's stamina by 'amount'. Can be negative (to drain stamina). float amount: -1000.0 - 1000.0
 ---@param ped integer
 ---@param amount number
----@return boolean
+---@return false | integer
 function ChangePedStamina(ped, amount) end
 
 ---**`PED` ``**  
@@ -471,7 +471,7 @@ function ComputeSatchelItemForPedCarcass(ped, damageCleanliness, skinningQuality
 ---@param p0 any
 ---@param pedAttached integer
 ---@param damageCleanliness integer
----@return boolean
+---@return false | integer
 function ComputeSatchelItemForPedDamage(p0, pedAttached, damageCleanliness) end
 
 ---**`PED` ``**  
@@ -696,7 +696,7 @@ function DisablePedInjuredOnGroundBehaviour(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7C6B0C22F9F40BBE)  
 ---This native does not have an official description.
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function DoesGroupExist(groupId) end
 
 ---**`PED` ``**  
@@ -704,7 +704,7 @@ function DoesGroupExist(groupId) end
 ---This native does not have an official description.
 ---@param outfit integer | string
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function DoesMetaPedOutfitExistForPedModel(outfit, model) end
 
 ---**`PED` ``**  
@@ -713,7 +713,7 @@ function DoesMetaPedOutfitExistForPedModel(outfit, model) end
 ---@param outfit integer | string
 ---@param suboutfit integer | string
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function DoesMetaPedSuboutfitExistForPedModel(outfit, suboutfit, model) end
 
 ---**`PED` ``**  
@@ -847,7 +847,7 @@ function ForcePedDeath(ped, pedKiller, weapon) end
 ---@param p2 boolean
 ---@param p3 integer
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function ForcePedMotionState(ped, motionStateHash, p2, p3, p4) end
 
 ---**`PED` ``**  
@@ -914,7 +914,7 @@ function GetAnimInitialOffsetRotation(animDict, animName, x, y, z, xRot, yRot, z
 ---[Native Documentation](https://rdr3natives.com/?_0x268B3AEBF032A88D)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetBlockingOfNonTemporaryEvents(ped) end
 
 ---**`PED` ``**  
@@ -929,7 +929,7 @@ function GetBlockingOfNonTemporaryEvents(ped) end
 ---@param ped integer
 ---@param carriableSlot integer
 ---@param p3 integer
----@return boolean, any
+---@return false | integer, any
 function GetCarriedAttachedInfoForSlot(ped, carriableSlot, p3) end
 
 ---**`PED` `client`**  
@@ -994,7 +994,7 @@ function GetCharExpression(ped, index) end
 ---@param p8 boolean
 ---@param p9 boolean
 ---@param pedType integer
----@return boolean, integer
+---@return false | integer, integer
 function GetClosestPed(x, y, z, radius, p4, p5, p7, p8, p9, pedType) end
 
 ---**`PED` ``**  
@@ -1046,7 +1046,7 @@ function GetGroupFormation(groupId) end
 ---[Native Documentation](https://rdr3natives.com/?_0x8DE69FE35CA09A45)  
 ---This native does not have an official description.
 ---@param groupId integer
----@return boolean, integer
+---@return false | integer, integer
 function GetGroupSize(groupId) end
 
 ---**`PED` ``**  
@@ -1091,7 +1091,7 @@ function GetIncapacitationTimeRemaining(ped) end
 ---@param ped integer
 ---@param player integer
 ---@param trueUntilPlayerPocketsItem boolean
----@return boolean
+---@return false | integer
 function GetIsPedBeingRobbed(ped, player, trueUntilPlayerPocketsItem) end
 
 ---**`PED` ``**  
@@ -1099,7 +1099,7 @@ function GetIsPedBeingRobbed(ped, player, trueUntilPlayerPocketsItem) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param commandHash integer | string
----@return boolean
+---@return false | integer
 function GetIsPedCommandHashPresent(ped, commandHash) end
 
 ---**`PED` ``**  
@@ -1107,7 +1107,7 @@ function GetIsPedCommandHashPresent(ped, commandHash) end
 ---Returns true if ped is in a dispute another ped (pedInDisputeWith can also be 0)
 ---@param ped integer
 ---@param pedInDisputeWith integer
----@return boolean
+---@return false | integer
 function GetIsPedInDisputeWithPed(ped, pedInDisputeWith) end
 
 ---**`PED` ``**  
@@ -1115,7 +1115,7 @@ function GetIsPedInDisputeWithPed(ped, pedInDisputeWith) end
 ---motivationState: see _SET_PED_MOTIVATION
 ---@param ped integer
 ---@param motivationState integer
----@return boolean
+---@return false | integer
 function GetIsPedMotivationStateEnabled(ped, motivationState) end
 
 ---**`PED` ``**  
@@ -1123,7 +1123,7 @@ function GetIsPedMotivationStateEnabled(ped, motivationState) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetIsPedRespondingToNegativeInteraction(ped, player) end
 
 ---**`PED` ``**  
@@ -1131,7 +1131,7 @@ function GetIsPedRespondingToNegativeInteraction(ped, player) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param player integer
----@return boolean
+---@return false | integer
 function GetIsPedRespondingToPositiveInteraction(ped, player) end
 
 ---**`PED` ``**  
@@ -1188,7 +1188,7 @@ function GetLastVehicleDraftHorseWasAttachedTo(horse) end
 ---lootFlag: see SET_LOOTING_FLAG
 ---@param ped integer
 ---@param lootFlag integer
----@return boolean
+---@return false | integer
 function GetLootingFlag(ped, lootFlag) end
 
 ---**`PED` ``**  
@@ -1212,7 +1212,7 @@ function GetMeleeTargetForPed(ped) end
 ---Note: this works with non shop components, direct .ydd files.
 ---@param ped integer
 ---@param index integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetMetaPedAssetGuids(ped, index) end
 
 ---**`PED` ``**  
@@ -1220,7 +1220,7 @@ function GetMetaPedAssetGuids(ped, index) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param index integer
----@return boolean, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer
 function GetMetaPedAssetTint(ped, index) end
 
 ---**`PED` `client`**  
@@ -1351,7 +1351,7 @@ function GetPedAttitude(ped, player) end
 ---Can be used to get a peds foliage active status: variableName = FoliageActive
 ---@param ped integer
 ---@param variableName string
----@return boolean
+---@return false | integer
 function GetPedBlackboardBool(ped, variableName) end
 
 ---**`PED` ``**  
@@ -1375,7 +1375,7 @@ function GetPedBlackboardHash(ped, variableName) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param variableName string
----@return boolean
+---@return false | integer
 function GetPedBlackboardScriptBool(ped, variableName) end
 
 ---**`PED` ``**  
@@ -1430,7 +1430,7 @@ function GetPedBrawlingStyle(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7A4E00364B5D727B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedCanBeIncapacitatedThisFrame(ped) end
 
 ---**`PED` ``**  
@@ -1445,7 +1445,7 @@ function GetPedCauseOfDeath(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param attributeIndex integer
----@return boolean
+---@return false | integer
 function GetPedCombatAttribute(ped, attributeIndex) end
 
 ---**`PED` ``**  
@@ -1469,21 +1469,21 @@ function GetPedComponentCategoryByIndex(ped, index) end
 ---@param ped integer
 ---@param flagId integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function GetPedConfigFlag(ped, flagId, p2) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD5FE956C70FF370B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedCrouchMovement(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF60165E1D2C5370B)  
 ---Old name: _GET_PED_CURRENT_MOVEMENT_SPEED
 ---@param ped integer
----@return boolean, number, number
+---@return false | integer, number, number
 function GetPedCurrentMoveBlendRatio(ped) end
 
 ---**`PED` ``**  
@@ -1502,7 +1502,7 @@ function GetPedDamageCleanliness(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x6CFC373008A1EDAF)  
 ---Returns true if _GET_PED_DAMAGE_CLEANLINESS was ever lower than 2
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedDamaged(ped) end
 
 ---**`PED` ``**  
@@ -1579,7 +1579,7 @@ function GetPedGroupIndex(ped) end
 ---@param ped integer
 ---@param memoryType integer
 ---@param ms integer
----@return boolean
+---@return false | integer
 function GetPedHasSimplePlayerMemoryChanged(ped, memoryType, ms) end
 
 ---**`PED` ``**  
@@ -1631,21 +1631,21 @@ function GetPedInteractionPersonality(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3BDFCF25B58B0415)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedIsBeingGrappled(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC48A9EB0D499B3E5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedIsDoingCombatRoll(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0E99E3BF11BB6367)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedIsGrappling(ped) end
 
 ---**`PED` ``**  
@@ -1654,14 +1654,14 @@ function GetPedIsGrappling(ped) end
 ---https://github.com/femga/rdr3_discoveries/tree/master/AI/LASSO_HOGTIE_FLAG
 ---@param ped integer
 ---@param flagId integer
----@return boolean
+---@return false | integer
 function GetPedLassoHogtieFlag(ped, flagId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD75960F6BD9EA49C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean, integer
+---@return false | integer, integer
 function GetPedLastDamageBone(ped) end
 
 ---**`PED` ``**  
@@ -1836,7 +1836,7 @@ function GetPedRemainingRevivalTime(ped, normalized) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param flagId integer
----@return boolean
+---@return false | integer
 function GetPedResetFlag(ped, flagId) end
 
 ---**`PED` ``**  
@@ -1898,7 +1898,7 @@ function GetPedStaminaNormalized(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7C2AC9CA66575FBF)  
 ---Returns whether the entity is in stealth mode
 ---@param ped integer
----@return boolean
+---@return false | integer
 function GetPedStealthMovement(ped) end
 
 ---**`PED` ``**  
@@ -2021,7 +2021,7 @@ function GetSeatPedIsUsing(ped) end
 ---@param ped integer
 ---@param metapedType integer
 ---@param p4 boolean
----@return boolean, integer, integer, integer, integer, integer, integer, integer, integer
+---@return false | integer, integer, integer, integer, integer, integer, integer, integer, integer
 function GetShopItemBaseLayers(shopItem, p1, ped, metapedType, p4) end
 
 ---**`PED` ``**  
@@ -2158,7 +2158,7 @@ function GivePedHashCommand(ped, commandHash, activationDuration) end
 ---@param scenarioType integer | string
 ---@param p4 integer | string
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function GivePedHashScenarioProp(ped, object, conditionalAnim, scenarioType, p4, p5) end
 
 ---**`PED` ``**  
@@ -2170,7 +2170,7 @@ function GivePedHashScenarioProp(ped, object, conditionalAnim, scenarioType, p4,
 ---@param p3 string
 ---@param p4 string
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function GivePedScenarioProp(ped, object, conditionalAnim, p3, p4, p5) end
 
 ---**`PED` ``**  
@@ -2181,28 +2181,28 @@ function GivePedScenarioProp(ped, object, conditionalAnim, p3, p4, p5) end
 ---@param p2 string
 ---@param p3 string
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function GivePedScenarioPropDynamic(ped, object, p2, p3, p4) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB0B2C6D170B0E8E5)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function HasMetaPedAssetLoaded(requestId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x610438375E5D1801)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function HasMetaPedOutfitLoaded(requestId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC0940AC858C1E126)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function HasMetaPedRequestLoaded(requestId) end
 
 ---**`PED` ``**  
@@ -2210,7 +2210,7 @@ function HasMetaPedRequestLoaded(requestId) end
 ---This native does not have an official description.
 ---@param nameHash integer | string
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HasMotionTypeAssetLoaded(nameHash, ped) end
 
 ---**`PED` `client`**  
@@ -2219,7 +2219,7 @@ function HasMotionTypeAssetLoaded(nameHash, ped) end
 ---@param player integer
 ---@param ped integer
 ---@param duration integer
----@return boolean
+---@return false | integer
 function HasPedBeenShotByPlayerRecently(player, ped, duration) end
 
 ---**`PED` ``**  
@@ -2227,7 +2227,7 @@ function HasPedBeenShotByPlayerRecently(player, ped, duration) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param ms integer
----@return boolean
+---@return false | integer
 function HasPedBeenShovedRecently(ped, ms) end
 
 ---**`PED` ``**  
@@ -2235,7 +2235,7 @@ function HasPedBeenShovedRecently(ped, ms) end
 ---See _REQUEST_PED_EMOTIONAL_PRESET
 ---@param ped integer
 ---@param name string
----@return boolean
+---@return false | integer
 function HasPedEmotionalPresetLoaded(ped, name) end
 
 ---**`PED` `client`**  
@@ -2246,7 +2246,7 @@ function HasPedEmotionalPresetLoaded(ped, name) end
 ---@param player integer
 ---@param flag integer
 ---@param ms integer
----@return boolean
+---@return false | integer
 function HasPedInteractedWithPlayerRecently(ped, player, flag, ms) end
 
 ---**`PED` ``**  
@@ -2256,7 +2256,7 @@ function HasPedInteractedWithPlayerRecently(ped, player, flag, ms) end
 ---If a door is configured to use knocking behavior when locked, and the player interacts
 ---with it, this native returns true AFTER the knocking interaction/animation has completed 
 ---@param ped integer
----@return boolean
+---@return false | integer
 function HasPedKnockedOnDoor(ped) end
 
 ---**`PED` ``**  
@@ -2264,7 +2264,7 @@ function HasPedKnockedOnDoor(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param seconds number
----@return boolean
+---@return false | integer
 function HasPedShotRecently(ped, seconds) end
 
 ---**`PED` ``**  
@@ -2272,7 +2272,7 @@ function HasPedShotRecently(ped, seconds) end
 ---limb: 3 = Left Hand, 4 = Left Arm, 6 = Right Hand, 7 = Right Arm, 9 = Left Foot, 10 = Left Leg, 12 = Right Foot, 13 = Right Leg, 37 = Head
 ---@param ped integer
 ---@param limb integer
----@return boolean
+---@return false | integer
 function HasPedTakenGoreDamage(ped, limb) end
 
 ---**`PED` ``**  
@@ -2311,7 +2311,7 @@ function InstantlyFillPedPopulation() end
 ---Returns true only if it's a player ped and an animal as well.
 ---_IS_ANY_* - _IS_CONTROL_*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAnimalControlledByAPlayer(ped) end
 
 ---**`PED` ``**  
@@ -2319,21 +2319,21 @@ function IsAnimalControlledByAPlayer(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param animal integer
----@return boolean
+---@return false | integer
 function IsAnimalInteractionPossible(ped, animal) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7FC84E85D98F063D)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAnimalInteractionRunning(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x88A5564B19C15391)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsAnimalSkinned(ped) end
 
 ---**`PED` ``**  
@@ -2344,7 +2344,7 @@ function IsAnimalSkinned(ped) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyHostilePedNearPoint(ped, x, y, z, radius) end
 
 ---**`PED` ``**  
@@ -2354,7 +2354,7 @@ function IsAnyHostilePedNearPoint(ped, x, y, z, radius) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsAnyPedNearPoint(x, y, z, radius) end
 
 ---**`PED` ``**  
@@ -2368,7 +2368,7 @@ function IsAnyPedNearPoint(x, y, z, radius) end
 ---@param z2 number
 ---@param p6 boolean
 ---@param p7 boolean
----@return boolean
+---@return false | integer
 function IsAnyPedShootingInArea(x1, y1, z1, x2, y2, z2, p6, p7) end
 
 ---**`PED` ``**  
@@ -2376,20 +2376,20 @@ function IsAnyPedShootingInArea(x1, y1, z1, x2, y2, z2, p6, p7) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param eventType integer | string
----@return boolean
+---@return false | integer
 function IsEventInQueue(ped, eventType) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x909AD9E9A92A10DF)  
 ---This native does not have an official description.
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function IsGroupLocallyControlled(groupId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0EE3F0D7FECCC54F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInstantlyFillPedPopulationFinished() end
 
 ---**`PED` ``**  
@@ -2397,14 +2397,14 @@ function IsInstantlyFillPedPopulationFinished() end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 number
----@return boolean
+---@return false | integer
 function IsLocationSpawnSafe(ped, p1) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x93FFD92F05EC32FD)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function IsMetaPedAssetValid(requestId) end
 
 ---**`PED` ``**  
@@ -2412,7 +2412,7 @@ function IsMetaPedAssetValid(requestId) end
 ---Returns true if given ped is a fish.
 ---_IS_ME* - _IS_MO*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsMetaPedFish(ped) end
 
 ---**`PED` ``**  
@@ -2420,21 +2420,21 @@ function IsMetaPedFish(ped) end
 ---Used in script function HORSE_IS_META_PED_OUTFIT_SADDLE_EQUIPPED
 ---@param ped integer
 ---@param outfit integer | string
----@return boolean
+---@return false | integer
 function IsMetaPedOutfitEquipped(ped, outfit) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB25E57FC8E37114D)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function IsMetaPedOutfitRequestValid(requestId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x43E4DA469541A9C9)  
 ---This native does not have an official description.
 ---@param requestId integer
----@return boolean
+---@return false | integer
 function IsMetaPedRequestValid(requestId) end
 
 ---**`PED` `client`**  
@@ -2444,7 +2444,7 @@ function IsMetaPedRequestValid(requestId) end
 ---Old name: _IS_META_PED_USING_COMPONENT
 ---@param ped integer
 ---@param componentCategory integer | string
----@return boolean
+---@return false | integer
 function IsMetaPedUsingComponentCategory(ped, componentCategory) end
 
 ---**`PED` ``**  
@@ -2452,7 +2452,7 @@ function IsMetaPedUsingComponentCategory(ped, componentCategory) end
 ---This native does not have an official description.
 ---@param mount integer
 ---@param seat integer
----@return boolean
+---@return false | integer
 function IsMountSeatFree(mount, seat) end
 
 ---**`PED` ``**  
@@ -2460,56 +2460,56 @@ function IsMountSeatFree(mount, seat) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param actionDisableFlag integer
----@return boolean
+---@return false | integer
 function IsPedActionDisableFlagEnabled(ped, actionDisableFlag) end
 
 ---**`PED` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDC88D06719070C39)  
 ---detects if ped is afloat in water like swimming or in a boat (driving or standing on it)
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAfloat(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3998B1276A3300E5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAimingFromCover(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x12534C348C6CB68B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedAPlayer(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEF3A8772F085B4AA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingDragged(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD453BB601D4A606E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingHogtied(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9A497FE2DF198913)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingJacked(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x863B23EFDE9C5DF2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedBeingStealthKilled(ped) end
 
 ---**`PED` ``**  
@@ -2517,42 +2517,42 @@ function IsPedBeingStealthKilled(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param weaponType integer | string
----@return boolean
+---@return false | integer
 function IsPedBeingStunned(ped, weaponType) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA911EE21EDF69DAF)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCarryingSomething(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x137772000DAF42C5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedChild(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x53E8CB4F48BFE623)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedClimbing(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x59643424B68D52B5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedClimbingLadder(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB086C8C0F5701D14)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedCowering(ped) end
 
 ---**`PED` ``**  
@@ -2560,7 +2560,7 @@ function IsPedCowering(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedDeadOrDying(ped, p1) end
 
 ---**`PED` ``**  
@@ -2568,49 +2568,49 @@ function IsPedDeadOrDying(ped, p1) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedDefensiveAreaActive(ped, p1) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5527B8246FEF9B11)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDiving(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC488B8C0E52560D8)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDoingScenarioTransition(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x226CF9B159E38F42)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDragging(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x50F124E6EF188B22)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedDrunk(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1D46B417F926D34D)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedEnteringAnyTransport(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x414641C26E105898)  
 ---Presumably returns the Entity that the Ped is currently diving out of the way of.
 ---@param ped integer
----@return boolean, integer
+---@return false | integer, integer
 function IsPedEvasiveDiving(ped) end
 
 ---**`PED` ``**  
@@ -2619,21 +2619,21 @@ function IsPedEvasiveDiving(ped) end
 ---@param ped integer
 ---@param otherPed integer
 ---@param angle number
----@return boolean
+---@return false | integer
 function IsPedFacingPed(ped, otherPed, angle) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFB92A102F1C4DFA3)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFalling(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3E592D0486DEC0F6)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFallingOver(ped) end
 
 ---**`PED` ``**  
@@ -2641,14 +2641,14 @@ function IsPedFallingOver(ped) end
 ---Gets a value indicating whether this ped's health is below its fatally injured threshold. The default threshold is 100.
 ---If the handle is invalid, the function returns true.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFatallyInjured(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBBCCE00B381F8482)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedFleeing(ped) end
 
 ---**`PED` ``**  
@@ -2656,21 +2656,21 @@ function IsPedFleeing(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedFullyOnMount(ped, p1) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBB062B2B5722478E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGettingIntoAVehicle(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9F65DBC537E59AD5)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedGoingIntoCover(ped) end
 
 ---**`PED` `client`**  
@@ -2678,7 +2678,7 @@ function IsPedGoingIntoCover(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function IsPedGroupLeader(ped, groupId) end
 
 ---**`PED` ``**  
@@ -2687,14 +2687,14 @@ function IsPedGroupLeader(ped, groupId) end
 ---@param ped integer
 ---@param groupId integer
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsPedGroupMember(ped, groupId, p2) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1C86D8AEF8254B78)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHangingOnToVehicle(ped) end
 
 ---**`PED` ``**  
@@ -2705,7 +2705,7 @@ function IsPedHangingOnToVehicle(ped) end
 ---@param y number
 ---@param z number
 ---@param p4 number
----@return boolean
+---@return false | integer
 function IsPedHeadingTowardsPosition(ped, x, y, z, p4) end
 
 ---**`PED` ``**  
@@ -2713,7 +2713,7 @@ function IsPedHeadingTowardsPosition(ped, x, y, z, p4) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsPedHeadtrackingEntity(ped, entity) end
 
 ---**`PED` ``**  
@@ -2721,63 +2721,63 @@ function IsPedHeadtrackingEntity(ped, entity) end
 ---This native does not have an official description.
 ---@param ped1 integer
 ---@param ped2 integer
----@return boolean
+---@return false | integer
 function IsPedHeadtrackingPed(ped1, ped2) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3AA24CCC0D451379)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHogtied(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x42429C674B61238B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHogtying(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB980061DA992779D)  
 ---Returns true/false if the ped is/isn't humanoid.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedHuman(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2E0E1C2B4F6CB339)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyBoat(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x298B91AE825E5705)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyHeli(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5FFF4CFC74D8FB80)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyPlane(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6E575D6A898AB852)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyTaxi(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6F972C1AB75A1ED0)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInAnyTrain(ped) end
 
 ---**`PED` ``**  
@@ -2785,14 +2785,14 @@ function IsPedInAnyTrain(ped) end
 ---Gets a value indicating whether the specified ped is in any vehicle.
 ---@param ped integer
 ---@param atGetIn? boolean [default: false]
----@return boolean
+---@return false | integer
 function IsPedInAnyVehicle(ped, atGetIn) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB655DB7582AEC805)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedIncapacitated(ped) end
 
 ---**`PED` ``**  
@@ -2800,7 +2800,7 @@ function IsPedIncapacitated(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param target integer
----@return boolean
+---@return false | integer
 function IsPedInCombat(ped, target) end
 
 ---**`PED` ``**  
@@ -2809,28 +2809,28 @@ function IsPedInCombat(ped, target) end
 ---@param ped integer
 ---@param p1 boolean
 ---@param p2 boolean
----@return boolean
+---@return false | integer
 function IsPedInCover(ped, p1, p2) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x845333B3150583AB)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInCoverFacingLeft(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9134873537FA419C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInFlyingVehicle(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5891CAC5D4ACFF74)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInGroup(ped) end
 
 ---**`PED` ``**  
@@ -2839,7 +2839,7 @@ function IsPedInGroup(ped) end
 ---
 ---The default threshold is 100.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInjured(ped) end
 
 ---**`PED` ``**  
@@ -2853,7 +2853,7 @@ function IsPedInjured(ped) end
 ---
 ---You don't have to be holding the melee-targeting button to be in this stance; you stay in it by default for a few seconds after swinging at someone. If you do a sprinting punch, it returns true for the duration of the punch animation and then returns false again, even if you've punched and made-angry many peds
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInMeleeCombat(ped) end
 
 ---**`PED` ``**  
@@ -2861,7 +2861,7 @@ function IsPedInMeleeCombat(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsPedInModel(ped, modelHash) end
 
 ---**`PED` ``**  
@@ -2875,14 +2875,14 @@ function IsPedInModel(ped, modelHash) end
 ---@param z number
 ---@param radius number
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function IsPedInPoint(ped, x, y, z, radius, p5) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x57779B55B83E2BEA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedIntimidated(ped) end
 
 ---**`PED` ``**  
@@ -2891,49 +2891,49 @@ function IsPedIntimidated(ped) end
 ---@param ped integer
 ---@param vehicle integer
 ---@param atGetIn boolean
----@return boolean
+---@return false | integer
 function IsPedInVehicle(ped, vehicle, atGetIn) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7583A9D35248B83F)  
 ---_IS_PED_IN*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedInvestigating(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4AE4FF911DFB61DA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedJacking(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCEDABC5900A0BF97)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedJumping(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9682F850056C9ADE)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedLassoed(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x917760CFE7A0E0F1)  
 ---_IS_PED_L* - _IS_PED_M*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedLeadingAnyGroup(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x6D9F5FAA7488BA46)  
 ---Returns true/false if the ped is/isn't male.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedMale(ped) end
 
 ---**`PED` ``**  
@@ -2941,28 +2941,28 @@ function IsPedMale(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsPedModel(ped, modelHash) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAA9F048DCF69B6DC)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsPedModelSuppressed(model) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x01FEE67DB37F59B2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnFoot(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x460BC76A0E10655E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnMount(ped) end
 
 ---**`PED` ``**  
@@ -2970,7 +2970,7 @@ function IsPedOnMount(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPedOnSpecificVehicle(ped, vehicle) end
 
 ---**`PED` ``**  
@@ -2981,7 +2981,7 @@ function IsPedOnSpecificVehicle(ped, vehicle) end
 ---Return 0 when ped is not on a vehicle.
 ---@param ped integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsPedOnVehicle(ped, p1) end
 
 ---**`PED` ``**  
@@ -2990,7 +2990,7 @@ function IsPedOnVehicle(ped, p1) end
 ---
 ---Old name: _IS_PED_OPENING_A_DOOR
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOpeningDoor(ped) end
 
 ---**`PED` ``**  
@@ -2999,49 +2999,49 @@ function IsPedOpeningDoor(ped) end
 ---@param ped integer
 ---@param p1 integer
 ---@param p2 integer | string
----@return boolean
+---@return false | integer
 function IsPedPerformingMeleeAction(ped, p1, p2) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC70B5FAE151982D8)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedPlantingBomb(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD6A86331A537A7B9)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedProne(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8D9BFCE3352DE47F)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedQueuedForDeletion(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x47E4E977581C5B55)  
 ---If the ped handle passed through the parenthesis is in a ragdoll state this will return true.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRagdoll(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA0BC8FAED8CFEB3C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedReadyToRender(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x24B100C68C645951)  
 ---Returns whether the specified ped is reloading.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedReloading(ped) end
 
 ---**`PED` ``**  
@@ -3049,42 +3049,42 @@ function IsPedReloading(ped) end
 ---eventType: https://alloc8or.re/rdr3/doc/enums/eEventType.txt
 ---@param ped integer
 ---@param eventType integer | string
----@return boolean
+---@return false | integer
 function IsPedRespondingToEvent(ped, eventType) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x77525BBF433F2CD6)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRespondingToThreat(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2AFE52F782F25775)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningMobilePhoneTask(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE3B6097CC25AA69E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedRunningRagdollTask(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x34616828CD07F1A1)  
 ---Returns whether the specified ped is shooting.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedShooting(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x84D0BF2B21862059)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSitting(ped) end
 
 ---**`PED` ``**  
@@ -3092,7 +3092,7 @@ function IsPedSitting(ped) end
 ---Detect if ped is in any vehicle
 ---[True/False]
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSittingInAnyVehicle(ped) end
 
 ---**`PED` ``**  
@@ -3101,35 +3101,35 @@ function IsPedSittingInAnyVehicle(ped) end
 ---[True/False]
 ---@param ped integer
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPedSittingInVehicle(ped, vehicle) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD6740E14E4CEFC0B)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSliding(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x530944F6F4B8A214)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedStopped(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9DE327631295B4C2)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSwimming(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC024869A53992F34)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedSwimmingUnderWater(ped) end
 
 ---**`PED` ``**  
@@ -3137,28 +3137,28 @@ function IsPedSwimmingUnderWater(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param actionDisableFlag integer
----@return boolean
+---@return false | integer
 function IsPedTargetActionDisableFlagEnabled(ped, actionDisableFlag) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x00E73468D085F745)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingActionMode(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEBB208D6AE712C03)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingActionMode_2(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x57AB4A3080F85143)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedUsingAnyScenario(ped) end
 
 ---**`PED` ``**  
@@ -3166,7 +3166,7 @@ function IsPedUsingAnyScenario(ped) end
 ---Equivalent to IS_PED_USING_SCENARIO from V but takes a hash instead of a string.
 ---@param ped integer
 ---@param scenarioHash integer | string
----@return boolean
+---@return false | integer
 function IsPedUsingScenarioHash(ped, scenarioHash) end
 
 ---**`PED` ``**  
@@ -3174,28 +3174,28 @@ function IsPedUsingScenarioHash(ped, scenarioHash) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param scenario integer
----@return boolean
+---@return false | integer
 function IsPedUsingThisScenario(ped, scenario) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x117C70D1F5730B5E)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedVaulting(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5102307CE88798EB)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedVisibilityTracked(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x91A5F9CBEBB9D936)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsScenarioBlockingAreaValid(p0) end
 
 ---**`PED` ``**  
@@ -3203,7 +3203,7 @@ function IsScenarioBlockingAreaValid(p0) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param targetPed integer
----@return boolean
+---@return false | integer
 function IsTarget(ped, targetPed) end
 
 ---**`PED` ``**  
@@ -3216,21 +3216,21 @@ function IsTarget(ped, targetPed) end
 ---@param customDistance number
 ---@param p4 number
 ---@param p5 number
----@return boolean
+---@return false | integer
 function IsTargetPedInPerceptionArea(ped, targetPed, p2, customDistance, p4, p5) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x31DC8D3F216D8509)  
 ---This native does not have an official description.
 ---@param textureId integer
----@return boolean
+---@return false | integer
 function IsTextureValid(textureId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x772A1969F649E902)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsThisModelAHorse(model) end
 
 ---**`PED` ``**  
@@ -3238,7 +3238,7 @@ function IsThisModelAHorse(model) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param percent number
----@return boolean
+---@return false | integer
 function IsTrackedPedVisibilityPercentageNotLessThan(ped, percent) end
 
 ---**`PED` ``**  
@@ -3246,14 +3246,14 @@ function IsTrackedPedVisibilityPercentageNotLessThan(ped, percent) end
 ---Returns whether or not a ped is visible within your FOV, not this check auto's to false after a certain distance.
 ---Target needs to be tracked first, won't work otherwise.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsTrackedPedVisible(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAF61B3CD8C3B82C3)  
 ---_IS_TRACKED_* - IS_V*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsUsingSlipstream(ped) end
 
 ---**`PED` ``**  
@@ -3297,14 +3297,14 @@ function N_0x02e741e19e39628c(ped, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0455546F23FF08E4)  
 ---_DOES_GROUP_* - _DOES_N*
 ---@param groupId integer
----@return boolean
+---@return false | integer
 function N_0x0455546f23ff08e4(groupId) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x06A10B4D7F50B0C3)  
 ---_GET_PED_D*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x06a10b4d7f50b0c3(ped) end
 
 ---**`PED` ``**  
@@ -3343,7 +3343,7 @@ function N_0x095c2277fed731db(p0) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x09d7afd3716da8e1(ped, p1) end
 
 ---**`PED` ``**  
@@ -3370,7 +3370,7 @@ function N_0x0b787a37eedd226f(p0, p1) end
 ---_IS_PED_M*
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x0d3b1568917ebda0(ped, p1) end
 
 ---**`PED` ``**  
@@ -3384,7 +3384,7 @@ function N_0x0d497aa69059fe40(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x0EEF7A81C17679DB)  
 ---_IS_PED_L* - _IS_PED_M*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x0eef7a81c17679db(ped) end
 
 ---**`PED` ``**  
@@ -3419,7 +3419,7 @@ function N_0x0ffdf937e5c11382(p0, p1, p2, p3, p4, p5) end
 ---@param ped integer
 ---@param damageCleanliness integer
 ---@param p3 integer
----@return boolean, any
+---@return false | integer, any
 function N_0x101b45c5f56d970f(ped, damageCleanliness, p3) end
 
 ---**`PED` ``**  
@@ -3436,7 +3436,7 @@ function N_0x10f96086123b939f(legendaryPed, preyPed, p2) end
 ---@param ped integer
 ---@param p1 integer | string
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function N_0x1148f706cf4ebdda(ped, p1, p2) end
 
 ---**`PED` ``**  
@@ -3449,7 +3449,7 @@ function N_0x1298b3d8e4c2409f(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x12EB4E31F092C9B3)  
 ---_GET_IS_PED_(BLEEDING_OUT?)*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x12eb4e31f092c9b3(ped) end
 
 ---**`PED` ``**  
@@ -3546,7 +3546,7 @@ function N_0x242edf85d4e87b65(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x256EDD55C6BE1482)  
 ---_IS_PED_FL* - _IS_PED_FU*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x256edd55c6be1482(ped) end
 
 ---**`PED` ``**  
@@ -3576,7 +3576,7 @@ function N_0x28508173c6a7cc18(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x290B2E6CCDE532E1)  
 ---_IS_PED_L* - _IS_PED_M*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x290b2e6ccde532e1(ped) end
 
 ---**`PED` ``**  
@@ -3603,7 +3603,7 @@ function N_0x2d976dbdc731df80(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x2DC0E8DCBD3546E9)  
 ---_IS_PED_D*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x2dc0e8dcbd3546e9(ped) end
 
 ---**`PED` ``**  
@@ -3612,7 +3612,7 @@ function N_0x2dc0e8dcbd3546e9(ped) end
 ---@param ped1 integer
 ---@param ped2 integer
 ---@param p2 number
----@return boolean
+---@return false | integer
 function N_0x2dd4e0e26dfad97d(ped1, ped2, p2) end
 
 ---**`PED` ``**  
@@ -3744,7 +3744,7 @@ function N_0x3acce14dfa6ba8c2(ped, p1, x, y, z, p5, itemset) end
 ---[Native Documentation](https://rdr3natives.com/?_0x3AEC4A410ECAF30D)  
 ---_IS_PED_R*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x3aec4a410ecaf30d(ped) end
 
 ---**`PED` ``**  
@@ -3810,7 +3810,7 @@ function N_0x40c3524d4ed83554(groupId, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x40C9155AF8BC13F3)  
 ---_IS_PED_RE*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x40c9155af8bc13f3(ped) end
 
 ---**`PED` ``**  
@@ -3890,7 +3890,7 @@ function N_0x4f63433ce3c08230(ped, p1) end
 ---@param ped integer
 ---@param p1 integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function N_0x5203038ff8bae577(ped, p1, p2) end
 
 ---**`PED` ``**  
@@ -3927,7 +3927,7 @@ function N_0x54d3cd482742c482(animal, p2) end
 ---_HAS_PED_*
 ---@param ped1 integer
 ---@param ped2 integer
----@return boolean
+---@return false | integer
 function N_0x550cb89dd7f4fa3d(ped1, ped2) end
 
 ---**`PED` ``**  
@@ -3956,7 +3956,7 @@ function N_0x56e4bad93d33453c(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x577C60BA06D0EA64)  
 ---_IS_PED_C* - _IS_PED_D*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x577c60ba06d0ea64(ped) end
 
 ---**`PED` ``**  
@@ -4000,14 +4000,14 @@ function N_0x5bb04bc74a474b47(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x5BF0B9D9A8E227A0)  
 ---_IS_PED_B* - _IS_PED_C*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x5bf0b9d9a8e227a0(ped) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5C6C7C70CA302801)  
 ---_IS_PED_IN*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x5c6c7c70ca302801(ped) end
 
 ---**`PED` ``**  
@@ -4115,7 +4115,7 @@ function N_0x642720d8d69328b6(ped, p1) end
 ---@param y number
 ---@param z number
 ---@param p3 number
----@return boolean
+---@return false | integer
 function N_0x6507ac3bd7c99009(x, y, z, p3) end
 
 ---**`PED` ``**  
@@ -4155,7 +4155,7 @@ function N_0x6f46f8acb44c4fc1(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7020839C7302D8AC)  
 ---_HAS_*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x7020839c7302d8ac(ped) end
 
 ---**`PED` ``**  
@@ -4188,7 +4188,7 @@ function N_0x7406c71f4ac2ffcc(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x758F081DB204DDDE)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x758f081db204ddde(ped) end
 
 ---**`PED` ``**  
@@ -4219,7 +4219,7 @@ function N_0x763fa8a9d76ee3a7(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x77243ED4F7CAAA55)  
 ---_IS_I* - _IS_L*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x77243ed4f7caaa55(ped) end
 
 ---**`PED` ``**  
@@ -4284,7 +4284,7 @@ function N_0x7edb3c766b0d073f(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7EE3A8660F38797E)  
 ---_IS_PED_H* - _IS_PED_I*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x7ee3a8660f38797e(ped) end
 
 ---**`PED` ``**  
@@ -4292,7 +4292,7 @@ function N_0x7ee3a8660f38797e(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0x7f090958ae95b61b(ped, p1) end
 
 ---**`PED` ``**  
@@ -4371,7 +4371,7 @@ function N_0x8822f124788b8d0a(ped, p1) end
 ---If returned true, SET_ENABLE_BOUND_ANKLES is called in R* Script guama2
 ---_GET_D* - _GET_E*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x8822f139408b8d0a(ped) end
 
 ---**`PED` ``**  
@@ -4482,7 +4482,7 @@ function N_0x9078fb0557364099(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x913D04A5176F84C9)  
 ---_IS_PED_S* - _IS_PED_U*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x913d04a5176f84c9(ped) end
 
 ---**`PED` ``**  
@@ -4510,7 +4510,7 @@ function N_0x92a1b55a59720395(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x94132D7C8D3575C4)  
 ---_GET_IS_PED_*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0x94132d7c8d3575c4(ped) end
 
 ---**`PED` ``**  
@@ -4590,7 +4590,7 @@ function N_0x992187d975635df5(p0, p1) end
 ---@param ped1 integer
 ---@param ped2 integer
 ---@param p2 integer
----@return boolean
+---@return false | integer
 function N_0x99df2639da76c1dc(ped1, ped2, p2) end
 
 ---**`PED` ``**  
@@ -4679,7 +4679,7 @@ function N_0xa180fbd502a03125(p0, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA1FBAC56D38563E2)  
 ---This native does not have an official description.
 ---@param volume integer
----@return boolean
+---@return false | integer
 function N_0xa1fbac56d38563e2(volume) end
 
 ---**`PED` ``**  
@@ -4745,7 +4745,7 @@ function N_0xa4ac05b1a364ebc5(p0, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0xA4B6432E3880F2F9)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xa4b6432e3880f2f9(ped) end
 
 ---**`PED` ``**  
@@ -4833,7 +4833,7 @@ function N_0xaf041c10756c30fb(ped, p1, p2, p3) end
 ---_SET_FORMATION_*
 ---@param groupId integer
 ---@param p1 number
----@return boolean
+---@return false | integer
 function N_0xb05cc690cde8a4a9(groupId, p1) end
 
 ---**`PED` ``**  
@@ -4865,7 +4865,7 @@ function N_0xb4b7c92fce7347b7(ped) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function N_0xb65927f861e7ae39(ped, p1) end
 
 ---**`PED` ``**  
@@ -4879,7 +4879,7 @@ function N_0xb8e2d655e1d5bd39(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB91AB3BE7F655D49)  
 ---_IS_PED_J* - _IS_PED_L*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xb91ab3be7f655d49(ped) end
 
 ---**`PED` ``**  
@@ -4908,7 +4908,7 @@ function N_0xbc1dc48270468444(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xBD0E4F52F6D95242)  
 ---_IS_PED_M* - _IS_PED_O*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xbd0e4f52f6d95242(ped) end
 
 ---**`PED` ``**  
@@ -5016,7 +5016,7 @@ function N_0xcb86d3e3e3708901(p0, p1, p2, p3, p4) end
 ---_GET_PLAYER_W* - _GET_RANDOM_*
 ---@param ped integer
 ---@param eventType integer | string
----@return boolean, vector3
+---@return false | integer, vector3
 function N_0xcb8f4c9343ebe240(ped, eventType) end
 
 ---**`PED` ``**  
@@ -5090,14 +5090,14 @@ function N_0xd2f0fe8805d91647(p0, p1) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param p1 number
----@return boolean
+---@return false | integer
 function N_0xd355e2f1bb41087e(ped, p1) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD4D403EA031F351C)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xd4d403ea031f351c(ped) end
 
 ---**`PED` ``**  
@@ -5105,7 +5105,7 @@ function N_0xd4d403ea031f351c(ped) end
 ---Used in Script Function LA_CHECK_ALERTED
 ---_GET_IS_PED_*
 ---@param legendaryAnimal integer
----@return boolean
+---@return false | integer
 function N_0xd55db4466d00a258(legendaryAnimal) end
 
 ---**`PED` ``**  
@@ -5327,7 +5327,7 @@ function N_0xeb8886e1065654cd(ped, p1, p2, p3) end
 ---If returned false: PROCESS_RESIZING_TRACKING_BOUNDS_VOLUME - Scaling DOWN the bounds due to tracking
 ---_IS_PED_T* - _IS_PED_U*
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xebaac9a750e7563b(ped) end
 
 ---**`PED` ``**  
@@ -5417,7 +5417,7 @@ function N_0xf917f92bf22ecbab(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xF9331B3A314EB49D)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function N_0xf9331b3a314eb49d(ped) end
 
 ---**`PED` ``**  
@@ -5497,7 +5497,7 @@ function N_0xffde295662405b25(ped) end
 --- some hashs MAR2_RIDE1, MAR2_RIDE1, RBCH1_RIDE1, SAD5_RIDE1
 ---@param ped integer
 ---@param p1 integer | string
----@return boolean
+---@return false | integer
 function PedApplySpeechRelationship(ped, p1) end
 
 ---**`PED` ``**  
@@ -5528,7 +5528,7 @@ function PedCowerMoveToPoint(ped, p1, p2, p3, ped2, p5) end
 ---[Native Documentation](https://rdr3natives.com/?_0xBD6B242B8BD5543A)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function PedDuelingDidPlayerHeadshotOpponent(ped) end
 
 ---**`PED` ``**  
@@ -5561,7 +5561,7 @@ function PedSetSimplePlayerMemory(ped, memoryType) end
 ---[Native Documentation](https://rdr3natives.com/?_0x06FA94C835787C64)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function PedWasKilledByHeadshot(ped) end
 
 ---**`PED` ``**  
@@ -5763,14 +5763,14 @@ function RemovePedPropitemConditonalAnim(ped, propItemName) end
 ---This native does not have an official description.
 ---@param ped integer
 ---@param volume integer
----@return boolean
+---@return false | integer
 function RemovePedStayOutVolume(ped, volume) end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x011A42FD923D41CA)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function RemovePedSubscribeToLegendaryBlips(ped) end
 
 ---**`PED` ``**  
@@ -6238,7 +6238,7 @@ function SetFormationAutoAssignPosition(groupId, toggle) end
 ---This native does not have an official description.
 ---@param groupId integer
 ---@param radius number
----@return boolean
+---@return false | integer
 function SetFormationPositionsTargetRadius(groupId, radius) end
 
 ---**`PED` ``**  
@@ -7438,7 +7438,7 @@ function SetPedOwnsAnimal(ped, animal, p2) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function SetPedPanicExitScenario(ped, x, y, z) end
 
 ---**`PED` ``**  
@@ -7577,7 +7577,7 @@ function SetPedShootRate(ped, shootRate) end
 ---@param y number
 ---@param z number
 ---@param lookIntensity integer
----@return boolean
+---@return false | integer
 function SetPedShouldPlayCombatScenarioExit(ped, x, y, z, lookIntensity) end
 
 ---**`PED` ``**  
@@ -7587,7 +7587,7 @@ function SetPedShouldPlayCombatScenarioExit(ped, x, y, z, lookIntensity) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function SetPedShouldPlayDirectedNormalScenarioExit(ped, x, y, z) end
 
 ---**`PED` ``**  
@@ -7599,7 +7599,7 @@ function SetPedShouldPlayDirectedNormalScenarioExit(ped, x, y, z) end
 ---@param z number
 ---@param lookIntensity integer
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function SetPedShouldPlayEmotionalScenarioExit(ped, x, y, z, lookIntensity, p5) end
 
 ---**`PED` ``**  
@@ -7614,7 +7614,7 @@ function SetPedShouldPlayEmotionalScenarioExit(ped, x, y, z, lookIntensity, p5) 
 ---@param y number
 ---@param z number
 ---@param lookIntensity integer
----@return boolean
+---@return false | integer
 function SetPedShouldPlayFleeScenarioExit(ped, x, y, z, lookIntensity) end
 
 ---**`PED` ``**  
@@ -7638,7 +7638,7 @@ function SetPedShouldPlayNormalScenarioExit(ped) end
 ---@param z number
 ---@param lookIntensity integer
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function SetPedShouldPlayQuickScenarioExit(ped, x, y, z, lookIntensity, p5) end
 
 ---**`PED` ``**  
@@ -7728,7 +7728,7 @@ function SetPedToPlayerWeaponDamageModifier(ped, damageModifier) end
 ---@param abortIfInjured boolean
 ---@param abortIfDead boolean
 ---@param nmTaskMessageParameterName string
----@return boolean
+---@return false | integer
 function SetPedToRagdoll(ped, timeMin, timeMax, ragdollType, abortIfInjured, abortIfDead, nmTaskMessageParameterName) end
 
 ---**`PED` ``**  
@@ -7748,7 +7748,7 @@ function SetPedToRagdoll(ped, timeMin, timeMax, ragdollType, abortIfInjured, abo
 ---@param p11 number
 ---@param p12 number
 ---@param p13 number
----@return boolean
+---@return false | integer
 function SetPedToRagdollWithFall(ped, timeMin, timeMax, ragdollType, falldirX, falldirY, falldirZ, p7, p8, p9, p10, p11, p12, p13) end
 
 ---**`PED` ``**  
@@ -8199,19 +8199,19 @@ function SpawnpointsGetSearchResultFlags(p0) end
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x3C67506996001F5E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchActive() end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA586FBEB32A53DBB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchComplete() end
 
 ---**`PED` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF445DE8DA80A1792)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SpawnpointsIsSearchFailed() end
 
 ---**`PED` ``**  
@@ -8347,6 +8347,6 @@ function WarpPedOutOfVehicle(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x11B499C1E0FF8559)  
 ---Despite this function's name, it simply returns whether the specified handle is a Ped.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function WasPedSkeletonUpdated(ped) end
 

@@ -5,7 +5,7 @@
 ---This native does not have an official description.
 ---@param entity integer
 ---@param itemset integer
----@return boolean
+---@return false | integer
 function AddToItemset(entity, itemset) end
 
 ---**`ITEMSET` ``**  
@@ -61,14 +61,14 @@ function GetItemsetSize(itemset) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param itemset integer
----@return boolean
+---@return false | integer
 function IsInItemset(entity, itemset) end
 
 ---**`ITEMSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD30765D153EF5C76)  
 ---This native does not have an official description.
 ---@param itemset integer
----@return boolean
+---@return false | integer
 function IsItemsetValid(itemset) end
 
 ---**`ITEMSET` ``**  

@@ -124,7 +124,7 @@ function AddOwnedExplosion(ped, x, y, z, explosionType, damageScale, isAudible, 
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestFirePos(x, y, z) end
 
 ---**`FIRE` `client`**  
@@ -139,7 +139,7 @@ function GetClosestFirePos(x, y, z) end
 ---@param scaleX number
 ---@param scaleY number
 ---@param scaleZ number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestFirePosInVolume(posX, posY, posZ, rotX, rotY, rotZ, scaleX, scaleY, scaleZ) end
 
 ---**`FIRE` ``**  
@@ -170,21 +170,21 @@ function GetOwnerOfExplosionInAngledArea(explosionType, x1, y1, z1, x2, y2, z2, 
 ---[Native Documentation](https://rdr3natives.com/?_0xCDC25355C0D65963)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityConsumedByFire(entity) end
 
 ---**`FIRE` `client`**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA4454592DCF7C992)  
 ---this natives only returns true if entity is damaged by fire , once damaged caused to entity by fire (like burned appearance) has cleared (they clear over time) then returns false
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityDamagedByFire(entity) end
 
 ---**`FIRE` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1BD7C371CE257C3E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOnFire(entity) end
 
 ---**`FIRE` ``**  
@@ -197,7 +197,7 @@ function IsEntityOnFire(entity) end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsExplosionActiveInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 
 ---**`FIRE` ``**  
@@ -211,7 +211,7 @@ function IsExplosionActiveInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 ---@param y2 number
 ---@param z2 number
 ---@param angle number
----@return boolean
+---@return false | integer
 function IsExplosionInAngledArea(explosionType, x1, y1, z1, x2, y2, z2, angle) end
 
 ---**`FIRE` ``**  
@@ -224,7 +224,7 @@ function IsExplosionInAngledArea(explosionType, x1, y1, z1, x2, y2, z2, angle) e
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsExplosionInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 
 ---**`FIRE` ``**  
@@ -235,7 +235,7 @@ function IsExplosionInArea(explosionType, x1, y1, z1, x2, y2, z2) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsExplosionInSphere(explosionType, x, y, z, radius) end
 
 ---**`FIRE` ``**  
@@ -243,7 +243,7 @@ function IsExplosionInSphere(explosionType, x, y, z, radius) end
 ---explosionType: see ADD_EXPLOSION
 ---@param explosionType integer
 ---@param volume integer
----@return boolean
+---@return false | integer
 function IsExplosionInVolume(explosionType, volume) end
 
 ---**`FIRE` ``**  
@@ -251,7 +251,7 @@ function IsExplosionInVolume(explosionType, volume) end
 ---Tested with fire & dynamite. Only returns true using value p1 = 1 and when the ped is affected by fire.
 ---@param ped integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function IsPedShockingEventActive(ped, p1) end
 
 ---**`FIRE` ``**  

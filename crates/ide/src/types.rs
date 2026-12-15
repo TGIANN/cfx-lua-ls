@@ -319,6 +319,10 @@ fn union(parts: Vec<T>) -> T {
             out.remove(out.iter().rposition(|p| is(p, "boolean")).unwrap_or_default());
         }
     }
+    // `boolean|false` is `boolean`.
+    if out.iter().any(|p| is(p, "boolean")) {
+        out.retain(|p| !matches!(p, T::Bool(_)));
+    }
     if optional && out.len() == 2 && let Some(i) = out.iter().position(|t| is(t, "nil")) {
         out.remove(i);
         return T::Optional(Box::new(out.remove(0)));
@@ -4362,36 +4366,10 @@ impl<'a> FileTypes<'a> {
         }
         let t = non_nil(inf.decl_type(d));
         let members = inf.open_aliases(members_of(&t));
-        // A native's `BOOL` result is `false` or the integer the game gave
-        // (`1`) at run time (FiveM's `ScriptInvoker`, `ReturnResultAnyway`),
-        // not the `boolean` the native data declares: a name holding one is
-        // left as before.
-        if members.iter().any(|m| matches!(m, T::Bool(_)) || is(m, "boolean")) && self.native_result(d) {
-            return false;
-        }
         !members.is_empty()
             && !has_unknown(&t)
             && !mentions_any(&t)
             && members.iter().all(|m| !table_like(m) && !matches!(m, T::Fun(_) | T::Tuple(_)) && !matches!(m, T::Name(n) if matches!(n.as_str(), "nil" | "table" | "function" | "userdata" | "thread")))
-    }
-
-    /// Whether a local is set from a call of a FiveM native (`local on, high =
-    /// GetVehicleLightsState(veh)`).
-    fn native_result(&self, d: usize) -> bool {
-        let inf = &self.inf;
-        let Some(stat) = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
-        let range = inf.names.decls[d].range;
-        let Some(i) = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(range)) else { return false };
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-        // A name past the values takes the last call's further results.
-        let Some(value) = values.get(i).or_else(|| values.last().filter(|_| i >= values.len())) else { return false };
-        let value = crate::util::type_kept(value);
-        if value.kind() != CALL_EXPR {
-            return false;
-        }
-        let Some(callee) = value.first_child().filter(|c| c.kind() == NAME_EXPR) else { return false };
-        let global = callee.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
-        global && crate::library::library().get(&inf.text[callee.text_range()]).iter().any(|it| it.origin == crate::library::Origin::Native)
     }
 
     fn declared_local(&self, d: usize) -> Option<T> {

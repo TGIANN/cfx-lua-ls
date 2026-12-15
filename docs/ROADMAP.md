@@ -1066,12 +1066,6 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- A native's `BOOL` result is `false` or an integer at run time (FiveM's
-  `ScriptInvoker`: `ReturnResultAnyway` gives `false` for 0, else the
-  integer), never `true`, while the native data and cfx-lua-ls type it
-  `boolean`: `IsPedMale(p) == true` is always false and is not reported.
-  Typing it `false|integer` changes every check that reads a native's
-  `BOOL` (owner's call, 2026-12-15).
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
@@ -1486,6 +1480,13 @@ These describe finished checks and what they leave out on purpose.
   (`module_shape_mismatches`): a missing member is `missing-fields`, a
   member of another type `assign-type-mismatch`; a computed key leaves it
   alone.
+- A native's own `BOOL` result is typed `false | integer` (2026-12-15): the
+  Lua runtime returns `false` for 0 and the integer otherwise, never `true`
+  (measured on a test server: `IsDuplicityVersion()` and `IsAceAllowed` give
+  `number:1`). `x == true` on one is `type/no-overlap`, and a `boolean` field
+  or parameter given one is a mismatch (JSON and NUI see `1`). Arguments stay
+  `boolean`: the native argument check takes integers. `boolean|false`
+  shows as `boolean`.
 - A class value given where an `interface` is expected fits it when it has
   every field the interface (and its parents) needs, of a fitting type, as in
   TypeScript (`fits_interface`, 2026-12-15); a `---@class` stays nominal.

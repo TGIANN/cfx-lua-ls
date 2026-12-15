@@ -141,7 +141,7 @@ function GetRoomKeyFromEntity(entity) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function IsCollisionMarkedOutside(x, y, z) end
 
 ---**`INTERIOR` ``**  
@@ -149,7 +149,7 @@ function IsCollisionMarkedOutside(x, y, z) end
 ---This native does not have an official description.
 ---@param interior integer
 ---@param entitySetName string
----@return boolean
+---@return false | integer
 function IsInteriorEntitySetActive(interior, entitySetName) end
 
 ---**`INTERIOR` ``**  
@@ -157,27 +157,27 @@ function IsInteriorEntitySetActive(interior, entitySetName) end
 ---This native does not have an official description.
 ---@param interior integer
 ---@param entitySetName string
----@return boolean
+---@return false | integer
 function IsInteriorEntitySetValid(interior, entitySetName) end
 
 ---**`INTERIOR` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x941560D2D45DBFC8)  
 ---This native does not have an official description.
 ---@param interior integer
----@return boolean
+---@return false | integer
 function IsInteriorReady(interior) end
 
 ---**`INTERIOR` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4200F14D6F840A9A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInteriorScene() end
 
 ---**`INTERIOR` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x017C1B3159F79F6C)  
 ---This native does not have an official description.
 ---@param interior integer
----@return boolean
+---@return false | integer
 function IsValidInterior(interior) end
 
 ---**`INTERIOR` ``**  
@@ -211,7 +211,7 @@ function RetainEntityInInterior(entity, interior) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB5EF6FEF2DC9EBED)  
 ---Actually returns void in IDA but the script header defines a BOOL return type
 ---@param interior integer
----@return boolean
+---@return false | integer
 function SetInteriorInUse(interior) end
 
 ---**`INTERIOR` ``**  

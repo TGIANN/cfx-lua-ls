@@ -4,7 +4,7 @@
 ---[Native Documentation](https://rdr3natives.com/?_0x45D50415E4D885FF)  
 ---Returns true if the current language is american, french, german, italian, spanish, brazilian or mexican.
 ---_DOES_*
----@return boolean
+---@return false | integer
 function DoesCurrentLanguageSupportCondensedStyle() end
 
 ---**`LOCALIZATION` ``**  

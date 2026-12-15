@@ -9,7 +9,7 @@ function ClearDrawOrigin() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8B25BC20)  
 ---In compare to `0x31DC8D3F216D8509` return true if texture its created when `0x31DC8D3F216D8509` return true if you put there any id in valid range
 ---@param textureId integer
----@return boolean
+---@return false | integer
 function DoesTextureExist(textureId) end
 
 ---**`CFX` `client`**  
@@ -76,7 +76,7 @@ function GetAspectRatio() end
 ---Returns whether a specific client configuration flag is currently enabled.
 ---You can find a list of configuration flags in [`SET_CLIENT_CONFIG_BOOL`](#\_0xD174EF7E).
 ---@param flagIndex integer
----@return boolean
+---@return false | integer
 function GetClientConfigBool(flagIndex) end
 
 ---**`CFX` `client`**  
@@ -155,14 +155,14 @@ function GetShapeTestResultIncludingMaterial(shapeTestHandle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x43103006)  
 ---This native does not have an official description.
 ---@param ped integer
----@return boolean
+---@return false | integer
 function IsPedOnMount(ped) end
 
 ---**`CFX` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1E2E3177)  
 ---This native does not have an official description.
 ---@param netId integer
----@return boolean
+---@return false | integer
 function NetworkDoesEntityExistWithNetworkId(netId) end
 
 ---**`CFX` `client`**  
@@ -233,7 +233,7 @@ function SetClientConfigBool(flagIndex, enabled) end
 ---This native does not have an official description.
 ---@param x number
 ---@param y number
----@return boolean
+---@return false | integer
 function SetCursorLocation(x, y) end
 
 ---**`CFX` `client`**  

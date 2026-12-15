@@ -115,7 +115,7 @@ function CreateObjectNoOffset(modelHash, x, y, z, isNetwork, bScriptHostObj, dyn
 ---[Native Documentation](https://rdr3natives.com/?_0xB6CBD40F8EA69E8A)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function CreateObjectSkeleton(object) end
 
 ---**`OBJECT` ``**  
@@ -206,21 +206,21 @@ function DetachPortablePickupFromPed(pickupObject) end
 ---@param radius number
 ---@param hash integer | string
 ---@param p5 boolean
----@return boolean
+---@return false | integer
 function DoesObjectOfTypeExistAtCoords(x, y, z, radius, hash, p5) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAFC1CA75AD4074D1)  
 ---This native does not have an official description.
 ---@param pickup integer
----@return boolean
+---@return false | integer
 function DoesPickupExist(pickup) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD9EFB6DBF7DAAEA3)  
 ---This native does not have an official description.
 ---@param pickupObject integer
----@return boolean
+---@return false | integer
 function DoesPickupObjectExist(pickupObject) end
 
 ---**`OBJECT` ``**  
@@ -231,14 +231,14 @@ function DoesPickupObjectExist(pickupObject) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function DoesPickupOfTypeExistInArea(pickupHash, x, y, z, radius) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x52AF537A0C5B8AAD)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function DoesRayfireMapObjectExist(object) end
 
 ---**`OBJECT` ``**  
@@ -255,7 +255,7 @@ function DoorSystemChangeScriptOwner(doorHash) end
 ---- flag 8:  returns true when trying to open a locked door
 ---@param doorHash integer | string
 ---@param flag integer
----@return boolean
+---@return false | integer
 function DoorSystemCheckActionFlag(doorHash, flag) end
 
 ---**`OBJECT` ``**  
@@ -405,7 +405,7 @@ function GetClosestObjectOfType(x, y, z, radius, modelHash, missionScriptObject,
 ---[Native Documentation](https://rdr3natives.com/?_0x4D8611DFE1126478)  
 ---Checks whether the specified door has the "knocking when locked" interaction enabled
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function GetDoorKnockingWhenLocked(doorHash) end
 
 ---**`OBJECT` ``**  
@@ -518,21 +518,21 @@ function GetWeaponTypeFromPickupType(pickupHash) end
 ---@param p3 number
 ---@param modelHash integer | string
 ---@param p5 any
----@return boolean
+---@return false | integer
 function HasClosestObjectOfTypeBeenBroken(p0, p1, p2, p3, modelHash, p5) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8ABFB70C49CC43E2)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function HasObjectBeenBroken(p0) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x80EC48E6679313F9)  
 ---This native does not have an official description.
 ---@param pickup integer
----@return boolean
+---@return false | integer
 function HasPickupBeenCollected(pickup) end
 
 ---**`OBJECT` ``**  
@@ -546,49 +546,49 @@ function HidePickupObject(pickupObject, toggle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC531EE8A1145A149)  
 ---This native does not have an official description.
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorClosed(doorHash) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xB5DED7B65C604FDF)  
 ---This native does not have an official description.
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorRegisteredWithNetwork(doorHash) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4F89DAD4156BA145)  
 ---Returns true if door is alredy registered with owner
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorRegisteredWithOwner(doorHash) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC153C43EA202C8C1)  
 ---This native does not have an official description.
 ---@param doorHash integer | string
----@return boolean
+---@return false | integer
 function IsDoorRegisteredWithSystem(doorHash) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x20135AF9C10D2A3D)  
 ---returns true if the model hash is a portable pickup its used before creating a portable pick up for example
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsModelAPortablePickup(modelHash) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0378C08504160D0D)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectAPortablePickup(object) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8B32ACE6326A7546)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function IsObjectVisible(object) end
 
 ---**`OBJECT` ``**  
@@ -596,14 +596,14 @@ function IsObjectVisible(object) end
 ---This native does not have an official description.
 ---@param pickupObject integer
 ---@param teamId integer
----@return boolean
+---@return false | integer
 function IsPickupPickableForTeam(pickupObject, teamId) end
 
 ---**`OBJECT` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x007BD043587F7C82)  
 ---This native does not have an official description.
 ---@param pickupHash integer | string
----@return boolean
+---@return false | integer
 function IsPickupTypeValid(pickupHash) end
 
 ---**`OBJECT` ``**  
@@ -621,7 +621,7 @@ function IsPickupTypeValid(pickupHash) end
 ---@param p9 number
 ---@param p10 boolean
 ---@param p11 boolean
----@return boolean
+---@return false | integer
 function IsPointInAngledArea(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11) end
 
 ---**`OBJECT` ``**  
@@ -837,7 +837,7 @@ function OnlyCleanUpObjectWhenOutOfRange(object) end
 ---This native does not have an official description.
 ---@param object integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function PlaceObjectOnGroundProperly(object, p1) end
 
 ---**`OBJECT` ``**  
@@ -1222,7 +1222,7 @@ function SetTeamPickupObject(object, p1, p2) end
 ---@param speedY number
 ---@param speedZ number
 ---@param collision boolean
----@return boolean
+---@return false | integer
 function SlideObject(object, toX, toY, toZ, speedX, speedY, speedZ, collision) end
 
 ---**`OBJECT` ``**  

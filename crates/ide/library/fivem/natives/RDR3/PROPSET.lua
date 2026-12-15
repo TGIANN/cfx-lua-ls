@@ -96,7 +96,7 @@ function DeletePropSet(propSet, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7DDDCF815E650FF5)  
 ---This native does not have an official description.
 ---@param propSet integer
----@return boolean
+---@return false | integer
 function DoesPropSetExist(propSet) end
 
 ---**`PROPSET` ``**  
@@ -106,21 +106,21 @@ function DoesPropSetExist(propSet) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function DoesPropSetOfTypeExistNearCoords(propsetHash, x, y, z) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC9B4B3A36F81FD75)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveAnyLightPropSet(vehicle) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x53784CEA0159439B)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveAnyPropSet(vehicle) end
 
 ---**`PROPSET` ``**  
@@ -183,14 +183,14 @@ function GetVehiclePropSetHash(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0x48A88FC684C55FDC)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function HasPropSetLoaded(hash) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD090ABEF4D6A7D96)  
 ---Same as _HAS_PROP_SET_LOADED
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function HasPropSetLoaded_2(hash) end
 
 ---**`PROPSET` ``**  
@@ -198,42 +198,42 @@ function HasPropSetLoaded_2(hash) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param wagonIndex integer
----@return boolean
+---@return false | integer
 function HasVehicleTrailerPropSetLoaded(vehicle, wagonIndex) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF42DB680A8B2A4D9)  
 ---This native does not have an official description.
 ---@param propSet integer
----@return boolean
+---@return false | integer
 function IsPropSetFullyLoaded(propSet) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0CE8AAFE9E433A23)  
 ---This native does not have an official description.
 ---@param propSet integer
----@return boolean
+---@return false | integer
 function IsPropSetVisible(propSet) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0790473EEE1977D3)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehicleLightPropSetLoaded(vehicle) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x155B2FBE72D7D1D0)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehiclePropSetLoaded(vehicle) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7264F9CA87A9830B)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsVehiclePropSetLoadedAdditional(vehicle) end
 
 ---**`PROPSET` `client`**  
@@ -257,7 +257,7 @@ function N_0x58e0b01d45ca7357(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xB1964A83B345B4AB)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function ReleasePropSet(hash) end
 
 ---**`PROPSET` ``**  
@@ -276,14 +276,14 @@ function RemoveVehiclePropSets(vehicle) end
 ---[Native Documentation](https://rdr3natives.com/?_0xF3DE57A46D5585E9)  
 ---This native does not have an official description.
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function RequestPropSet(hash) end
 
 ---**`PROPSET` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE72F591958F3ACAB)  
 ---Same as _REQUEST_PROP_SET
 ---@param hash integer | string
----@return boolean
+---@return false | integer
 function RequestPropSet_2(hash) end
 
 ---**`PROPSET` ``**  

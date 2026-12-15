@@ -11,7 +11,7 @@ N_0xaf66dcee6609b148 = DisableRockstarEditorCameraChanges
 ---**`RECORDING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1897CA71995A90B4)  
 ---Checks if you're recording.
----@return boolean
+---@return false | integer
 function IsRecording() end
 
 ---**`RECORDING` `client`**  
@@ -42,7 +42,7 @@ function N_0x293220da1b46cebc(p0, p1, p2) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x33D47E85B476ABCD)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0x33d47e85b476abcd(p0) end
 
 ---**`RECORDING` `client`**  
@@ -84,7 +84,7 @@ function N_0xf854439efbb3b583() end
 ---**`RECORDING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x644546EC5287471B)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function SaveRecordingClip() end
 
 ---@deprecated

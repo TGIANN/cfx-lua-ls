@@ -4,7 +4,7 @@
 ---[Native Documentation](https://rdr3natives.com/?_0xE555EC27D65EDE80)  
 ---This native does not have an official description.
 ---@param appNameHash integer | string
----@return boolean
+---@return false | integer
 function CanLaunchUiappByHash(appNameHash) end
 
 ---**`UIAPPS` ``**  
@@ -12,7 +12,7 @@ function CanLaunchUiappByHash(appNameHash) end
 ---This native does not have an official description.
 ---@param appNameHash integer | string
 ---@param entryHash integer | string
----@return boolean
+---@return false | integer
 function CanLaunchUiappByHashWithEntry(appNameHash, entryHash) end
 
 ---**`UIAPPS` ``**  
@@ -59,41 +59,41 @@ function GetUiappCurrentActivityByHash(appNameHash) end
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAC959AB99AAF3D9F)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAnyUiappActive() end
 
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDB30BEC7A7A5CBD3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAnyUiappRunning() end
 
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x25B7A0206BDFAC76)  
 ---This native does not have an official description.
 ---@param appNameHash integer | string
----@return boolean
+---@return false | integer
 function IsUiappActiveByHash(appNameHash) end
 
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDE4A9B35D028979F)  
 ---Returns true if the Native UI Application is running. 
 ---@param appName string
----@return boolean
+---@return false | integer
 function IsUiappRunning(appName) end
 
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4E511D093A86AD49)  
 ---Checks to see if the specified UI app is currently running by its hash.
 ---@param appNameHash integer | string
----@return boolean
+---@return false | integer
 function IsUiappRunningByHash(appNameHash) end
 
 ---**`UIAPPS` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x42095B886D30DE66)  
 ---This native does not have an official description.
 ---@param appNameHash integer | string
----@return boolean
+---@return false | integer
 function IsUiappTransitioningByHash(appNameHash) end
 
 ---**`UIAPPS` ``**  
@@ -124,6 +124,6 @@ function LaunchUiappWithEntry(appName, entry) end
 ---This native does not have an official description.
 ---@param appNameHash integer | string
 ---@param transitionHash integer | string
----@return boolean
+---@return false | integer
 function RequestUiappTransitionByHash(appNameHash, transitionHash) end
 

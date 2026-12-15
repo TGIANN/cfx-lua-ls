@@ -11,21 +11,21 @@ function UnlockGetItemRoleUnlockInfo(unlockHash) end
 ---[Native Documentation](https://rdr3natives.com/?_0x66BF197E066050DE)  
 ---This native does not have an official description.
 ---@param unlockHash integer | string
----@return boolean
+---@return false | integer
 function UnlockIsLootable(unlockHash) end
 
 ---**`UNLOCK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x644166BA7AA49DEA)  
 ---This native does not have an official description.
 ---@param unlockHash integer | string
----@return boolean
+---@return false | integer
 function UnlockIsNew(unlockHash) end
 
 ---**`UNLOCK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC4B660C7B6040E75)  
 ---This native does not have an official description.
 ---@param unlockHash integer | string
----@return boolean
+---@return false | integer
 function UnlockIsUnlocked(unlockHash) end
 
 ---**`UNLOCK` ``**  
@@ -33,14 +33,14 @@ function UnlockIsUnlocked(unlockHash) end
 ---This native does not have an official description.
 ---@param unlockHash integer | string
 ---@param flag integer
----@return boolean
+---@return false | integer
 function UnlockIsUnlockFlagSet(unlockHash, flag) end
 
 ---**`UNLOCK` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8588A14B75AF096B)  
 ---This native does not have an official description.
 ---@param unlockHash integer | string
----@return boolean
+---@return false | integer
 function UnlockIsVisible(unlockHash) end
 
 ---**`UNLOCK` ``**  

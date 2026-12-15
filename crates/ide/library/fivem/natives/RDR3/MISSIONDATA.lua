@@ -46,21 +46,21 @@ function MissiondataGetTextureTxd(missionId) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE145864DECC34219)  
 ---This native does not have an official description.
 ---@param category integer | string
----@return boolean
+---@return false | integer
 function MissiondataIsReplayCategoryLocked(category) end
 
 ---**`MISSIONDATA` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE824CE7D13FCB35E)  
 ---This native does not have an official description.
 ---@param missionId integer | string
----@return boolean
+---@return false | integer
 function MissiondataIsRequiredStoryMission(missionId) end
 
 ---**`MISSIONDATA` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xE54DC27571D5EDC5)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function MissiondataIsValid(p0) end
 
 ---**`MISSIONDATA` ``**  
@@ -113,7 +113,7 @@ function MissiondataTimecycleBoxDelete() end
 ---**`MISSIONDATA` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7E8F86A4FA33033C)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function MissiondataTimecycleBoxExists() end
 
 ---**`MISSIONDATA` ``**  
@@ -126,6 +126,6 @@ function MissiondataTimecycleBoxSetModifier(timecycleName) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE54DC27571D5EDC4)  
 ---see: missions.meta
 ---@param missionId integer | string
----@return boolean
+---@return false | integer
 function MissiondataWasCompleted(missionId) end
 

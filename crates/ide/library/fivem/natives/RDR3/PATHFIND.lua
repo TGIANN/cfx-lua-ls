@@ -20,7 +20,7 @@ function AddNavmeshBlockingObject(p0, p1, p2, p3, p4, p5, p6, p7, p8) end
 ---This native does not have an official description.
 ---@param volume integer
 ---@param flags integer
----@return boolean
+---@return false | integer
 function AddNavmeshBlockingVolume(volume, flags) end
 
 ---**`PATHFIND` ``**  
@@ -38,21 +38,21 @@ function AddNavmeshRequiredRegion(x, y, radius) end
 ---@param y1 number
 ---@param x2 number
 ---@param y2 number
----@return boolean
+---@return false | integer
 function AreNodesLoadedForArea(x1, y1, x2, y2) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0EAEB0DB4B132399)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function DoesNavmeshBlockingObjectExist(p0) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDE0EA444735C1368)  
 ---This native does not have an official description.
 ---@param volume integer
----@return boolean
+---@return false | integer
 function DoesNavmeshBlockingVolumeExist(volume) end
 
 ---**`PATHFIND` ``**  
@@ -84,7 +84,7 @@ function GetClosestRoad(x, y, z, p3, p4, p10) end
 ---@param nodeType integer
 ---@param p5 number
 ---@param p6 number
----@return boolean, vector3
+---@return false | integer, vector3
 function GetClosestVehicleNode(x, y, z, nodeType, p5, p6) end
 
 ---**`PATHFIND` ``**  
@@ -96,13 +96,13 @@ function GetClosestVehicleNode(x, y, z, nodeType, p5, p6) end
 ---@param nodeType integer
 ---@param p6 number
 ---@param p7 number
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function GetClosestVehicleNodeWithHeading(x, y, z, nodeType, p6, p7) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x869DAACBBE9FA006)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetGpsBlipRouteFound() end
 
 ---**`PATHFIND` ``**  
@@ -121,7 +121,7 @@ function GetGpsBlipRouteLength() end
 ---@param unknown1 integer
 ---@param unknown2 number
 ---@param unknown3 any
----@return boolean, vector3
+---@return false | integer, vector3
 function GetNthClosestVehicleNode(x, y, z, nthClosest, unknown1, unknown2, unknown3) end
 
 ---**`PATHFIND` ``**  
@@ -137,7 +137,7 @@ function GetNthClosestVehicleNode(x, y, z, nthClosest, unknown1, unknown2, unkno
 ---@param nodetype integer
 ---@param p10 any
 ---@param p11 any
----@return boolean, vector3, number
+---@return false | integer, vector3, number
 function GetNthClosestVehicleNodeFavourDirection(x, y, z, desiredX, desiredY, desiredZ, nthClosest, nodetype, p10, p11) end
 
 ---**`PATHFIND` ``**  
@@ -176,7 +176,7 @@ function GetNthClosestVehicleNodeIdWithHeading(x, y, z, nthClosest, nodeFlags, z
 ---@param unknown2 integer
 ---@param unknown3 number
 ---@param unknown4 number
----@return boolean, vector3, number, any
+---@return false | integer, vector3, number, any
 function GetNthClosestVehicleNodeWithHeading(x, y, z, nthClosest, unknown2, unknown3, unknown4) end
 
 ---**`PATHFIND` ``**  
@@ -201,7 +201,7 @@ function GetNumNavmeshesExistingInArea(p0, p1, p2, p3, p4, p5) end
 ---@param minLanes integer
 ---@param avoidDeadEnds boolean
 ---@param avoidHighways boolean
----@return boolean, vector3, integer
+---@return false | integer, vector3, integer
 function GetRandomVehicleNode(x, y, z, radius, minLanes, avoidDeadEnds, avoidHighways) end
 
 ---**`PATHFIND` ``**  
@@ -212,7 +212,7 @@ function GetRandomVehicleNode(x, y, z, radius, minLanes, avoidDeadEnds, avoidHig
 ---@param z number
 ---@param onGround boolean
 ---@param flags integer
----@return boolean, vector3
+---@return false | integer, vector3
 function GetSafeCoordForPed(x, y, z, onGround, flags) end
 
 ---**`PATHFIND` ``**  
@@ -229,7 +229,7 @@ function GetSpawnDataForRoadNode(nodeId, x, y, z) end
 ---[Native Documentation](https://rdr3natives.com/?_0x28533DBDDF7C2C97)  
 ---This native does not have an official description.
 ---@param nodeID integer
----@return boolean
+---@return false | integer
 function GetVehicleNodeIsSwitchedOff(nodeID) end
 
 ---**`PATHFIND` ``**  
@@ -248,7 +248,7 @@ function GetVehicleNodePosition(nodeId) end
 ---@param x2 number
 ---@param y2 number
 ---@param z2 number
----@return boolean
+---@return false | integer
 function IsNavmeshLoadedInArea(x1, y1, z1, x2, y2, z2) end
 
 ---**`PATHFIND` ``**  
@@ -258,14 +258,14 @@ function IsNavmeshLoadedInArea(x1, y1, z1, x2, y2, z2) end
 ---@param y number
 ---@param z number
 ---@param vehicle integer
----@return boolean
+---@return false | integer
 function IsPointOnRoad(x, y, z, vehicle) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5829A02AF4F0B3CB)  
 ---Returns true if the id is non zero.
 ---@param vehicleNodeId integer
----@return boolean
+---@return false | integer
 function IsVehicleNodeIdValid(vehicleNodeId) end
 
 ---**`PATHFIND` ``**  
@@ -445,7 +445,7 @@ function N_0xf2a2177ac848b3a8(volume, p1, p2) end
 ---[Native Documentation](https://rdr3natives.com/?_0x7C334FF4D9215912)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function NavmeshActivateSwap(name) end
 
 ---**`PATHFIND` ``**  
@@ -453,35 +453,35 @@ function NavmeshActivateSwap(name) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param navMeshName string
----@return boolean
+---@return false | integer
 function NavmeshAssignNavmeshToVehicle(vehicle, navMeshName) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x661BB1E1FF77742D)  
 ---Called in scripts after finished with requested pathes. Immediately resets all values connected to the path handle except query status, which changes from 1 to 2 before eventually becoming fully invalidated to 0.
 ---@param path integer
----@return boolean
+---@return false | integer
 function NavmeshClearRequestedPath(path) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x527B97C203BB8606)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function NavmeshDeactivateSwap(name) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x495CFAB2924237C7)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function NavmeshDoesSwapExist(name) end
 
 ---**`PATHFIND` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5AC0944C156E5F44)  
 ---This native does not have an official description.
 ---@param name string
----@return boolean
+---@return false | integer
 function NavmeshIsSwapActive(name) end
 
 ---**`PATHFIND` ``**  
@@ -503,7 +503,7 @@ function NavmeshRequestedPathWaypointByIndex(path, waypointIndex) end
 ---[Native Documentation](https://rdr3natives.com/?_0x8800776E410EB669)  
 ---Returns true if a path of waypoints was found. Waypoints can be retrieved with _NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS and _NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX
 ---@param path integer
----@return boolean
+---@return false | integer
 function NavmeshRequestedPathWaypointsFound(path) end
 
 ---**`PATHFIND` ``**  
@@ -565,7 +565,7 @@ function RemoveNavmeshBlockingVolume(volume) end
 ---@param y1 number
 ---@param x2 number
 ---@param y2 number
----@return boolean
+---@return false | integer
 function RequestPathNodesInAreaThisFrame(x1, y1, x2, y2) end
 
 ---**`PATHFIND` ``**  
@@ -701,7 +701,7 @@ function SimulatedRouteDelete(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x65A8196B8D7F5E0B)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function SimulatedRouteExists(p0) end
 
 ---**`PATHFIND` ``**  
@@ -715,7 +715,7 @@ function SimulatedRouteGetEta(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x240915043CB799D7)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function SimulatedRouteIsLoaded(p0) end
 
 ---**`PATHFIND` ``**  

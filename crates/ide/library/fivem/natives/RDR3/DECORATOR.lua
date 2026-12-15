@@ -5,7 +5,7 @@
 ---Returns whether or not the specified property is set for the entity.
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorExistOn(entity, propertyName) end
 
 ---**`DECORATOR` ``**  
@@ -13,7 +13,7 @@ function DecorExistOn(entity, propertyName) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorGetBool(entity, propertyName) end
 
 ---**`DECORATOR` ``**  
@@ -45,7 +45,7 @@ function DecorGetPlayerIndex(entity, propertyName) end
 ---type: see DECOR_REGISTER
 ---@param propertyName string
 ---@param type integer
----@return boolean
+---@return false | integer
 function DecorIsRegisteredAsType(propertyName, type) end
 
 ---**`DECORATOR` ``**  
@@ -68,14 +68,14 @@ function DecorRegisterNetworked(propertyName, type, isNetworked) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param propertyName string
----@return boolean
+---@return false | integer
 function DecorRemove(entity, propertyName) end
 
 ---**`DECORATOR` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x88942780E0ADEA42)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DecorRemoveAll(entity) end
 
 ---**`DECORATOR` ``**  
@@ -85,7 +85,7 @@ function DecorRemoveAll(entity) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value boolean
----@return boolean
+---@return false | integer
 function DecorSetBool(entity, propertyName, value) end
 
 ---**`DECORATOR` ``**  
@@ -94,7 +94,7 @@ function DecorSetBool(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value number
----@return boolean
+---@return false | integer
 function DecorSetFloat(entity, propertyName, value) end
 
 ---**`DECORATOR` ``**  
@@ -103,7 +103,7 @@ function DecorSetFloat(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value integer
----@return boolean
+---@return false | integer
 function DecorSetInt(entity, propertyName, value) end
 
 ---**`DECORATOR` ``**  
@@ -112,7 +112,7 @@ function DecorSetInt(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value integer
----@return boolean
+---@return false | integer
 function DecorSetPlayerIndex(entity, propertyName, value) end
 
 ---**`DECORATOR` ``**  
@@ -121,6 +121,6 @@ function DecorSetPlayerIndex(entity, propertyName, value) end
 ---@param entity integer
 ---@param propertyName string
 ---@param value string
----@return boolean
+---@return false | integer
 function DecorSetString(entity, propertyName, value) end
 

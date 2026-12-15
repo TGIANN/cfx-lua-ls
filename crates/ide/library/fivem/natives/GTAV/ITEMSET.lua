@@ -5,7 +5,7 @@
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function AddToItemset(p0, p1) end
 
 ---**`ITEMSET` `client`**  
@@ -47,14 +47,14 @@ function GetItemsetSize(x) end
 ---This native does not have an official description.
 ---@param p0 any
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsInItemset(p0, p1) end
 
 ---**`ITEMSET` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB1B1EA596344DFAB)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsItemsetValid(p0) end
 
 ---**`ITEMSET` `client`**  

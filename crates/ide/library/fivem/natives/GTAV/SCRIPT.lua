@@ -44,14 +44,14 @@ function BgStartContextHash(contextHash) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFC04745FBE67C19A)  
 ---This native does not have an official description.
 ---@param scriptName string
----@return boolean
+---@return false | integer
 function DoesScriptExist(scriptName) end
 
 ---**`SCRIPT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xF86AA3C56BA31381)  
 ---This native does not have an official description.
 ---@param scriptHash integer | string
----@return boolean
+---@return false | integer
 function DoesScriptWithNameHashExist(scriptHash) end
 
 ---@deprecated
@@ -76,7 +76,7 @@ function GetEventAtIndex(eventGroup, eventIndex) end
 ---@param eventGroup integer
 ---@param eventIndex integer
 ---@param eventDataSize integer
----@return boolean, integer
+---@return false | integer, integer
 function GetEventData(eventGroup, eventIndex, eventDataSize) end
 
 ---**`SCRIPT` `client`**  
@@ -86,7 +86,7 @@ function GetEventData(eventGroup, eventIndex, eventDataSize) end
 ---```
 ---@param eventGroup integer
 ---@param eventIndex integer
----@return boolean
+---@return false | integer
 function GetEventExists(eventGroup, eventIndex) end
 
 ---**`SCRIPT` `client`**  
@@ -117,7 +117,7 @@ GetThreadName = GetNameOfThread
 ---**`SCRIPT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x18C1270EA7F199BC)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetNoLoadingScreen() end
 
 ---**`SCRIPT` `client`**  
@@ -157,14 +157,14 @@ function GetThisScriptName() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xE6CC9F3BA0FB9EF1)  
 ---Returns if a script has been loaded into the game. Used to see if a script was loaded after requesting.
 ---@param scriptName string
----@return boolean
+---@return false | integer
 function HasScriptLoaded(scriptName) end
 
 ---**`SCRIPT` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5F0F0C783EB16C04)  
 ---This native does not have an official description.
 ---@param scriptHash integer | string
----@return boolean
+---@return false | integer
 function HasScriptWithNameHashLoaded(scriptHash) end
 
 ---@deprecated
@@ -174,7 +174,7 @@ HasStreamedScriptLoaded = HasScriptWithNameHashLoaded
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x46E9AE36D8FA6417)  
 ---This native does not have an official description.
 ---@param threadId integer
----@return boolean
+---@return false | integer
 function IsThreadActive(threadId) end
 
 ---**`SCRIPT` `client`**  
@@ -194,7 +194,7 @@ N_0xb1577667c3708f9b = LockLoadingScreenButtons
 ---```
 ---@param scriptIndex integer
 ---@param p1 string
----@return boolean
+---@return false | integer
 function N_0x0f6f1ebbc4e1d5e6(scriptIndex, p1) end
 
 ---**`SCRIPT` `client`**  
@@ -240,7 +240,7 @@ function N_0x829cd22e043a2577(p0) end
 ---
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function N_0x836b62713e0534ca() end
 
 ---**`SCRIPT` `client`**  

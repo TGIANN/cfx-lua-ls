@@ -100,7 +100,7 @@ function EventGetTimeSinceEvent(entity, eventType, p2, p3) end
 ---This native does not have an official description.
 ---@param eventName string
 ---@param shockingEvent integer | string
----@return boolean
+---@return false | integer
 function IsEventTrackerActive(eventName, shockingEvent) end
 
 ---**`EVENT` ``**  
@@ -111,7 +111,7 @@ function IsEventTrackerActive(eventName, shockingEvent) end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsShockingEventInSphere(eventType, x, y, z, radius) end
 
 ---**`EVENT` ``**  
@@ -141,7 +141,7 @@ function N_0x1d1b448d719415ab(ped) end
 ---[Native Documentation](https://rdr3natives.com/?_0x26054EB81AC0893B)  
 ---This native does not have an official description.
 ---@param object integer
----@return boolean
+---@return false | integer
 function N_0x26054eb81ac0893b(object) end
 
 ---**`EVENT` ``**  
@@ -278,7 +278,7 @@ function RemoveAllShockingEventsOfTypeInArea(eventType, x, y, z, radius, p5) end
 ---[Native Documentation](https://rdr3natives.com/?_0xE8BB3CC253A34559)  
 ---This native does not have an official description.
 ---@param event integer
----@return boolean
+---@return false | integer
 function RemoveShockingEvent(event) end
 
 ---**`EVENT` ``**  

@@ -17,7 +17,7 @@ function N_0x74bcceb233ad95b2(p0, p1) end
 ---**`COMPAPP` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7AF1BB4504EA5ED9)  
 ---Hardcoded to return false.
----@return boolean
+---@return false | integer
 function N_0x7af1bb4504ea5ed9() end
 
 ---**`COMPAPP` ``**  

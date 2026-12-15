@@ -164,7 +164,7 @@ N_0x1a8e2c8b9cf4549c = AddTcmodifierOverride
 ---@param scale number
 ---@param p13 any
 ---@param alpha integer
----@return boolean
+---@return false | integer
 function AddVehicleCrewEmblem(vehicle, ped, boneIndex, x1, x2, x3, y1, y2, y3, z1, z2, z3, scale, p13, alpha) end
 
 ---@deprecated
@@ -192,7 +192,7 @@ N_0xe35b38a27e8e7179 = AnimpostfxGetUnk
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x36AD3E690DA5ACEB)  
 ---See [`ANIMPOSTFX_PLAY`](#\_0x2206BF9A37B7F724).
 ---@param effectName string
----@return boolean
+---@return false | integer
 function AnimpostfxIsRunning(effectName) end
 
 ---@deprecated
@@ -253,7 +253,7 @@ function AttachTvAudioToEntity(entity) end
 ---```
 ---@param scaleform integer
 ---@param methodName string
----@return boolean
+---@return false | integer
 function BeginScaleformMovieMethod(scaleform, methodName) end
 
 ---@deprecated
@@ -266,7 +266,7 @@ PushScaleformMovieFunction = BeginScaleformMovieMethod
 ---
 ---Use [`BEGIN_SCALEFORM_MOVIE_METHOD_ON_FRONTEND_HEADER`](#\_0xB9449845F73F5E9C) for header scaleform functions.
 ---@param functionName string
----@return boolean
+---@return false | integer
 function BeginScaleformMovieMethodOnFrontend(functionName) end
 
 ---@deprecated
@@ -282,7 +282,7 @@ BeginScaleformMovieMethodN = BeginScaleformMovieMethodOnFrontend
 ---
 ---Use [`BEGIN_SCALEFORM_MOVIE_METHOD_ON_FRONTEND`](#\_0xAB58C27C2E6123C6) to customize the content inside the frontend menus.
 ---@param functionName string
----@return boolean
+---@return false | integer
 function BeginScaleformMovieMethodOnFrontendHeader(functionName) end
 
 ---@deprecated
@@ -301,7 +301,7 @@ BeginScaleformMovieMethodV = BeginScaleformMovieMethodOnFrontendHeader
 ---```
 ---@param hudComponent integer
 ---@param methodName string
----@return boolean
+---@return false | integer
 function BeginScaleformScriptHudMovieMethod(hudComponent, methodName) end
 
 ---@deprecated
@@ -312,7 +312,7 @@ BeginScaleformMovieMethodHudComponent = BeginScaleformScriptHudMovieMethod
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA67C35C56EB1BD9D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BeginTakeHighQualityPhoto() end
 
 ---@deprecated
@@ -321,7 +321,7 @@ N_0xa67c35c56eb1bd9d = BeginTakeHighQualityPhoto
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x1DD2139A9A20DCE8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function BeginTakeMissionCreatorPhoto() end
 
 ---@deprecated
@@ -711,7 +711,7 @@ function DisableVehicleDistantlights(toggle) end
 ---1 - Help text brief
 ---2 - Mission Objective brief
 ---@param briefValue integer
----@return boolean
+---@return false | integer
 function DoesLatestBriefStringExist(briefValue) end
 
 ---@deprecated
@@ -721,7 +721,7 @@ N_0x5e657ef1099edd65 = DoesLatestBriefStringExist
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x74AFEF0D2E1E409B)  
 ---This native does not have an official description.
 ---@param ptfxHandle integer
----@return boolean
+---@return false | integer
 function DoesParticleFxLoopedExist(ptfxHandle) end
 
 ---**`GRAPHICS` `client`**  
@@ -729,7 +729,7 @@ function DoesParticleFxLoopedExist(ptfxHandle) end
 ---This native does not have an official description.
 ---@param vehicle integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function DoesVehicleHaveCrewEmblem(vehicle, p1) end
 
 ---@deprecated
@@ -1216,7 +1216,7 @@ DrawScaleformMovie_3dNonAdditive = DrawScaleformMovie_3dSolid
 ---@param posX number
 ---@param posY number
 ---@param posZ number
----@return boolean
+---@return false | integer
 function DrawShowroom(p0, ped, p2, posX, posY, posZ) end
 
 ---@deprecated
@@ -1731,7 +1731,7 @@ N_0xbb0527ec6341496d = GetExtraTimecycleModifierIndex
 ---```
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function GetIsHidef() end
 
 ---**`GRAPHICS` `client`**  
@@ -1741,7 +1741,7 @@ function GetIsHidef() end
 ---@param yCoord number
 ---@param zCoord number
 ---@param radius number
----@return boolean
+---@return false | integer
 function GetIsPetrolDecalInRange(xCoord, yCoord, zCoord, radius) end
 
 ---@deprecated
@@ -1754,7 +1754,7 @@ N_0x2f09f7976c512404 = GetIsPetrolDecalInRange
 ---```
 ---NativeDB Introduced: v323
 ---```
----@return boolean
+---@return false | integer
 function GetIsWidescreen() end
 
 ---**`GRAPHICS` `client`**  
@@ -1781,7 +1781,7 @@ function GetMaximumNumberOfPhotos() end
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x35FB78DC42B7BD21)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetRequestingnightvision() end
 
 ---@deprecated
@@ -1799,7 +1799,7 @@ function GetSafeZoneSize() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD80A80346A45D761)  
 ---This native does not have an official description.
 ---@param methodReturn integer
----@return boolean
+---@return false | integer
 function GetScaleformMovieMethodReturnValueBool(methodReturn) end
 
 ---@deprecated
@@ -1857,7 +1857,7 @@ GetScaleformMovieFunctionReturnString = GetScaleformMovieMethodReturnValueString
 ---@param worldX number
 ---@param worldY number
 ---@param worldZ number
----@return boolean, number, number
+---@return false | integer, number, number
 function GetScreenCoordFromWorldCoord(worldX, worldY, worldZ) end
 
 ---@deprecated
@@ -1970,7 +1970,7 @@ N_0x459fd2c8d0ab78bc = GetTimecycleTransitionModifierIndex
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEB3DAC2C86001E5E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetTogglePausedRenderphasesStatus() end
 
 ---@deprecated
@@ -1991,7 +1991,7 @@ function GetTvVolume() end
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2202A3F42C8E5F79)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetUsingnightvision() end
 
 ---@deprecated
@@ -2002,7 +2002,7 @@ IsNightvisionActive = GetUsingnightvision
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x44B80ABAB9D80BD3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function GetUsingseethrough() end
 
 ---@deprecated
@@ -2183,7 +2183,7 @@ N_0x6d955f6a9e0295b1 = GrassLodShrinkScriptAreas
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8217150E1217EBFD)  
 ---This native does not have an official description.
 ---@param scaleformHandle integer
----@return boolean
+---@return false | integer
 function HasScaleformContainerMovieLoadedIntoParent(scaleformHandle) end
 
 ---**`GRAPHICS` `client`**  
@@ -2196,7 +2196,7 @@ function HasScaleformContainerMovieLoadedIntoParent(scaleformHandle) end
 ---"heist_pre"
 ---```
 ---@param scaleformName string
----@return boolean
+---@return false | integer
 function HasScaleformMovieFilenameLoaded(scaleformName) end
 
 ---@deprecated
@@ -2208,7 +2208,7 @@ HasNamedScaleformMovieLoaded = HasScaleformMovieFilenameLoaded
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x85F01B8D5B90570E)  
 ---This native does not have an official description.
 ---@param scaleformHandle integer
----@return boolean
+---@return false | integer
 function HasScaleformMovieLoaded(scaleformHandle) end
 
 ---**`GRAPHICS` `client`**  
@@ -2219,14 +2219,14 @@ function HasScaleformMovieLoaded(scaleformHandle) end
 ---NativeDB Introduced: v3407
 ---```
 ---@param scaleformName string
----@return boolean, integer
+---@return false | integer, integer
 function HasScaleformMovieNamedLoaded(scaleformName) end
 
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDF6E5987D2B4D140)  
 ---This native does not have an official description.
 ---@param hudComponent integer
----@return boolean
+---@return false | integer
 function HasScaleformScriptHudMovieLoaded(hudComponent) end
 
 ---@deprecated
@@ -2236,14 +2236,14 @@ HasHudScaleformLoaded = HasScaleformScriptHudMovieLoaded
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0145F696AAAAD2E4)  
 ---This native does not have an official description.
 ---@param textureDict string
----@return boolean
+---@return false | integer
 function HasStreamedTextureDictLoaded(textureDict) end
 
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC694D74949CAFD0C)  
 ---This native does not have an official description.
 ---@param decal integer
----@return boolean
+---@return false | integer
 function IsDecalAlive(decal) end
 
 ---**`GRAPHICS` `client`**  
@@ -2253,7 +2253,7 @@ function IsDecalAlive(decal) end
 ---```
 ---@param tvChannel integer
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsPlaylistUnk(tvChannel, p1) end
 
 ---**`GRAPHICS` `client`**  
@@ -2262,7 +2262,7 @@ function IsPlaylistUnk(tvChannel, p1) end
 ---NativeDB Introduced: v1290
 ---```
 ---@param scaleformIndex integer
----@return boolean
+---@return false | integer
 function IsScaleformMovieDeleting(scaleformIndex) end
 
 ---@deprecated
@@ -2273,7 +2273,7 @@ N_0x86255b1fc929e33e = IsScaleformMovieDeleting
 ---methodReturn: The return value of this native: END_SCALEFORM_MOVIE_METHOD_RETURN_VALUE
 ---Returns true if the return value of a scaleform function is ready to be collected (using GET_SCALEFORM_MOVIE_METHOD_RETURN_VALUE_STRING or GET_SCALEFORM_MOVIE_METHOD_RETURN_VALUE_INT).
 ---@param method_return integer
----@return boolean
+---@return false | integer
 function IsScaleformMovieMethodReturnValueReady(method_return) end
 
 ---@deprecated
@@ -2286,7 +2286,7 @@ GetScaleformMovieFunctionReturnBool = IsScaleformMovieMethodReturnValueReady
 ---```
 ---Returns whether screen transition to blur/from blur is running.
 ---```
----@return boolean
+---@return false | integer
 function IsScreenblurFadeRunning() end
 
 ---@deprecated
@@ -2296,7 +2296,7 @@ N_0x7b226c785a52a0a9 = IsScreenblurFadeRunning
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC45CCDAAC9221CA8)  
 ---This native does not have an official description.
 ---@param point integer
----@return boolean
+---@return false | integer
 function IsTrackedPointVisible(point) end
 
 ---**`GRAPHICS` `client`**  
@@ -2305,7 +2305,7 @@ function IsTrackedPointVisible(point) end
 ---IS_*
 ---```
 ---@param videoCliphash integer | string
----@return boolean
+---@return false | integer
 function IsTvPlaylistItemPlaying(videoCliphash) end
 
 ---@deprecated
@@ -2318,7 +2318,7 @@ LoadTvChannel = IsTvPlaylistItemPlaying
 ---This native does not have an official description.
 ---@param p0 string
 ---@param p3 boolean
----@return boolean, integer, integer
+---@return false | integer, integer, integer
 function LoadMissionCreatorPhoto(p0, p3) end
 
 ---@deprecated
@@ -2415,7 +2415,7 @@ function N_0x27cfb1b1e078cb2d() end
 ---This native does not have an official description.
 ---@param textureDict string
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function N_0x27feb5254759cde3(textureDict, p1) end
 
 ---**`GRAPHICS` `client`**  
@@ -2593,7 +2593,7 @@ function N_0x6a51f78772175a51(toggle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x759650634F07B6B4)  
 ---This native does not have an official description.
 ---@param p0 integer
----@return boolean
+---@return false | integer
 function N_0x759650634f07b6b4(p0) end
 
 ---**`GRAPHICS` `client`**  
@@ -2607,13 +2607,13 @@ function N_0x7a42b2e236e71415() end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7AC24EAB6D74118D)  
 ---This native does not have an official description.
 ---@param p0 boolean
----@return boolean
+---@return false | integer
 function N_0x7ac24eab6d74118d(p0) end
 
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7FA5D82B8F58EC06)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x7fa5d82b8f58ec06() end
 
 ---**`GRAPHICS` `client`**  
@@ -2970,7 +2970,7 @@ N_0x2a2a52824db96700 = OverrideInteriorSmokeName
 ---@param ped integer
 ---@param txd string
 ---@param txn string
----@return boolean
+---@return false | integer
 function OverridePedBadgeTexture(ped, txd, txn) end
 
 ---@deprecated
@@ -2983,7 +2983,7 @@ N_0x95eb5e34f821babe = OverridePedBadgeTexture
 ---The key parameter which is passed to the scaleform can also be: "BACKSPACE", "ENTER" or "\x1b" (Which is ESC).
 ---This native is only used in `web_browser.c` as of game build 2944.
 ---@param scaleformHandle integer
----@return boolean
+---@return false | integer
 function PassKeyboardInputToScaleform(scaleformHandle) end
 
 ---@deprecated
@@ -3053,7 +3053,7 @@ N_0x9b6e70c5ceef4eeb = QueryMovieMeshSetState
 ---Queues a scan of all gallery photos.
 ---Also see [`GET_STATUS_OF_SORTED_LIST_OPERATION`](#\_0xF5BED327CEA362B1)
 ---@param scanForSaving boolean
----@return boolean
+---@return false | integer
 function QueueOperationToCreateSortedListOfPhotos(scanForSaving) end
 
 ---@deprecated
@@ -3288,7 +3288,7 @@ N_0x40afb081f8add4ee = ReturnTwo
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x3DEC726C25A11BAC)  
 ---This native does not have an official description.
 ---@param unused integer
----@return boolean
+---@return false | integer
 function SaveHighQualityPhoto(unused) end
 
 ---@deprecated
@@ -4273,7 +4273,7 @@ StartParticleFxLoopedOnEntityBone_2 = StartNetworkedParticleFxLoopedOnEntityBone
 ---@param xAxis boolean
 ---@param yAxis boolean
 ---@param zAxis boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, xRot, yRot, zRot, scale, xAxis, yAxis, zAxis) end
 
 ---@deprecated
@@ -4294,7 +4294,7 @@ StartParticleFxNonLoopedAtCoord_2 = StartNetworkedParticleFxNonLoopedAtCoord
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, scale, axisX, axisY, axisZ) end
 
 ---@deprecated
@@ -4318,7 +4318,7 @@ StartParticleFxNonLoopedOnEntity_2 = StartNetworkedParticleFxNonLoopedOnEntity
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedOnEntityBone(effectName, entity, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, boneIndex, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` `client`**  
@@ -4337,7 +4337,7 @@ function StartNetworkedParticleFxNonLoopedOnEntityBone(effectName, entity, offse
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartNetworkedParticleFxNonLoopedOnPedBone(effectName, ped, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, boneIndex, scale, axisX, axisY, axisZ) end
 
 ---@deprecated
@@ -4474,7 +4474,7 @@ function StartParticleFxNonLoopedAtCoord(effectName, xPos, yPos, zPos, xRot, yRo
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` `client`**  
@@ -4497,7 +4497,7 @@ function StartParticleFxNonLoopedOnEntity(effectName, entity, offsetX, offsetY, 
 ---@param axisX boolean
 ---@param axisY boolean
 ---@param axisZ boolean
----@return boolean
+---@return false | integer
 function StartParticleFxNonLoopedOnPedBone(effectName, ped, offsetX, offsetY, offsetZ, rotX, rotY, rotZ, boneIndex, scale, axisX, axisY, axisZ) end
 
 ---**`GRAPHICS` `client`**  
@@ -4605,7 +4605,7 @@ SetFrozenRenderingDisabled = TogglePausedRenderphases
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA328A24AAA6B7FDC)  
 ---This native does not have an official description.
 ---@param transitionTime number
----@return boolean
+---@return false | integer
 function TriggerScreenblurFadeIn(transitionTime) end
 
 ---@deprecated
@@ -4615,7 +4615,7 @@ TransitionToBlurred = TriggerScreenblurFadeIn
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xEFACC8AEF94430D5)  
 ---This native does not have an official description.
 ---@param transitionTime number
----@return boolean
+---@return false | integer
 function TriggerScreenblurFadeOut(transitionTime) end
 
 ---@deprecated
@@ -4624,7 +4624,7 @@ TransitionFromBlurred = TriggerScreenblurFadeOut
 ---**`GRAPHICS` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD3A10FC7FD8D98CD)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function Ui3dsceneIsAvailable() end
 
 ---@deprecated
@@ -4636,7 +4636,7 @@ N_0xd3a10fc7fd8d98cd = Ui3dsceneIsAvailable
 ---All presets can be found in common\data\ui\uiscenes.meta
 ---```
 ---@param presetName string
----@return boolean
+---@return false | integer
 function Ui3dscenePushPreset(presetName) end
 
 ---@deprecated

@@ -4,7 +4,7 @@
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x0BC3144DEB678666)  
 ---This native does not have an official description.
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function AddModelToCreatorBudget(modelHash) end
 
 ---@deprecated
@@ -69,7 +69,7 @@ N_0xbd605b8e0e18b3bb = DisableSwitchOutroFx
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2DA49C3B79856961)  
 ---This native does not have an official description.
 ---@param animDict string
----@return boolean
+---@return false | integer
 function DoesAnimDictExist(animDict) end
 
 ---**`STREAMING` `client`**  
@@ -190,7 +190,7 @@ N_0x3d3d8b3be5a83d35 = GetUsedCreatorModelMemoryPercentage
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD031A9162D01088C)  
 ---This native does not have an official description.
 ---@param animDict string
----@return boolean
+---@return false | integer
 function HasAnimDictLoaded(animDict) end
 
 ---**`STREAMING` `client`**  
@@ -199,7 +199,7 @@ function HasAnimDictLoaded(animDict) end
 ---
 ---Animation set and clip set are synonymous. See [`SET_PED_MOVEMENT_CLIPSET`](#\_0xAF8A94EDE7712BEF).
 ---@param animSet string
----@return boolean
+---@return false | integer
 function HasAnimSetLoaded(animSet) end
 
 ---**`STREAMING` `client`**  
@@ -208,14 +208,14 @@ function HasAnimSetLoaded(animSet) end
 ---Alias for HAS_ANIM_SET_LOADED.  
 ---```
 ---@param clipSet string
----@return boolean
+---@return false | integer
 function HasClipSetLoaded(clipSet) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x22CCA434E368F03A)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function HasCollisionForModelLoaded(model) end
 
 ---**`STREAMING` `client`**  
@@ -224,20 +224,20 @@ function HasCollisionForModelLoaded(model) end
 ---
 ---Note that this will return 'true' even if the model has been requested and loaded by something other than the current script, if you're intending to actually use the model in a later frame, you should call REQUEST_MODEL anyway.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function HasModelLoaded(model) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x8702416E512EC454)  
 ---This native does not have an official description.
 ---@param fxName string
----@return boolean
+---@return false | integer
 function HasNamedPtfxAssetLoaded(fxName) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xCA7D9B86ECA7481B)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function HasPtfxAssetLoaded() end
 
 ---**`STREAMING` `client`**  
@@ -254,21 +254,21 @@ LoadMissionCreatorData = InitCreatorBudget
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x2DDFF3FB9075D747)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityFocus(entity) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x88A741E44A2B3495)  
 ---This native does not have an official description.
 ---@param iplName string
----@return boolean
+---@return false | integer
 function IsIplActive(iplName) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x75816577FEA6DAD5)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelAPed(model) end
 
 ---**`STREAMING` `client`**  
@@ -277,7 +277,7 @@ function IsModelAPed(model) end
 ---Returns whether the specified model represents a vehicle.  
 ---```
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelAVehicle(model) end
 
 ---**`STREAMING` `client`**  
@@ -286,7 +286,7 @@ function IsModelAVehicle(model) end
 ---Check if model is in cdimage(rpf)  
 ---```
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelInCdimage(model) end
 
 ---**`STREAMING` `client`**  
@@ -295,25 +295,25 @@ function IsModelInCdimage(model) end
 ---Returns whether the specified model exists in the game.  
 ---```
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsModelValid(model) end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x41CA5A33160EA4AB)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsNetworkLoadingScene() end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xA41A05B6CB741B85)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsNewLoadSceneActive() end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x01B8247A7A8B9AD1)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsNewLoadSceneLoaded() end
 
 ---**`STREAMING` `client`**  
@@ -322,7 +322,7 @@ function IsNewLoadSceneLoaded() end
 ---Returns true if the player is currently switching, false otherwise.  
 ---(When the camera is in the sky moving from Trevor to Franklin for example)  
 ---```
----@return boolean
+---@return false | integer
 function IsPlayerSwitchInProgress() end
 
 ---@deprecated
@@ -331,13 +331,13 @@ N_0xd9d2cfff49fab35f = IsPlayerSwitchInProgress
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xD0263801A4C5B0BB)  
 ---Returns true when the srl from BEGIN_SRL is loaded.
----@return boolean
+---@return false | integer
 function IsSrlLoaded() end
 
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBC9823AB80A3DCAC)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsStreamvolActive() end
 
 ---@deprecated
@@ -346,7 +346,7 @@ N_0xbc9823ab80a3dcac = IsStreamvolActive
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xDFA80CB25D0A19B3)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSwitchReadyForDescent() end
 
 ---@deprecated
@@ -355,7 +355,7 @@ N_0xdfa80cb25d0a19b3 = IsSwitchReadyForDescent
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x5B74EA8CFD5E3E7E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsSwitchSkippingDescent() end
 
 ---@deprecated
@@ -440,7 +440,7 @@ function N_0x71e7b2e657449aad() end
 ---```
 ---Probably IS_SWITCH_*
 ---```
----@return boolean
+---@return false | integer
 function N_0x933bbeeb8c61b5f4() end
 
 ---**`STREAMING` `client`**  
@@ -493,7 +493,7 @@ function N_0xf8155a7f03ddfc8e(p0) end
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xFB199266061F820A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0xfb199266061f820a() end
 
 ---**`STREAMING` `client`**  
@@ -504,7 +504,7 @@ function NetworkStopLoadScene() end
 ---**`STREAMING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xC4582015556D1C46)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function NetworkUpdateLoadScene() end
 
 ---**`STREAMING` `client`**  
@@ -522,7 +522,7 @@ function NetworkUpdateLoadScene() end
 ---@param offsetZ number
 ---@param radius number
 ---@param p7 integer
----@return boolean
+---@return false | integer
 function NewLoadSceneStart(posX, posY, posZ, offsetX, offsetY, offsetZ, radius, p7) end
 
 ---**`STREAMING` `client`**  
@@ -541,7 +541,7 @@ function NewLoadSceneStart(posX, posY, posZ, offsetX, offsetY, offsetZ, radius, 
 ---@param z number
 ---@param radius number
 ---@param p4 any
----@return boolean
+---@return false | integer
 function NewLoadSceneStartSphere(x, y, z, radius, p4) end
 
 ---@deprecated
@@ -1025,7 +1025,7 @@ N_0x1ee7d8df4425f053 = StreamvolDelete
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7D41E9D2D17C5B2D)  
 ---This native does not have an official description.
 ---@param unused any
----@return boolean
+---@return false | integer
 function StreamvolHasLoaded(unused) end
 
 ---@deprecated
@@ -1035,7 +1035,7 @@ N_0x7d41e9d2d17c5b2d = StreamvolHasLoaded
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x07C313F94746702C)  
 ---This native does not have an official description.
 ---@param unused any
----@return boolean
+---@return false | integer
 function StreamvolIsValid(unused) end
 
 ---@deprecated

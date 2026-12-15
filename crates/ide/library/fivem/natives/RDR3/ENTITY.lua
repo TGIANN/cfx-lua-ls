@@ -126,7 +126,7 @@ function AttachEntityToEntityPhysically(entity1, entity2, p2, boneIndex, offsetX
 ---@param amount number
 ---@param entity2 integer
 ---@param weaponHash integer | string
----@return boolean
+---@return false | integer
 function ChangeEntityHealth(entity, amount, entity2, weaponHash) end
 
 ---**`ENTITY` ``**  
@@ -236,35 +236,35 @@ function DisableStairsStepForVolume(volumeId) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function DoesEntityBelongToThisScript(entity, p1) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD42BD6EB2E0F1677)  
 ---Checks if the Entity exists
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityExist(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x20487F0DA9AF164A)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHaveDrawable(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA512B3F1B2A0B51C)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesEntityHavePhysics(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x88AD6CC10D8D35B2)  
 ---Returns true if calling script owns specified entity
 ---@param entity integer
----@return boolean
+---@return false | integer
 function DoesThreadOwnThisEntity(entity) end
 
 ---**`ENTITY` ``**  
@@ -280,7 +280,7 @@ function EnableStairsStepForVolume(volumeId) end
 ---@param animDictionary string
 ---@param animName string
 ---@param p2 string
----@return boolean, any, any
+---@return false | integer, any, any
 function FindAnimEventPhase(animDictionary, animName, p2) end
 
 ---**`ENTITY` ``**  
@@ -383,7 +383,7 @@ function GetEntitiesNearPoint(x, y, z, radius, itemSet, p5) end
 ---returns the albedo hash by carriable hash, use Citizen.pointerValueInt() as last parameter 
 ---this native writes an albedo-related hash to the output pointer and returns whether the entity already has a valid albedo/material entry assigned if not it loads it and applies it using 0xDD03FC2089AD093C
 ---@param entity integer
----@return boolean, any
+---@return false | integer, any
 function GetEntityAlbedo(entity) end
 
 ---**`ENTITY` ``**  
@@ -430,7 +430,7 @@ function GetEntityByDoorhash(doorHash, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x75DF9E73F2F005FD)  
 ---Old name: _GET_ENTITY_CAN_BE_DAMAGED
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityCanBeDamaged(entity) end
 
 ---**`ENTITY` ``**  
@@ -445,14 +445,14 @@ function GetEntityCarryConfig(entity) end
 ---flagId: see _SET_ENTITY_CARRYING_FLAG
 ---@param entity integer
 ---@param flagId integer
----@return boolean
+---@return false | integer
 function GetEntityCarryingFlag(entity, flagId) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAA2FADD30F45A9DA)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetEntityCollisionDisabled(entity) end
 
 ---**`ENTITY` ``**  
@@ -706,28 +706,28 @@ function GetHeadingOfEntityBone(entity, boneIndex, p2, p3) end
 ---[Native Documentation](https://rdr3natives.com/?_0x9A100F1CF4546629)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetIsAnimal(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC346A546612C49A9)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetIsBird(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x255B6DB4E3AD3C3E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetIsCarriablePelt(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5594AFE9DE0C01B7)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function GetIsPredator(entity) end
 
 ---**`ENTITY` ``**  
@@ -848,7 +848,7 @@ function GetPedIndexFromEntityIndex(entity) end
 ---@param txdNormalMapDV any
 ---@param txdMaterialDV any
 ---@param p4 integer
----@return boolean
+---@return false | integer
 function GetPeltTexture(albedoHash, txdAlbedoDV, txdNormalMapDV, txdMaterialDV, p4) end
 
 ---**`ENTITY` ``**  
@@ -862,7 +862,7 @@ function GetPinnedMapEntity(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1E804EA9B12030A4)  
 ---Returns false if entity is not a ped or object.
 ---@param entity integer
----@return boolean, integer
+---@return false | integer, integer
 function GetScriptOverrideEntityLootTablePermanent(entity) end
 
 ---**`ENTITY` ``**  
@@ -886,14 +886,14 @@ function GetWorldPositionOfEntityBone(entity, boneIndex) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param actionHash integer | string
----@return boolean
+---@return false | integer
 function HasAnimEventFired(entity, actionHash) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBEB1600952B9CF5C)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasCollisionLoadedAroundEntity(entity) end
 
 ---**`ENTITY` ``**  
@@ -902,7 +902,7 @@ function HasCollisionLoadedAroundEntity(entity) end
 ---@param xPos number
 ---@param yPos number
 ---@param zPos number
----@return boolean
+---@return false | integer
 function HasCollisionLoadedAroundPosition(xPos, yPos, zPos) end
 
 ---**`ENTITY` ``**  
@@ -912,28 +912,28 @@ function HasCollisionLoadedAroundPosition(xPos, yPos, zPos) end
 ---@param animDict string
 ---@param animName string
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function HasEntityAnimFinished(entity, animDict, animName, p3) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x73BB763880CD23A6)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyObject(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x9934E9C42D52D87E)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyPed(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x695D7C26DE65C423)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByAnyVehicle(entity) end
 
 ---**`ENTITY` ``**  
@@ -943,7 +943,7 @@ function HasEntityBeenDamagedByAnyVehicle(entity) end
 ---@param entity2 integer
 ---@param p2 boolean
 ---@param p3 boolean
----@return boolean
+---@return false | integer
 function HasEntityBeenDamagedByEntity(entity1, entity2, p2, p3) end
 
 ---**`ENTITY` ``**  
@@ -954,7 +954,7 @@ function HasEntityBeenDamagedByEntity(entity1, entity2, p2, p3) end
 ---@param y number
 ---@param z number
 ---@param flags integer
----@return boolean
+---@return false | integer
 function HasEntityClearLosToCoord(entity, x, y, z, flags) end
 
 ---**`ENTITY` ``**  
@@ -963,7 +963,7 @@ function HasEntityClearLosToCoord(entity, x, y, z, flags) end
 ---@param entity1 integer
 ---@param entity2 integer
 ---@param traceType integer
----@return boolean
+---@return false | integer
 function HasEntityClearLosToEntity(entity1, entity2, traceType) end
 
 ---**`ENTITY` ``**  
@@ -972,49 +972,49 @@ function HasEntityClearLosToEntity(entity1, entity2, traceType) end
 ---@param entity1 integer
 ---@param entity2 integer
 ---@param traceType integer
----@return boolean
+---@return false | integer
 function HasEntityClearLosToEntityInFront(entity1, entity2, traceType) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDF18751EC74F90FF)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function HasEntityCollidedWithAnything(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x27CFF3E5A286D3DF)  
 ---This native does not have an official description.
 ---@param handle integer
----@return boolean
+---@return false | integer
 function IsAnEntity(handle) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5AFFA9DDC87846F8)  
 ---This native does not have an official description.
 ---@param model integer | string
----@return boolean
+---@return false | integer
 function IsCarriableModel(model) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x138190F64DB4BBD1)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAMissionEntity(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0A27A546A375FDEF)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAnObject(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xCF8176912DDA4EA5)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAPed(entity) end
 
 ---**`ENTITY` ``**  
@@ -1032,7 +1032,7 @@ function IsEntityAPed(entity) end
 ---@param p7 boolean
 ---@param p8 boolean
 ---@param p9 integer
----@return boolean
+---@return false | integer
 function IsEntityAtCoord(entity, xPos, yPos, zPos, xSize, ySize, zSize, p7, p8, p9) end
 
 ---**`ENTITY` ``**  
@@ -1048,35 +1048,35 @@ function IsEntityAtCoord(entity, xPos, yPos, zPos, xSize, ySize, zSize, p7, p8, 
 ---@param p5 boolean
 ---@param p6 boolean
 ---@param p7 integer
----@return boolean
+---@return false | integer
 function IsEntityAtEntity(entity1, entity2, xSize, ySize, zSize, p5, p6, p7) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEE6AD63ABF59C0B7)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttached(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x306C1F6178F01AB3)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyObject(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC841153DED2CA89A)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyPed(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x12DF6E0D2E736749)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToAnyVehicle(entity) end
 
 ---**`ENTITY` ``**  
@@ -1084,35 +1084,35 @@ function IsEntityAttachedToAnyVehicle(entity) end
 ---This native does not have an official description.
 ---@param from integer
 ---@param to integer
----@return boolean
+---@return false | integer
 function IsEntityAttachedToEntity(from, to) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC3D96AF45FCCEC4C)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityAVehicle(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x7D5B1F88E7504BBA)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityDead(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x083D497D57B7400F)  
 ---Getter for FREEZE_ENTITY_POSITION
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityFrozen(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8DE41E9902E85756)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityFullyLooted(entity) end
 
 ---**`ENTITY` ``**  
@@ -1120,7 +1120,7 @@ function IsEntityFullyLooted(entity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param p1 any
----@return boolean
+---@return false | integer
 function IsEntityInAir(entity, p1) end
 
 ---**`ENTITY` ``**  
@@ -1139,7 +1139,7 @@ function IsEntityInAir(entity, p1) end
 ---@param p8 boolean
 ---@param p9 boolean
 ---@param p10 any
----@return boolean
+---@return false | integer
 function IsEntityInAngledArea(entity, originX, originY, originZ, edgeX, edgeY, edgeZ, angle, p8, p9, p10) end
 
 ---**`ENTITY` ``**  
@@ -1155,7 +1155,7 @@ function IsEntityInAngledArea(entity, originX, originY, originZ, edgeX, edgeY, e
 ---@param p7 boolean
 ---@param p8 boolean
 ---@param p9 any
----@return boolean
+---@return false | integer
 function IsEntityInArea(entity, x1, y1, z1, x2, y2, z2, p7, p8, p9) end
 
 ---**`ENTITY` ``**  
@@ -1165,42 +1165,42 @@ function IsEntityInArea(entity, x1, y1, z1, x2, y2, z2, p7, p8, p9) end
 ---@param volume integer
 ---@param p2 boolean
 ---@param p3 integer
----@return boolean
+---@return false | integer
 function IsEntityInVolume(entity, volume, p2, p3) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDDE5C125AC446723)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityInWater(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x140188E884645624)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOccluded(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x613C15D5D8DB781F)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOnScreen(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x857ACB0AB4BD0D55)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOnTrainTrack(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA7E51B53309EAC97)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityOwnedByPersistenceSystem(entity) end
 
 ---**`ENTITY` ``**  
@@ -1210,7 +1210,7 @@ function IsEntityOwnedByPersistenceSystem(entity) end
 ---@param animDict string
 ---@param animName string
 ---@param animType integer
----@return boolean
+---@return false | integer
 function IsEntityPlayingAnim(entity, animDict, animName, animType) end
 
 ---**`ENTITY` ``**  
@@ -1218,14 +1218,14 @@ function IsEntityPlayingAnim(entity, animDict, animName, animType) end
 ---Params: p1 (probably animType) = 1, 0
 ---@param entity integer
 ---@param p1 integer
----@return boolean
+---@return false | integer
 function IsEntityPlayingAnyAnim(entity, p1) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x86468ADFA0F6B861)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityStatic(entity) end
 
 ---**`ENTITY` ``**  
@@ -1233,7 +1233,7 @@ function IsEntityStatic(entity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param targetEntity integer
----@return boolean
+---@return false | integer
 function IsEntityTouchingEntity(entity, targetEntity) end
 
 ---**`ENTITY` ``**  
@@ -1241,7 +1241,7 @@ function IsEntityTouchingEntity(entity, targetEntity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsEntityTouchingModel(entity, modelHash) end
 
 ---**`ENTITY` ``**  
@@ -1249,7 +1249,7 @@ function IsEntityTouchingModel(entity, modelHash) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function IsEntityUnderwater(entity, p1) end
 
 ---**`ENTITY` ``**  
@@ -1257,42 +1257,42 @@ function IsEntityUnderwater(entity, p1) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param angle number
----@return boolean
+---@return false | integer
 function IsEntityUpright(entity, angle) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x109DE3DA41AAD94A)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityUpsidedown(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xFFC96ECB7FA404CA)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityVisible(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF213C724E77F321A)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityVisibleToScript(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x5E1CC2E8DC3111DD)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsEntityWaitingForWorldCollision(entity) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1FF441D7954F8709)  
 ---This native does not have an official description.
 ---@param p0 any
----@return boolean
+---@return false | integer
 function IsMapEntityPinned(p0) end
 
 ---**`ENTITY` ``**  
@@ -1301,14 +1301,14 @@ function IsMapEntityPinned(p0) end
 ---This is not limited strictly to foliage. Testing shows many natural world
 ---models can return TRUE, including rocks, trees, bushes, grass, crops, branches, roots, logs, debris, and similar environment assets.
 ---@param modelHash integer | string
----@return boolean
+---@return false | integer
 function IsModelInNeedOfVegModifier(modelHash) end
 
 ---**`ENTITY` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xC8CCDB712FBCBA92)  
 ---This native does not have an official description.
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsTrackedEntityVisible(entity) end
 
 ---**`ENTITY` ``**  
@@ -1316,7 +1316,7 @@ function IsTrackedEntityVisible(entity) end
 ---Checks whether the entity's interior is currently loaded by the game engine.
 ---This is mainly used for train carriages. When the player is far away or not standing on the train, the game unloads interiors of distant carriages as an optimization. If the interior of the entity is currently loaded, this native returns true
 ---@param entity integer
----@return boolean
+---@return false | integer
 function IsTrainInteriorLoaded(entity) end
 
 ---**`ENTITY` ``**  
@@ -1404,7 +1404,7 @@ function N_0x37b01666bae8f7ef(entity) end
 ---@param ped integer
 ---@param p4 any
 ---@param p5 integer
----@return boolean, integer
+---@return false | integer, integer
 function N_0x383f64263f946e45(entity, p2, ped, p4, p5) end
 
 ---**`ENTITY` ``**  
@@ -1414,7 +1414,7 @@ function N_0x383f64263f946e45(entity, p2, ped, p4, p5) end
 ---@param entity2 integer
 ---@param p2 any
 ---@param p3 any
----@return boolean
+---@return false | integer
 function N_0x3ec28da1ffac9ddd(entity1, entity2, p2, p3) end
 
 ---**`ENTITY` ``**  
@@ -1672,7 +1672,7 @@ function PinMapEntity(entity) end
 ---This native does not have an official description.
 ---@param entity integer
 ---@param p1 boolean
----@return boolean
+---@return false | integer
 function PlaceEntityOnGroundProperly(entity, p1) end
 
 ---**`ENTITY` ``**  
@@ -1687,7 +1687,7 @@ function PlaceEntityOnGroundProperly(entity, p1) end
 ---@param p6 boolean
 ---@param delta number
 ---@param bitset any
----@return boolean
+---@return false | integer
 function PlayEntityAnim(entity, animName, animDict, p3, loop, stayInAnim, p6, delta, bitset) end
 
 ---**`ENTITY` ``**  
@@ -1738,7 +1738,7 @@ function RemoveModelSwap(x, y, z, radius, originalModel, newModel, p6) end
 ---@param flag integer
 ---@param p4 integer
 ---@param p5 boolean
----@return boolean, any
+---@return false | integer, any
 function RequestEntityLootList(mount, visiblelootslotrequestType, flag, p4, p5) end
 
 ---**`ENTITY` ``**  
@@ -1761,7 +1761,7 @@ function ResetEntityAlpha(entity) end
 ---https://github.com/femga/rdr3_discoveries/blob/master/AI/EVENTS/loot_rewards.lua
 ---@param entity integer
 ---@param lootTable integer | string
----@return boolean
+---@return false | integer
 function ScriptOverrideEntityLootTablePermanent(entity, lootTable) end
 
 ---**`ENTITY` ``**  
@@ -2312,6 +2312,6 @@ function UnpinMapEntity(pinId) end
 ---@param y number
 ---@param z number
 ---@param p4 boolean
----@return boolean
+---@return false | integer
 function WouldEntityBeOccluded(entityModelHash, x, y, z, p4) end
 

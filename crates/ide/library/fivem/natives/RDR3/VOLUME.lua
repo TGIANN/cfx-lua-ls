@@ -40,7 +40,7 @@ function AddCylinderVolumeToVolumeAggregate(aggregate, p1, p2, p3, p4, p5, p6, p
 ---**`VOLUME` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x58D3803FA639A3BB)  
 ---This native does not have an official description.
----@return boolean, any
+---@return false | integer, any
 function AddEntryVolumeLock() end
 
 ---**`VOLUME` ``**  
@@ -307,14 +307,14 @@ function DeleteVolume(volume) end
 ---@param p4 boolean
 ---@param p5 integer
 ---@param p6 integer
----@return boolean
+---@return false | integer
 function DoesVolumeCollideWithAnyVolumeLock(x, y, z, radius, p4, p5, p6) end
 
 ---**`VOLUME` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x92A78D0BEDB332A3)  
 ---This native does not have an official description.
 ---@param volume integer
----@return boolean
+---@return false | integer
 function DoesVolumeExist(volume) end
 
 ---**`VOLUME` ``**  
@@ -388,7 +388,7 @@ function GetVolumeScale(volume) end
 ---[Native Documentation](https://rdr3natives.com/?_0xFEFF01B5725BCD22)  
 ---This native does not have an official description.
 ---@param volume integer
----@return boolean
+---@return false | integer
 function IsAggregateVolume(volume) end
 
 ---**`VOLUME` ``**  
@@ -398,7 +398,7 @@ function IsAggregateVolume(volume) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function IsPointInVolume(volume, x, y, z) end
 
 ---**`VOLUME` ``**  
@@ -411,21 +411,21 @@ function IsPointInVolume(volume, x, y, z) end
 ---@param p4 integer
 ---@param p5 integer
 ---@param flags integer
----@return boolean
+---@return false | integer
 function IsPointNearVolumeLockCenter(x, y, z, radius, p4, p5, flags) end
 
 ---**`VOLUME` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA4A4359320345B34)  
 ---This native does not have an official description.
 ---@param volLockRequestId integer
----@return boolean
+---@return false | integer
 function IsVolumeLockRequestValid(volLockRequestId) end
 
 ---**`VOLUME` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF6A8A652A6B186CD)  
 ---This native does not have an official description.
 ---@param volLockRequestId integer
----@return boolean
+---@return false | integer
 function IsVolumeLockRequestValid_2(volLockRequestId) end
 
 ---**`VOLUME` ``**  
@@ -728,7 +728,7 @@ function SetAntiGriefVolumeBlocksPlayer(volume, toggle) end
 ---@param posX number
 ---@param posY number
 ---@param posZ number
----@return boolean
+---@return false | integer
 function SetVolumeCoords(volume, posX, posY, posZ) end
 
 ---**`VOLUME` ``**  
@@ -753,7 +753,7 @@ function SetVolumeRelationship(volume, relationshipGroup) end
 ---@param rotX number
 ---@param rotY number
 ---@param rotZ number
----@return boolean
+---@return false | integer
 function SetVolumeRotation(volume, rotX, rotY, rotZ) end
 
 ---**`VOLUME` ``**  
@@ -763,6 +763,6 @@ function SetVolumeRotation(volume, rotX, rotY, rotZ) end
 ---@param scaleX number
 ---@param scaleY number
 ---@param scaleZ number
----@return boolean
+---@return false | integer
 function SetVolumeScale(volume, scaleX, scaleY, scaleZ) end
 

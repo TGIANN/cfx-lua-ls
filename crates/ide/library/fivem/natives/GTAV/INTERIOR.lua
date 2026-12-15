@@ -275,7 +275,7 @@ function GetRoomKeyFromEntity(entity) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean
+---@return false | integer
 function IsCollisionMarkedOutside(x, y, z) end
 
 ---@deprecated
@@ -287,14 +287,14 @@ AreCoordsCollidingWithExterior = IsCollisionMarkedOutside
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x92BAC8ACF88CEC26)  
 ---This native does not have an official description.
 ---@param interiorID integer
----@return boolean
+---@return false | integer
 function IsInteriorCapped(interiorID) end
 
 ---**`INTERIOR` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBC5115A5A939DD15)  
 ---This native does not have an official description.
 ---@param interior integer
----@return boolean
+---@return false | integer
 function IsInteriorDisabled(interior) end
 
 ---**`INTERIOR` `client`**  
@@ -302,7 +302,7 @@ function IsInteriorDisabled(interior) end
 ---This native does not have an official description.
 ---@param interior integer
 ---@param entitySetName string
----@return boolean
+---@return false | integer
 function IsInteriorEntitySetActive(interior, entitySetName) end
 
 ---@deprecated
@@ -314,20 +314,20 @@ IsInteriorPropEnabled = IsInteriorEntitySetActive
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x6726BDCCC1932F0E)  
 ---This native does not have an official description.
 ---@param interiorID integer
----@return boolean
+---@return false | integer
 function IsInteriorReady(interiorID) end
 
 ---**`INTERIOR` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xBC72B5D7A1CBD54D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInteriorScene() end
 
 ---**`INTERIOR` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x26B0E73D7EAAF4D3)  
 ---This native does not have an official description.
 ---@param interior integer
----@return boolean
+---@return false | integer
 function IsValidInterior(interior) end
 
 ---**`INTERIOR` `client`**  

@@ -219,7 +219,7 @@ function DisableOnFootFirstPersonViewThisUpdate_2() end
 ---[Native Documentation](https://rdr3natives.com/?_0x153AD457764FD704)  
 ---Returns whether or not the passed camera handle exists.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function DoesCamExist(cam) end
 
 ---**`CAM` ``**  
@@ -254,7 +254,7 @@ function ForceCinematicRenderingThisUpdate(p0) end
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x90DA5BA5C2635416)  
 ---Returns true if first person camera is active in saloon1.ysc
----@return boolean
+---@return false | integer
 function ForceFirstPersonCamThisFrame() end
 
 ---**`CAM` ``**  
@@ -402,7 +402,7 @@ function GetRenderingCam() end
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x81DCFD13CF39920E)  
 ---More info: https://en.wikipedia.org/wiki/Letterboxing_(filming)
----@return boolean
+---@return false | integer
 function HasLetterBox() end
 
 ---**`CAM` ``**  
@@ -413,93 +413,93 @@ function InvalidateCinematicVehicleIdleMode() end
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x698F456FB909E077)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsAimCamActive() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x20389408F0E93B9A)  
 ---Only used in R* Script camera_photomode
----@return boolean
+---@return false | integer
 function IsAnimSceneCamActive() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x63EFCC7E1810B8E6)  
 ---Returns whether or not the passed camera handle is active.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamActive(cam) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xDD0B7C5AE58F721D)  
 ---This native does not have an official description.
 ---@param cameraDictionary string
----@return boolean
+---@return false | integer
 function IsCamDataDictLoaded(cameraDictionary) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x927B810E43E99932)  
 ---This native does not have an official description.
 ---@param cameraDictionary string
----@return boolean
+---@return false | integer
 function IsCameraAvailable(cameraDictionary) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x578F8F1CAA17BD2B)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamInterpolating(cam) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA14D5FE82BCB1D9E)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCamPhotofxRunning() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x4415F8A6C536D39F)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamRendering(cam) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2EEB402BD7320159)  
 ---This native does not have an official description.
 ---@param cam integer
----@return boolean
+---@return false | integer
 function IsCamShaking(cam) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xAA235E2F2C09E952)  
 ---This native does not have an official description.
 ---@param sLocationDictName string
----@return boolean
+---@return false | integer
 function IsCinematicCamLocationLoaded(sLocationDictName) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x595550376B7EA230)  
 ---Checks data related to Cinematic Cam Locations, if the check fails, the location is being loaded using 0x1B3C2D961F5FC0E1.
 ---@param locationDictName string
----@return boolean
+---@return false | integer
 function IsCinematicCamLocationLoaded_2(locationDictName) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xBF7C780731AADBF8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsCinematicCamRendering() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x139EFB0A71DD9011)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsDeathFailCameraRunning() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF63134C54B6EC212)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFirstPersonAimCamActive() end
 
 ---**`CAM` ``**  
@@ -508,85 +508,85 @@ function IsFirstPersonAimCamActive() end
 ---@param p0 any
 ---@param p1 any
 ---@param p2 any
----@return boolean
+---@return false | integer
 function IsFirstPersonCameraActive(p0, p1, p2) end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xA40C2F51FB589E9A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsFollowVehicleCamActive() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8FE0D24FFD04D5A2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayCamLookingBehind() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x8660EA714834E412)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayCamRendering() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xEA4C5F4AA0A4DBEF)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayCamShaking() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x2E04AB5FEE042D4A)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsGameplayHintActive() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x74F1D22EFA71FAB8)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInCinematicMode() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xD1BA66940E94C547)  
 ---Returns true if player is in first person
----@return boolean
+---@return false | integer
 function IsInFullFirstPersonMode() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x251241CAEC707106)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInterpolatingFromScriptCams() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x43AB9D5A7D415478)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsInterpolatingToScriptCams() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x37F9A426FBCF4AF2)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadedIn() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0xF5472C80DF2FF847)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadedOut() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x0CECCC63FFA2EF24)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadingIn() end
 
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x02F39BEFE7B88D00)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function IsScreenFadingOut() end
 
 ---**`CAM` ``**  
@@ -596,7 +596,7 @@ function IsScreenFadingOut() end
 ---@param y number
 ---@param z number
 ---@param radius number
----@return boolean
+---@return false | integer
 function IsSphereVisible(x, y, z, radius) end
 
 ---**`CAM` ``**  
@@ -616,7 +616,7 @@ function LoadCinematicCamLocation(locationDictName) end
 ---shakeNames in script_rel: CORRECTOR_SHAKE, MINIGAME_BOUNTY_SHAKE, POV_DRUNK_SHAKE, DRUNK_SHAKE, MINIGAME_TRAIN_SHAKE
 ---_IS_GAMEPLAY_*
 ---@param shakeName string
----@return boolean
+---@return false | integer
 function N_0x0060b31968e60e41(shakeName) end
 
 ---**`CAM` ``**  
@@ -652,7 +652,7 @@ function N_0x0ff7125f07deb84f(p0, p1) end
 ---[Native Documentation](https://rdr3natives.com/?_0x1204EB53A5FBC63D)  
 ---Used for DUELING_LOCK_CAMERA_CONTROLS_THIS_FRAME: Disabling look/aim controls
 ---_IS_SC(REEN_)* (?)
----@return boolean
+---@return false | integer
 function N_0x1204eb53a5fbc63d() end
 
 ---**`CAM` ``**  
@@ -669,7 +669,7 @@ function N_0x16e9abdd34ddd931() end
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x1811A02277A9E49D)  
 ---This native does not have an official description.
----@return boolean
+---@return false | integer
 function N_0x1811a02277a9e49d() end
 
 ---**`CAM` ``**  
@@ -689,7 +689,7 @@ function N_0x190f7da1ac09a8ef() end
 ---@param dictionary string
 ---@param shotName string
 ---@param cameraName string
----@return boolean
+---@return false | integer
 function N_0x1d931b7cc0ee3956(dictionary, shotName, cameraName) end
 
 ---**`CAM` ``**  
@@ -917,7 +917,7 @@ function N_0x8e036b41c37d0e5f(p0) end
 ---**`CAM` ``**  
 ---[Native Documentation](https://rdr3natives.com/?_0x975F6EBB62632FE3)  
 ---_IS_SCRIPTED_S*
----@return boolean
+---@return false | integer
 function N_0x975f6ebb62632fe3() end
 
 ---**`CAM` ``**  
@@ -974,7 +974,7 @@ function N_0xc252c0cc969af79a(p0) end
 ---[Native Documentation](https://rdr3natives.com/?_0xC285FD21294A1C49)  
 ---This native does not have an official description.
 ---@param cameraDictionary string
----@return boolean
+---@return false | integer
 function N_0xc285fd21294a1c49(cameraDictionary) end
 
 ---**`CAM` ``**  
@@ -988,7 +988,7 @@ function N_0xc3742f1fdf0a6824() end
 ---@param dictionary string
 ---@param shotName string
 ---@param duration integer
----@return boolean
+---@return false | integer
 function N_0xc3aebb276825a359(dictionary, shotName, duration) end
 
 ---**`CAM` ``**  
@@ -1107,7 +1107,7 @@ function PauseCameraFocus(cam, pause) end
 ---@param zRot number
 ---@param animFlags integer
 ---@param rotOrder integer
----@return boolean
+---@return false | integer
 function PlayCamAnim(cam, animName, animDictionary, x, y, z, xRot, yRot, zRot, animFlags, rotOrder) end
 
 ---**`CAM` ``**  
