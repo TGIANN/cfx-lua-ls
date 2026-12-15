@@ -71,6 +71,10 @@ pub struct Module {
     /// The module's `.tlua` file.
     pub file: std::path::PathBuf,
     pub exports: Vec<ModuleExport>,
+    /// It loads after the importing file on a side both run on (an import
+    /// cycle is one): its values are read through its table where they are
+    /// used, as TypeScript's live bindings of a cycle.
+    pub later: bool,
 }
 
 fn tokens(n: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + '_ {
@@ -305,9 +309,9 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
         let span = TextRange::new(kw.text_range().start(), imp.stat.text_range().end());
         let export = |name: &str| module.exports.iter().find(|e| e.name == name);
         let replacement = if imp.all {
-            imp.items.first().map_or_else(String::new, |i| format!("local {} = {table}", i.local))
+            imp.items.first().filter(|_| !module.later).map_or_else(String::new, |i| format!("local {} = {table}", i.local))
         } else {
-            let kept: Vec<&ImportItem> = imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| !e.is_type && !e.live)).collect();
+            let kept: Vec<&ImportItem> = imp.items.iter().filter(|i| !module.later && export(&i.name).is_some_and(|e| !e.is_type && !e.live)).collect();
             if kept.is_empty() {
                 String::new()
             } else {
@@ -322,11 +326,13 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
         // before it).
         let breaks = "\n".repeat(imp.stat.text().to_string()[usize::from(span.start() - imp.stat.text_range().start())..].matches('\n').count());
         edits.push((span, replacement + ";" + &breaks));
-        // An export its module assigns again: read through the table.
-        for item in imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| e.live)) {
+        // An export its module assigns again, or any value of a module that
+        // loads later: read through the table.
+        for item in imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| !e.is_type && (e.live || module.later)) || (imp.all && module.later)) {
             let Some(d) = item.decl else { continue };
+            let read = if imp.all { table.clone() } else { format!("{table}.{}", item.name) };
             for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Read) {
-                edits.push((r.range, format!("{table}.{}", item.name)));
+                edits.push((r.range, read.clone()));
             }
         }
     }

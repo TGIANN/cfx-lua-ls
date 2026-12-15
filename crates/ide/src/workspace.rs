@@ -978,7 +978,10 @@ impl Workspace {
                 if crate::tlua_modules::key_of(&entry.rel) != k {
                     return None;
                 }
-                Some(crate::tlua_modules::Module { key: format!("{}/{k}", r.name), file, exports: entry.module.clone() })
+                let later = [FileSide::Client, FileSide::Server]
+                    .into_iter()
+                    .any(|side| self.load_position(path, side).zip(self.load_position(&file, side)).is_some_and(|(here, there)| there >= here));
+                Some(crate::tlua_modules::Module { key: format!("{}/{k}", r.name), file, exports: entry.module.clone(), later })
             })
             .collect();
         (Some(format!("{}/{}", r.name, crate::tlua_modules::key_of(&rel))), modules)
@@ -987,17 +990,27 @@ impl Workspace {
     /// The imports of a `.tlua` file whose module does not run before it on a
     /// side it runs on: not loaded there, or loaded later (an import cycle is
     /// one): (the import's path, message).
-    pub fn tlua_order_problems(&self, path: &Path, imports: &[crate::tlua_modules::Import], modules: &[Option<crate::tlua_modules::Module>]) -> Vec<(TextRange, String)> {
+    pub fn tlua_order_problems(&self, path: &Path, imports: &[crate::tlua_modules::Import], modules: &[Option<crate::tlua_modules::Module>], names: &Names) -> Vec<(TextRange, String)> {
         let mut out = Vec::new();
         for (imp, m) in imports.iter().zip(modules) {
             let Some(m) = m else { continue };
+            // A module that loads later is fine while its values are read only
+            // inside functions, which run after every file has loaded.
+            let root = imp.stat.ancestors().last();
+            let at_load = imp.items.iter().filter_map(|i| i.decl).any(|d| {
+                names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Read).any(|r| {
+                    root.as_ref()
+                        .and_then(|root| crate::util::token_at(root, r.range.start()))
+                        .is_none_or(|t| !t.parent_ancestors().any(|a| a.kind() == cfx_lua_syntax::SyntaxKind::FUNC_BODY))
+                })
+            });
             for (side, name) in [(FileSide::Client, "client"), (FileSide::Server, "server")] {
                 let Some(here) = self.load_position(path, side) else { continue };
                 match self.load_position(&m.file, side) {
                     None => out.push((imp.path_range, format!("`{}` is not loaded on the {name} side, where this file runs: list it in fxmanifest.lua.", imp.path))),
-                    Some(there) if there >= here => out.push((
+                    Some(there) if there >= here && at_load => out.push((
                         imp.path_range,
-                        format!("`{}` loads after this file on the {name} side (or imports it back): list it before this file in fxmanifest.lua.", imp.path),
+                        format!("`{}` loads after this file on the {name} side (or imports it back) and this file reads it while it loads: list it before this file in fxmanifest.lua, or read it inside a function.", imp.path),
                     )),
                     _ => {}
                 }
@@ -2217,7 +2230,7 @@ pub fn lint_file(
     let mut module_problems = Vec::new();
     if parse.is_tlua() {
         module_problems = crate::tlua_modules::problems(parse, names, &tlua_imports, &modules);
-        module_problems.extend(ws.tlua_order_problems(path, &tlua_imports, &modules).into_iter().map(|(r, m)| (r, "import-order", m)));
+        module_problems.extend(ws.tlua_order_problems(path, &tlua_imports, &modules, names).into_iter().map(|(r, m)| (r, "import-order", m)));
         let locals = crate::tlua_modules::main_chunk_locals(parse, names);
         if locals > 200 {
             module_problems.push((TextRange::empty(0.into()), "too-many-locals", format!("The main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`.")));
@@ -2633,6 +2646,37 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "n: string"), ("assign-type-mismatch", "c: string"), ("assign-type-mismatch", "z: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A module that loads after its importer (an import cycle): reading it
+    /// inside a function is fine and builds to a read through its table at
+    /// that use; reading it while the file loads is `import-order`.
+    #[test]
+    fn module_loaded_later_is_read_through_its_table() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-later-module-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua' }\n");
+        write(&root, "app/b.tlua", "import { useA } from './a'\nexport local B = {}\nfunction B.f(): number return 1 end\nprint(useA)\n");
+        let text = "import { B } from './b'\nexport function useA(): number return B.f() end\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let lint = |text: &str| {
+            let path = root.join("app/a.tlua");
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let imports = crate::tlua_modules::imports(&p, &n);
+            let (_, modules) = ws.tlua_imports(&path, &imports);
+            let order = ws.tlua_order_problems(&path, &imports, &modules, &n).len();
+            (order, crate::tlua_modules::build_edits(&p, &n, "app/a", &imports, &modules))
+        };
+        let (order, edits) = lint(text);
+        assert_eq!(order, 0);
+        let reads: Vec<&str> = edits.iter().map(|(_, s)| s.as_str()).filter(|s| s.contains("'app/b'")).collect();
+        assert_eq!(reads, ["__tlua['app/b'].B"], "{edits:?}");
+        assert!(edits.iter().all(|(_, s)| !s.starts_with("local B")), "{edits:?}");
+        let (order, _) = lint("import { B } from './b'\nprint(B)\n");
+        assert_eq!(order, 1);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

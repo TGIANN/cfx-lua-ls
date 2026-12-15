@@ -697,9 +697,12 @@ import * as utils from '../shared/utils'
   value (TypeScript's live bindings). Changing a table's contents needs nothing:
   tables are references.
 - **Checks by the build:**
-  - a module loads before every file that imports it, by the order of
-    `fxmanifest.lua` (`fivem/load-order` reads it already);
-  - no import cycle;
+  - a module loads before every file that reads its values while loading,
+    by the order of `fxmanifest.lua` (`fivem/load-order` reads it already).
+    A module that loads later (an import cycle is one) may be imported when
+    its values are read only inside functions: they run after every file
+    has loaded, and the build reads them through the module table at each
+    use, as TypeScript's live bindings of a cycle;
   - a client file imports nothing that only the server loads, and the reverse;
   - the 200-locals limit of a file's main chunk: past it, the build says so
     and points at `import * as`.
@@ -754,8 +757,8 @@ import * as utils from '../shared/utils'
   `import-not-found` (no such module, no such export, a type read as a
   value), `readonly-import`, `misplaced-export` (`export` or `import` inside a
   function or block, `export function M.f`), `import-order` (a module not
-  loaded on a side the file runs on, or loaded after it; an import cycle is
-  one) and `too-many-locals` (Lua's 200 in the main chunk). The editor reads a
+  loaded on a side the file runs on, or loaded after it while the file
+  reads it as it loads) and `too-many-locals` (Lua's 200 in the main chunk). The editor reads a
   module as it has it open and checks every importer again when a module's
   exports change; the build refuses the file on any of them, whatever
   `---@diagnostic` says, as its output would not run.

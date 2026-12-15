@@ -157,7 +157,7 @@ impl Checker {
         let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let (key, modules) = self.ws.tlua_imports(&abs, &imports);
         let mut errs: Vec<(TextRange, String)> = tm::problems(parse, names, &imports, &modules).into_iter().map(|(r, _, m)| (r, m)).collect();
-        errs.extend(self.ws.tlua_order_problems(&abs, &imports, &modules));
+        errs.extend(self.ws.tlua_order_problems(&abs, &imports, &modules, names));
         let locals = tm::main_chunk_locals(parse, names);
         if locals > 200 {
             errs.push((TextRange::empty(0.into()), format!("the main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`")));
@@ -538,13 +538,16 @@ mod tests {
         let msgs = errors("client_script 'client/shop.lua'\nshared_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\n");
         assert!(msgs.is_empty(), "{msgs:?}");
         // The module listed after the file on its side.
-        let msgs = errors("client_script 'client/shop.lua'\nclient_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\n");
+        let msgs = errors("client_script 'client/shop.lua'\nclient_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\nprint(getPrice)\n");
         assert!(msgs.iter().any(|m| m.contains("loads after this file on the client side")), "{msgs:?}");
+        // Read only inside a function: it runs after every file has loaded.
+        let msgs = errors("client_script 'client/shop.lua'\nclient_script 'shared/utils.lua'\n", "import { getPrice } from '../shared/utils'\nlocal function f() return getPrice() end\nprint(f)\n");
+        assert!(msgs.is_empty(), "{msgs:?}");
         // Not loaded on the file's side.
         let msgs = errors("server_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice } from '../shared/utils'\n");
         assert!(msgs.iter().any(|m| m.contains("not loaded on the client side")), "{msgs:?}");
         // Two modules importing each other: one of them loads second.
-        write(&app, "shared/utils.tlua", "import { s } from '../client/shop'\nexport function getPrice(): number return 1 end\n");
+        write(&app, "shared/utils.tlua", "import { s } from '../client/shop'\nexport function getPrice(): number return 1 end\nprint(s)\n");
         let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice } from '../shared/utils'\nexport local s = 1\n");
         assert!(msgs.is_empty(), "{msgs:?}");
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
