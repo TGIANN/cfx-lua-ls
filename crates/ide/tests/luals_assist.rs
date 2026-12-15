@@ -37,6 +37,7 @@ const HOVER_NOT_SCORED: &[(u64, &str)] = &[
     (29, "LuaLS's Chinese locale text for a string's byte and character count (`9 个字节，5 个字符`)"),
     (30, "LuaLS's Chinese locale text for a string's byte count (`1 个字节`)"),
     (40, "CfxLua's `utf8` holds `strcmputf8i` and `strlenutf8` too, which plain Lua 5.4 lacks"),
+    (42, "CfxLua's `io` holds `readdir` too, which plain Lua 5.4 lacks"),
     (43, "CfxLua's `utf8` holds `strcmputf8i` and `strlenutf8` too, which plain Lua 5.4 lacks"),
     (58, "`_G` in FiveM holds the thousands of CFX and GTA natives, not only Lua 5.4's globals"),
     (107, "LuaLS's Chinese locale text for an alias (`展开为`); this port writes `Expand to`"),

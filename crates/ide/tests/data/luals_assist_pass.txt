@@ -331,7 +331,6 @@ hover-exact 38
 hover-exact 39
 hover-exact 4
 hover-exact 41
-hover-exact 42
 hover-exact 44
 hover-exact 45
 hover-exact 46
@@ -479,7 +478,6 @@ hover-type 36
 hover-type 37
 hover-type 39
 hover-type 41
-hover-type 42
 hover-type 45
 hover-type 46
 hover-type 47
