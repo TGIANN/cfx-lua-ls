@@ -3291,6 +3291,30 @@ mod tests {
     /// A module's export built from its own imports (a call of an imported
     /// function, `new` of an imported class table) has its type in the
     /// modules that import it; modules in an import cycle still type.
+    /// `export local function` carries its signature in the module's summary,
+    /// as `export function` does: a module that exports its result types it.
+    #[test]
+    fn tlua_export_local_function_keeps_its_signature() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-local-fn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "client_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "r/a.tlua", "export local function num(n: integer): integer\n    return n\nend\n");
+        write(&root, "r/b.tlua", "import { num } from './a'\nexport local N = num(1)\n");
+        let text = "import { num } from './a'\nimport { N } from './b'\n\nlocal x: string = N\nprint(x, num('s'))\n";
+        write(&root, "r/c.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("r/c.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<(usize, &str)> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+            .iter()
+            .filter(|l| l.code.contains("type-mismatch"))
+            .map(|l| (text[..l.range.start().into()].lines().count(), l.code))
+            .collect();
+        assert_eq!(found, [(4, "assign-type-mismatch"), (5, "param-type-mismatch")], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn tlua_export_from_imports_is_typed() {
         let root = std::env::temp_dir().join(format!("cfx-ws-export-imports-{}", std::process::id()));

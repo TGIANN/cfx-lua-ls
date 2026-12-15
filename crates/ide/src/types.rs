@@ -1044,7 +1044,7 @@ impl<'a> FileTypes<'a> {
             let Some(d) = e.decl else { continue };
             let t = match inf.names.decls[d].kind {
                 DeclKind::LocalFunction => crate::util::token_at(&inf.root, e.range.start())
-                    .and_then(|tok| tok.parent_ancestors().find(|a| a.kind() == FUNCTION_STAT))
+                    .and_then(|tok| tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT)))
                     .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
                     .map_or_else(|| name("function"), |body| T::Fun(Box::new(self.export_signature(&body)))),
                 // A `---@class` on it: the class, which every file sees.
