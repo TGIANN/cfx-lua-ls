@@ -2796,6 +2796,40 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A method a third file writes on a class's table (the global the class
+    /// binds, or the module table an import names) is the class's: a value of
+    /// the class calls it with its parameters and returns (LuaLS).
+    #[test]
+    fn class_method_written_in_a_third_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-class-third-file-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'gm.lua', 'gg.lua', 'gh.lua', 'm.lua', 'g.lua', 'h.lua' }\n");
+        write(&root, "app/gm.lua", "---@class GMsg\nGMessenger = {}\n");
+        write(&root, "app/gg.lua", "---@param owner string\n---@return number? id\nfunction GMessenger:create(owner)\n    if owner == '' then return nil end\n    return 1\nend\n");
+        write(&root, "app/gh.lua", "function GMessenger:handle()\n    local id = self:create(5)\n    print(id)\nend\n");
+        write(&root, "app/m.tlua", "---@class Msg\nexport local Messenger = {}\n");
+        write(&root, "app/g.tlua", "import { Messenger } from './m'\n\nfunction Messenger:create(owner: string): number?\n    if owner == '' then return nil end\n    return 1\nend\n");
+        write(&root, "app/h.tlua", "import { Messenger } from './m'\n\nfunction Messenger:handle()\n    local id = self:create(5)\n    print(id)\nend\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        for file in ["app/gh.lua", "app/h.tlua"] {
+            let path = root.join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let p = crate::parse_file(&path, &text);
+            let n = crate::names(&p, &text);
+            let config = config.for_file(&p, &text);
+            let found: Vec<(&str, String)> = lint_file(&ws, &path, &p, &text, &n, &config)
+                .into_iter()
+                .filter(|l| matches!(l.code, "no-unknown" | "param-type-mismatch"))
+                .map(|l| (l.code, text[l.range].to_string()))
+                .collect();
+            assert_eq!(found, [("param-type-mismatch", "5".to_string())], "{file}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A field another file writes on a class table with a local of its own
     /// as the value (`P.SELECT = SELECT_POST`) is what that local holds, for
     /// a global class and for an exported one; the class stays closed.

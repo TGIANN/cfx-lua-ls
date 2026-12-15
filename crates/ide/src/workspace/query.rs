@@ -412,6 +412,24 @@ impl<'a> Q<'a> {
         }
     }
 
+    /// The files of `file`'s resource that import its exported local `decl`,
+    /// with the local each import declares (`import { M } from './m'`).
+    fn importers(&self, file: &str, decl: u32) -> Vec<(&'a str, u32)> {
+        let Some(name) = self.api(file).and_then(|a| a.exported_locals.iter().find(|(_, d)| *d == decl)).map(|(n, _)| n.as_str()) else { return Vec::new() };
+        let Some(id) = self.entry(file).and_then(|e| e.resource) else { return Vec::new() };
+        let root = &self.ws.resources[id].root;
+        let mut out = Vec::new();
+        for (f, rel) in self.resource_files(id) {
+            let Some(api) = self.api(f) else { continue };
+            for (d, path, item) in &api.imported {
+                if item == name && crate::tlua_modules::resolve(rel, path).is_some_and(|k| super::key(&root.join(format!("{k}.tlua"))) == file) {
+                    out.push((f, *d));
+                }
+            }
+        }
+        out
+    }
+
     pub(crate) fn api(&self, file: &str) -> Option<&'a api::FileApi> {
         if let Some((k, a)) = self.overlay
             && k == file
@@ -555,18 +573,54 @@ impl<'a> Q<'a> {
     /// The defs of `a.base` + `path` (a prefix of the anchor's path).
     fn defs_at(&self, a: &Anchor, path: &[String], fields: bool) -> Vec<(&'a Def, Cx)> {
         let mut out = Vec::new();
-        if let Base::Class { name, .. } = &a.base {
+        if let Base::Class { name, side: class_side, .. } = &a.base {
+            let ok = |d: &Def| if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
+            // A write of another file runs in that file's state: a read on one
+            // side sees that side's files and the shared ones, a shared read
+            // only the shared ones.
+            let sees = |f: &str| match (class_side, self.entry(f).map(|e| e.side)) {
+                (_, None | Some(FileSide::Shared | FileSide::Unknown)) => true,
+                (FileSide::Client | FileSide::Server, Some(s)) => s == *class_side,
+                _ => false,
+            };
             for (file, cx) in self.anchor_files(a) {
                 let Some(api) = self.api(file) else { continue };
                 for (owner, _) in api.class_binds.iter().filter(|(_, c)| c == name) {
-                    for d in api.defs_of(owner) {
-                        let ok = if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
-                        if ok {
-                            out.push((d, cx.clone()));
+                    out.extend(api.defs_of(owner).iter().filter(|d| ok(d)).map(|d| (d, cx.clone())));
+                    // The fields other files write on the table the class binds:
+                    // the global's other files, the files importing the module's
+                    // table (`function M:f()` in a third file). Not the table
+                    // itself: another file's `G = ...` is that file's value.
+                    if path.is_empty() && !fields {
+                        continue;
+                    }
+                    match owner {
+                        Owner::Global(g) => {
+                            // On the side the class is read on (a shared file's global is both sides'),
+                            // in the files that write the global.
+                            let side = if matches!(class_side, FileSide::Client | FileSide::Server) { *class_side } else { cx.side };
+                            let owners = self.ws.global_owners.get(g.as_str());
+                            let edited = self.overlay.map(|o| o.0);
+                            for f in self.state_files(cx.res, side).iter().filter(|f| **f != file && (owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f)) && sees(f)) {
+                                let Some(fapi) = self.api(f) else { continue };
+                                let fcx = Cx { file: f.to_string(), res: cx.res, side };
+                                out.extend(fapi.defs_of(owner).iter().filter(|d| ok(d)).map(|d| (d, fcx.clone())));
+                            }
                         }
+                        Owner::Local(d) => {
+                            for (f, local) in self.importers(file, *d).into_iter().filter(|(f, _)| sees(f)) {
+                                let Some(fapi) = self.api(f) else { continue };
+                                let fcx = self.cx_of(f, FileSide::Unknown);
+                                out.extend(fapi.defs_of(&Owner::Local(local)).iter().filter(|d| ok(d)).map(|d| (d, fcx.clone())));
+                            }
+                        }
+                        Owner::Table(_) => {}
                     }
                 }
             }
+            // A table two files bind the class to: its writes once.
+            let mut seen = HashSet::new();
+            out.retain(|(d, c)| seen.insert((c.file.clone(), d.offset)));
             return out;
         }
         let owner = match &a.base {
