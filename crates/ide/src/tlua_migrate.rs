@@ -312,14 +312,21 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
             let enum_members = g.tags.get(i + 1).is_some_and(|n| matches!(n.tag, Tag::AliasValue { .. }));
             let raw = after_name(text, tag);
             let raw = if generics.is_empty() { raw } else { raw.split_once('>').map_or("", |(_, r)| r) };
-            match ty.as_ref().filter(|_| !enum_members && statement_level && plain(text, tag) && crate::is_name(name)).and_then(|t| type_text(raw, t)) {
-                Some(t) => {
+            // `.tlua`: a description after the type goes to a text line above.
+            let one_line = plain(text, tag) || (tlua && !text[tag.range].contains('\n'));
+            let written = ty.as_ref().filter(|_| !enum_members && statement_level && one_line && crate::is_name(name)).and_then(|t| {
+                let (r, d) = if tlua { split_type(raw, t)? } else { (raw, "") };
+                Some((type_text(r, t)?, d.trim()))
+            });
+            match written {
+                Some((t, d)) => {
                     let gens = if generics.is_empty() { String::new() } else { format!("<{}>", generics.join(", ")) };
                     let line = &text[usize::from(line_of(text, tag.range).start())..];
                     let indent = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
                     let whole = &text[line_of(text, tag.range)];
                     let nl = &whole[whole.trim_end_matches(['\r', '\n']).len()..];
-                    replace.push((line_of(text, tag.range), format!("{indent}type {name}{gens} = {t}{nl}")));
+                    let doc = if d.is_empty() { String::new() } else { text_line(text, tag.range, desc_text(d)) };
+                    replace.push((line_of(text, tag.range), format!("{doc}{indent}type {name}{gens} = {t}{nl}")));
                     converted += 1;
                 }
                 None => kept += 1,
@@ -653,6 +660,8 @@ mod tests {
             t("--- A row.\n---@class Row: Base\n---@field id integer\n---@field name? string shown name\n---@field until? number\n---@field [string] any\n\nlocal x = 1\n"),
             "--- A row.\ninterface Row extends Base {\n    id: integer\n    ---shown name\n    name?: string\n    until?: number\n    [string]: any\n}\n\nlocal x = 1\n"
         );
+        // A described alias: its text goes to a line above.
+        assert_eq!(t("---@alias Mode \"a\"|\"b\" a = once, b = timed\n"), "---a = once, b = timed.\ntype Mode = \"a\"|\"b\"\n");
         // A member's type as the tag writes it.
         assert_eq!(t("---@class Hooks\n---@field on? fun(): boolean false hides it\n"), "interface Hooks {\n    ---false hides it\n    on?: fun(): boolean\n}\n");
         // A class on a table stays (its table is the class).
