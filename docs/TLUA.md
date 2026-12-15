@@ -660,6 +660,15 @@ of the Lua grammar: `export`, `type` statements, `interface` blocks, `declare`,
 casts. `npm run test:grammar` (`tlua/grammar.test.mjs`) tokenizes samples with
 the real TextMate engine and checks each type span's scopes.
 
+### Explorer
+
+The build writes `x.lua` next to `x.tlua` (the manifest, Portal Push's escrow
+filter and runtime line numbers depend on it), so the extension hides the
+pair instead of moving it: its `configurationDefaults` turn on
+`explorer.fileNesting` with `*.tlua` -> `${capture}.lua`, collapsed. VS Code
+merges an object default into its own, so its other nesting patterns stay. A
+user setting overrides any of the three.
+
 ## Modules (phase T4)
 
 `import` / `export` as in TypeScript, resolved by the build: nothing is loaded

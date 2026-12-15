@@ -55,6 +55,13 @@
   },
   "main": "./dist/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "explorer.fileNesting.enabled": true,
+      "explorer.fileNesting.expand": false,
+      "explorer.fileNesting.patterns": {
+        "*.tlua": "${capture}.lua"
+      }
+    },
     "languages": [
       {
         "id": "tlua",
