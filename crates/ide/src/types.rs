@@ -1019,17 +1019,35 @@ impl<'a> FileTypes<'a> {
         self.inf.decl_stat(d).and_then(|st| class_tag(self.inf.text, &st))
     }
 
-    /// The fields of a local's table constructor a `---@type` or a cast
-    /// declares (`local M = { ---@type T x = {} }`).
-    pub(crate) fn declared_ctor_fields(&self, d: usize) -> Vec<String> {
+    /// The fields of a local's table a `---@type` or a cast declares: in its
+    /// constructor (`local M = { ---@type T x = {} }`) or written by name
+    /// (`M.x = {} as T`).
+    pub(crate) fn declared_fields_of(&self, d: usize) -> Vec<String> {
         let inf = &self.inf;
-        let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) else { return Vec::new() };
-        table
-            .children()
-            .filter(|f| f.kind() == FIELD_NAMED)
-            .filter(|f| field_doc_type(inf.text, f).is_some() || f.children().last().is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some()))
-            .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()))
-            .collect()
+        let cast = |v: &SyntaxNode| v.kind() == CAST_EXPR || cast_after(v).is_some();
+        let mut out: Vec<String> = Vec::new();
+        if let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
+            out.extend(
+                table
+                    .children()
+                    .filter(|f| f.kind() == FIELD_NAMED)
+                    .filter(|f| field_doc_type(inf.text, f).is_some() || f.children().last().is_some_and(|v| cast(&v)))
+                    .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())),
+            );
+        }
+        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            let Some(var) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
+            let Some(list) = var.parent().filter(|l| var.kind() == INDEX_EXPR && l.kind() == VAR_LIST) else { continue };
+            let Some(field) = crate::lint::field_name(&var) else { continue };
+            let i = list.children().position(|c| c == var).unwrap_or(0);
+            let Some(stat) = list.parent() else { continue };
+            let value = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i));
+            let typed = (i == 0 && field_doc_type(inf.text, &stat).is_some()) || value.is_some_and(|v| cast(&v));
+            if typed && !out.iter().any(|f| f == field.text()) {
+                out.push(field.text().to_string());
+            }
+        }
+        out
     }
 
     /// `M.x.y` of a name a `.tlua` import declares, as `M.x.y`.
@@ -1131,6 +1149,13 @@ impl<'a> FileTypes<'a> {
     /// else the value's type.
     fn export_value(&self, v: &SyntaxNode) -> T {
         let inf = &self.inf;
+        // `M.x = v as T`: `T`, as a `---@type` above it gives.
+        if v.kind() == CAST_EXPR || cast_after(v).is_some() {
+            let t = inf.expr_type(v);
+            if !has_unknown(&t) {
+                return t;
+            }
+        }
         let body = match v.kind() {
             FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
             NAME_EXPR => v

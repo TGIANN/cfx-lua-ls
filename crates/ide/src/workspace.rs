@@ -816,7 +816,7 @@ fn module_exports(
         .into_iter()
         .map(|e| {
             let ty = types.iter().find(|(n, _)| *n == e.name).map_or_else(|| crate::luacats::DocType::Name("any".to_string()), |(_, t)| t.clone());
-            let declared = e.decl.map(|d| ft.declared_ctor_fields(d)).unwrap_or_default();
+            let declared = e.decl.map(|d| ft.declared_fields_of(d)).unwrap_or_default();
             let class_table = e.decl.and_then(|d| ft.decl_class(d)).is_some();
             crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty, declared, class_table }
         })
@@ -3622,15 +3622,16 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// A module table's constructor field typed by a cast (`by = {} as T`)
-    /// is `T` in an importer, as a `---@type` above it is.
+    /// A module table's field typed by a cast (`by = {} as T` in its
+    /// constructor, `M.ids = {...} as T`) is `T` in an importer, as a
+    /// `---@type` above it is.
     #[test]
     fn cast_constructor_field_of_a_module_in_an_importer() {
         let root = std::env::temp_dir().join(format!("cfx-ws-cast-field-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'm.lua', 'b.lua' }\n");
-        write(&root, "app/m.tlua", "export local S18 = {\n    by = {} as table<number, string>,\n}\n");
-        let text = "import { S18 } from './m'\nlocal y: number = S18.by[1]\nprint(y)\n";
+        write(&root, "app/m.tlua", "export local S18 = {\n    by = {} as table<number, string>,\n}\nS18.ids = { a = 'x' } as table<string, string>\n");
+        let text = "import { S18 } from './m'\nlocal y: number = S18.by[1]\nlocal z: number = S18.ids[\"a\"]\nlocal function f(k: string)\n    local v = S18.ids[k]\n    local w: number = S18.ids[k]\n    return v, w\nend\nprint(y, z, f)\n";
         write(&root, "app/b.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/b.tlua");
@@ -3644,7 +3645,7 @@ mod tests {
             .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
             .map(|l| (l.code, &text[l.range]))
             .collect();
-        assert_eq!(found, [("assign-type-mismatch", "y: number")]);
+        assert_eq!(found, [("assign-type-mismatch", "y: number"), ("assign-type-mismatch", "z: number"), ("assign-type-mismatch", "w: number")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
