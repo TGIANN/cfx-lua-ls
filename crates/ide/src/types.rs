@@ -8655,12 +8655,15 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// Whether class `x` has every field `interface` `y` (with its parents)
-    /// needs, each of a type that fits; `None` when it cannot be told.
+    /// Whether class `x` fits `interface` `y` (with its parents) as TypeScript
+    /// checks a shape: every field `y` needs, and every optional one `x` has,
+    /// of a type that fits; an all-optional `y` shares at least one field
+    /// with `x` (the weak type check). `None` when it cannot be told.
     fn fits_interface(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
         let mut unsure = false;
         let mut stack = vec![y.to_string()];
         let mut seen = std::collections::HashSet::new();
+        let (mut fields, mut shared, mut required) = (0, false, false);
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -8669,8 +8672,17 @@ impl<'a> Infer<'a> {
             if !def.indexes.is_empty() {
                 return None;
             }
-            for f in def.fields.iter().filter(|f| !nil_able(&f.ty)) {
-                let Some(have) = self.member_of_type(&name(x), &Key::Name(f.name.clone())) else { return Some(false) };
+            for f in &def.fields {
+                fields += 1;
+                let optional = nil_able(&f.ty);
+                required |= !optional;
+                let Some(have) = self.member_of_type(&name(x), &Key::Name(f.name.clone())) else {
+                    if optional {
+                        continue;
+                    }
+                    return Some(false);
+                };
+                shared = true;
                 match self.cast(&have, &f.ty, depth + 1) {
                     Some(false) => return Some(false),
                     None => unsure = true,
@@ -8678,6 +8690,11 @@ impl<'a> Infer<'a> {
                 }
             }
             stack.extend(def.parents.iter().cloned());
+        }
+        // An empty class fits any all-optional shape, as `{}` does.
+        let empty = self.declared_class(x).is_some_and(|d| d.fields.is_empty() && d.parents.is_empty());
+        if fields > 0 && !required && !shared && !empty {
+            return Some(false);
         }
         if unsure { None } else { Some(true) }
     }

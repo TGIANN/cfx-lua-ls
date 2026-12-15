@@ -3616,13 +3616,15 @@ mod tests {
     }
 
     /// A class value fits an `interface` that has every field it needs
-    /// (TypeScript's structural check), not one that needs another.
+    /// (TypeScript's structural check), not one that needs another, nor one
+    /// whose optional field it has with another type, nor an all-optional
+    /// one it shares no field with (TypeScript's weak type check).
     #[test]
     fn tlua_class_fits_an_interface_by_its_fields() {
         let root = std::env::temp_dir().join(format!("cfx-ws-fits-interface-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
-        let text = "---@class Rep12\n---@field id number\n---@field reason string\n\ninterface Item12 extends Rep12 {\n    target?: string\n}\ninterface Need12 extends Rep12 {\n    extra: string\n}\nlocal function list(): Rep12[] return {} end\nfor _, r in ipairs(list()) do\n    local a: Item12 = r\n    local b: Need12 = r\n    print(a, b)\nend\n";
+        let text = "---@class Rep12\n---@field id number\n---@field reason string\n\ninterface Item12 extends Rep12 {\n    target?: string\n}\ninterface Need12 extends Rep12 {\n    extra: string\n}\n---@class Num12\n---@field id number\n---@field reason string\n---@field target number\ninterface Weak12 {\n    only?: string\n}\nlocal function list(): Rep12[] return {} end\nlocal function nums(): Num12[] return {} end\nfor _, r in ipairs(list()) do\n    local a: Item12 = r\n    local b: Need12 = r\n    local w: Weak12 = r\n    print(a, b, w)\nend\nfor _, n in ipairs(nums()) do\n    local c: Item12 = n\n    print(c)\nend\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
@@ -3632,7 +3634,7 @@ mod tests {
         config.make_strict(false);
         let config = config.for_file(&p, text);
         let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
-        assert_eq!(found, ["b: Need12"]);
+        assert_eq!(found, ["b: Need12", "w: Weak12", "c: Item12"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
