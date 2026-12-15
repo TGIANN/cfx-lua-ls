@@ -1012,7 +1012,7 @@ impl Builder<'_> {
                 let name = match e.first_token().map(|t| (t.kind(), t)) {
                     Some((NUMBER, t)) if t.text().parse::<i64>().is_ok() || t.text().starts_with("0x") || t.text().starts_with("0X") => "integer",
                     Some((NUMBER, _)) => "number",
-                    Some((STRING, _)) => "string",
+                    Some((STRING | LONG_STRING, _)) => "string",
                     Some((TRUE_KW | FALSE_KW, _)) => "boolean",
                     _ => return Ref::Unknown,
                 };

@@ -353,6 +353,9 @@ pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 /// The signatures other files give a method of a class: `(class, method)`.
 pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str, bool) -> Option<Vec<FunType>> + 'a;
 
+/// The type other files write to a field of a class: `(class, field)`.
+pub(crate) type ClassField<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
+
 struct Infer<'a> {
     text: &'a str,
     names: &'a Names,
@@ -392,6 +395,9 @@ struct Infer<'a> {
     /// The methods other files write on a class of `ext_classes`, for a value
     /// of it `ext_calls` has no key for (a local inside a function, a parameter).
     class_method: Option<&'a ClassMethod<'a>>,
+    /// The values other files write to a field of a class of `ext_classes`
+    /// (`M.SELECT = SELECT_POST`).
+    class_field: Option<&'a ClassField<'a>>,
     aliases: HashMap<String, T>,
     /// `---@alias Callback<T> ...`: `T`.
     alias_generics: HashMap<String, Vec<String>>,
@@ -942,6 +948,12 @@ impl<'a> FileTypes<'a> {
     /// Methods other files write on classes (see `Infer::class_method`).
     pub(crate) fn with_methods(mut self, lookup: &'a ClassMethod<'a>) -> FileTypes<'a> {
         self.inf.class_method = Some(lookup);
+        self
+    }
+
+    /// Fields other files write on classes (see `Infer::class_field`).
+    pub(crate) fn with_class_fields(mut self, lookup: &'a ClassField<'a>) -> FileTypes<'a> {
+        self.inf.class_field = Some(lookup);
         self
     }
 
@@ -5337,7 +5349,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
@@ -11344,16 +11356,16 @@ impl<'a> Infer<'a> {
 
     /// A function another file writes on a class it declares (`function A.f()`,
     /// `local a = { f = f }` under `---@class A`), as `ext_method_funs` finds it
-    /// for a call: the member `A["f"]` names.
+    /// for a call, else the value it writes there (`A.SELECT = SELECT_POST`):
+    /// the member `A["f"]` names.
     fn ext_written_member(&self, class: &str, field: &str) -> Option<T> {
-        let lookup = self.class_method?;
         if self.classes.contains_key(class) || !self.ext_classes.contains_key(class) {
             return None;
         }
-        let funs = lookup(class, field, false)?;
+        let funs = self.class_method.and_then(|lookup| lookup(class, field, false)).unwrap_or_default();
         let mut types: Vec<T> = funs.into_iter().map(|f| T::Fun(Box::new(f))).collect();
         match types.len() {
-            0 => None,
+            0 => self.class_field.and_then(|lookup| lookup(class, field)),
             1 => types.pop(),
             _ => Some(T::Union(types)),
         }

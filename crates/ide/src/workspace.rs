@@ -2256,6 +2256,8 @@ pub fn lint_file(
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let methods = std::cell::RefCell::new(HashMap::new());
     let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, c, m, call, config.strict);
+    let fields = std::cell::RefCell::new(HashMap::new());
+    let class_field = |c: &str, f: &str| ws.class_field_cached(&fields, path, c, f);
     let mut aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
@@ -2350,6 +2352,7 @@ pub fn lint_file(
         unloaded_definer: &unloaded,
         sql_column: &sql_column,
         class_method: &class_method,
+        class_field: &class_field,
         globals_unknown: info.globals_unknown,
         aliases: &aliases,
         classes: &classes,
@@ -2790,6 +2793,39 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "s: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A field another file writes on a class table with a local of its own
+    /// as the value (`P.SELECT = SELECT_POST`) is what that local holds, for
+    /// a global class and for an exported one; the class stays closed.
+    #[test]
+    fn class_field_written_from_a_local_of_another_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-class-field-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'g.lua', 'm.lua', 'r.lua', 'a.lua' }\n");
+        write(&root, "app/g.lua", "local SELECT_POST = [[SELECT 1]]\nlocal PAGE = 20\n---@class Posts\nPosts = {}\nPosts.SELECT = SELECT_POST\nPosts.PAGE = PAGE\n");
+        write(&root, "app/m.tlua", "local SELECT_POST = 'SELECT 1'\nlocal PAGE = 20\n\n---@class Parts\nexport local P = {}\nP.SELECT = SELECT_POST\nP.PAGE = PAGE\n");
+        write(&root, "app/r.lua", "local a = Posts.SELECT .. ' x'\nlocal b = Posts.PAGE\nprint(a, b)\n");
+        write(&root, "app/a.tlua", "import { P } from './m'\nlocal a = P.SELECT .. ' x'\nlocal b = P.PAGE\nprint(a, b, P.tbas)\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        for (file, want) in [("app/r.lua", Vec::new()), ("app/a.tlua", vec![("undefined-field", "tbas")])] {
+            let path = root.join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let p = crate::parse_file(&path, &text);
+            let n = crate::names(&p, &text);
+            let config = config.for_file(&p, &text);
+            let found: Vec<(&str, String)> = lint_file(&ws, &path, &p, &text, &n, &config)
+                .into_iter()
+                .filter(|l| matches!(l.code, "no-unknown" | "undefined-field"))
+                .map(|l| (l.code, text[l.range].to_string()))
+                .collect();
+            let want: Vec<(&str, String)> = want.into_iter().map(|(c, s)| (c, s.to_string())).collect();
+            assert_eq!(found, want, "{file}");
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 

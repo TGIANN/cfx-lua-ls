@@ -202,6 +202,9 @@ type StateFiles<'a> = Rc<Vec<&'a str>>;
 /// `Workspace::class_method` answers of one file, by (class, method).
 pub(crate) type MethodMemo = HashMap<(String, String, bool), Option<Vec<FunType>>>;
 
+/// `Workspace::class_field` answers of one file, by (class, field).
+pub(crate) type FieldMemo = HashMap<(String, String), Option<DocType>>;
+
 /// One member while it is being collected.
 /// One file's arity checks: locals assigned after their declaration, and what
 /// each callee takes once found.
@@ -2073,10 +2076,10 @@ impl Workspace {
                     }
                     i += 1;
                 }
-                let defs: Vec<&Def> = anchors.iter().flat_map(|a| q.defs(a, false)).map(|(d, _)| d).collect();
+                let defs: Vec<(&Def, Cx)> = anchors.iter().flat_map(|a| q.defs(a, false)).collect();
                 // A field declared with `---@type` is that type, whatever is
                 // written to it later (as in LuaLS).
-                let declared: Vec<DocType> = defs.iter().filter_map(|d| declared_type(d).or_else(|| cast_type(d))).collect();
+                let declared: Vec<DocType> = defs.iter().filter_map(|(d, _)| declared_type(d).or_else(|| cast_type(d))).collect();
                 if !declared.is_empty() {
                     for t in declared {
                         if !types.contains(&t) {
@@ -2086,8 +2089,8 @@ impl Workspace {
                     continue;
                 }
                 all_declared = false;
-                for d in defs {
-                    let Some(t) = written_type(d) else { continue 'read };
+                for (d, dcx) in defs {
+                    let Some(t) = written_type_in(&q, d, &dcx.file) else { continue 'read };
                     if !types.contains(&t) {
                         types.push(t);
                     }
@@ -2365,6 +2368,58 @@ impl Workspace {
         let mut funs = self.signatures(&q, &k, &cx, &r, &defs, strict)?;
         shift_self(&mut funs, defs.first()?.0.method, method_call);
         Some(funs)
+    }
+
+    /// The type other files write to field `f` of the tables `---@class class`
+    /// names (`M.SELECT = SELECT_POST`), read from the file at `path`, as
+    /// `ext_global_fields` reads a global's field: None when a write gives a
+    /// value without a type of its own (a parameter, a call) or the file
+    /// writes the field itself.
+    fn class_field(&self, path: &Path, class: &str, f: &str) -> Option<DocType> {
+        let (k, cx) = self.query_cx(path);
+        let q = Q::new(self, None);
+        q.budget.set(BUDGET);
+        let r = Ref::Field(Box::new(Ref::Doc(DocType::Name(class.to_string()))), f.to_string());
+        let mut vals = Vec::new();
+        q.resolve(&r, &cx, &mut vals);
+        let mut types: Vec<DocType> = Vec::new();
+        for v in &vals {
+            let Val::Anchor(a) = v else { return None };
+            for (d, dcx) in q.defs(a, false) {
+                if dcx.file == k {
+                    return None;
+                }
+                let t = declared_type(d).or_else(|| cast_type(d)).or_else(|| written_type_in(&q, d, &dcx.file))?;
+                if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&dcx.file).and_then(|e| e.resource))
+                    && home != theirs
+                    && self.names_unclear(home, theirs, std::slice::from_ref(&t))
+                {
+                    return None;
+                }
+                if !types.contains(&t) {
+                    types.push(t);
+                }
+            }
+        }
+        if types.iter().any(|t| matches!(t, DocType::Name(n) if n == "number")) {
+            types.retain(|t| !matches!(t, DocType::Name(n) if n == "integer"));
+        }
+        match types.len() {
+            0 => None,
+            1 => types.pop(),
+            _ => Some(DocType::Union(types)),
+        }
+    }
+
+    /// `class_field`, each (class, field) asked once per file.
+    pub(crate) fn class_field_cached(&self, memo: &std::cell::RefCell<FieldMemo>, path: &Path, class: &str, f: &str) -> Option<DocType> {
+        let k = (class.to_string(), f.to_string());
+        if let Some(v) = memo.borrow().get(&k) {
+            return v.clone();
+        }
+        let v = self.class_field(path, class, f);
+        memo.borrow_mut().insert(k, v.clone());
+        v
     }
 
     /// `class_method`, each (class, method) asked once per file.
@@ -2734,6 +2789,8 @@ impl Workspace {
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, c, m, call, config.strict);
+            let fields = std::cell::RefCell::new(HashMap::new());
+            let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, c, f);
             let file_types = || {
                 crate::types::FileTypes::from_root(parse.syntax(), names, text)
                     .with_config(config)
@@ -2746,6 +2803,7 @@ impl Workspace {
                     .with_declared(declared)
                     .with_sql(&sql_column)
                     .with_methods(&class_method)
+                    .with_class_fields(&class_field)
             };
             let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
@@ -4684,6 +4742,26 @@ fn written_type(d: &Def) -> Option<DocType> {
             rets.all(|r| r.as_ref() == Some(&first)).then_some(first)
         }
         _ => None,
+    }
+}
+
+/// `written_type`, and a top-level local of the writing file given as the
+/// value (`M.SELECT = SELECT_POST` after `local SELECT_POST = "..."`): what
+/// every write of that local gives.
+fn written_type_in(q: &Q, d: &Def, file: &str) -> Option<DocType> {
+    let Ref::Local(l) = &d.value else { return written_type(d) };
+    let api = q.api(file)?;
+    let mut types: Vec<DocType> = Vec::new();
+    for x in api.defs.iter().filter(|x| x.owner == api::Owner::Local(*l) && x.path.is_empty()) {
+        let t = written_type(x)?;
+        if !types.contains(&t) {
+            types.push(t);
+        }
+    }
+    match types.len() {
+        0 => None,
+        1 => types.pop(),
+        _ => Some(DocType::Union(types)),
     }
 }
 
