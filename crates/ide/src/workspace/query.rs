@@ -6614,6 +6614,29 @@ if stock then print(stock:upper()) end
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `SELECT 1 FROM ...` (an existence check) gives an integer, a
+    /// transaction whether it was committed.
+    #[test]
+    fn database_constant_scalars_and_transactions() {
+        let root = std::env::temp_dir().join(format!("cfx-sqlconst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
+        let src = "---@type string\nlocal one = MySQL.scalar.await('SELECT 1 FROM t WHERE a = ? LIMIT 1', { 1 })\n---@type string\nlocal ok = MySQL.transaction.await({ { query = 'DELETE FROM t' } })\nprint(one, ok)\n";
+        write(&root, "db/server.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let server = root.join("db/server.lua");
+        let p = crate::parse(src);
+        let names = crate::names(&p, src);
+        let strict = crate::lint::LintConfig { strict: true, ..Default::default() };
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &server, &p, src, &names, &strict)
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| l.message)
+            .collect();
+        assert_eq!(found, ["Cannot assign `integer?` to `string`.", "Cannot assign `boolean` to `string`."]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn unknown_events() {
         let root = std::env::temp_dir().join(format!("cfx-unknownev-{}", std::process::id()));

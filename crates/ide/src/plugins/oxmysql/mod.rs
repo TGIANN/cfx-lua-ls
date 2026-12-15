@@ -62,6 +62,10 @@ impl Plugin for Oxmysql {
         }
         let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
         let q = lint::literal_text(&t, text)?;
+        // `SELECT 1 FROM ...`: an existence check, nil when no row matched.
+        if q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && q.split_whitespace().nth(1).is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit())) {
+            return Some(Scalar::Type(crate::luacats::DocType::Optional(Box::new(crate::luacats::DocType::Name("integer".into())))));
+        }
         if lint::aggregates_only(&q, part) {
             let first = q.split_whitespace().nth(1)?.to_ascii_lowercase();
             return first.starts_with("count(").then(|| Scalar::Type(crate::luacats::DocType::Name("number".into())));
@@ -92,6 +96,10 @@ impl Plugin for Oxmysql {
         // The id of the inserted row, the number of rows changed.
         if matches!(callee, "MySQL.insert.await" | "MySQL.Sync.insert" | "MySQL.update.await" | "MySQL.Sync.execute") {
             return Some(vec![DocType::Name("number".into())]);
+        }
+        // Whether the transaction was committed.
+        if matches!(callee, "MySQL.transaction.await" | "MySQL.Sync.transaction") {
+            return Some(vec![DocType::Name("boolean".into())]);
         }
         let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
         // A list of rows, for a literal `SELECT`.
