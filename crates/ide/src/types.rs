@@ -1018,6 +1018,28 @@ impl<'a> FileTypes<'a> {
         f
     }
 
+    /// The type an importer sees of a value the module stores: a function's
+    /// signature (a `function` expression, or the name of a local function),
+    /// else the value's type.
+    fn export_value(&self, v: &SyntaxNode) -> T {
+        let inf = &self.inf;
+        let body = match v.kind() {
+            FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
+            NAME_EXPR => v
+                .first_token()
+                .and_then(|tok| inf.names.refs.iter().find(|r| r.range == tok.text_range()))
+                .and_then(|r| match r.target {
+                    Target::Decl(d) if inf.names.decls[d].kind == DeclKind::LocalFunction => Some(d),
+                    _ => None,
+                })
+                .and_then(|d| crate::util::token_at(&inf.root, inf.names.decls[d].range.start()))
+                .and_then(|tok| tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT)))
+                .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY)),
+            _ => None,
+        };
+        body.map_or_else(|| inf.expr_type(v), |b| T::Fun(Box::new(self.export_signature(&b))))
+    }
+
     /// An exported local table with the fields the module writes on it after
     /// its constructor (`function M.f()`, `M.x = v`): the importer reads them
     /// as the module's own code does. A method (`function M:f()`) and a field
@@ -1045,7 +1067,7 @@ impl<'a> FileTypes<'a> {
                 let Some(field) = crate::lint::field_name(&var) else { continue };
                 let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
                 let value = var.parent().and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
-                value.map(|v| (field.text().to_string(), inf.expr_type(&v)))
+                value.map(|v| (field.text().to_string(), self.export_value(&v)))
             };
             let Some((key, ty)) = written else { continue };
             if !fields.iter().any(|f| matches!(&f.key, Key::Name(n) if *n == key)) {
