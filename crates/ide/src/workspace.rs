@@ -1707,6 +1707,8 @@ impl Workspace {
     ) -> Vec<crate::api::ClassDef> {
         let k = key(path);
         let Some(r) = self.files.get(&k).and_then(|e| e.resource) else { return Vec::new() };
+        // A client file never sees what a server file declares, and the other way round.
+        let side = self.files.get(&k).map_or(FileSide::Unknown, |e| e.side);
         let resources: Vec<usize> = std::iter::once(r).chain(self.related(r)).collect();
         let mut todo: Vec<String> = Vec::new();
         // `.tlua` names types in the code itself: every word may be one (only
@@ -1753,16 +1755,16 @@ impl Workspace {
             // may each declare a part of it (a library's class, fields another
             // library adds), merged.
             let homes: Vec<usize> = if near {
-                match self.class_in(r, &name) {
+                match self.class_in(r, &name, side) {
                     Some(_) => vec![r],
-                    None => resources[1..].iter().copied().filter(|&res| self.class_in(res, &name).is_some()).collect(),
+                    None => resources[1..].iter().copied().filter(|&res| self.class_in(res, &name, side).is_some()).collect(),
                 }
             } else if far {
                 self.class_unique_home(&name).into_iter().collect()
             } else {
                 Vec::new()
             };
-            let c = homes.iter().filter_map(|&res| self.class_in(res, &name)).reduce(|mut have, c| {
+            let c = homes.iter().filter_map(|&res| self.class_in(res, &name, side)).reduce(|mut have, c| {
                 merge_class(&mut have, &c);
                 have
             });
@@ -1831,10 +1833,25 @@ impl Workspace {
         homes.all(|r| r == first).then_some(first)
     }
 
-    fn class_in(&self, res: usize, name: &str) -> Option<crate::api::ClassDef> {
+    /// A resource's declaration of a class, merged across its files. A file on
+    /// one side takes the declarations of the files it runs with when they
+    /// declare the class (the same class often types each side's functions: a
+    /// client file does not take a server file's fields), else every file's (a
+    /// type one side declares and the other receives).
+    fn class_in(&self, res: usize, name: &str, side: FileSide) -> Option<crate::api::ClassDef> {
+        let dynamic = self.resources[res].manifest.dynamic;
+        let visible = |other: FileSide| match side {
+            FileSide::Client => other != FileSide::Server,
+            FileSide::Server => other != FileSide::Client,
+            FileSide::Shared | FileSide::Unknown => true,
+        };
+        self.class_in_files(res, name, |e| dynamic || visible(e.side)).or_else(|| self.class_in_files(res, name, |_| true))
+    }
+
+    fn class_in_files(&self, res: usize, name: &str, keep: impl Fn(&FileEntry) -> bool) -> Option<crate::api::ClassDef> {
         let mut found: Option<crate::api::ClassDef> = None;
-        for f in &self.resources[res].files {
-            for c in self.files.get(f).map(|e| e.api.classes.as_slice()).unwrap_or_default().iter().filter(|c| c.name == name) {
+        for e in self.resources[res].files.iter().filter_map(|f| self.files.get(f)).filter(|e| keep(e)) {
+            for c in e.api.classes.iter().filter(|c| c.name == name) {
                 match found.as_mut() {
                     Some(have) => merge_class(have, c),
                     None => found = Some(c.clone()),
@@ -3793,6 +3810,32 @@ declare event 'lib:buy'(item: string, amount: integer)\n";
             ],
             "{found:?}"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn class_fields_follow_the_side() {
+        // `Api` types each side's functions in its own file: the client file
+        // does not take the server's `notif`. `Def` only the server declares:
+        // the client file that receives one still reads it.
+        let root = std::env::temp_dir().join(format!("cfx-ws-side-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "client_scripts { 'c_types.lua', 'c.lua' }\nserver_scripts { 's_types.lua' }\n");
+        write(&root, "r/s_types.lua", "---@class Api\n---@field notif fun(player: integer, text: string)\n---@class Def\n---@field x integer\n");
+        write(&root, "r/c_types.lua", "---@class Api\n---@field get fun(): integer\n");
+        write(&root, "r/c.lua", "---@param a Api\n---@param d Def\nlocal function f(a, d)\n    ---@param msg string\n    a.notif = function(msg) print(msg) end\n    print(d.x, d.y)\nend\nreturn f\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("r/c.lua");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let p = crate::parse_file(&path, &text);
+        let n = crate::names(&p, &text);
+        let strict = LintConfig { strict: true, ..Default::default() };
+        let found: Vec<(&str, String)> = lint_file(&ws, &path, &p, &text, &n, &strict)
+            .iter()
+            .filter(|l| matches!(l.code, "undefined-field" | "assign-type-mismatch"))
+            .map(|l| (l.code, text[l.range].to_string()))
+            .collect();
+        assert_eq!(found, [("undefined-field", "y".to_string())], "{found:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

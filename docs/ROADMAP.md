@@ -1519,6 +1519,15 @@ These describe finished checks and what they leave out on purpose.
 - **Lossless tree** (rowan). Comments and whitespace are part of the tree, so the
   formatter and doc comments work on the same tree as everything else. LuaCATS
   comment blocks directly above a statement or table field belong to that node.
+- **A class's declarations follow the side** (2026-12-15). One class often
+  types each side's functions in its own file (a library's `---@class Lib` in a
+  client file and again in a server file). A client file takes the declarations
+  of the files it runs with (client, shared, unlisted), a server file likewise;
+  only when none of those declares the class does it take the other side's (a
+  type one side declares and the other receives over the network). A shared
+  file takes them all. LuaLS has no sides and merges every declaration.
+  Not yet: a shared file's `if not IsDuplicityVersion()` branch still sees both
+  sides' fields.
 - **Every global, class and alias is keyed by (resource, name).** Lookup order:
   the open file's resource, then resources it imports through the manifest
   (`@res/file.lua`, `dependency`), then the rest. The same type in two resources
