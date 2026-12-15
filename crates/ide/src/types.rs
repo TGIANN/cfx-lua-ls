@@ -1134,8 +1134,15 @@ impl<'a> FileTypes<'a> {
                 let Some(var) = parent.parent().filter(|v| v.kind() == INDEX_EXPR && v.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
                 let Some(field) = crate::lint::field_name(&var) else { continue };
                 let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
-                let value = var.parent().and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
-                value.map(|v| (field.text().to_string(), self.export_value(&v)))
+                let stat = var.parent().and_then(|l| l.parent());
+                // `---@type` above `M.f = ...`: the field's type whatever the value (LuaLS).
+                match stat.as_ref().filter(|_| i == 0).and_then(|s| field_doc_type(inf.text, s)) {
+                    Some(ty) => Some((field.text().to_string(), ty)),
+                    None => {
+                        let value = stat.and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
+                        value.map(|v| (field.text().to_string(), self.export_value(&v)))
+                    }
+                }
             };
             let Some((key, ty)) = written else { continue };
             if !fields.iter().any(|f| matches!(&f.key, Key::Name(n) if *n == key)) {
