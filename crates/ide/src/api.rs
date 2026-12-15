@@ -2042,6 +2042,9 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
             };
             names.into_iter().filter_map(|t| decls.get(&t.text_range().start()).copied()).collect::<Vec<_>>()
         })
+        // A `.tlua` import is a file-level local too (`function M:f()` on
+        // an imported class table adds to it, as on its global).
+        .chain(crate::tlua_modules::imports(parse, names).into_iter().flat_map(|i| i.items).filter_map(|i| i.decl).map(|d| d as u32))
         .collect()
     };
     let mut b = Builder {

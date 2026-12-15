@@ -2685,6 +2685,26 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A method another file adds to an imported class table is the class's,
+    /// as when the table is a global.
+    #[test]
+    fn method_added_to_an_imported_class_table() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-import-class-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "app/a.tlua", "---@class Msg\nexport local Msg = {}\nMsg.__index = Msg\nfunction Msg.new(): Msg return setmetatable({}, Msg) end\n");
+        write(&root, "app/b.tlua", "import { Msg } from './a'\nfunction Msg:two(): string return 'x' end\n");
+        let text = "import { Msg } from './a'\nlocal m = Msg.new()\nprint(m:two(), m:three())\n";
+        write(&root, "app/c.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["three"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A module table another resource gets through an export keeps what the
     /// module writes on it: a callback given to its function takes types.
     #[test]
