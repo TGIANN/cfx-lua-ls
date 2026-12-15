@@ -802,13 +802,13 @@ fn module_exports(
     text: &str,
     imports: &[(cfx_lua_syntax::TextSize, crate::luacats::DocType)],
     import_classes: &[cfx_lua_syntax::TextSize],
-    classes: Option<(&[crate::api::ClassDef], &crate::types::ClassMethod<'_>, &crate::types::ClassField<'_>)>,
+    workspace: Option<ModuleContext<'_>>,
     aliases: &[(String, crate::luacats::DocType)],
 ) -> (Vec<crate::tlua_modules::ModuleExport>, Vec<(String, crate::luacats::DocType)>) {
     let exports = crate::tlua_modules::exports(parse, names);
     let mut ft = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_imports(imports).with_import_classes(import_classes);
-    if let Some((defs, methods, fields)) = classes {
-        ft = ft.with_classes(defs).with_methods(methods).with_class_fields(fields);
+    if let Some((defs, methods, fields, calls)) = workspace {
+        ft = ft.with_classes(defs).with_methods(methods).with_class_fields(fields).with_calls(calls);
     }
     let types = ft.export_types(&exports);
     let aliases = aliases.iter().map(|(n, t)| (n.clone(), if mentions_typeof(t) { ft.resolve_typeofs(t) } else { t.clone() })).collect();
@@ -823,6 +823,10 @@ fn module_exports(
         .collect();
     (exports, aliases)
 }
+
+/// What the workspace gives a module's typing: the classes it sees, their
+/// methods and fields, other files' function signatures.
+type ModuleContext<'a> = (&'a [crate::api::ClassDef], &'a crate::types::ClassMethod<'a>, &'a crate::types::ClassField<'a>, &'a [(String, Vec<crate::luacats::FunType>)]);
 
 /// A module typed with its imports (`Workspace::typed_module`).
 #[derive(Debug, Default)]
@@ -1144,7 +1148,10 @@ impl Workspace {
         // its own file could lead back here (two files' aliases reading each
         // other), and the result must not depend on which was typed first.
         let classes = self.visible_classes(&entry.path, None, src, &self.visible_aliases_in(&entry.path, false), &[], &named);
-        let (exports, aliases) = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field)), &entry.api.aliases);
+        // Other files' functions it reads (`{ find = Ed.find }`), documented
+        // returns only.
+        let calls = self.ext_calls(&entry.path, None, &entry.api, src, &names, &parse, false);
+        let (exports, aliases) = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field, &calls)), &entry.api.aliases);
         let out = std::sync::Arc::new(TypedModule { exports, aliases });
         self.modules_typed.lock().unwrap().insert(k, out.clone());
         out
@@ -3638,6 +3645,34 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "a: string"), ("assign-type-mismatch", "d: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `typeof api` with `api = { find = Ed.find }` (another file's function)
+    /// read from another resource: the function's signature.
+    #[test]
+    fn typeof_of_another_files_function_crosses_resources() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-ext-fn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_scripts { 'ed.lua', 'a.lua' }\n");
+        write(&root, "lib/ed.tlua", "Ed17 = {}\nfunction Ed17.find(q: string): { id: string }[] return { { id = q } } end\n");
+        write(&root, "lib/a.tlua", "local api = { find = Ed17.find }\ntype Api17 = typeof api\nexports('Get', function(): Api17 return api end)\n");
+        write(&root, "user/fxmanifest.lua", "server_script 'b.lua'\n");
+        let text = "declare export 'lib'.Get(): Api17\nlocal f: Api17[\"find\"] = exports.lib:Get().find\nlocal d: string = f(\"x\")\nprint(d)\n";
+        write(&root, "user/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("user/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "d: string")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
