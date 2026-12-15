@@ -3585,6 +3585,32 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A function another file writes on a global table, read as a value
+    /// (`local f = Ed.find`, `{ find = Ed.find }`): its signature.
+    #[test]
+    fn global_table_function_read_as_a_value() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ext-fn-value-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'ed.lua', 'a.lua' }\n");
+        write(&root, "app/ed.tlua", "Ed15 = {}\nfunction Ed15.find(q: string): { id: string }[] return { { id = q } } end\n");
+        let text = "local f = Ed15.find\nlocal api = { find = Ed15.find }\ntype Api15 = typeof api\nlocal c: Api15 = api\nlocal a: string = f(\"x\")\nlocal d: string = c.find(\"x\")\nprint(a, d)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "a: string"), ("assign-type-mismatch", "d: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// `typeof M` of a module table built in steps (`function M.f()`,
     /// `M.x = v`, `function M:m()`): the fields the file writes on it by name.
     #[test]

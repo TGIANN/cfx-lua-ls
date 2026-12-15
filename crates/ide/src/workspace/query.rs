@@ -2207,12 +2207,19 @@ impl Workspace {
         // Callbacks waited for: the waiting function as documented, with what
         // the callback's handlers return.
         let mut callbacks: Vec<(String, String)> = Vec::new();
-        // `pcall(F, a)` calls `F` too.
+        // `pcall(F, a)` calls `F` too; `F.g` read as a value (`local f =
+        // F.g`, `{ g = F.g }`) is kept for its signature, keyed as the callee
+        // it would be.
         let sites = parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)).flat_map(|c| {
             let inner = crate::types::pcall_target(text, &c).map(|(f, key, shift)| (c.clone(), Some((f, key, shift))));
             std::iter::once((c, None)).chain(inner)
         });
-        for (call, pcalled) in sites {
+        let reads = parse.syntax().descendants().filter(crate::types::is_value_read).filter_map(|e| {
+            let key = crate::types::callee_key(text, names, &e)?;
+            Some((e.clone(), Some((e, key, 0))))
+        });
+        for (call, pcalled) in sites.chain(reads) {
+            let value_read = call.kind() == INDEX_EXPR;
             let key = match &pcalled {
                 Some((_, key, _)) => key.clone(),
                 None => {
@@ -2240,7 +2247,7 @@ impl Workspace {
                 continue;
             }
             // No argument to check: kept for what it returns.
-            let no_args = call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
+            let no_args = !value_read && call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
             let Some((root, mut fields)) = self.callee_chain(&cx, text, names, &callee) else { continue };
             // A local of the same name (the callee is keyed by its text) is not the
             // global; a lone local holding a function is followed (`local send = F`).

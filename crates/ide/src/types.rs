@@ -9241,6 +9241,16 @@ impl<'a> Infer<'a> {
                 {
                     return f.clone();
                 }
+                // A function another file writes on a global table, read as a
+                // value (`local f = Ed.find`): its one signature.
+                if has_unknown(&t)
+                    && !self.ext_calls.is_empty()
+                    && is_value_read(e)
+                    && let Some(key) = callee_key(self.text, self.names, e)
+                    && let Some([f]) = self.ext_funs_at(e, &key, None).as_deref()
+                {
+                    return T::Fun(Box::new(f.clone()));
+                }
                 // A function of a library table read as a value (`math.floor`).
                 if has_unknown(&t)
                     && let Some(path) = global_field_path(self.text, self.names, e)
@@ -12422,16 +12432,26 @@ pub(crate) fn keyed_local(names: &Names, d: usize, key: &str) -> bool {
 /// local set once whose name another local of the file shares; None for
 /// any other callee.
 pub(crate) fn ext_call_key(text: &str, names: &Names, call: &SyntaxNode) -> Option<String> {
-    let callee = call.first_child()?;
+    let method = if call.kind() == METHOD_CALL_EXPR { Some(crate::api::method_name(call)?) } else { None };
+    key_of(text, names, &call.first_child()?, method.as_ref().map(|m| m.text()))
+}
+
+/// A function read as a value (`F.g` of `local f = F.g`) as `ext_calls`
+/// keys a call through it (`ext_call_key`).
+pub(crate) fn callee_key(text: &str, names: &Names, callee: &SyntaxNode) -> Option<String> {
+    key_of(text, names, callee, None)
+}
+
+fn key_of(text: &str, names: &Names, callee: &SyntaxNode, method: Option<&str>) -> Option<String> {
     let mut key: String = text[callee.text_range()].split_whitespace().collect();
     // Names, fields and string keys (`exports['my-res']`), and the running
     // resource's name as an `exports` key (`exports[GetCurrentResourceName()]`).
     if !key.replace("[GetCurrentResourceName()]", "").chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-')) || key.is_empty() {
         return None;
     }
-    if call.kind() == METHOD_CALL_EXPR {
+    if let Some(m) = method {
         key.push(':');
-        key.push_str(crate::api::method_name(call)?.text());
+        key.push_str(m);
     }
     let root = callee.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
     if let Ok(i) = names.refs.binary_search_by_key(&root.text_range().start(), |r| r.range.start())
@@ -12442,6 +12462,17 @@ pub(crate) fn ext_call_key(text: &str, names: &Names, call: &SyntaxNode) -> Opti
         key.push_str(&format!("#{d}"));
     }
     Some(key)
+}
+
+/// `F.g` read as a value: an index no call, index, assignment or `function`
+/// name takes as its callee, object or target.
+pub(crate) fn is_value_read(e: &SyntaxNode) -> bool {
+    e.kind() == INDEX_EXPR
+        && !e.parent().is_some_and(|p| match p.kind() {
+            CALL_EXPR | METHOD_CALL_EXPR | INDEX_EXPR => p.first_child().as_ref() == Some(e),
+            VAR_LIST => true,
+            _ => false,
+        })
 }
 
 /// `pcall(f, ...)` / `xpcall(f, h, ...)` by its text: `f` (a name or a
