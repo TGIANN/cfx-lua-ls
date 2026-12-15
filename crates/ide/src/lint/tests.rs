@@ -3151,3 +3151,28 @@ print(m, p, h, fl, c, s)
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
     assert_eq!(only(&f, "assign-type-mismatch"), ["s"], "{f:?}");
 }
+
+#[test]
+fn loop_over_a_list_or_nil_or_an_empty_table() {
+    // `ipairs(a or {})` with `a: Face[]|nil`: the faces, as with `Face[]?`.
+    let src = "---@class Face
+---@field id integer
+
+---@param a Face[]|nil
+---@param m table<string, Face>|nil
+local function f(a, m)
+    for _, x in ipairs(a or {}) do
+        ---@type string
+        local s = x.id
+        print(s)
+    end
+    for k, v in pairs(m or {}) do print(k, v) end
+end
+f(nil, nil)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["s"], "{f:?}");
+}

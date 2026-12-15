@@ -8053,7 +8053,12 @@ impl<'a> Infer<'a> {
             && r.kind() == TABLE_EXPR
             && r.children().next().is_none()
         {
-            return self.key_value_types(l);
+            // `T[]|nil` too: what `x` is when it is there.
+            match self.expand(&non_nil(self.expr_type(l))) {
+                T::Generic(n, args) if n == "table" && args.len() == 2 => return (args[0].clone(), (args[1].clone(), args[1].clone())),
+                T::Array(inner) => return (name("integer"), ((*inner).clone(), (*inner).clone())),
+                _ => return self.key_value_types(l),
+            }
         }
         let t = self.expr_type(e);
         match self.expand(&t) {
