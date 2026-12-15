@@ -482,9 +482,6 @@ pub struct Workspace {
     /// The exports of modules that import others, typed with those imports
     /// (`Workspace::module_of`), by file key; reset when a file changes.
     modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<TypedModule>>>,
-    /// The modules `typed_module` is typing now: one reached again reads its
-    /// own summary (an alias's `typeof` and an import may lead back).
-    modules_typing: std::sync::Mutex<HashSet<String>>,
     /// The plugins in force (`crate::plugin`).
     plugins: std::sync::Arc<crate::plugin::Plugins>,
 }
@@ -1130,9 +1127,6 @@ impl Workspace {
         if let Some(done) = self.modules_typed.lock().unwrap().get(&k) {
             return done.clone();
         }
-        if !self.modules_typing.lock().unwrap().insert(k.clone()) {
-            return raw();
-        }
         let parse = crate::parse_dialect(src, true);
         let names = crate::names(&parse, src);
         let imports = crate::tlua_modules::imports(&parse, &names);
@@ -1146,10 +1140,12 @@ impl Workspace {
         let fields = std::cell::RefCell::new(HashMap::new());
         let class_field = |c: &str, f: &str| self.class_field_cached(&fields, &entry.path, None, c, f);
         let named: Vec<(String, crate::luacats::DocType)> = typed.types.iter().map(|(_, t)| (String::new(), t.clone())).collect();
-        let classes = self.visible_classes(&entry.path, None, src, &self.visible_aliases(&entry.path), &[], &named);
+        // Other files' aliases as written: one whose `typeof` is resolved in
+        // its own file could lead back here (two files' aliases reading each
+        // other), and the result must not depend on which was typed first.
+        let classes = self.visible_classes(&entry.path, None, src, &self.visible_aliases_in(&entry.path, false), &[], &named);
         let (exports, aliases) = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field)), &entry.api.aliases);
         let out = std::sync::Arc::new(TypedModule { exports, aliases });
-        self.modules_typing.lock().unwrap().remove(&k);
         self.modules_typed.lock().unwrap().insert(k, out.clone());
         out
     }
@@ -1707,12 +1703,19 @@ impl Workspace {
     /// declare, then those of the resources its manifest names; the first of a
     /// name wins.
     pub(crate) fn visible_aliases(&self, path: &Path) -> Vec<(String, crate::luacats::DocType)> {
+        self.visible_aliases_in(path, true)
+    }
+
+    /// `visible_aliases`, with each `typeof` resolved in its own file
+    /// (`aliases_of`) when `resolved`, else as the file wrote it.
+    fn visible_aliases_in(&self, path: &Path, resolved: bool) -> Vec<(String, crate::luacats::DocType)> {
         let k = key(path);
         let Some(r) = self.files.get(&k).and_then(|e| e.resource) else { return Vec::new() };
         let mut out: Vec<(String, crate::luacats::DocType)> = Vec::new();
         for res in std::iter::once(r).chain(self.related(r)) {
             for f in self.resources[res].files.iter().filter(|f| **f != k) {
-                for (n, t) in self.aliases_of(f) {
+                let aliases = if resolved { self.aliases_of(f) } else { self.files.get(f).map(|e| e.api.aliases.clone()).unwrap_or_default() };
+                for (n, t) in aliases {
                     if !out.iter().any(|(o, _)| *o == n) {
                         out.push((n, t));
                     }
@@ -3548,6 +3551,38 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "n: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Two files whose `typeof` aliases name each other's: each is resolved
+    /// in its own file with the other's alias as written, the same whichever
+    /// is typed first, and the walk ends.
+    #[test]
+    fn tlua_typeof_aliases_reading_each_other() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-mutual-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "app/a.tlua", "export local va = { n = 1 }\nlocal wa = { b = 1 as B1 }\ntype A1 = typeof wa\nexports('A', function(): A1 return wa end)\n");
+        write(&root, "app/b.tlua", "export local vb = { s = 'x' }\nlocal wb = { a = 1 as A1 }\ntype B1 = typeof wb\nexports('B', function(): B1 return wb end)\n");
+        let text = "local x: A1 = exports.app:A()\nlocal y: B1 = exports.app:B()\nlocal s: string = x.b\nlocal t: string = y.a\nprint(s, t)\n";
+        write(&root, "app/c.tlua", text);
+        let path = root.join("app/c.tlua");
+        let run = || {
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            let mut config = LintConfig { strict: true, ..LintConfig::default() };
+            config.make_strict(false);
+            let config = config.for_file(&p, text);
+            let mut found: Vec<(&str, String)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, text[l.range].to_string())).collect();
+            found.sort();
+            found
+        };
+        let first = run();
+        for _ in 0..4 {
+            assert_eq!(run(), first);
+        }
+        assert!(first.iter().any(|(c, r)| *c == "assign-type-mismatch" && r == "s: string"), "{first:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
