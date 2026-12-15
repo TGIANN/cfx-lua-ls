@@ -147,7 +147,7 @@ impl Checker {
     /// `readonly-import`, `misplaced-export`, `import-order` and
     /// `too-many-locals`, which no `---@diagnostic` silences here: the
     /// output would not run.
-    fn modules(&self, path: &Path, parse: &cfx_lua_ide::Parse, names: &cfx_lua_ide::Names) -> Result<Edits, Edits> {
+    fn modules(&self, path: &Path, text: &str, parse: &cfx_lua_ide::Parse, names: &cfx_lua_ide::Names) -> Result<Edits, Edits> {
         use cfx_lua_ide::tlua_modules as tm;
         let imports = tm::imports(parse, names);
         let exports = tm::exports(parse, names);
@@ -157,7 +157,7 @@ impl Checker {
         let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let (key, modules) = self.ws.tlua_imports(&abs, &imports);
         let mut errs: Vec<(TextRange, String)> = tm::problems(parse, names, &imports, &modules).into_iter().map(|(r, _, m)| (r, m)).collect();
-        errs.extend(self.ws.tlua_order_problems(&abs, &imports, &modules, names));
+        errs.extend(self.ws.tlua_order_problems(&abs, text, &imports, &modules, names));
         let locals = tm::main_chunk_locals(parse, names);
         if locals > 200 {
             errs.push((TextRange::empty(0.into()), format!("the main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`")));
@@ -266,7 +266,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
         return Outcome::Failed;
     }
     let names = cfx_lua_ide::names(&parse, &text);
-    let edits = match checker.modules(path, &parse, &names) {
+    let edits = match checker.modules(path, &text, &parse, &names) {
         Ok(edits) => edits,
         Err(problems) => {
             for (r, msg) in problems {
@@ -522,7 +522,7 @@ mod tests {
             let path = app.join("client/shop.tlua");
             let parse = cfx_lua_syntax::parse_tlua(shop);
             let names = cfx_lua_ide::names(&parse, shop);
-            checker.modules(&path, &parse, &names).err().unwrap_or_default().into_iter().map(|(_, m)| m).collect()
+            checker.modules(&path, shop, &parse, &names).err().unwrap_or_default().into_iter().map(|(_, m)| m).collect()
         };
         // An unknown name and a write to an import.
         let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice, nope } from '../shared/utils'\ngetPrice = nil\n");
@@ -556,7 +556,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let parse = cfx_lua_syntax::parse_tlua(&text);
         let names = cfx_lua_ide::names(&parse, &text);
-        let msgs: Vec<String> = checker.modules(&path, &parse, &names).unwrap_err().into_iter().map(|(_, m)| m).collect();
+        let msgs: Vec<String> = checker.modules(&path, &text, &parse, &names).unwrap_err().into_iter().map(|(_, m)| m).collect();
         assert!(msgs.iter().any(|m| m.contains("loads after this file on the client side")), "{msgs:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }

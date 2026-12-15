@@ -88,48 +88,7 @@ impl Facts {
     }
 
     pub(crate) fn read(root: &SyntaxNode, text: &str, names: &Names) -> Facts {
-        let mut r = Reader { text, names, refs: HashMap::new(), aliases: HashMap::new(), local_fns: HashMap::new() };
-        for (i, nr) in names.refs.iter().enumerate() {
-            r.refs.entry(nr.range).or_insert(i);
-        }
-        let decl_at = |range: TextRange| names.decls.iter().position(|d| d.range == range);
-        for node in root.descendants() {
-            match node.kind() {
-                LOCAL_STAT => {
-                    // `local A = G`: one name, one global value.
-                    let locals: Vec<_> = node.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-                    let values: Vec<_> = node.children().filter(|c| c.kind() == EXPR_LIST).flat_map(|l| l.children().collect::<Vec<_>>()).collect();
-                    if locals.len() == 1
-                        && values.len() == 1
-                        && values[0].kind() == NAME_EXPR
-                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
-                        && let Some(d) = decl_at(name.text_range())
-                        && r.global_at(values[0].text_range())
-                    {
-                        r.aliases.insert(d, text[values[0].text_range()].to_string());
-                    }
-                    // `local f = function () end`
-                    if locals.len() == 1
-                        && values.len() == 1
-                        && values[0].kind() == FUNCTION_EXPR
-                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
-                        && let Some(d) = decl_at(name.text_range())
-                        && let Some(body) = values[0].children().find(|c| c.kind() == FUNC_BODY)
-                    {
-                        r.local_fns.insert(d, body);
-                    }
-                }
-                LOCAL_FUNCTION_STAT => {
-                    if let Some(name) = node.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
-                        && let Some(d) = names.decls.iter().position(|d| d.range == name.text_range() && d.kind == DeclKind::LocalFunction)
-                        && let Some(body) = node.children().find(|c| c.kind() == FUNC_BODY)
-                    {
-                        r.local_fns.insert(d, body);
-                    }
-                }
-                _ => {}
-            }
-        }
+        let r = Reader::new(root, text, names);
         let mut facts = Facts::default();
         // Top-level writes.
         let mut seen = HashSet::new();
@@ -185,6 +144,94 @@ impl Facts {
         }
         facts
     }
+}
+
+impl<'a> Reader<'a> {
+    fn new(root: &SyntaxNode, text: &'a str, names: &'a Names) -> Reader<'a> {
+        let mut r = Reader { text, names, refs: HashMap::new(), aliases: HashMap::new(), local_fns: HashMap::new() };
+        for (i, nr) in names.refs.iter().enumerate() {
+            r.refs.entry(nr.range).or_insert(i);
+        }
+        let decl_at = |range: TextRange| names.decls.iter().position(|d| d.range == range);
+        for node in root.descendants() {
+            match node.kind() {
+                LOCAL_STAT => {
+                    // `local A = G`: one name, one global value.
+                    let locals: Vec<_> = node.children().filter(|c| c.kind() == LOCAL_NAME).collect();
+                    let values: Vec<_> = node.children().filter(|c| c.kind() == EXPR_LIST).flat_map(|l| l.children().collect::<Vec<_>>()).collect();
+                    if locals.len() == 1
+                        && values.len() == 1
+                        && values[0].kind() == NAME_EXPR
+                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(d) = decl_at(name.text_range())
+                        && r.global_at(values[0].text_range())
+                    {
+                        r.aliases.insert(d, text[values[0].text_range()].to_string());
+                    }
+                    // `local f = function () end`
+                    if locals.len() == 1
+                        && values.len() == 1
+                        && values[0].kind() == FUNCTION_EXPR
+                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(d) = decl_at(name.text_range())
+                        && let Some(body) = values[0].children().find(|c| c.kind() == FUNC_BODY)
+                    {
+                        r.local_fns.insert(d, body);
+                    }
+                }
+                LOCAL_FUNCTION_STAT => {
+                    if let Some(name) = node.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(d) = names.decls.iter().position(|d| d.range == name.text_range() && d.kind == DeclKind::LocalFunction)
+                        && let Some(body) = node.children().find(|c| c.kind() == FUNC_BODY)
+                    {
+                        r.local_fns.insert(d, body);
+                    }
+                }
+                _ => {}
+            }
+        }
+        r
+    }
+
+    /// The name references the code that runs while the file loads reads:
+    /// its top-level statements outside function bodies, and the bodies of
+    /// the local functions that code calls, followed through their own
+    /// local calls.
+    fn load_time_reads(&self, scope: &SyntaxNode, out: &mut HashSet<TextRange>, visited: &mut HashSet<TextRange>) {
+        if !visited.insert(scope.text_range()) {
+            return;
+        }
+        let mut walk = scope.preorder();
+        while let Some(event) = walk.next() {
+            let rowan::WalkEvent::Enter(n) = event else { continue };
+            match n.kind() {
+                FUNC_BODY if n != *scope => walk.skip_subtree(),
+                NAME_EXPR => {
+                    let Some(&i) = self.refs.get(&n.text_range()) else { continue };
+                    let nr = &self.names.refs[i];
+                    if nr.access != Access::Write {
+                        out.insert(nr.range);
+                    }
+                    if let Target::Decl(d) = nr.target
+                        && n.parent().is_some_and(|p| p.kind() == CALL_EXPR && p.first_child().as_ref() == Some(&n))
+                        && let Some(fb) = self.local_fns.get(&d)
+                    {
+                        self.load_time_reads(fb, out, visited);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The name references a file reads while it loads (`Reader::load_time_reads`).
+pub(crate) fn load_time_reads(root: &SyntaxNode, text: &str, names: &Names) -> HashSet<TextRange> {
+    let r = Reader::new(root, text, names);
+    let block = root.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| root.clone());
+    let mut out = HashSet::new();
+    r.load_time_reads(&block, &mut out, &mut HashSet::new());
+    out
 }
 
 impl Reader<'_> {
