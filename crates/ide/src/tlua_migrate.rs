@@ -68,6 +68,19 @@ fn function_of(stat: &SyntaxNode) -> Option<(SyntaxNode, TextSize)> {
     }
 }
 
+/// The `k = v` field of a table constructor that starts right after a doc
+/// group ending at `end`.
+fn field_after(root: &SyntaxNode, end: TextSize) -> Option<SyntaxNode> {
+    let mut tok = root.token_at_offset(end).right_biased()?;
+    while tok.kind().is_trivia() {
+        tok = tok.next_token()?;
+    }
+    // Its first token (leading comments may sit inside the field's node).
+    let field = tok.parent_ancestors().find(|a| a.kind() == FIELD_NAMED)?;
+    let first = field.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia())?;
+    (first == tok).then_some(field)
+}
+
 /// The type text to write for `ty`: the comment's own text when the inline
 /// grammar reads it back as the same type (more words after it are a
 /// description: `None`); with no text, the type as shown, if it reads back.
@@ -488,6 +501,31 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
             kept += g.tags.iter().filter(|t| matches!(t.tag, Tag::Type { .. })).count();
             continue;
         }
+        // `.tlua`: `---@type T` above a table constructor's `k = v`: `k = v as T`
+        // (the field typed alone, as the tag types it).
+        if tlua
+            && let [tag] = g.tags.as_slice()
+            && let Tag::Type { tys } = &tag.tag
+            && let [ty] = tys.as_slice()
+            && !text[tag.range].contains('\n')
+            && let Some(field) = field_after(&root, g.end)
+            && let Some(value) = field.children().last().filter(|v| v.kind() != CAST_EXPR)
+        {
+            let split = split_type(after_word(text, tag, "@type").unwrap_or(""), ty);
+            match split.and_then(|(t, d)| Some((type_text(t, ty)?, desc_text(d).to_string()))) {
+                Some((t, d)) => {
+                    inserts.push((value.text_range().end(), format!(" as {t}")));
+                    if d.is_empty() {
+                        drop.push(line_of(text, tag.range));
+                    } else {
+                        replace.push((line_of(text, tag.range), text_line(text, tag.range, &d)));
+                    }
+                    converted += 1;
+                }
+                None => kept += 1,
+            }
+            continue;
+        }
         // `---@type T` above `local x = ...`: `local x: T = ...`.
         let names: Vec<SyntaxNode> = if stat.kind() == LOCAL_STAT { stat.children().filter(|c| c.kind() == LOCAL_NAME).collect() } else { Vec::new() };
         for tag in &g.tags {
@@ -680,6 +718,17 @@ mod tests {
         // Written in parentheses already: the text as written.
         assert_eq!(t("---@type (fun(): integer, string)|false\nlocal f = false\n"), "local f: (fun(): integer, string)|false = false\n");
         assert_eq!(t("---@type { a: fun(): integer, string }[]\nlocal l = {}\n"), "---@type { a: fun(): integer, string }[]\nlocal l = {}\n");
+    }
+
+    #[test]
+    fn tlua_typed_constructor_field_takes_a_cast() {
+        assert_eq!(
+            t("local s = {\n    ---@type string? last clip\n    clip = nil,\n    ---@type number[]\n    parts = {},\n    n = 0,\n}\n"),
+            "local s = {\n    ---last clip.\n    clip = nil as string?,\n    parts = {} as number[],\n    n = 0,\n}\n"
+        );
+        // Cast already: the tag stays.
+        let cast = "local s = {\n    ---@type string?\n    clip = nil as string?,\n}\n";
+        assert_eq!(t(cast), cast);
     }
 
     #[test]
