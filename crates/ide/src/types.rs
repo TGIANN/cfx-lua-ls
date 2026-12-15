@@ -8005,6 +8005,8 @@ impl<'a> Infer<'a> {
         let h = body.parent()?;
         match h.kind() {
             FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h),
+            // `{ f = function() end }` with the doc above the field.
+            FUNCTION_EXPR if h.parent().is_some_and(|f| f.kind() == FIELD_NAMED) => h.parent(),
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)).filter(|s| {
                 s.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).is_some_and(|f| f == h)
             }),
@@ -11568,6 +11570,8 @@ impl<'a> Infer<'a> {
         let holder = body.parent();
         let stat = holder.as_ref().and_then(|h| match h.kind() {
             FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h.clone()),
+            // `{ f = function() end }` with the doc above the field.
+            FUNCTION_EXPR if h.parent().is_some_and(|f| f.kind() == FIELD_NAMED) => h.parent(),
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });
@@ -11783,8 +11787,40 @@ impl<'a> Infer<'a> {
             // `C.f(...)` on `function C.f()` / `function C:f()` of this file.
             INDEX_EXPR => {
                 let key: String = self.text[e.text_range()].split_whitespace().collect();
-                self.file_functions().get(&key).cloned().or_else(|| self.member_body(e))
+                self.file_functions().get(&key).cloned().or_else(|| self.member_body(e)).or_else(|| self.local_member_body(e))
             }
+            _ => None,
+        }
+    }
+
+    /// `t.f` on a local table never assigned again, whose only write of `f`
+    /// is a function: in its constructor (`local t = { f = function() end }`)
+    /// or `t.f = function() end`.
+    fn local_member_body(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
+        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let field = crate::lint::field_name(e)?;
+        let Target::Decl(d) = self.ref_at(object.first_token()?.text_range())?.target else { return None };
+        if self.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
+            return None;
+        }
+        let mut values: Vec<Option<SyntaxNode>> = Vec::new();
+        if let Some(table) = self.local_value(&object).filter(|t| t.kind() == TABLE_EXPR) {
+            for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
+                if f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|n| n.text() == field.text()) {
+                    values.push(f.children().last());
+                }
+            }
+        }
+        for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            let Some(var) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
+            if var.kind() != INDEX_EXPR || var.parent().is_none_or(|l| l.kind() != VAR_LIST) || crate::lint::field_name(&var).is_none_or(|f| f.text() != field.text()) {
+                continue;
+            }
+            let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
+            values.push(var.parent().and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i)));
+        }
+        match values.as_slice() {
+            [Some(f)] if f.kind() == FUNCTION_EXPR => f.children().find(|c| c.kind() == FUNC_BODY),
             _ => None,
         }
     }
@@ -11818,6 +11854,8 @@ impl<'a> Infer<'a> {
         let holder = body.parent();
         let stat = holder.as_ref().and_then(|h| match h.kind() {
             FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h.clone()),
+            // `{ f = function() end }` with the doc above the field.
+            FUNCTION_EXPR if h.parent().is_some_and(|f| f.kind() == FIELD_NAMED) => h.parent(),
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });

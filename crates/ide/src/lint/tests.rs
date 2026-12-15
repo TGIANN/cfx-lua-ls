@@ -191,6 +191,15 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// A documented function written as a field of a local table, in its
+/// constructor or by `t.f = function`, checks its arguments as `function t.f`
+/// does (LuaLS).
+#[test]
+fn table_field_functions_check_their_arguments() {
+    let src = "local t = {\n    ---@param p number\n    fn = function(p) return p end,\n}\nt.fn('s')\nlocal u = {}\n---@param p number\nfunction u.fn(p) return p end\nu.fn('s')\nlocal v = {}\n---@param p number\nv.fn = function(p) return p end\nv.fn('s')\nlocal w = { fn = function(p) return p end }\nw.fn = 1\nreturn t, u, v, w\n";
+    assert_eq!(only(&codes(src), "param-type-mismatch"), ["'s'", "'s'", "'s'"]);
+}
+
 /// `type(x) == 'string' and f(x) or x` with `f(x)` never falsy: the `or` side
 /// runs only when the test was false, so `x` is not a string there.
 #[test]

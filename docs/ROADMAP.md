@@ -1075,9 +1075,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- A call of a documented function field of a table constructor
-  (`t = { ---@param p number` / `fn = function(p) end }`, then `t.fn("s")`)
-  gets no `param-type-mismatch`; LuaLS reports it (2026-12-14).
 - A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
   `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
   reports it. Only a plain name's writes are (2026-12-14).
@@ -1490,6 +1487,11 @@ These describe finished checks and what they leave out on purpose.
   own summaries, so the result does not depend on where the walk starts
   and every module is typed once per change. Whole server: no line
   changes, about 1 s more (21.6 s to 22.6 s).
+- A documented function field of a local table (2026-12-15): `t.f(...)` on a
+  local never assigned again whose only write of `f` is a function, in the
+  constructor (doc above the field) or by `t.f = function`, is that
+  function (`local_member_body`): its parameters are checked, its returns
+  typed, as for `function t.f` (LuaLS).
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed
