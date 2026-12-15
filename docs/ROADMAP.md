@@ -1090,10 +1090,15 @@ Everything left, in order; each line is done only with the check it names.
   so a hand-written interface of a table of functions can drift from them;
   `---@class Api` on the table itself gives each member the function's own
   type (2026-12-15).
-- A field of a `---@class` table constructor that holds another table
-  (`---@class A2` / `local b = { app = a }` with `a` a `---@class` table, or
-  `app = { now = f }`) gives no type to `b.app` and `b.app.now()`; LuaLS 3.19.2
-  types both (`A2`, `number`) (2026-12-15, one-file case).
+- A table constructor's field read gives no `assign-type-mismatch` where
+  LuaLS 3.19.2 gives one, with or without `---@class` on the table: one `.lua`
+  file with `---@return number` `local function now()`, `---@class A2`
+  `local a = { now = now, n = 1 }`, `local plain = { now = now }` and
+  `---@class B2` `local b = { app = a }`; `---@type string` on `a.now()`,
+  `a.n`, `a.now`, `plain.now()`, `b.app.now()` and `b.app`: LuaLS reports
+  each, cfx-lua-ls none (a direct `now()` is reported by both). Which part
+  is the documented rule (the value must be a literal, call or doc-typed
+  name) and which a gap is not split yet (2026-12-15).
 - An imported `---@class` module table's string field written in its own
   file (`M.SELECT = LONG_STRING` after `export local M = {}`) is unknown in
   one importer of a 30-file resource (`M.SELECT .. 'x'`), known when the
