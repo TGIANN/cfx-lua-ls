@@ -68,6 +68,26 @@ fn function_of(stat: &SyntaxNode) -> Option<(SyntaxNode, TextSize)> {
     }
 }
 
+/// The value of `a.b = v` / `G = v`, one target and one value.
+fn assigned_value(stat: &SyntaxNode) -> Option<SyntaxNode> {
+    if stat.kind() != ASSIGN_STAT {
+        return None;
+    }
+    let targets = stat.children().find(|c| c.kind() == VAR_LIST)?.children().count();
+    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
+    match values.as_slice() {
+        [v] if targets == 1 => Some(v.clone()),
+        _ => None,
+    }
+}
+
+/// A cast checks what the tag does: the tag also asks a table constructor
+/// for every required field of its type, so one keeps the tag unless the
+/// type is a map or a list (which has none).
+fn cast_keeps_checks(value: &SyntaxNode, ty: &DocType) -> bool {
+    value.kind() != TABLE_EXPR || matches!(ty, DocType::Array(_)) || matches!(ty, DocType::Generic(n, _) if n == "table")
+}
+
 /// The `k = v` field of a table constructor that starts right after a doc
 /// group ending at `end`.
 fn field_after(root: &SyntaxNode, end: TextSize) -> Option<SyntaxNode> {
@@ -501,15 +521,17 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
             kept += g.tags.iter().filter(|t| matches!(t.tag, Tag::Type { .. })).count();
             continue;
         }
-        // `.tlua`: `---@type T` above a table constructor's `k = v`: `k = v as T`
-        // (the field typed alone, as the tag types it).
+        // `.tlua`: `---@type T` above a table constructor's `k = v` or an
+        // assignment `a.b = v` / `G = v`: `v as T` (typed alone, as the tag
+        // types it).
         if tlua
             && let [tag] = g.tags.as_slice()
             && let Tag::Type { tys } = &tag.tag
             && let [ty] = tys.as_slice()
             && !text[tag.range].contains('\n')
-            && let Some(field) = field_after(&root, g.end)
-            && let Some(value) = field.children().last().filter(|v| v.kind() != CAST_EXPR)
+            && let Some(value) = field_after(&root, g.end).and_then(|f| f.children().last()).or_else(|| assigned_value(&stat))
+            && value.kind() != CAST_EXPR
+            && cast_keeps_checks(&value, ty)
         {
             let split = split_type(after_word(text, tag, "@type").unwrap_or(""), ty);
             match split.and_then(|(t, d)| Some((type_text(t, ty)?, desc_text(d).to_string()))) {
@@ -729,6 +751,17 @@ mod tests {
         // Cast already: the tag stays.
         let cast = "local s = {\n    ---@type string?\n    clip = nil as string?,\n}\n";
         assert_eq!(t(cast), cast);
+    }
+
+    #[test]
+    fn tlua_typed_assignment_takes_a_cast() {
+        assert_eq!(
+            t("---@type table<number, true> seen ids\nM.seen = {}\n---@type boolean\nReady = false\n"),
+            "---seen ids.\nM.seen = {} as table<number, true>\nReady = false as boolean\n"
+        );
+        // A constructor with fields keeps the tag: it asks for every field, a cast does not.
+        let full = "---@type Config\nConfig = { a = 1 }\nlocal s = {\n    ---@type Item\n    item = { name = 'x' },\n}\n";
+        assert_eq!(t(full), full);
     }
 
     #[test]
