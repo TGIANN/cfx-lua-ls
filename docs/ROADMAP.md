@@ -1081,10 +1081,6 @@ Everything left, in order; each line is done only with the check it names.
   `---@class` line is removed; a three-file case with an import cycle, the
   read inside `..` and built `.lua` siblings did not reproduce it
   (2026-12-15).
-- A value given where an interface is expected is checked only when it is
-  a constructor or a doc-typed name: `local c: Api = Mod` with `Mod` a module
-  table whose `function Mod.f(x: string)` does not fit `Api.f` (or lacks a
-  member) is silent, where TypeScript checks the value's shape (2026-12-15).
 - `type X = typeof v` declared in one resource (`v` a local table built from
   imported module tables) is unknown where another resource names `X`
   (`declare export 'res'.F(): X`); whether the alias does not cross
@@ -1493,6 +1489,13 @@ These describe finished checks and what they leave out on purpose.
   (`settled_field`); `plain.now()` with `{ now = now }` is `now`'s call.
   The seven LuaLS reports of the probe now match (`a.n` shows `integer`
   where LuaLS says `number`).
+- A module table given for an interface (2026-12-15, `.tlua` and
+  `cfx.strict`): `local c: Api = Mod` with `Mod` a local never assigned
+  again whose keys the file writes by name only (constructor, `Mod.f = v`,
+  `function Mod.f()` / `Mod:f()`) is checked by its fields
+  (`module_shape_mismatches`): a missing member is `missing-fields`, a
+  member of another type `assign-type-mismatch`; a computed key leaves it
+  alone.
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed

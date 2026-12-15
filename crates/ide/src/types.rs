@@ -4908,6 +4908,105 @@ impl<'a> FileTypes<'a> {
             .then(|| (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
     }
 
+    /// `local c: Api = Mod` (`.tlua`, `cfx.strict`): `Mod` a local table no
+    /// code assigns again, whose fields the file writes by name only (its
+    /// constructor, `Mod.f = v`, `function Mod.f()`), given where an
+    /// `interface` (or `(exact)` class) is expected: its fields against the
+    /// type's, as TypeScript checks a value's shape. (The value's range, the
+    /// code, the message.)
+    pub(crate) fn module_shape_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, &'static str, String)> {
+        let inf = &self.inf;
+        let mut out = Vec::new();
+        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() {
+            return out;
+        }
+        let values = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().filter(|v| v.kind() == NAME_EXPR).collect::<Vec<_>>()).unwrap_or_default();
+        for value in values {
+            let Some(T::Name(class)) = inf.expected_type(&value).map(non_nil) else { continue };
+            if !inf.declared_class(&class).is_some_and(|d| d.exact) {
+                continue;
+            }
+            let Some(fields) = self.module_fields(&value) else { continue };
+            let given: Vec<String> = fields.iter().map(|(n, _)| n.clone()).collect();
+            if let Some(missing) = self.class_missing(&class, &given).filter(|m| !m.is_empty()) {
+                let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+                out.push((value.text_range(), "missing-fields", format!("Missing required fields in type `{class}`: {list}")));
+            }
+            let own = &inf.text[value.text_range()];
+            for (field, node) in &fields {
+                let Some(member) = inf.member_of_type(&name(&class), &Key::Name(field.clone())).map(non_nil) else { continue };
+                let body = match node.kind() {
+                    FUNC_BODY => Some(node.clone()),
+                    FUNCTION_EXPR | NAME_EXPR => inf.function_body(node),
+                    _ => None,
+                };
+                let found = match (body, one_fun(member.clone())) {
+                    (Some(body), Some(want)) => {
+                        let Some(mut got) = self.documented_signature(&body) else { continue };
+                        let mut want = *want;
+                        let is_self = |f: &FunType| f.params.first().is_some_and(|p| p.name == "self");
+                        // `function Mod:f()` takes the object first: a member
+                        // without `self` is another shape.
+                        let colon = body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|n| n.children_with_tokens().any(|e| e.kind() == COLON));
+                        if colon {
+                            if !is_self(&want) {
+                                continue;
+                            }
+                            want.params.remove(0);
+                        } else if is_self(&want) && is_self(&got) {
+                            want.params.remove(0);
+                            got.params.remove(0);
+                        }
+                        self.fun_mismatch(&want, &got).then(|| (crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
+                    }
+                    (None, _) if node.kind() != FUNC_BODY => {
+                        let got = inf.expr_type(node);
+                        (!has_unknown(&got) && !mentions_any(&got) && inf.can_cast(&got, &member) == Some(false)).then(|| (crate::luacats::view(&got), crate::luacats::view(&member)))
+                    }
+                    _ => None,
+                };
+                if let Some((got, want)) = found {
+                    out.push((value.text_range(), "assign-type-mismatch", format!("Cannot assign `{own}` to `{class}`: its `{field}` is `{got}`, not `{want}`.")));
+                }
+            }
+        }
+        out
+    }
+
+    /// The fields a local table no code assigns again gets, each with its value
+    /// (a `function M.f()`'s body): its constructor's named fields, `M.f = v`
+    /// and `function M.f()`. None when another key or a computed one is written.
+    fn module_fields(&self, value: &SyntaxNode) -> Option<Vec<(String, SyntaxNode)>> {
+        let inf = &self.inf;
+        let Target::Decl(d) = inf.ref_at(value.first_token()?.text_range())?.target else { return None };
+        if inf.names.decls[d].kind != DeclKind::Local || inf.written_decls().contains(&d) {
+            return None;
+        }
+        let table = inf.local_value(value).filter(|t| t.kind() == TABLE_EXPR)?;
+        let mut out: Vec<(String, SyntaxNode)> = Vec::new();
+        for f in table.children() {
+            if f.kind() != FIELD_NAMED {
+                return None;
+            }
+            let n = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?;
+            out.push((n.text().to_string(), f.children().last()?));
+        }
+        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            let n = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent())?;
+            if n.kind() == FUNC_NAME {
+                let field = n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1)?;
+                out.push((field.text().to_string(), n.parent()?.children().find(|c| c.kind() == FUNC_BODY)?));
+                continue;
+            }
+            let Some(var) = n.parent().filter(|i| i.kind() == INDEX_EXPR && i.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
+            let field = crate::lint::field_name(&var)?;
+            let i = var.parent()?.children().position(|c| c == var)?;
+            let v = var.parent()?.parent()?.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
+            out.push((field.text().to_string(), v));
+        }
+        Some(out)
+    }
+
     /// `{ clip = Clip }` where the constructor's type asks for one `fun(...)`
     /// there: the function `Clip` names against it, as a function written in
     /// its place is (`signature_mismatch`).

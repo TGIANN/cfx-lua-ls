@@ -120,6 +120,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             for (range, got, want) in l.types().local_mismatches(n) {
                 l.push("assign-type-mismatch", range, format!("Cannot assign `{got}` to `{want}`."));
             }
+            for (range, code, msg) in l.types().module_shape_mismatches(n) {
+                l.push(code, range, msg);
+            }
         }
         SATISFIES_EXPR => {
             if let Some((got, want)) = l.types().satisfies_mismatch(n) {

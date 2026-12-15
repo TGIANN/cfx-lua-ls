@@ -3445,6 +3445,32 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A local module table given where an `interface` is expected is
+    /// checked by its fields (constructor, `M.f = v`, `function M:f()`), as
+    /// TypeScript checks a value's shape; a computed key leaves it alone.
+    #[test]
+    fn tlua_module_table_given_for_an_interface() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-module-shape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "interface Api11 {\n    h: (fun(self: Api11, x: integer): integer),\n    k: integer,\n    v: string,\n}\nlocal Mod = { k = 1 }\nfunction Mod:h(x: integer): integer\n    return x + self.k\nend\nMod.v = \"s\"\nlocal c: Api11 = Mod\nlocal Bad = { k = \"x\", v = \"s\", h = function(self: Api11, x: integer): integer return x end }\nlocal d: Api11 = Bad\nlocal Other = {}\nlocal key = \"k\"\nOther[key] = 1\nlocal e: Api11 = Other\nlocal Short = {}\nfunction Short.h(self: Api11, x: integer): integer return x end\nlocal f: Api11 = Short\nprint(c, d, e, f)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "missing-fields"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "Bad"), ("missing-fields", "Short")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value typed `I["f"]` is called as the `fun` the member is.
     #[test]
     fn tlua_indexed_type_value_is_callable() {
