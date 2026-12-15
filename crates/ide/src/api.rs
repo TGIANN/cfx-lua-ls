@@ -1121,7 +1121,10 @@ impl Builder<'_> {
                 if parts.len() > MAX_DEPTH {
                     return;
                 }
-                let Some(owner) = self.owner_of(first) else { return };
+                // A `.tlua` `export function f` declares the local `f`.
+                let Some(owner) = self.owner_of(first).or_else(|| self.decls.get(&first.text_range().start()).map(|&d| Owner::Local(d))) else {
+                    return;
+                };
                 let f = self.func(&body, method, last.text_range().start());
                 let tags = self.stat_tags(n);
                 self.func_tags(f, &tags);
@@ -2033,11 +2036,16 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         .find(|c| c.kind() == BLOCK)
         .into_iter()
         .flat_map(|b| b.children())
-        .filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT))
+        .filter(|s| {
+            matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT)
+                || s.kind() == FUNCTION_STAT && s.children_with_tokens().any(|e| e.kind() == EXPORT_KW)
+        })
         .flat_map(|s| {
-            // `local a, b` names, or the name of `local function f`.
+            // `local a, b` names, the name of `local function f` or of a
+            // `.tlua` `export function f`.
             let names: Vec<SyntaxToken> = match s.kind() {
                 LOCAL_STAT => s.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).collect(),
+                FUNCTION_STAT => s.children().find(|c| c.kind() == FUNC_NAME).and_then(|n| n.first_token()).into_iter().collect(),
                 _ => s.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).take(1).collect(),
             };
             names.into_iter().filter_map(|t| decls.get(&t.text_range().start()).copied()).collect::<Vec<_>>()

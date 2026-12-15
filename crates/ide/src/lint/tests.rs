@@ -2822,6 +2822,18 @@ fn exported_locals_are_used() {
 }
 
 #[test]
+fn exported_function_returns_in_its_own_module() {
+    // `export function f(): T` called in its own module returns `T`, as a
+    // `local function` does.
+    let src = "export function get(name: string): integer return #name end\nlocal function use()\n    local n: string = get('x')\n    return n\nend\nuse()\n";
+    let mut config = LintConfig { strict: true, ..LintConfig::default() };
+    config.make_strict(false);
+    let f = checked_as("a.tlua", src, &config, FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["n: string"], "{f:?}");
+    assert!(codes_of(&f, "no-unknown").is_empty(), "{f:?}");
+}
+
+#[test]
 fn tlua_local_lists() {
     let src = "local a: string, b, c: number = 'x', 1, 2\nlocal f: fun(): string, Item = print, 1\nlocal g: (fun(): string, number) = print\nlocal h: fun(): string, count = print, 1\nlocal i: string, j: number = 'x', 1\nprint(a, b, c, f, Item, g, h, count, i, j)\n";
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);

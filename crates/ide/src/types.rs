@@ -11478,7 +11478,12 @@ impl<'a> Infer<'a> {
                         let decl = &self.names.decls[d];
                         let dt = crate::util::token_at(&self.root, decl.range.start())?;
                         match decl.kind {
-                            DeclKind::LocalFunction => dt.parent()?.children().find(|c| c.kind() == FUNC_BODY),
+                            // `local function f` or a `.tlua` `export function f`.
+                            DeclKind::LocalFunction => dt
+                                .parent_ancestors()
+                                .find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT))?
+                                .children()
+                                .find(|c| c.kind() == FUNC_BODY),
                             DeclKind::Local => {
                                 let f = decl.function?;
                                 let fe = self.root.covering_element(f);

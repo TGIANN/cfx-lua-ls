@@ -203,7 +203,7 @@ fn exported_locals(l: &Linter) -> Vec<(SyntaxNode, String)> {
             let decl = &n.decls[d];
             let Some(tok) = l.root.token_at_offset(decl.range.start()).right_biased() else { continue };
             let holder = match decl.kind {
-                DeclKind::LocalFunction => tok.parent_ancestors().find(|a| a.kind() == LOCAL_FUNCTION_STAT),
+                DeclKind::LocalFunction => tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT)),
                 DeclKind::Local => decl.function.and_then(|f| l.root.covering_element(f).ancestors().find(|a| a.kind() == FUNCTION_EXPR)),
                 _ => None,
             };

@@ -3326,7 +3326,7 @@ impl Workspace {
                 .syntax()
                 .token_at_offset(decl.range.start())
                 .right_biased()
-                .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | LOCAL_STAT)));
+                .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT | LOCAL_STAT)));
             return stat.is_some_and(|s| api::leading_doc(text, s.text_range()).lines().any(|l| l.trim() == "@nodiscard"));
         }
         if call.kind() == CALL_EXPR
@@ -7106,6 +7106,24 @@ f(1)
             .collect();
         // `@lib/l.lua` in the manifest makes `Lib.one` part of the resource.
         assert_eq!(got, [("missing-parameter", "both(1)"), ("redundant-parameter", "3"), ("redundant-parameter", "2")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn exported_function_arity_in_its_own_module() {
+        // A `.tlua` `export function f` is counted where its module calls it.
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-arity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_script 'a.lua'\n");
+        let text = "export function one(a: integer) return a end\nprint(one(1, 2), one())\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.tlua");
+        let p = crate::parse_dialect(text, true);
+        let n = crate::names(&p, text);
+        let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
+        let got: Vec<(&str, &str)> = lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
+        assert_eq!(got, [("redundant-parameter", "2"), ("missing-parameter", "one()")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
