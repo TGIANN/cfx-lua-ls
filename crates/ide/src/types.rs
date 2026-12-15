@@ -1171,7 +1171,8 @@ impl<'a> FileTypes<'a> {
         if let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
             for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
                 let Some(n) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
-                let Some(ty) = field_doc_type(inf.text, &f) else { continue };
+                let cast = f.children().last().filter(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()).map(|v| inf.expr_type(&v)).filter(|t| !has_unknown(t));
+                let Some(ty) = field_doc_type(inf.text, &f).or(cast) else { continue };
                 match fields.iter_mut().find(|x| matches!(&x.key, Key::Name(k) if k == n.text())) {
                     Some(field) => field.ty = ty,
                     None => fields.push(crate::luacats::TableField { key: Key::Name(n.text().to_string()), ty, optional: false }),

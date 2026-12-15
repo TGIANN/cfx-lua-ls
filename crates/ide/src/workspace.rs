@@ -3622,6 +3622,32 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A module table's constructor field typed by a cast (`by = {} as T`)
+    /// is `T` in an importer, as a `---@type` above it is.
+    #[test]
+    fn cast_constructor_field_of_a_module_in_an_importer() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-cast-field-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'm.lua', 'b.lua' }\n");
+        write(&root, "app/m.tlua", "export local S18 = {\n    by = {} as table<number, string>,\n}\n");
+        let text = "import { S18 } from './m'\nlocal y: number = S18.by[1]\nprint(y)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "y: number")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A function another file writes on a global table, read as a value
     /// (`local f = Ed.find`, `{ find = Ed.find }`): its signature.
     #[test]
