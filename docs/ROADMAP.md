@@ -1084,6 +1084,22 @@ Everything left, in order; each line is done only with the check it names.
   unknown too, with ox_lib loaded; a same-file `---@class` with its own
   `new` carries). A class or function of the module's own file carries. Fix: resolve the module's imports when its
   summary is read (workspace, cycle guard) (2026-12-15).
+- A function given by name to a `fun`-typed member (`interface Api { clip:
+  (fun(t: string): string) }`, `local api: Api = { clip = Clip }`) is not
+  checked against it (only a `function` written in place is, `cfx.strict`),
+  so a hand-written interface of a table of functions can drift from them;
+  `---@class Api` on the table itself gives each member the function's own
+  type (2026-12-15).
+- A field of a `---@class` table constructor that holds another table
+  (`---@class A2` / `local b = { app = a }` with `a` a `---@class` table, or
+  `app = { now = f }`) gives no type to `b.app` and `b.app.now()`; LuaLS 3.19.2
+  types both (`A2`, `number`) (2026-12-15, one-file case).
+- An imported `---@class` module table's string field written in its own
+  file (`M.SELECT = LONG_STRING` after `export local M = {}`) is unknown in
+  one importer of a 30-file resource (`M.SELECT .. 'x'`), known when the
+  `---@class` line is removed; a three-file case with an import cycle, the
+  read inside `..` and built `.lua` siblings did not reproduce it
+  (2026-12-15).
 - An imported value of a class whose `---@field dead boolean` is set to
   `false` in the constructor is reported as `true` in an
   `assign-type-mismatch` message (`Cannot assign \`true\` to \`string\``);
