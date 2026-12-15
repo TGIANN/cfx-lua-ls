@@ -1689,8 +1689,16 @@ impl Workspace {
             // fields name. Not a doc word of the file (`---@type Shop` where only
             // an unrelated resource declares `Shop`).
             let near = declared.contains(name.as_str());
+            // The resource's own declaration wins; else the resources it names
+            // may each declare a part of it (a library's class, fields another
+            // library adds), merged.
             let c = if near {
-                resources.iter().find_map(|&res| self.class_in(res, &name))
+                self.class_in(r, &name).or_else(|| {
+                    resources[1..].iter().filter_map(|&res| self.class_in(res, &name)).reduce(|mut have, c| {
+                        merge_class(&mut have, &c);
+                        have
+                    })
+                })
             } else if far {
                 self.class_unique_home(&name).and_then(|res| self.class_in(res, &name))
             } else {
@@ -1736,15 +1744,7 @@ impl Workspace {
         for f in &self.resources[res].files {
             for c in self.files.get(f).map(|e| e.api.classes.as_slice()).unwrap_or_default().iter().filter(|c| c.name == name) {
                 match found.as_mut() {
-                    Some(have) => {
-                        have.fields.extend(c.fields.iter().cloned());
-                        have.parents.extend(c.parents.iter().cloned());
-                        have.parent_types.extend(c.parent_types.iter().cloned());
-                        have.operators.extend(c.operators.iter().cloned());
-                        have.indexes.extend(c.indexes.iter().cloned());
-                        have.exact |= c.exact;
-                        have.partial |= c.partial;
-                    }
+                    Some(have) => merge_class(have, c),
                     None => found = Some(c.clone()),
                 }
             }
@@ -2291,6 +2291,18 @@ pub fn lint_file(
     let mut told = false;
     lints.retain(|l| l.code != "flow-budget" || !std::mem::replace(&mut told, true));
     crate::lint::expect_errors(text, parse, lints, config)
+}
+
+/// Adds a second declaration of a class (`---@class C` in another file) to
+/// the first.
+fn merge_class(have: &mut crate::api::ClassDef, c: &crate::api::ClassDef) {
+    have.fields.extend(c.fields.iter().cloned());
+    have.parents.extend(c.parents.iter().cloned());
+    have.parent_types.extend(c.parent_types.iter().cloned());
+    have.operators.extend(c.operators.iter().cloned());
+    have.indexes.extend(c.indexes.iter().cloned());
+    have.exact |= c.exact;
+    have.partial |= c.partial;
 }
 
 #[cfg(test)]
@@ -3423,6 +3435,30 @@ Main = {}
 Main = {}
 Fields.number('z')
 "));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A class one imported resource declares and another imported resource
+    /// adds fields to: a file that sees both sees every field.
+    #[test]
+    fn class_fields_of_several_imported_resources_merge() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-class-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "liba/fxmanifest.lua", "shared_script 'init.lua'\n");
+        write(&root, "liba/init.lua", "---@class Lib\nLib = {}\n");
+        write(&root, "libb/fxmanifest.lua", "shared_script 'x.lua'\n");
+        write(&root, "libb/x.lua", "---@class Lib\n---@field Tools ToolsApi\n\n---@class ToolsApi\n---@field Round fun(): integer\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { '@liba/init.lua', '@libb/x.lua' }\nclient_script 'c.lua'\n");
+        let text = "---@type string\nlocal s = Lib.Tools.Round()\nprint(s)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let base = LintConfig::default();
+        let config = base.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, &text[l.range])).collect();
+        assert_eq!(found, [("assign-type-mismatch", "s")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
