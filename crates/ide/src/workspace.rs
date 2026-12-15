@@ -2190,17 +2190,6 @@ pub fn lint_file(
         declared_fields = declared;
     }
     let declared = ws.declared(path, &overlay);
-    // The classes the declarations name (`declare event 'x'(item: Item)`),
-    // which a file sending or handling the event need not name.
-    let classes = if declared.is_empty() {
-        ws.visible_classes(path, text, &aliases, &calls, &globals)
-    } else {
-        let mut named = globals.clone();
-        named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
-        named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
-        named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
-        ws.visible_classes(path, text, &aliases, &calls, &named)
-    };
     // `.tlua` modules: the imported locals' types, and the problems of the
     // file's imports and exports.
     let tlua_imports = if parse.is_tlua() { crate::tlua_modules::imports(parse, names) } else { Vec::new() };
@@ -2231,6 +2220,15 @@ pub fn lint_file(
             }
         }
     }
+    // The classes the declarations name (`declare event 'x'(item: Item)`),
+    // which a file sending or handling the event need not name, and those
+    // of the imported values (a `---@class` table a module exports).
+    let mut named = globals.clone();
+    named.extend(import_types.iter().map(|(_, t)| (String::new(), t.clone())));
+    named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+    named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
+    named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+    let classes = ws.visible_classes(path, text, &aliases, &calls, &named);
     let mut module_problems = Vec::new();
     if parse.is_tlua() {
         module_problems = crate::tlua_modules::problems(parse, names, &tlua_imports, &modules);
@@ -2276,7 +2274,7 @@ pub fn lint_file(
         return lints;
     }
     lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {
@@ -2682,6 +2680,32 @@ mod tests {
         assert!(edits.iter().all(|(_, s)| !s.starts_with("local B")), "{edits:?}");
         let (order, _) = lint("import { B } from './b'\nprint(B)\n");
         assert_eq!(order, 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// An exported table a `---@class` names is that class in importers, with
+    /// the fields the class declares.
+    #[test]
+    fn exported_class_table_is_its_class() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-class-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        write(&root, "app/a.tlua", "---@class Parts\n---@field tabs { order: number }[]\nexport local P = { tabs = {} }\n");
+        let text = "import { P } from './a'\ntable.sort(P.tabs, function(a, b) return a.order < b.order end)\nlocal x: string = P.tabs\nprint(x, P.tbas)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any" | "undefined-field"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "x: string"), ("undefined-field", "tbas")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

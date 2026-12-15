@@ -2385,6 +2385,7 @@ impl Workspace {
         config: &crate::lint::LintConfig,
         calls: &[(String, Vec<FunType>)],
         globals: &[(String, DocType)],
+        imports: &[(crate::TextSize, DocType)],
     ) -> Vec<crate::lint::Lint> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
@@ -2715,6 +2716,7 @@ impl Workspace {
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
             let mut named = globals.to_vec();
+            named.extend(imports.iter().map(|(_, t)| (String::new(), t.clone())));
             if handles {
                 named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
             }
@@ -2730,6 +2732,7 @@ impl Workspace {
                     .with_classes(&ext)
                     .with_calls(calls)
                     .with_globals(globals)
+                    .with_imports(imports)
                     .with_declared(declared)
                     .with_sql(&sql_column)
                     .with_methods(&class_method)

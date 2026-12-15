@@ -1021,7 +1021,11 @@ impl<'a> FileTypes<'a> {
                     .and_then(|tok| tok.parent_ancestors().find(|a| a.kind() == FUNCTION_STAT))
                     .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
                     .map_or_else(|| name("function"), |body| T::Fun(Box::new(self.export_signature(&body)))),
-                _ => self.with_written_fields(d, inf.decl_type(d)),
+                // A `---@class` on it: the class, which every file sees.
+                _ => match inf.decl_stat(d).and_then(|st| class_tag(inf.text, &st)) {
+                    Some(class) => name(&class),
+                    None => self.with_written_fields(d, inf.decl_type(d)),
+                },
             };
             out.push((e.name.clone(), t));
         }
