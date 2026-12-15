@@ -1075,18 +1075,8 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- An imported `---@class` module table's string field written in its own
-  file (`M.SELECT = LONG_STRING` after `export local M = {}`) is unknown in
-  one importer of a 30-file resource (`M.SELECT .. 'x'`), known when the
-  `---@class` line is removed; a three-file case with an import cycle, the
-  read inside `..` and built `.lua` siblings did not reproduce it
-  (2026-12-15).
-- `type X = typeof v` declared in one resource (`v` a local table built from
-  imported module tables) is unknown where another resource names `X`
-  (`declare export 'res'.F(): X`); whether the alias does not cross
-  resources, `typeof` is read in the wrong file or `typeof` of imports fails
-  is not split yet (2026-12-15). A `---@class` on the module table and an
-  `interface` naming those classes carries across (the working form).
+- `inject-field` on a value whose type is a union of classes (`A1|L1`) is
+  not checked; LuaLS reports a field none of the members has (2026-12-15).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1496,6 +1486,14 @@ These describe finished checks and what they leave out on purpose.
   (`module_shape_mismatches`): a missing member is `missing-fields`, a
   member of another type `assign-type-mismatch`; a computed key leaves it
   alone.
+- `type X = typeof v` across files and resources (2026-12-15): a `.tlua`
+  alias with a `typeof x` keeps its text in the summary and is resolved in
+  the declaring file with its imports (`Workspace::aliases_of`, cached with
+  the module's exports, `modules_typing` guarding a walk that comes back),
+  so `declare export 'res'.F(): X` in another resource sees `v`'s shape.
+- The imported `---@class` module table's string field read as unknown in
+  one importer (`M.SELECT .. 'x'`, 2026-12-15) does not reproduce on the
+  resource with the current build: closed without a test of its own.
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed

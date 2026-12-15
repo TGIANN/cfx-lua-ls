@@ -481,7 +481,10 @@ pub struct Workspace {
     load_order: std::sync::Mutex<HashMap<(usize, bool), std::sync::Arc<load_order::Results>>>,
     /// The exports of modules that import others, typed with those imports
     /// (`Workspace::module_of`), by file key; reset when a file changes.
-    modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<Vec<crate::tlua_modules::ModuleExport>>>>,
+    modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<TypedModule>>>,
+    /// The modules `typed_module` is typing now: one reached again reads its
+    /// own summary (an alias's `typeof` and an import may lead back).
+    modules_typing: std::sync::Mutex<HashSet<String>>,
     /// The plugins in force (`crate::plugin`).
     plugins: std::sync::Arc<crate::plugin::Plugins>,
 }
@@ -715,9 +718,11 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
     let facts = crate::plugin::PluginFacts::read(text, &parse.syntax());
     let items = items::Facts::read(text, &parse.syntax());
     let load = load_order::Facts::read(&parse.syntax(), text, &names);
-    let module = if parse.is_tlua() && text.contains("export") { module_exports(&parse, &names, text, &[], &[], None) } else { Vec::new() };
-    let module_deps: Vec<String> = if module.is_empty() { Vec::new() } else { crate::tlua_modules::imports(&parse, &names).into_iter().map(|i| i.path).collect() };
-    let module_src = (!module_deps.is_empty()).then(|| std::sync::Arc::from(text));
+    let module = if parse.is_tlua() && text.contains("export") { module_exports(&parse, &names, text, &[], &[], None, &[]).0 } else { Vec::new() };
+    // `type X = typeof v`: other files see `X` as `v` is here (`Workspace::aliases_of`).
+    let typeof_aliases = parse.is_tlua() && api.aliases.iter().any(|(_, t)| mentions_typeof(t));
+    let module_deps: Vec<String> = if module.is_empty() && !typeof_aliases { Vec::new() } else { crate::tlua_modules::imports(&parse, &names).into_iter().map(|i| i.path).collect() };
+    let module_src = (!module_deps.is_empty() || typeof_aliases).then(|| std::sync::Arc::from(text));
     Summary {
         globals: global_writes(&parse, text, &names).into_iter().collect(),
         uses,
@@ -778,8 +783,22 @@ fn import_types(names: &crate::names::Names, text: &str, imports: &[crate::tlua_
     out
 }
 
+/// Whether a type has a `typeof x` in it.
+fn mentions_typeof(t: &crate::luacats::DocType) -> bool {
+    use crate::luacats::DocType;
+    match t {
+        DocType::Generic(n, a) => n == crate::luacats::OP_TYPEOF || a.iter().any(mentions_typeof),
+        DocType::Array(i) | DocType::Optional(i) => mentions_typeof(i),
+        DocType::Union(ms) | DocType::Tuple(ms) => ms.iter().any(mentions_typeof),
+        DocType::Table(fs) => fs.iter().any(|f| mentions_typeof(&f.ty)),
+        DocType::Fun(f) => f.params.iter().filter_map(|p| p.ty.as_ref()).any(mentions_typeof) || f.rets.iter().any(|r| mentions_typeof(&r.ty)),
+        _ => false,
+    }
+}
+
 /// A `.tlua` module's exports with their types, as importers see them, given
-/// the types of its own imports (`ImportTypes`).
+/// the types of its own imports (`ImportTypes`); and `aliases` with each
+/// `typeof x` of the file resolved there.
 fn module_exports(
     parse: &crate::Parse,
     names: &crate::names::Names,
@@ -787,14 +806,16 @@ fn module_exports(
     imports: &[(cfx_lua_syntax::TextSize, crate::luacats::DocType)],
     import_classes: &[cfx_lua_syntax::TextSize],
     classes: Option<(&[crate::api::ClassDef], &crate::types::ClassMethod<'_>, &crate::types::ClassField<'_>)>,
-) -> Vec<crate::tlua_modules::ModuleExport> {
+    aliases: &[(String, crate::luacats::DocType)],
+) -> (Vec<crate::tlua_modules::ModuleExport>, Vec<(String, crate::luacats::DocType)>) {
     let exports = crate::tlua_modules::exports(parse, names);
     let mut ft = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_imports(imports).with_import_classes(import_classes);
     if let Some((defs, methods, fields)) = classes {
         ft = ft.with_classes(defs).with_methods(methods).with_class_fields(fields);
     }
     let types = ft.export_types(&exports);
-    exports
+    let aliases = aliases.iter().map(|(n, t)| (n.clone(), if mentions_typeof(t) { ft.resolve_typeofs(t) } else { t.clone() })).collect();
+    let exports = exports
         .into_iter()
         .map(|e| {
             let ty = types.iter().find(|(n, _)| *n == e.name).map_or_else(|| crate::luacats::DocType::Name("any".to_string()), |(_, t)| t.clone());
@@ -802,7 +823,15 @@ fn module_exports(
             let class_table = e.decl.and_then(|d| ft.decl_class(d)).is_some();
             crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty, declared, class_table }
         })
-        .collect()
+        .collect();
+    (exports, aliases)
+}
+
+/// A module typed with its imports (`Workspace::typed_module`).
+#[derive(Debug, Default)]
+struct TypedModule {
+    exports: Vec<crate::tlua_modules::ModuleExport>,
+    aliases: Vec<(String, crate::luacats::DocType)>,
 }
 
 impl Workspace {
@@ -1079,10 +1108,30 @@ impl Workspace {
     /// Modules in one import cycle read each other's own summaries, so the
     /// result does not depend on where the walk starts.
     fn module_of(&self, file: &Path, entry: &FileEntry) -> Vec<crate::tlua_modules::ModuleExport> {
-        let Some(src) = &entry.module_src else { return entry.module.clone() };
+        self.typed_module(file, entry).exports.clone()
+    }
+
+    /// The `---@alias` / `type` declarations of a file as other files see them:
+    /// a `typeof x` in one is what `x` is in that file, typed with its imports.
+    fn aliases_of(&self, f: &str) -> Vec<(String, crate::luacats::DocType)> {
+        let Some(entry) = self.files.get(f) else { return Vec::new() };
+        if entry.module_src.is_none() || !entry.api.aliases.iter().any(|(_, t)| mentions_typeof(t)) {
+            return entry.api.aliases.clone();
+        }
+        self.typed_module(&entry.path, entry).aliases.clone()
+    }
+
+    /// `module_of` and `aliases_of`: the module typed again with its imports'
+    /// types (cached in `modules_typed`).
+    fn typed_module(&self, file: &Path, entry: &FileEntry) -> std::sync::Arc<TypedModule> {
+        let raw = || std::sync::Arc::new(TypedModule { exports: entry.module.clone(), aliases: entry.api.aliases.clone() });
+        let Some(src) = &entry.module_src else { return raw() };
         let k = key(file);
         if let Some(done) = self.modules_typed.lock().unwrap().get(&k) {
-            return done.as_ref().clone();
+            return done.clone();
+        }
+        if !self.modules_typing.lock().unwrap().insert(k.clone()) {
+            return raw();
         }
         let parse = crate::parse_dialect(src, true);
         let names = crate::names(&parse, src);
@@ -1098,8 +1147,10 @@ impl Workspace {
         let class_field = |c: &str, f: &str| self.class_field_cached(&fields, &entry.path, None, c, f);
         let named: Vec<(String, crate::luacats::DocType)> = typed.types.iter().map(|(_, t)| (String::new(), t.clone())).collect();
         let classes = self.visible_classes(&entry.path, None, src, &self.visible_aliases(&entry.path), &[], &named);
-        let out = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field)));
-        self.modules_typed.lock().unwrap().insert(k, std::sync::Arc::new(out.clone()));
+        let (exports, aliases) = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field)), &entry.api.aliases);
+        let out = std::sync::Arc::new(TypedModule { exports, aliases });
+        self.modules_typing.lock().unwrap().remove(&k);
+        self.modules_typed.lock().unwrap().insert(k, out.clone());
         out
     }
 
@@ -1661,9 +1712,9 @@ impl Workspace {
         let mut out: Vec<(String, crate::luacats::DocType)> = Vec::new();
         for res in std::iter::once(r).chain(self.related(r)) {
             for f in self.resources[res].files.iter().filter(|f| **f != k) {
-                for (n, t) in self.files.get(f).map(|e| e.api.aliases.as_slice()).unwrap_or_default() {
-                    if !out.iter().any(|(o, _)| o == n) {
-                        out.push((n.clone(), t.clone()));
+                for (n, t) in self.aliases_of(f) {
+                    if !out.iter().any(|(o, _)| *o == n) {
+                        out.push((n, t));
                     }
                 }
             }
@@ -1706,7 +1757,7 @@ impl Workspace {
             if !homes.all(|r| r == first) {
                 continue;
             }
-            let Some(t) = files.iter().filter_map(|f| self.files.get(f)).find_map(|e| e.api.aliases.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone())) else {
+            let Some(t) = files.iter().find_map(|f| self.aliases_of(f).into_iter().find(|(n, _)| *n == name).map(|(_, t)| t)) else {
                 continue;
             };
             type_names(&t, &mut todo);
@@ -3468,6 +3519,35 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "Bad"), ("missing-fields", "Short")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `type X = typeof v` with `v` built from an imported module: another
+    /// resource naming `X` (`declare export 'res'.F(): X`) sees what `v` is in
+    /// the declaring file, typed with its imports.
+    #[test]
+    fn tlua_typeof_alias_crosses_resources() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "resa/fxmanifest.lua", "server_scripts { 'm.lua', 'a.lua' }\n");
+        write(&root, "resa/m.tlua", "export local ModA = {}\nfunction ModA.f(x: integer): integer\n    return x\nend\n");
+        write(&root, "resa/a.tlua", "import { ModA } from './m'\nlocal v = { a = ModA }\ntype X11 = typeof v\nexports('F', function(): X11 return v end)\n");
+        write(&root, "resb/fxmanifest.lua", "server_scripts { 'b.lua' }\n");
+        let text = "declare export 'resa'.F(): X11\nlocal r = exports.resa:F()\nlocal n: string = r.a.f(1)\nprint(n)\n";
+        write(&root, "resb/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("resb/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "n: string")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

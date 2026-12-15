@@ -1045,6 +1045,32 @@ impl<'a> FileTypes<'a> {
 
     /// The type each value export of a module has, by name: a function's
     /// signature from its own types, a local's type.
+    /// A type with each `typeof x` replaced by what `x` is in this file, where
+    /// that is known: an alias of the file as other files see it.
+    pub(crate) fn resolve_typeofs(&self, t: &T) -> T {
+        let go = |x: &T| self.resolve_typeofs(x);
+        match t {
+            T::Generic(n, a) if n == crate::luacats::OP_TYPEOF => self.inf.type_op(n, a, 0).filter(|r| !has_unknown(r)).unwrap_or_else(|| t.clone()),
+            T::Generic(n, a) => T::Generic(n.clone(), a.iter().map(go).collect()),
+            T::Array(i) => T::Array(Box::new(go(i))),
+            T::Optional(i) => T::Optional(Box::new(go(i))),
+            T::Union(ms) => T::Union(ms.iter().map(go).collect()),
+            T::Tuple(ms) => T::Tuple(ms.iter().map(go).collect()),
+            T::Table(fs) => T::Table(fs.iter().map(|f| crate::luacats::TableField { ty: go(&f.ty), ..f.clone() }).collect()),
+            T::Fun(f) => {
+                let mut f = (**f).clone();
+                for p in &mut f.params {
+                    p.ty = p.ty.as_ref().map(go);
+                }
+                for r in &mut f.rets {
+                    r.ty = go(&r.ty);
+                }
+                T::Fun(Box::new(f))
+            }
+            _ => t.clone(),
+        }
+    }
+
     pub(crate) fn export_types(&self, exports: &[crate::tlua_modules::Export]) -> Vec<(String, T)> {
         let inf = &self.inf;
         let mut out = Vec::new();
