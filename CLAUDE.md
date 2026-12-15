@@ -28,6 +28,8 @@ fixtures are built in code.
 ## Rules
 
 - Port LuaLS behaviour, not its memory model.
+- LuaLS is the baseline, not the ceiling: a result worse than LuaLS is a bug, a better one
+  (a real type where LuaLS gives `unknown`, a real bug it misses) stays and `docs/` records it.
 - Every global / class / alias is keyed by (resource, name) from the first index on.
 - Quality rules ship enabled by default (owner request).
 - Escrow files (`FXAP` header) are never parsed.
