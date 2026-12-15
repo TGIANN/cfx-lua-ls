@@ -1752,18 +1752,20 @@ impl Workspace {
             // The resource's own declaration wins; else the resources it names
             // may each declare a part of it (a library's class, fields another
             // library adds), merged.
-            let c = if near {
-                self.class_in(r, &name).or_else(|| {
-                    resources[1..].iter().filter_map(|&res| self.class_in(res, &name)).reduce(|mut have, c| {
-                        merge_class(&mut have, &c);
-                        have
-                    })
-                })
+            let homes: Vec<usize> = if near {
+                match self.class_in(r, &name) {
+                    Some(_) => vec![r],
+                    None => resources[1..].iter().copied().filter(|&res| self.class_in(res, &name).is_some()).collect(),
+                }
             } else if far {
-                self.class_unique_home(&name).and_then(|res| self.class_in(res, &name))
+                self.class_unique_home(&name).into_iter().collect()
             } else {
-                None
+                Vec::new()
             };
+            let c = homes.iter().filter_map(|&res| self.class_in(res, &name)).reduce(|mut have, c| {
+                merge_class(&mut have, &c);
+                have
+            });
             let Some(c) = c else { continue };
             seen.insert(name);
             let far = far && !near;
@@ -1776,10 +1778,40 @@ impl Workspace {
                 type_names(key, &mut names);
                 type_names(value, &mut names);
             }
+            // The functions its files write on it (`local api = { f = function(): T end }`,
+            // `function Api.f()`): what they take and return, which a call reads.
+            for &res in &homes {
+                self.written_member_type_names(res, &c.name, &mut names);
+            }
             todo.extend(names.into_iter().map(|n| (n, far)));
             out.push(c);
         }
         out
+    }
+
+    /// The type names in the signatures of the functions a resource's files
+    /// write on the values `---@class class` binds (a constructor field, a
+    /// `function api.f()`, a named local function given as a field).
+    fn written_member_type_names(&self, res: usize, class: &str, out: &mut Vec<String>) {
+        use crate::api::{Owner, Ref};
+        for e in self.resources[res].files.iter().filter_map(|f| self.files.get(f)) {
+            let api = &e.api;
+            let func_of = |v: &Ref| match v {
+                Ref::Func(i) => api.funcs.get(*i as usize),
+                Ref::Local(d) => api.defs.iter().find_map(|x| match (&x.owner, x.path.is_empty(), &x.value) {
+                    (Owner::Local(o), true, Ref::Func(i)) if o == d => api.funcs.get(*i as usize),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            for (owner, _) in api.class_binds.iter().filter(|(_, c)| c == class) {
+                for f in api.defs.iter().filter(|x| x.owner == *owner && x.path.len() == 1).filter_map(|x| func_of(&x.value)) {
+                    for t in f.param_types.iter().flatten().chain(&f.returns).chain(&f.inferred_ret) {
+                        type_names(t, out);
+                    }
+                }
+            }
+        }
     }
 
     /// A resource's `---@class name`, its declarations in every file merged.
@@ -2729,6 +2761,35 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "n: string"), ("assign-type-mismatch", "c: string"), ("assign-type-mismatch", "z: string"), ("assign-type-mismatch", "w: integer"), ("assign-type-mismatch", "v: integer")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A function another resource writes on its class returns a class the
+    /// calling file never names (`local api = { send = function(): Result end }`
+    /// under `---@class Api`): the call still gives that class.
+    #[test]
+    fn far_class_member_returns_a_class_the_file_does_not_name() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-far-member-ret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "---@class SendResult\n---@field ok boolean\n\nlocal function named(n: number): SendResult return { ok = n > 0 } end\n\n---@class LibApi\nlocal api = {\n    inline = function(n: number): SendResult return { ok = n > 0 } end,\n    named = named,\n}\nexports('Api', function(): LibApi return api end)\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_script 'a.lua'\n");
+        let text = "---@param api LibApi\nlocal function f(api)\n    local a = api.inline(1)\n    local b = api.named(1)\n    local s: string = api.inline(1)\n    print(a, b, s)\nend\nf(exports['lib']:Api())\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "s: string")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
