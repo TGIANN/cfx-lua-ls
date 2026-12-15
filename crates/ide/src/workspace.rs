@@ -1700,6 +1700,7 @@ impl Workspace {
     pub(crate) fn visible_classes(
         &self,
         path: &Path,
+        side: Option<FileSide>,
         text: &str,
         aliases: &[(String, crate::luacats::DocType)],
         calls: &[(String, Vec<crate::luacats::FunType>)],
@@ -1708,7 +1709,7 @@ impl Workspace {
         let k = key(path);
         let Some(r) = self.files.get(&k).and_then(|e| e.resource) else { return Vec::new() };
         // A client file never sees what a server file declares, and the other way round.
-        let side = self.files.get(&k).map_or(FileSide::Unknown, |e| e.side);
+        let side = side.unwrap_or_else(|| self.files.get(&k).map_or(FileSide::Unknown, |e| e.side));
         let resources: Vec<usize> = std::iter::once(r).chain(self.related(r)).collect();
         let mut todo: Vec<String> = Vec::new();
         // `.tlua` names types in the code itself: every word may be one (only
@@ -2262,6 +2263,40 @@ pub fn lint_file(
     names: &Names,
     config: &LintConfig,
 ) -> Vec<crate::lint::Lint> {
+    let all = lint_file_as(ws, path, parse, text, names, config, None);
+    // A shared file's `if IsDuplicityVersion()` branches run on one side: each
+    // is checked as a file of that side would be (its classes, globals and
+    // the functions other files write there).
+    let regions = match ws.info(path).side {
+        FileSide::Shared | FileSide::Unknown => crate::branch::side_regions(text, &parse.syntax()),
+        _ => Vec::new(),
+    };
+    if regions.is_empty() {
+        return all;
+    }
+    let mut out: Vec<crate::lint::Lint> = all.into_iter().filter(|l| crate::branch::side_at(&regions, l.range.start()).is_none()).collect();
+    for side in [FileSide::Client, FileSide::Server] {
+        if regions.iter().any(|&(_, s)| s == side) {
+            let lints = lint_file_as(ws, path, parse, text, names, config, Some(side));
+            out.extend(lints.into_iter().filter(|l| crate::branch::side_at(&regions, l.range.start()) == Some(side)));
+        }
+    }
+    out.sort_by_key(|d| (d.range.start(), d.range.end()));
+    let mut told = false;
+    out.retain(|l| l.code != "flow-budget" || !std::mem::replace(&mut told, true));
+    out
+}
+
+/// `lint_file`, with the file read as one of `side` when given.
+fn lint_file_as(
+    ws: &Workspace,
+    path: &Path,
+    parse: &Parse,
+    text: &str,
+    names: &Names,
+    config: &LintConfig,
+    side: Option<FileSide>,
+) -> Vec<crate::lint::Lint> {
     let config = &*config.for_file(parse, text);
     let info = ws.info(path);
     let defined = |n: &str| ws.defined_elsewhere(path, n);
@@ -2269,13 +2304,13 @@ pub fn lint_file(
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let methods = std::cell::RefCell::new(HashMap::new());
-    let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, c, m, call, config.strict);
+    let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, side, c, m, call, config.strict);
     let fields = std::cell::RefCell::new(HashMap::new());
-    let class_field = |c: &str, f: &str| ws.class_field_cached(&fields, path, c, f);
+    let class_field = |c: &str, f: &str| ws.class_field_cached(&fields, path, side, c, f);
     let mut aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
-    let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, &overlay, text, names, parse, config.strict) };
+    let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, side, &overlay, text, names, parse, config.strict) };
     // The globals the file uses that the Lua library and natives do not define.
     let mut file_globals: Vec<String> = Vec::new();
     for r in names.refs.iter().filter(|r| r.target == crate::names::Target::Global) {
@@ -2290,11 +2325,11 @@ pub fn lint_file(
             file_globals.push(g);
         }
     }
-    let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, &overlay, &file_globals) };
+    let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, side, &overlay, &file_globals) };
     let mut declared_fields = Vec::new();
     if !info.manifest {
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
-        let (fields, declared) = ws.ext_global_fields(path, &overlay, &reads);
+        let (fields, declared) = ws.ext_global_fields(path, side, &overlay, &reads);
         globals.extend(fields);
         declared_fields = declared;
     }
@@ -2341,7 +2376,7 @@ pub fn lint_file(
     named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
     named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
     named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
-    let classes = ws.visible_classes(path, text, &aliases, &calls, &named);
+    let classes = ws.visible_classes(path, side, text, &aliases, &calls, &named);
     let far = ws.far_aliases(&aliases, &calls, &named, &classes);
     aliases.extend(far);
     let mut module_problems = Vec::new();
@@ -2354,7 +2389,7 @@ pub fn lint_file(
         }
     }
     let ctx = Context {
-        side: info.side,
+        side: side.unwrap_or(info.side),
         game: info.game,
         gta_builds: info.gta_builds,
         both_games: info.both_games,
@@ -2391,7 +2426,7 @@ pub fn lint_file(
         return lints;
     }
     lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types, &import_classes);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types, &import_classes, side);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {
@@ -3810,6 +3845,37 @@ declare event 'lib:buy'(item: string, amount: integer)\n";
             ],
             "{found:?}"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn branches_of_a_shared_file_read_their_side() {
+        // `Api` declares `notif` per side: a field on the server, a documented
+        // function the client writes. A shared file's `if not
+        // IsDuplicityVersion()` branch runs on the client, its `else` and a
+        // function after an early `return` on the server.
+        let root = std::env::temp_dir().join(format!("cfx-ws-branch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "shared_scripts { 'import.lua', 'sh.lua' }\nclient_scripts { 'c_types.lua', 'c_notif.lua' }\nserver_scripts { 's_types.lua' }\n");
+        write(&root, "r/import.lua", "---@class Api\nApi = {}\n");
+        write(&root, "r/c_types.lua", "---@class Api\n---@field get fun(): string?\n");
+        write(&root, "r/c_notif.lua", "---@param msg string\n---@param kind? string\n---@param time? number\nApi.notif = function(msg, kind, time) print(msg, kind, time) end\n");
+        write(&root, "r/s_types.lua", "---@class Player\n\n---@class Api\n---@field notif fun(player: Player|integer, text: string, kind?: string, time?: integer)\n");
+        let text = "if not IsDuplicityVersion() then\n    ---@param msg string\n    ---@param kind? string\n    ---@param time? integer\n    function Notify(msg, kind, time)\n        Api.notif(msg, kind, time)\n    end\nelse\n    ---@param src integer\n    ---@param msg string\n    function NotifyPlayer(src, msg)\n        Api.notif(src, msg)\n    end\nend\n\nlocal function wrong()\n    if IsDuplicityVersion() then return end\n    Api.notif(1, 'x')\nend\nreturn wrong\n";
+        write(&root, "r/sh.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("r/sh.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let strict = LintConfig { strict: true, ..Default::default() };
+        let found: Vec<(usize, &str)> = lint_file(&ws, &path, &p, text, &n, &strict)
+            .iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| (text[..l.range.start().into()].lines().count(), l.code))
+            .collect();
+        // Only the call after the early return is wrong: it runs on the
+        // client, whose `msg` gets an integer.
+        assert_eq!(found, [(18, "param-type-mismatch")], "{found:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

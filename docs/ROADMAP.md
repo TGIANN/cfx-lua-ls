@@ -1526,8 +1526,12 @@ These describe finished checks and what they leave out on purpose.
   only when none of those declares the class does it take the other side's (a
   type one side declares and the other receives over the network). A shared
   file takes them all. LuaLS has no sides and merges every declaration.
-  Not yet: a shared file's `if not IsDuplicityVersion()` branch still sees both
-  sides' fields.
+  A shared file's one-side branches (`if IsDuplicityVersion()`, `not`, their
+  `else`, the rest of a block after `if IsDuplicityVersion() then return end`,
+  `crate::branch`) are checked again as a file of that side: classes, globals,
+  the functions and fields other files write, the side's natives; each finding
+  comes from the pass of the branch it sits in. Hover and completion still read
+  the shared view.
 - **Every global, class and alias is keyed by (resource, name).** Lookup order:
   the open file's resource, then resources it imports through the manifest
   (`@res/file.lua`, `dependency`), then the rest. The same type in two resources

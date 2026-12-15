@@ -77,37 +77,11 @@ fn lang_keys(text: &str, root: &SyntaxNode, found: &mut bool, by: &mut ByLang) -
     Some(out)
 }
 
-/// The side an `if IsDuplicityVersion()` / `if not IsDuplicityVersion()`
-/// branch around `n` gives it, if any.
-fn branch_side(text: &str, n: &SyntaxNode) -> Option<FileSide> {
-    for a in n.ancestors() {
-        let Some(parent) = a.parent() else { break };
-        let (stat, inverted) = match parent.kind() {
-            IF_STAT if a.kind() == BLOCK => (parent, false),
-            ELSE_CLAUSE => match parent.parent() {
-                Some(stat) if stat.kind() == IF_STAT && !stat.children().any(|c| c.kind() == ELSEIF_CLAUSE) => {
-                    (stat, true)
-                }
-                _ => continue,
-            },
-            _ => continue,
-        };
-        let cond: String =
-            stat.first_child().map(|c| text[c.text_range()].split_whitespace().collect()).unwrap_or_default();
-        let server = match cond.as_str() {
-            "IsDuplicityVersion()" => true,
-            "notIsDuplicityVersion()" => false,
-            _ => continue,
-        };
-        return Some(if server != inverted { FileSide::Server } else { FileSide::Client });
-    }
-    None
-}
-
 /// Every global `function name(...)` of the file, and whether it passes its
 /// first parameter straight to `t` as the key
 /// (`function Notify(msg, ...) notif(t(msg, ...)) end`).
 fn t_wrappers(text: &str, root: &SyntaxNode, out: &mut Vec<(String, Option<FileSide>, bool)>) {
+    let regions = crate::branch::side_regions(text, root);
     for f in root.descendants().filter(|n| n.kind() == FUNCTION_STAT) {
         let Some(name) = f.children().find(|c| c.kind() == FUNC_NAME) else { continue };
         let name = text[name.text_range()].trim();
@@ -128,7 +102,7 @@ fn t_wrappers(text: &str, root: &SyntaxNode, out: &mut Vec<(String, Option<FileS
                     && first_arg(&c).is_some_and(|a| is_name(text, &a, &p))
             })
         });
-        out.push((name.to_string(), branch_side(text, &f), passes));
+        out.push((name.to_string(), crate::branch::side_at(&regions, f.text_range().start()), passes));
     }
 }
 

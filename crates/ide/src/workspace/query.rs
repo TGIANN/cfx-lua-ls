@@ -2042,8 +2042,8 @@ impl Workspace {
     /// The types other files declare for globals a file uses (`---@type Cfg`
     /// above `Config = ...`), by name: every such write the file's state sees.
     /// A global no other file declares is left out.
-    pub(crate) fn ext_globals(&self, path: &Path, overlay: &api::FileApi, globals: &[String]) -> Vec<(String, DocType)> {
-        let (k, cx) = self.query_cx(path);
+    pub(crate) fn ext_globals(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, globals: &[String]) -> Vec<(String, DocType)> {
+        let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let mut out = Vec::new();
         for g in globals {
@@ -2103,8 +2103,8 @@ impl Workspace {
     /// it. A field any write gives another value (a parameter, a table) stays
     /// unknown.
     /// The second list: the paths whose type a `---@type` or a cast declares.
-    pub(crate) fn ext_global_fields(&self, path: &Path, overlay: &api::FileApi, reads: &[String]) -> (Vec<(String, DocType)>, Vec<String>) {
-        let (k, cx) = self.query_cx(path);
+    pub(crate) fn ext_global_fields(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, reads: &[String]) -> (Vec<(String, DocType)>, Vec<String>) {
+        let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let mut out = Vec::new();
         let mut declared_paths = Vec::new();
@@ -2166,11 +2166,12 @@ impl Workspace {
         (out, declared_paths)
     }
 
-    pub(crate) fn ext_calls(&self, path: &Path, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn ext_calls(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();
         let mut tried: HashSet<String> = HashSet::new();
-        let (k, cx) = self.query_cx(path);
+        let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let declared = self.declared(path, overlay);
         // Callbacks waited for: the waiting function as documented, with what
@@ -2406,8 +2407,8 @@ impl Workspace {
     /// names), shaped for a `:` call (`method_call`) or a `.` call from the
     /// file at `path`: for a value of the class the file holds in a way
     /// `ext_calls` cannot key (a local inside a function, a parameter).
-    fn class_method(&self, path: &Path, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
-        let (k, cx) = self.query_cx(path);
+    fn class_method(&self, path: &Path, side: Option<FileSide>, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
+        let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, None);
         q.budget.set(BUDGET);
         let r = Ref::Field(Box::new(Ref::Doc(DocType::Name(class.to_string()))), m.to_string());
@@ -2429,8 +2430,8 @@ impl Workspace {
     /// `ext_global_fields` reads a global's field: None when a write gives a
     /// value without a type of its own (a parameter, a call) or the file
     /// writes the field itself.
-    fn class_field(&self, path: &Path, class: &str, f: &str) -> Option<DocType> {
-        let (k, cx) = self.query_cx(path);
+    fn class_field(&self, path: &Path, side: Option<FileSide>, class: &str, f: &str) -> Option<DocType> {
+        let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, None);
         q.budget.set(BUDGET);
         let r = Ref::Field(Box::new(Ref::Doc(DocType::Name(class.to_string()))), f.to_string());
@@ -2466,23 +2467,24 @@ impl Workspace {
     }
 
     /// `class_field`, each (class, field) asked once per file.
-    pub(crate) fn class_field_cached(&self, memo: &std::cell::RefCell<FieldMemo>, path: &Path, class: &str, f: &str) -> Option<DocType> {
+    pub(crate) fn class_field_cached(&self, memo: &std::cell::RefCell<FieldMemo>, path: &Path, side: Option<FileSide>, class: &str, f: &str) -> Option<DocType> {
         let k = (class.to_string(), f.to_string());
         if let Some(v) = memo.borrow().get(&k) {
             return v.clone();
         }
-        let v = self.class_field(path, class, f);
+        let v = self.class_field(path, side, class, f);
         memo.borrow_mut().insert(k, v.clone());
         v
     }
 
     /// `class_method`, each (class, method) asked once per file.
-    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, side: Option<FileSide>, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
         let k = (class.to_string(), m.to_string(), method_call);
         if let Some(v) = memo.borrow().get(&k) {
             return v.clone();
         }
-        let v = self.class_method(path, class, m, method_call, strict);
+        let v = self.class_method(path, side, class, m, method_call, strict);
         memo.borrow_mut().insert(k, v.clone());
         v
     }
@@ -2502,10 +2504,11 @@ impl Workspace {
         globals: &[(String, DocType)],
         imports: &[(crate::TextSize, DocType)],
         import_classes: &[crate::TextSize],
+        side: Option<FileSide>,
     ) -> Vec<crate::lint::Lint> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
-        let (k, cx) = self.query_cx(path);
+        let (k, cx) = self.query_cx_as(path, side);
         // The file's own `---@deprecated` names (the index may hold an older copy).
         let own_deprecated: HashSet<&str> = overlay.deprecated_names().collect();
         // A resource still using what it deprecates for others (ox_lib's
@@ -2837,14 +2840,14 @@ impl Workspace {
                 named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
             }
             let mut aliases = self.visible_aliases(path);
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &aliases, calls, &named) };
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, side, text, &aliases, calls, &named) };
             let far = self.far_aliases(&aliases, calls, &named, &ext);
             aliases.extend(far);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
-            let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, c, m, call, config.strict);
+            let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, side, c, m, call, config.strict);
             let fields = std::cell::RefCell::new(HashMap::new());
-            let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, c, f);
+            let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, side, c, f);
             let file_types = || {
                 crate::types::FileTypes::from_root(parse.syntax(), names, text)
                     .with_config(config)
@@ -3944,7 +3947,7 @@ impl Workspace {
             let named = table != *v;
             // The wanted classes, which the sending file need not name.
             let wanted: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let ext = self.visible_classes(path, text, &wanted, &[], &[]);
+            let ext = self.visible_classes(path, None, text, &wanted, &[], &[]);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let types = crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
             let found: Vec<_> = wants.iter().map(|w| types.table_against(&table, w)).collect::<Option<_>>()?;
@@ -3980,7 +3983,7 @@ impl Workspace {
                     let key: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
                     if !types.by_wants.borrow().iter().any(|(k, _)| *k == key) {
                         let named: Vec<(String, crate::luacats::DocType)> = key.iter().map(|w| (String::new(), w.clone())).collect();
-                        let ext = self.visible_classes(path, text, &named, &[], &[]);
+                        let ext = self.visible_classes(path, None, text, &named, &[], &[]);
                         let engine = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
                         types.by_wants.borrow_mut().push((key.clone(), engine));
                     }
@@ -4502,9 +4505,18 @@ impl Workspace {
     }
 
     fn query_cx(&self, file: &Path) -> (String, Cx) {
+        self.query_cx_as(file, None)
+    }
+
+    /// `query_cx`, read as a file of `side` when given (a branch of a shared
+    /// file that runs on one side, `crate::branch`).
+    fn query_cx_as(&self, file: &Path, side: Option<FileSide>) -> (String, Cx) {
         let k = key(file);
         let q = Q::new(self, None);
-        let cx = q.cx_of(&k, FileSide::Unknown);
+        let mut cx = q.cx_of(&k, FileSide::Unknown);
+        if let Some(s) = side {
+            cx.side = s;
+        }
         (k, cx)
     }
 

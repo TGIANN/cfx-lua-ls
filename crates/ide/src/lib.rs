@@ -5,6 +5,7 @@
 pub mod api;
 pub(crate) mod assist;
 pub mod assets;
+mod branch;
 pub mod items;
 mod consts;
 mod diagnostics;
