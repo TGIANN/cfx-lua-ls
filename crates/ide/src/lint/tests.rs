@@ -3104,3 +3104,30 @@ f(1, {})
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
     assert_eq!(only(&f, "assign-type-mismatch"), ["x"], "{f:?}");
 }
+
+#[test]
+fn optional_list_or_an_empty_table_keeps_its_items() {
+    // `local list = faces or {}`: the empty table adds nothing, as in LuaLS.
+    let src = "---@class Face
+---@field id integer
+
+---@param faces Face[]?
+---@param names table<string, integer>?
+local function f(faces, names)
+    local list = faces or {}
+    for _, face in ipairs(list) do
+        ---@type string
+        local x = face.id
+        print(x)
+    end
+    local byName = names or {}
+    for k, v in pairs(byName) do print(k, v) end
+end
+f(nil, nil)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["x"], "{f:?}");
+}

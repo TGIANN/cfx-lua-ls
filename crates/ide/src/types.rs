@@ -9150,6 +9150,12 @@ impl<'a> Infer<'a> {
                 if has_unknown(&lt) || !ms.iter().any(|m| falsy(m) || is(m, "boolean")) {
                     return lt;
                 }
+                // `list or {}` with `list: T[]?`: the empty table adds no keys or
+                // values (LuaLS merges it into the table type).
+                let truthy: Vec<T> = ms.iter().filter(|m| !falsy(m)).cloned().collect();
+                if r.kind() == TABLE_EXPR && r.children().next().is_none() && !truthy.is_empty() && truthy.iter().all(|m| table_like(&self.expand(m))) {
+                    return bool_union(truthy);
+                }
                 // `n or error('')`: a call that gives no value adds nothing.
                 if matches!(r.kind(), CALL_EXPR | METHOD_CALL_EXPR) && self.call_returns(&r).is_empty() {
                     return bool_union(ms.into_iter().filter(|m| !falsy(m)).collect());
