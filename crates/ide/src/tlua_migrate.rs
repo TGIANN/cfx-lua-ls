@@ -77,9 +77,45 @@ fn type_text(raw: &str, ty: &DocType) -> Option<String> {
     if reads_as(&t, ty) {
         return Some(t);
     }
-    // `fun(): A, B` reads back only in parentheses (its `,` would end it).
+    // `fun(): A, B` reads back only in parentheses (its `,` would end it),
+    // on its own or inside another type.
     let p = format!("({t})");
-    reads_as(&p, ty).then_some(p)
+    if reads_as(&p, ty) {
+        return Some(p);
+    }
+    // Only for a text that is the whole type: words after it are a
+    // description, which this would drop.
+    let n = nested_view(ty, false);
+    let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '(' | ')')).collect::<String>();
+    (raw.is_empty() || bare(raw) == bare(&n)).then_some(()).and_then(|()| reads_as(&n, ty).then_some(n))
+}
+
+/// `ty` as type text with each `fun` that returns more than one value in
+/// parentheses where it sits inside another type (a generic's argument, a
+/// union member, an array's element).
+fn nested_view(ty: &DocType, inside: bool) -> String {
+    match ty {
+        DocType::Fun(f) if f.rets.len() > 1 || !inside => {
+            let params: Vec<String> = f
+                .params
+                .iter()
+                .map(|p| match &p.ty {
+                    Some(t) => format!("{}{}: {}", p.name, if p.optional { "?" } else { "" }, nested_view(t, true)),
+                    None => p.name.clone(),
+                })
+                .collect();
+            let rets: Vec<String> = f.rets.iter().map(|r| nested_view(&r.ty, true)).collect();
+            let rets = if rets.is_empty() { String::new() } else { format!(": {}", rets.join(", ")) };
+            let fun = format!("{}fun({}){rets}", if f.is_async { "async " } else { "" }, params.join(", "));
+            if inside { format!("({fun})") } else { fun }
+        }
+        DocType::Generic(n, args) if n.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.')) => {
+            format!("{n}<{}>", args.iter().map(|a| nested_view(a, true)).collect::<Vec<_>>().join(", "))
+        }
+        DocType::Union(parts) => parts.iter().map(|p| nested_view(p, true)).collect::<Vec<_>>().join(" | "),
+        DocType::Array(inner) if matches!(**inner, DocType::Name(_) | DocType::Generic(..)) => format!("{}[]", nested_view(inner, true)),
+        _ => luacats::view(ty),
+    }
 }
 
 /// `t` parses as `.tlua` type syntax and lowers to `ty`.
@@ -612,6 +648,17 @@ mod tests {
         assert_eq!(t(table), table);
         let crlf = migrate_tlua("---@class A\r\n---@field b string\r\n").unwrap().text;
         assert_eq!(crlf, "interface A {\r\n    b: string\r\n}\r\n");
+    }
+
+    #[test]
+    fn tlua_fun_with_several_returns_inside_a_type_is_parenthesised() {
+        assert_eq!(
+            t("---@type table<string, fun(a: string): string, any[]>\nlocal m = {}\n"),
+            "local m: table<string, (fun(a: string): string, any[])> = {}\n"
+        );
+        // Written in parentheses already: the text as written.
+        assert_eq!(t("---@type (fun(): integer, string)|false\nlocal f = false\n"), "local f: (fun(): integer, string)|false = false\n");
+        assert_eq!(t("---@type { a: fun(): integer, string }[]\nlocal l = {}\n"), "---@type { a: fun(): integer, string }[]\nlocal l = {}\n");
     }
 
     #[test]
