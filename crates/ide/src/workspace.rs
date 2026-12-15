@@ -2871,6 +2871,34 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `declare export` wins over the resource's code for a call through a
+    /// local holding the proxy too.
+    #[test]
+    fn declared_export_through_a_local() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-declared-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "exports('Get', function(): string return 'a' end)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        write(&root, "app/types.tlua", "declare export 'lib'.Get(): integer\n");
+        let text = "local function f()\n    local api = exports['lib']\n    local s: string = api:Get()\n    print(s)\nend\nf()\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "s: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A `---@class` on a table built inside a function: its members are the
     /// functions it holds, as with one at the top of the file.
     #[test]

@@ -2180,7 +2180,7 @@ impl Workspace {
             // over what the resource's code says.
             if export_call
                 && let Some(m) = api::method_name(&call)
-                && let Some(res) = fields.last()
+                && let Ref::Field(_, res) = &object
                 && let Some((.., f)) = declared.exports.iter().find(|(r, n, _)| r == res && n == m.text())
             {
                 out.push((key.clone(), vec![f.clone()]));
