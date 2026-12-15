@@ -1079,15 +1079,6 @@ Everything left, in order; each line is done only with the check it names.
 - A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
   `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
   reports it. Only a plain name's writes are (2026-12-14).
-- A `.tlua` export whose value comes from the module's own imports
-  (`import { make } from './a'`, `export local V = make()`, or
-  `Ctl.new()` of an imported class table) is unknown to the files that
-  import it, while the module itself types it: a module's export types are
-  summarised per file, without its imports and without the library classes
-  (`---@class C : OxClass` then `C:new()`, `new` coming from ox_lib, is
-  unknown too, with ox_lib loaded; a same-file `---@class` with its own
-  `new` carries). A class or function of the module's own file carries. Fix: resolve the module's imports when its
-  summary is read (workspace, cycle guard) (2026-12-15).
 - A function given by name to a `fun`-typed member (`interface Api { clip:
   (fun(t: string): string) }`, `local api: Api = { clip = Clip }`) is not
   checked against it (only a `function` written in place is, `cfx.strict`),
@@ -1494,6 +1485,14 @@ These describe finished checks and what they leave out on purpose.
   `AdminPanel.Define`, so their globals are nil (`fivem/load-order`) in code
   that runs before that call; with no load-time call they count from the
   import, as before.
+- A `.tlua` export built from the module's own imports (2026-12-15): a
+  module that imports others keeps its text, and an importer reads its
+  exports typed again with those imports' types, the workspace's classes
+  and their methods (`make()`, `Ctl.new()` of an imported class table,
+  ox_lib's `Class:new()`). Modules of one import cycle read each other's
+  own summaries, so the result does not depend on where the walk starts
+  and every module is typed once per change. Whole server: no line
+  changes, about 1 s more (21.6 s to 22.6 s).
 
 ## Design decisions
 
