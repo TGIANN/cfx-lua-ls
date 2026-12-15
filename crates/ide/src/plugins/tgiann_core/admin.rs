@@ -3,6 +3,8 @@
 //! side (`shared`, `server`, `client`). Read from that table, so a module the
 //! lib adds later comes with it.
 
+use std::path::Path;
+
 use crate::manifest::FileSide;
 use crate::workspace::query::Q;
 
@@ -11,9 +13,8 @@ const ENTRY: &str = "adminPanel/init.lua";
 /// Adds the modules of the admin lib a state on `side` runs, when the state
 /// sees the lib's `init.lua`.
 pub(super) fn state_files<'a>(q: &Q<'a>, side: FileSide, files: &mut Vec<&'a str>) {
-    let Some(id) = files.iter().find_map(|f| q.file_place(f).filter(|(id, rel)| rel.eq_ignore_ascii_case(ENTRY) && is_lib(q, *id)).map(|(id, _)| id)) else { return };
-    let Ok(text) = std::fs::read_to_string(q.resource_root(id).join(ENTRY)) else { return };
-    let paths: Vec<String> = modules(&text).into_iter().filter(|(s, _)| sees(side, s)).map(|(_, p)| format!("adminPanel/{p}")).collect();
+    let Some(id) = files.iter().find_map(|f| q.file_place(f).filter(|(id, rel)| rel.eq_ignore_ascii_case(ENTRY) && is_lib(q.resource_root(*id))).map(|(id, _)| id)) else { return };
+    let paths = module_paths(q.resource_root(id), side);
     if paths.is_empty() {
         return;
     }
@@ -21,9 +22,21 @@ pub(super) fn state_files<'a>(q: &Q<'a>, side: FileSide, files: &mut Vec<&'a str
     files.extend(found);
 }
 
+/// The modules an `@tgiann-lib/adminPanel/init.lua` import runs in a state on
+/// `side`, so the importer sees the globals they define.
+pub(super) fn init_runs(root: &Path, entry: &str, side: FileSide) -> Vec<String> {
+    if entry.eq_ignore_ascii_case(ENTRY) && is_lib(root) { module_paths(root, side) } else { Vec::new() }
+}
+
+/// The paths, relative to the lib, of the modules a state on `side` runs.
+fn module_paths(root: &Path, side: FileSide) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(root.join(ENTRY)) else { return Vec::new() };
+    modules(&text).into_iter().filter(|(s, _)| sees(side, s)).map(|(_, p)| format!("adminPanel/{p}")).collect()
+}
+
 /// tgiann-lib, or tgiann-core before it was renamed.
-fn is_lib(q: &Q<'_>, id: usize) -> bool {
-    q.resource_root(id).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("tgiann-lib") || n.eq_ignore_ascii_case("tgiann-core"))
+fn is_lib(root: &Path) -> bool {
+    root.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("tgiann-lib") || n.eq_ignore_ascii_case("tgiann-core"))
 }
 
 fn sees(side: FileSide, section: &str) -> bool {

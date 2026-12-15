@@ -1899,7 +1899,7 @@ impl Workspace {
                     }
                     (k, w) => k.or(w),
                 };
-                let startup = self.startup_globals(p);
+                let startup = self.startup_globals(p, side);
                 match found {
                     Some(mut k) => {
                         k.extend(startup);
@@ -1912,18 +1912,15 @@ impl Workspace {
             .collect()
     }
 
-    /// The globals the files an `@res/init.lua` entry runs at start define
-    /// (`Plugin::init_runs`: ox_lib's `Class`), for the workspace's copy of the
-    /// resource; empty for any other entry.
-    fn startup_globals(&self, entry: &str) -> HashSet<String> {
+    /// The globals the files an `@res/file` entry runs at start on `side`
+    /// define (`Plugin::init_runs`: ox_lib's `Class`, the tgiann-lib admin
+    /// lib's modules), for the workspace's copy of the resource.
+    fn startup_globals(&self, entry: &str, side: FileSide) -> HashSet<String> {
         let mut out = HashSet::new();
         let Some((res, file)) = entry[1..].split_once('/') else { return out };
         let Some(&id) = self.by_name.get(&res.to_lowercase()) else { return out };
-        if !file.eq_ignore_ascii_case("init.lua") {
-            return out;
-        }
         let rr = &self.resources[id];
-        for path in crate::plugins::ALL.iter().flat_map(|p| p.init_runs(&rr.root)) {
+        for path in crate::plugins::ALL.iter().flat_map(|p| p.init_runs(&rr.root, file, side)) {
             if let Some(e) = self.listed_file(&rr.root.join(path)).filter(|e| !e.escrow) {
                 out.extend(e.globals.iter().cloned());
             }
@@ -3939,6 +3936,38 @@ Fields.number('z')
         let body = "local list = lib.near(1)\nfor _, v in ipairs(list) do print(v.id) end\n";
         assert_eq!(found("app/server.lua", body), Vec::<String>::new());
         assert_eq!(found("app/client.lua", body), Vec::<String>::new());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The globals the admin lib's modules define are defined in a script
+    /// that loads `@tgiann-lib/adminPanel/init.lua`, on the modules' side.
+    #[test]
+    fn tgiann_admin_lib_module_globals_are_defined() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-admin-globals-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "tgiann-lib/fxmanifest.lua", "files { 'adminPanel/**.lua' }\n");
+        write(
+            &root,
+            "tgiann-lib/adminPanel/init.lua",
+            "AdminPanel = {}\nlocal MODULES = {\n    shared = { \"shared/main.lua\" },\n    server = {\n        \"server/budget.lua\",\n    },\n}\nprint(MODULES)\n",
+        );
+        write(&root, "tgiann-lib/adminPanel/shared/main.lua", "AdminShared = 1\n");
+        write(&root, "tgiann-lib/adminPanel/server/budget.lua", "AdminBudget = {}\n");
+        write(&root, "app/fxmanifest.lua", "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+        let body = "print(AdminShared, AdminBudget)\n";
+        write(&root, "app/server.lua", body);
+        write(&root, "app/client.lua", body);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str| -> Vec<String> {
+            let path = root.join(file);
+            let p = crate::parse_file(&path, body);
+            let n = crate::names(&p, body);
+            let config = LintConfig::default();
+            let config = config.for_file(&p, body);
+            lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "undefined-global").map(|l| body[l.range].to_string()).collect()
+        };
+        assert!(found("app/server.lua").is_empty(), "{:?}", found("app/server.lua"));
+        assert_eq!(found("app/client.lua"), ["AdminBudget"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -43,6 +43,11 @@ impl Plugin for TgiannCore {
         admin::state_files(q, side, files);
     }
 
+    /// The admin lib's modules of the importer's side.
+    fn init_runs(&self, root: &std::path::Path, entry: &str, side: crate::manifest::FileSide) -> Vec<String> {
+        admin::init_runs(root, entry, side)
+    }
+
     fn lint_node(&self, l: &mut crate::lint::Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
     }

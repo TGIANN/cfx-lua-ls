@@ -83,8 +83,8 @@ impl Plugin for OxLib {
         }
     }
 
-    fn init_runs(&self, root: &Path) -> Vec<String> {
-        modules::startup_paths(root)
+    fn init_runs(&self, root: &Path, entry: &str, _side: crate::manifest::FileSide) -> Vec<String> {
+        if entry.eq_ignore_ascii_case("init.lua") { modules::startup_paths(root) } else { Vec::new() }
     }
 
     /// `ox/missing-locale`: `locale('key')` with a key none of the

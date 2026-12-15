@@ -412,7 +412,7 @@ impl Workspace {
             if entry.starts_with('@') {
                 // Another resource's file: its globals exist from here on. Unknown
                 // globals (missing, escrow): give up on this side.
-                let imported = self.imports_entry(entry);
+                let imported = self.imports_entry(entry, side);
                 let Some(globals) = imported else { return out };
                 for g in globals {
                     def(&mut defs, &g, (pos, 0));
@@ -526,7 +526,7 @@ impl Workspace {
 
     /// The globals an `@res/file` entry brings, known imports included; `None`
     /// when they cannot be read.
-    fn imports_entry(&self, entry: &str) -> Option<HashSet<String>> {
+    fn imports_entry(&self, entry: &str, side: FileSide) -> Option<HashSet<String>> {
         let lower = entry.to_lowercase();
         let known: Option<HashSet<String>> = self.plugins.data.imports.get(&lower).cloned();
         let mut found = match (known, self.import_globals(entry)) {
@@ -536,7 +536,7 @@ impl Workspace {
             }
             (k, w) => k.or(w),
         }?;
-        found.extend(self.startup_globals(entry));
+        found.extend(self.startup_globals(entry, side));
         Some(found)
     }
 }
