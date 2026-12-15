@@ -858,11 +858,38 @@ impl<'a> Q<'a> {
                 if !builtin_type(n) && self.class_exists(n, cx.res) {
                     let base = Base::Class { name: n.clone(), res: cx.res, side: cx.side };
                     out.push(Val::Anchor(Anchor { base, path: Vec::new() }));
+                } else if let Some(base) = self.typeof_bound(n, cx) {
+                    out.push(Val::Anchor(Anchor { base, path: Vec::new() }));
                 }
             }
             DocType::Fun(f) => out.push(Val::Fun(Rc::new((**f).clone()), cx.clone())),
             _ => {}
         }
+    }
+
+    /// The value `type name = typeof v` names, `v` of the file declaring
+    /// it: the first of the resource's files, then of the resources it names.
+    fn typeof_bound(&self, name: &str, cx: &Cx) -> Option<Base> {
+        let files = self.ws.alias_files.get(name)?;
+        let homes: Vec<Option<usize>> = match cx.res {
+            Some(r) => std::iter::once(r).chain(self.ws.related(r)).map(Some).collect(),
+            None => vec![None],
+        };
+        for home in homes {
+            for f in files {
+                let Some(res) = self.ws.files.get(f).map(|e| e.resource) else { continue };
+                if home.is_some() && res != home {
+                    continue;
+                }
+                let Some((owner, _)) = self.api(f).and_then(|a| a.typeof_binds.iter().find(|(_, n)| n == name)) else { continue };
+                return match owner {
+                    Owner::Local(d) => Some(Base::Local { file: f.clone(), decl: *d, side: cx.side }),
+                    Owner::Global(g) => Some(Base::Global { res, side: cx.side, name: g.clone() }),
+                    _ => None,
+                };
+            }
+        }
+        None
     }
 
     fn class_exists(&self, name: &str, res: Option<usize>) -> bool {

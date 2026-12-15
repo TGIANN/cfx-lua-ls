@@ -3585,6 +3585,36 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `type Posts = typeof Posts` as a field type of an export's interface:
+    /// a call through a global of another resource holding the export's
+    /// result reaches the functions of the value the alias names.
+    #[test]
+    fn typeof_alias_field_reaches_the_value_through_a_global() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-bind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_scripts { 'posts.lua', 'api.lua' }\n");
+        write(&root, "lib/posts.tlua", "export local Posts16 = {}\ntype Posts16 = typeof Posts16\nfunction Posts16.count(app: string): integer return #app end\n");
+        write(&root, "lib/api.tlua", "import { Posts16 } from './posts'\ninterface Social16 {\n    posts: Posts16\n}\nlocal social: Social16 = { posts = Posts16 }\nexports('Social', function(): Social16 return social end)\n");
+        write(&root, "user/fxmanifest.lua", "server_scripts { 'main.lua', 'use.lua' }\n");
+        write(&root, "user/main.lua", "Lib16 = exports['lib']\nSocial16 = Lib16:Social()\n");
+        let text = "---@type string\nlocal n = Social16.posts.count('a')\nprint(n)\n";
+        write(&root, "user/use.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("user/use.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "n")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A function another file writes on a global table, read as a value
     /// (`local f = Ed.find`, `{ find = Ed.find }`): its signature.
     #[test]

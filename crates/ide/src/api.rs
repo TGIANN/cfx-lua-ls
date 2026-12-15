@@ -286,6 +286,10 @@ pub struct FileApi {
     pub imported: Vec<(u32, String, String)>,
     /// `.tlua` `export local` / `export function`: the name and its local.
     pub exported_locals: Vec<(String, u32)>,
+    /// `.tlua` `type X = typeof v`: the value `v` (a local outside any
+    /// function, else a global) and `X`, so what reads a value through `X`
+    /// reaches `v`.
+    pub typeof_binds: Vec<(Owner, String)>,
 }
 
 impl FileApi {
@@ -341,7 +345,7 @@ impl FileApi {
                 && a.generics == b.generics
                 && a.exact == b.exact
                 && a.partial == b.partial
-        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.exported_locals == other.exported_locals && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
+        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
             a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.export_calls, &other.export_calls, |a, b| {
             a.callee == b.callee && a.name == b.name && a.value == b.value
@@ -2055,6 +2059,20 @@ fn with_modules(mut api: FileApi, parse: &Parse, names: &Names) -> FileApi {
         if let Some(d) = e.decl {
             api.exported_locals.push((e.name, d as u32));
         }
+    }
+    let root = parse.syntax();
+    for (alias, t) in &api.aliases {
+        let DocType::Generic(op, args) = t else { continue };
+        let [DocType::Name(v)] = args.as_slice() else { continue };
+        if op != crate::luacats::OP_TYPEOF || v.contains('.') {
+            continue;
+        }
+        let top = |d: &crate::names::Decl| root.covering_element(d.owner).ancestors().all(|a| a.kind() != FUNC_BODY);
+        let owner = match names.decls.iter().position(|d| d.name == *v && matches!(d.kind, DeclKind::Local | DeclKind::LocalFunction) && top(d)) {
+            Some(d) => Owner::Local(d as u32),
+            None => Owner::Global(v.clone()),
+        };
+        api.typeof_binds.push((owner, alias.clone()));
     }
     api
 }
