@@ -4497,16 +4497,19 @@ impl<'a> FileTypes<'a> {
         let typed = inf.typed_fields.get_or_init(|| {
             let mut out: HashMap<String, Vec<(SyntaxNode, T)>> = HashMap::new();
             for stat in inf.root.descendants().filter(|n| n.kind() == ASSIGN_STAT) {
+                // `.tlua`: `M.f = v as T` declares it as a `---@type` does.
+                let cast = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR);
                 // Only statements that start with a comment carry a `---@type`.
-                if stat.first_token().is_none_or(|t| t.kind() != COMMENT) {
+                if cast.is_none() && stat.first_token().is_none_or(|t| t.kind() != COMMENT) {
                     continue;
                 }
                 let Some(var) = stat.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()) else { continue };
                 let (Some(f), Some(object)) = (crate::lint::field_name(&var).filter(|_| var.kind() == INDEX_EXPR), var.first_child()) else { continue };
-                let ty = stat_tags(inf.text, &stat).into_iter().find_map(|t| match t {
+                let tagged = stat_tags(inf.text, &stat).into_iter().find_map(|t| match t {
                     Tag::Type { tys } => tys.into_iter().next(),
                     _ => None,
                 });
+                let ty = tagged.or_else(|| cast.and_then(|v| v.children().find(|c| c.kind() == AS_TYPE)?.children().find_map(|c| crate::tlua::doc_type(&c))));
                 if let Some(ty) = ty {
                     out.entry(f.text().to_string()).or_default().push((object, ty));
                 }

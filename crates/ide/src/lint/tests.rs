@@ -2710,6 +2710,15 @@ fn tlua_callback_return_type_is_checked() {
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["hasMore"], "{f:?}");
 }
 
+/// A field written with a cast (`M.list = {} as T`) takes only `T` later,
+/// as one with a `---@type` above it does.
+#[test]
+fn tlua_field_typed_by_a_cast_checks_later_writes() {
+    let src = "---@class Plans\nlocal Plans = {}\nPlans.list = {} as string[]\n---@type string[]\nPlans.tags = {}\nlocal function reset()\n    Plans.list = 5\n    Plans.tags = 5\nend\nreset()\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Plans.list", "Plans.tags"], "{f:?}");
+}
+
 #[test]
 fn tlua_non_null_assertion() {
     let base = LintConfig::default();
