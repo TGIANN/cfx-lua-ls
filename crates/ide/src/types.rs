@@ -438,6 +438,10 @@ struct Infer<'a> {
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
     written: std::cell::OnceCell<std::collections::HashSet<usize>>,
+    /// Field writes on a name (`o.f = v`, `o[k] = v`, `function o.f()`), by
+    /// field name (`""` for a key that is not a name): the name's reference
+    /// and the `INDEX_EXPR` or `FUNC_NAME`.
+    name_field_writes: std::cell::OnceCell<HashMap<String, Vec<(TextRange, SyntaxNode)>>>,
     /// Field writes with a `---@type` above them, by field name: (the object
     /// written to, the type).
     typed_fields: std::cell::OnceCell<HashMap<String, Vec<(SyntaxNode, T)>>>,
@@ -4031,14 +4035,9 @@ impl<'a> FileTypes<'a> {
         else {
             return false;
         };
-        let written = inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
-            let Some(n) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
-            match n.kind() {
-                // `function o.f()`, `function o:f()`.
-                FUNC_NAME => n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1).is_some_and(|t| t.text() == field),
-                _ => n.parent().filter(|i| i.kind() == INDEX_EXPR && i.parent().is_some_and(|l| l.kind() == VAR_LIST)).is_some_and(|i| crate::lint::field_name(&i).is_none_or(|f| f.text() == field)),
-            }
-        });
+        // `o.f = v`, `o[k] = v`, `function o.f()`, `function o:f()`.
+        let writes = inf.name_field_writes();
+        let written = [field, ""].iter().filter_map(|f| writes.get(*f)).flatten().any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)));
         if written {
             return false;
         }
@@ -5618,6 +5617,7 @@ impl<'a> Infer<'a> {
             path_writes: std::cell::OnceCell::new(), global_writes: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
+            name_field_writes: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
             decl_stats: RefCell::default(),
             strict_nil: Cell::new(false),
@@ -8445,19 +8445,15 @@ impl<'a> Infer<'a> {
         let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
         let target = self.ref_at(object.first_token()?.text_range())?.target;
         let mut found = None;
-        for var in self.root.descendants().filter(|n| n.kind() == INDEX_EXPR && n.parent().is_some_and(|l| l.kind() == VAR_LIST)) {
-            if crate::lint::field_name(&var).is_none_or(|f| f.text() != field.text()) {
-                continue;
-            }
-            let same = var.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == target);
-            if !same {
+        for (r, var) in self.name_field_writes().get(field.text()).into_iter().flatten() {
+            if var.kind() != INDEX_EXPR || self.ref_at(*r).is_none_or(|r| r.target != target) {
                 continue;
             }
             if found.is_some() {
                 return None;
             }
             let list = var.parent()?;
-            let i = list.children().position(|c| c == var)?;
+            let i = list.children().position(|c| c == *var)?;
             found = Some(list.parent()?.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?);
         }
         found.filter(|v| v.kind() == TABLE_EXPR)
@@ -9252,6 +9248,26 @@ impl<'a> Infer<'a> {
         self.path_writes_map().get(path)?.iter().find_map(|w| match crate::luacats::own(&stat_tags(self.text, &w.parent()?.parent()?))? {
             crate::luacats::Own::Class(c) => Some(c.to_string()),
             crate::luacats::Own::Type(_) => None,
+        })
+    }
+
+    fn name_field_writes(&self) -> &HashMap<String, Vec<(TextRange, SyntaxNode)>> {
+        self.name_field_writes.get_or_init(|| {
+            let mut out: HashMap<String, Vec<(TextRange, SyntaxNode)>> = HashMap::new();
+            for list in self.root.descendants().filter(|n| n.kind() == VAR_LIST) {
+                for v in list.children().filter(|v| v.kind() == INDEX_EXPR) {
+                    let Some(object) = v.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()) else { continue };
+                    let field = crate::lint::field_name(&v).map(|f| f.text().to_string()).unwrap_or_default();
+                    out.entry(field).or_default().push((object.text_range(), v));
+                }
+            }
+            for f in self.root.descendants().filter(|n| n.kind() == FUNC_NAME) {
+                let mut names = f.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME);
+                if let (Some(object), Some(field)) = (names.next(), names.next()) {
+                    out.entry(field.text().to_string()).or_default().push((object.text_range(), f));
+                }
+            }
+            out
         })
     }
 
