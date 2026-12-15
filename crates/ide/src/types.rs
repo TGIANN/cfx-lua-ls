@@ -1086,6 +1086,11 @@ impl<'a> FileTypes<'a> {
                 .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY)),
             _ => None,
         };
+        if body.is_none()
+            && let Some(shape) = inf.ctor_shape(v)
+        {
+            return shape;
+        }
         body.map_or_else(|| inf.expr_type(v), |b| T::Fun(Box::new(self.export_signature(&b))))
     }
 
@@ -6786,6 +6791,28 @@ impl<'a> Infer<'a> {
         T::Table(out)
     }
 
+    /// A list or record constructor as the type an importer reads it with
+    /// (`{ 'a', 'b' }` is `string[]`, `{ a = true }` is `{ a: boolean }`): None
+    /// for an empty or mixed one, or one with a value it cannot type.
+    fn ctor_shape(&self, v: &SyntaxNode) -> Option<T> {
+        let v = unwrap_value(v.clone());
+        if v.kind() != TABLE_EXPR {
+            return None;
+        }
+        let fields: Vec<SyntaxNode> = v.children().collect();
+        if fields.is_empty() {
+            return None;
+        }
+        if fields.iter().all(|f| f.kind() == FIELD_POS) {
+            let items: Vec<T> = fields.iter().filter_map(|f| f.first_child()).filter_map(|x| self.value_shape(&x, 1)).map(|t| widen_deep(&t)).collect();
+            return (items.len() == fields.len()).then(|| T::Array(Box::new(union(items))));
+        }
+        if fields.iter().all(|f| f.kind() == FIELD_NAMED) {
+            return self.value_shape(&v, 0).filter(|t| !has_unknown(t));
+        }
+        None
+    }
+
     /// A value's type as `typeof` gives it: a table constructor as its shape
     /// (field values widened, `{ n = 5 }` is `{ n: integer }`), anything else
     /// as the engine types it.
@@ -8021,6 +8048,27 @@ impl<'a> Infer<'a> {
         match self.expand(&t) {
             T::Generic(n, args) if n == "table" && args.len() == 2 => return (args[0].clone(), (args[1].clone(), args[1].clone())),
             T::Array(inner) => return (name("integer"), ((*inner).clone(), (*inner).clone())),
+            // A shape (a field another statement or module set to a constructor:
+            // `M.LIST = { 'a' }`): its keys and values.
+            T::Table(fields) if !fields.is_empty() && self.constructor(e).is_none() => {
+                let mut keys = Vec::new();
+                let (mut all, mut pos) = (Vec::new(), Vec::new());
+                for f in fields {
+                    match &f.key {
+                        Key::Name(_) => keys.push(name("string")),
+                        Key::Index(k) => {
+                            let int = matches!(k, T::Int(_)) || is(k, "integer");
+                            keys.push(if int { name("integer") } else { k.clone() });
+                            if int {
+                                pos.push(f.ty.clone());
+                            }
+                        }
+                    }
+                    all.push(f.ty.clone());
+                }
+                let opt = |v: Vec<T>| if v.is_empty() { unknown() } else { union(v) };
+                return (opt(keys), (opt(all), opt(pos)));
+            }
             _ => {}
         }
         let Some(ctor) = self.constructor(e) else { return (unknown(), (unknown(), unknown())) };
@@ -8062,8 +8110,34 @@ impl<'a> Infer<'a> {
                 let v = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
                 (v.kind() == TABLE_EXPR).then_some(v)
             }
+            INDEX_EXPR => self.written_ctor(e),
             _ => None,
         }
+    }
+
+    /// `M.LIST` where the file writes `M.LIST = { ... }` once, on the same
+    /// local or global `M`, and nowhere else: that constructor.
+    fn written_ctor(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
+        let field = crate::lint::field_name(e)?;
+        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let target = self.ref_at(object.first_token()?.text_range())?.target;
+        let mut found = None;
+        for var in self.root.descendants().filter(|n| n.kind() == INDEX_EXPR && n.parent().is_some_and(|l| l.kind() == VAR_LIST)) {
+            if crate::lint::field_name(&var).is_none_or(|f| f.text() != field.text()) {
+                continue;
+            }
+            let same = var.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == target);
+            if !same {
+                continue;
+            }
+            if found.is_some() {
+                return None;
+            }
+            let list = var.parent()?;
+            let i = list.children().position(|c| c == var)?;
+            found = Some(list.parent()?.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?);
+        }
+        found.filter(|v| v.kind() == TABLE_EXPR)
     }
 
     /// Aliases replaced by what they name (once).

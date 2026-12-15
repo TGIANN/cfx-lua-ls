@@ -2710,6 +2710,34 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A list or map written on a module table after its constructor
+    /// (`M.LIST = { 'a' }`) gives `ipairs` / `pairs` its key and value types,
+    /// in the module and through the import.
+    #[test]
+    fn tlua_loop_over_a_written_module_field() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-loop-field-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_script 'a.lua'\nclient_script 'b.lua'\n");
+        write(&root, "app/a.tlua", "export local M = {}\nM.LIST = { 'a', 'b' }\nM.MAP = { a = true }\n");
+        let text = "import { M } from './a'\nfor _, id in ipairs(M.LIST) do\n    local n: integer = id:upper()\n    print(n)\nend\nfor k, v in pairs(M.MAP) do\n    local a: integer = k:upper()\n    print(a, v)\nend\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "n: integer"), ("assign-type-mismatch", "a: integer")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A module that loads after its importer (an import cycle): reading it
     /// inside a function is fine and builds to a read through its table at
     /// that use; reading it while the file loads is `import-order`.
