@@ -256,7 +256,17 @@ fn interface_of(text: &str, g: &luacats::DocGroup) -> Option<(TextRange, String)
             luacats::Key::Index(k) => format!("[{}]", type_text("", k)?),
             luacats::Key::Name(_) => return None,
         };
-        let ty = type_text("", ty)?;
+        // The type as the tag writes it (after the key and its `?`), else as
+        // shown.
+        let line = &text[t.range];
+        let after = line.find("@field").map(|i| &line[i + "@field".len()..]).and_then(|s| {
+            let i = match &key {
+                k if k.starts_with('[') => s.find(']')? + 1,
+                k => s.find(k.as_str())? + k.len(),
+            };
+            Some(s[i..].trim_start_matches('?'))
+        });
+        let ty = after.and_then(|a| split_type(a, ty)).and_then(|(t, _)| type_text(t, ty)).or_else(|| type_text("", ty))?;
         let d = desc_text(desc);
         if !d.is_empty() {
             out.push_str(&format!("{indent}    ---{d}{nl}"));
@@ -643,6 +653,8 @@ mod tests {
             t("--- A row.\n---@class Row: Base\n---@field id integer\n---@field name? string shown name\n---@field until? number\n---@field [string] any\n\nlocal x = 1\n"),
             "--- A row.\ninterface Row extends Base {\n    id: integer\n    ---shown name\n    name?: string\n    until?: number\n    [string]: any\n}\n\nlocal x = 1\n"
         );
+        // A member's type as the tag writes it.
+        assert_eq!(t("---@class Hooks\n---@field on? fun(): boolean false hides it\n"), "interface Hooks {\n    ---false hides it\n    on?: fun(): boolean\n}\n");
         // A class on a table stays (its table is the class).
         let table = "---@class Shop\n---@field id integer\nlocal Shop = {}\n";
         assert_eq!(t(table), table);
