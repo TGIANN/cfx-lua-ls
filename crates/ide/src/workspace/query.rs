@@ -2161,6 +2161,12 @@ impl Workspace {
                 Ref::Local(d) if crate::types::lone_local(names, d as usize) => {}
                 _ => continue,
             }
+            // A local inside a function is kept only as its first value
+            // (`local api = exports.res` in a handler): that value.
+            let root = match root {
+                Ref::Local(d) => overlay.inner.binary_search_by_key(&d, |(x, _)| *x).ok().map_or(Ref::Local(d), |i| overlay.inner[i].1.clone()),
+                r => r,
+            };
             tried.insert(key.clone());
             // `exports.res:f(a)`: the `:` passes the proxy, which FiveM drops, so
             // `a` is f's first parameter; `exports.res.f(a)` loses `a` (left alone).
