@@ -653,6 +653,20 @@ impl<'a> Q<'a> {
                 }
             }
         }
+        // A module's exported local: the fields the files importing it write
+        // on it (`function M.helper()` in an importer), as a class-bound
+        // table's are found above. Not the local itself: an importer's
+        // `import { M }` is not a value of it.
+        if let Base::Local { file, decl } = &a.base
+            && (fields || !path.is_empty())
+        {
+            for (f, local) in self.importers(file, *decl) {
+                let Some(fapi) = self.api(f) else { continue };
+                let fcx = self.cx_of(f, FileSide::Unknown);
+                let ok = |d: &Def| if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
+                out.extend(fapi.defs_of(&Owner::Local(local)).iter().filter(|d| ok(d)).map(|d| (d, fcx.clone())));
+            }
+        }
         out
     }
 

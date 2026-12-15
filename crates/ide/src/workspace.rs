@@ -3555,6 +3555,33 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A field an importing file writes on a module's exported table
+    /// (`function M.helper()` in `b.tlua`) is a field of that table there:
+    /// its calls are checked, as the module's own fields are.
+    #[test]
+    fn importer_fields_on_a_module_table() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-importer-fields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'm.lua', 'b.lua' }\n");
+        write(&root, "app/m.tlua", "export local M = {}\nfunction M.own(x: integer): integer return x end\n");
+        let text = "import { M } from './m'\nfunction M.helper(x: integer): integer return x end\nlocal a: string = M.own(1)\nlocal b: string = M.helper(1)\nM.helper(1, 2)\nprint(a, b)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let mut found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "redundant-parameter"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        found.sort();
+        assert_eq!(found, [("assign-type-mismatch", "a: string"), ("assign-type-mismatch", "b: string"), ("redundant-parameter", "2")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// Two files whose `typeof` aliases name each other's: each is resolved
     /// in its own file with the other's alias as written, the same whichever
     /// is typed first, and the walk ends.
