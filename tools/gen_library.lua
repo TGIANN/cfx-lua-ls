@@ -3,7 +3,10 @@
 -- * lua54/: LuaLS meta templates (ref/luals/meta/template) for Lua 5.4: `---#if`
 --   branches resolved with VERSION = 5.4, JIT = false; `---#DES 'key'` replaced by
 --   the English text from ref/luals/locale/en-us/meta.lua.
--- * fivem/: overextended/fivem-lls-addon `library/` (RDR3 natives, runtime), as is.
+-- * fivem/: overextended/fivem-lls-addon `library/` (RDR3 natives, runtime), as is,
+--   except a native's own `BOOL` result: `false | integer`, as the runtime gives
+--   `false` for 0 and the integer otherwise, never `true` (tools/gen_natives.py
+--   types the GTA V and CFX natives the same way).
 --   The GTA V and CFX natives come from docs.fivem.net's data: tools/gen_natives.py.
 -- Then writes crates/ide/src/library/files.rs, the list of embedded files.
 
@@ -134,7 +137,11 @@ own[#own + 1] = 'natives/RDR3/CFX.lua'
 local listed = {}
 for _, rel in ipairs(copied) do
     if not rel:match('^natives/GTAV/') and not rel:match('^natives/CFX%-NATIVE/') then
-        write(root .. '/crates/ide/library/fivem/' .. rel, read(addon .. '/' .. rel))
+        local s = read(addon .. '/' .. rel)
+        if rel:match('^natives/RDR3/') then
+            s = s:gsub('(\n%-%-%-@return )boolean([,\r\n])', '%1false | integer%2')
+        end
+        write(root .. '/crates/ide/library/fivem/' .. rel, s)
         listed[#listed + 1] = rel
     end
 end
