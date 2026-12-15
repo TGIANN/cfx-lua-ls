@@ -3932,6 +3932,11 @@ impl<'a> FileTypes<'a> {
                 if global_field_path(inf.text, inf.names, e).or_else(|| self.import_field_path(e)).is_some_and(|p| inf.declared_fields.contains(&p)) {
                     return true;
                 }
+                // A constructor field no code writes again, holding a value of a
+                // fixed type (`---@class A` `local a = { n = 1 }`, then `a.n`).
+                if self.settled_field(&object, field.text()) {
+                    return true;
+                }
                 // A constructor field with its own `---@type` or a cast.
                 if let Some(ctor) = inf.constructor(&object)
                     && ctor.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
@@ -3970,6 +3975,52 @@ impl<'a> FileTypes<'a> {
                     _ => false,
                 }
             }
+            _ => false,
+        }
+    }
+
+    /// `o.f` where `o` is a local no code assigns again, `f` a field of its
+    /// constructor that no `o.f = v`, `function o.f()` or `o[k] = v` writes
+    /// again, holding a literal, a call, a function or a doc-typed value: the
+    /// field's type stands as a doc's would (LuaLS reads it so).
+    fn settled_field(&self, object: &SyntaxNode, field: &str) -> bool {
+        let inf = &self.inf;
+        if object.kind() != NAME_EXPR {
+            return false;
+        }
+        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        if inf.names.decls[d].kind != DeclKind::Local || inf.written_decls().contains(&d) {
+            return false;
+        }
+        let Some(table) = inf.local_value(object).filter(|t| t.kind() == TABLE_EXPR) else { return false };
+        let Some(v) = table
+            .children()
+            .filter(|f| f.kind() == FIELD_NAMED)
+            .find(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field))
+            .and_then(|f| f.children().last())
+        else {
+            return false;
+        };
+        let written = inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
+            let Some(n) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+            match n.kind() {
+                // `function o.f()`, `function o:f()`.
+                FUNC_NAME => n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1).is_some_and(|t| t.text() == field),
+                _ => n.parent().filter(|i| i.kind() == INDEX_EXPR && i.parent().is_some_and(|l| l.kind() == VAR_LIST)).is_some_and(|i| crate::lint::field_name(&i).is_none_or(|f| f.text() == field)),
+            }
+        });
+        if written {
+            return false;
+        }
+        match v.kind() {
+            LITERAL_EXPR => v.first_token().is_some_and(|t| t.kind() != NIL_KW),
+            CALL_EXPR | METHOD_CALL_EXPR | FUNCTION_EXPR => true,
+            // `local function f`, never assigned again.
+            NAME_EXPR => {
+                let local_function = v.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| matches!(r.target, Target::Decl(f) if inf.names.decls[f].kind == DeclKind::LocalFunction && !inf.written_decls().contains(&f)));
+                local_function || self.doc_typed_value(&v)
+            }
+            INDEX_EXPR => self.doc_typed_value(&v),
             _ => false,
         }
     }
@@ -11884,6 +11935,8 @@ impl<'a> Infer<'a> {
         }
         match values.as_slice() {
             [Some(f)] if f.kind() == FUNCTION_EXPR => f.children().find(|c| c.kind() == FUNC_BODY),
+            // `{ f = f }` with `local function f`.
+            [Some(f)] if f.kind() == NAME_EXPR => self.function_body(f),
             _ => None,
         }
     }

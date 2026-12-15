@@ -191,6 +191,15 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// A constructor field no code writes again is read as LuaLS reads it: its
+/// value's type is checked where a typed local takes it; a field written
+/// again (`w.n = 's'`, `x[k] = v`) is not.
+#[test]
+fn settled_constructor_fields_are_checked() {
+    let src = "---@return number\nlocal function now() return 1 end\n---@class A2\nlocal a = { now = now, n = 1 }\nlocal plain = { now = now }\n---@class B2\nlocal b = { app = a }\nlocal w = { n = 1 }\nw.n = 's'\nlocal x = { n = 1 }\nlocal k = 'n'\nx[k] = 's'\n---@type string\nlocal s1 = a.now()\n---@type string\nlocal s2 = a.n\n---@type string\nlocal s3 = a.now\n---@type string\nlocal s4 = plain.now()\n---@type string\nlocal s5 = b.app.now()\n---@type string\nlocal s6 = b.app\n---@type string\nlocal s7 = w.n\n---@type string\nlocal s8 = x.n\nprint(s1, s2, s3, s4, s5, s6, s7, s8)\n";
+    assert_eq!(only(&codes(src), "assign-type-mismatch"), ["s1", "s2", "s3", "s4", "s5", "s6"]);
+}
+
 /// A documented function written as a field of a local table, in its
 /// constructor or by `t.f = function`, checks its arguments as `function t.f`
 /// does (LuaLS).

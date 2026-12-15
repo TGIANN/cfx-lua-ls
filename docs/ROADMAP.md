@@ -1075,15 +1075,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- A table constructor's field read gives no `assign-type-mismatch` where
-  LuaLS 3.19.2 gives one, with or without `---@class` on the table: one `.lua`
-  file with `---@return number` `local function now()`, `---@class A2`
-  `local a = { now = now, n = 1 }`, `local plain = { now = now }` and
-  `---@class B2` `local b = { app = a }`; `---@type string` on `a.now()`,
-  `a.n`, `a.now`, `plain.now()`, `b.app.now()` and `b.app`: LuaLS reports
-  each, cfx-lua-ls none (a direct `now()` is reported by both). Which part
-  is the documented rule (the value must be a literal, call or doc-typed
-  name) and which a gap is not split yet (2026-12-15).
 - An imported `---@class` module table's string field written in its own
   file (`M.SELECT = LONG_STRING` after `export local M = {}`) is unknown in
   one importer of a 30-file resource (`M.SELECT .. 'x'`), known when the
@@ -1495,6 +1486,13 @@ These describe finished checks and what they leave out on purpose.
   where the constructor's type asks for one `fun(...)` checks the local
   function `Clip` as one written in place (`named_function_mismatch`,
   `.tlua` and `cfx.strict`).
+- A constructor field read (2026-12-15): `o.f` with `o` a local never
+  assigned again and `f` a field of its constructor no `o.f = v`,
+  `function o.f()` or `o[k] = v` writes again, holding a literal, a call, a
+  function or a doc-typed value, is checked as a doc-typed value
+  (`settled_field`); `plain.now()` with `{ now = now }` is `now`'s call.
+  The seven LuaLS reports of the probe now match (`a.n` shows `integer`
+  where LuaLS says `number`).
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed
