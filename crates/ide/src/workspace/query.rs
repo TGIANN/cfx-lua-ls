@@ -6734,7 +6734,8 @@ if stock then print(stock:upper()) end
         assert_eq!(views("price"), ["string"]);
         assert_eq!(views("stock"), ["number?"]);
         assert_eq!(views("n"), ["number"]);
-        assert!(views("all").is_empty());
+        // `*` names no column: any value (the first column's type is not read).
+        assert_eq!(views("all"), ["any"]);
         // With `cfx.strict`: no row gives nil, unless the query selects aggregates only.
         let p = crate::parse(src);
         let names = crate::names(&p, src);

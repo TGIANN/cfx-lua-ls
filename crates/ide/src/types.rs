@@ -10315,7 +10315,15 @@ impl<'a> Infer<'a> {
         if call.kind() == METHOD_CALL_EXPR {
             let Some(m) = crate::api::method_name(call) else { return vec![unknown()] };
             let object = self.expr_type(&callee);
-            let info = self.method_info(&callee, m.text()).or_else(|| self.method_by_args(&object, m.text(), &args)).or_else(|| {
+            let own = self.method_info(&callee, m.text()).or_else(|| self.method_by_args(&object, m.text(), &args));
+            // A documented method of another file: its signature, with a
+            // `---@generic` bound from the receiver, before the member's bare type.
+            if own.is_none()
+                && let Some(rs) = self.ext_returns(call, &args)
+            {
+                return rs.into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
+            }
+            let info = own.or_else(|| {
                 let ft = self.index_type(&callee, &Key::Name(m.text().to_string()));
                 fun_info(&ft)
             });
