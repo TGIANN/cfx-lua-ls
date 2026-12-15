@@ -3878,7 +3878,7 @@ impl<'a> FileTypes<'a> {
                 let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
                 let decl = &inf.names.decls[d];
                 if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) || self.declared_local(d).is_none() {
-                    return false;
+                    return self.settled_name(d);
                 }
                 let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
                 !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d))
@@ -4242,6 +4242,49 @@ impl<'a> FileTypes<'a> {
 
     /// The type a doc comment declares for a local (`---@type`, `---@class`)
     /// or a parameter (`---@param`); None for a local typed by its value.
+    /// A local or loop variable no code assigns again, whose value has a known
+    /// type that no later write can widen (not a table, which may get fields,
+    /// nor a function): its value's type stands as a doc's would
+    /// (`for _, id in ipairs(ids)` with `ids: string[]`, `local n = count()`).
+    fn settled_name(&self, d: usize) -> bool {
+        let inf = &self.inf;
+        if !matches!(inf.names.decls[d].kind, DeclKind::Local | DeclKind::ForVar) || inf.written_decls().contains(&d) {
+            return false;
+        }
+        let t = non_nil(inf.decl_type(d));
+        let members = inf.open_aliases(members_of(&t));
+        // A native's `BOOL` result is `false` or the integer the game gave
+        // (`1`) at run time (FiveM's `ScriptInvoker`, `ReturnResultAnyway`),
+        // not the `boolean` the native data declares: a name holding one is
+        // left as before.
+        if members.iter().any(|m| matches!(m, T::Bool(_)) || is(m, "boolean")) && self.native_result(d) {
+            return false;
+        }
+        !members.is_empty()
+            && !has_unknown(&t)
+            && !mentions_any(&t)
+            && members.iter().all(|m| !table_like(m) && !matches!(m, T::Fun(_) | T::Tuple(_)) && !matches!(m, T::Name(n) if matches!(n.as_str(), "nil" | "table" | "function" | "userdata" | "thread")))
+    }
+
+    /// Whether a local is set from a call of a FiveM native (`local on, high =
+    /// GetVehicleLightsState(veh)`).
+    fn native_result(&self, d: usize) -> bool {
+        let inf = &self.inf;
+        let Some(stat) = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
+        let range = inf.names.decls[d].range;
+        let Some(i) = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(range)) else { return false };
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        // A name past the values takes the last call's further results.
+        let Some(value) = values.get(i).or_else(|| values.last().filter(|_| i >= values.len())) else { return false };
+        let value = crate::util::type_kept(value);
+        if value.kind() != CALL_EXPR {
+            return false;
+        }
+        let Some(callee) = value.first_child().filter(|c| c.kind() == NAME_EXPR) else { return false };
+        let global = callee.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
+        global && crate::library::library().get(&inf.text[callee.text_range()]).iter().any(|it| it.origin == crate::library::Origin::Native)
+    }
+
     fn declared_local(&self, d: usize) -> Option<T> {
         let inf = &self.inf;
         let decl = &inf.names.decls[d];

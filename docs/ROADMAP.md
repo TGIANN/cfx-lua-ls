@@ -1066,10 +1066,12 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- A loop variable given straight to a typed local (`for _, id in ipairs(xs)`
-  with `xs: string[]`, then `local n: integer = id`) is not checked: a plain
-  name is checked only when a doc types it. LuaLS and TypeScript report it
-  (2026-12-15).
+- A native's `BOOL` result is `false` or an integer at run time (FiveM's
+  `ScriptInvoker`: `ReturnResultAnyway` gives `false` for 0, else the
+  integer), never `true`, while the native data and cfx-lua-ls type it
+  `boolean`: `IsPedMale(p) == true` is always false and is not reported.
+  Typing it `false|integer` changes every check that reads a native's
+  `BOOL` (owner's call, 2026-12-15).
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
@@ -1488,6 +1490,20 @@ These describe finished checks and what they leave out on purpose.
   own summaries, so the result does not depend on where the walk starts
   and every module is typed once per change. Whole server: no line
   changes, about 1 s more (21.6 s to 22.6 s).
+- A name no code assigns again (2026-12-15): a local or loop variable never
+  written after its declaration, whose value has a known type that is not a
+  table or function (a table may still get fields), is checked as a doc-typed
+  one (`doc_typed_value`, `settled_name`): `for _, id in ipairs(ids)` with
+  `ids: string[]` then `local n: integer = id`, `local n = count()` then a
+  mismatch, `no-overlap`, arithmetic. A local set from a native's `BOOL`
+  result is left out: FiveM gives it to Lua as `false` or the game's integer
+  (`1`), not a boolean (`ScriptInvoker.h`, `ReturnResultAnyway`), while the
+  native data says `boolean`; typing those returns truly is an open question.
+  Whole server: the new reports were read; the false ones came from the
+  `BOOL*` out arguments typed `boolean` (fixed: integer), ox_lib's
+  `lib.raycast` docs (fixed in its plugin) and `type(x) == 's' and f(x) or x`
+  (narrowed now); the rest are real (dead `hit == true` tests on integers,
+  wrong `---@return` docs).
 
 ## Design decisions
 

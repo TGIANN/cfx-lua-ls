@@ -1707,7 +1707,8 @@ end
 f('car', 1, '', { kind = 'car' })
 ";
     let f = codes(src);
-    assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'"], "{f:?}");
+    // `busy` is never assigned again: it holds `false`.
+    assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'", "busy == 'yes'"], "{f:?}");
     // An earlier test of the same unwritten local ruled the value out; a
     // written one, a closure and a loop that may break are left alone.
     let src = "---@param kind 'car'|'boat'|'bike'

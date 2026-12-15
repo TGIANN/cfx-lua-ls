@@ -4462,7 +4462,8 @@ Fields.number('z')
             .filter(|l| l.code == "undefined-field")
             .map(|l| &text[l.range])
             .collect();
-        assert_eq!(found, ["nme", "debugg"]);
+        // `e` is never assigned again: it holds the `5` the generic export returns.
+        assert_eq!(found, ["nme", "zz", "debugg"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
