@@ -9207,7 +9207,8 @@ impl<'a> Infer<'a> {
                 bool_union(ms.into_iter().filter(|m| !falsy(m)).chain(std::iter::once(rt)).collect())
             }
             DOT2 => {
-                let ok = |t: &T| is(t, "string") || numeric(t).is_some();
+                // A string or a number, or a union of them (`"a"|"b"`).
+                let ok = |t: &T| members_of(&self.expand_aliases(t, 0)).iter().all(|m| is(m, "string") || matches!(m, T::Str(..)) || numeric(m).is_some());
                 if ok(&self.expr_type(&l)) && ok(&self.expr_type(&r)) { name("string") } else { unknown() }
             }
             PLUS | MINUS | STAR | PERCENT => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {

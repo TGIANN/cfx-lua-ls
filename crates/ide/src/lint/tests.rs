@@ -3236,3 +3236,24 @@ print(a, b, c, d)
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+#[test]
+fn concat_of_a_string_literal_union_is_a_string() {
+    // `..` of a `"a"|"b"` alias is a string (LuaLS leaves it unknown); a
+    // value that may be nil stays unknown.
+    let src = "---@alias Plan \"premium\" | \"verified\"
+---@param plan Plan
+---@param alias string
+---@param maybe string?
+local function f(plan, alias, maybe)
+    local p = alias .. '.' .. plan
+    local q = maybe .. 'x'
+    print(p, q)
+end
+f('premium', 'a', nil)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "no-unknown"), ["q"], "{f:?}");
+}
