@@ -637,6 +637,22 @@ f(); g()
 }
 
 #[test]
+fn library_function_kept_in_a_local_calls_like_it() {
+    // `local M = GetEntityMatrix`: the local holds the native's signature, so a
+    // call through it returns what the native does (LuaLS), and a branch that
+    // writes one of its values does not leave a nil behind.
+    let src = "local GetEntityMatrix = GetEntityMatrix\nlocal f, right = GetEntityMatrix(1)\nif f then right = vector3(1.0, 0.0, 0.0) end\nlocal r = norm(right) * 2.0\nprint(r)\n";
+    let strict = LintConfig { strict: true, ..Default::default() };
+    let f = checked_as("a.lua", src, &strict, FileSide::Client);
+    assert!(codes_of(&f, "need-check-nil").is_empty(), "{f:?}");
+    let src = "local M = GetEntityMatrix\nlocal f, right = M(1)\n";
+    let p = parse(src);
+    let n = names(&p, src);
+    let at = |s: &str| crate::types::type_at(&p, &n, src, crate::TextSize::from(src.find(s).unwrap() as u32));
+    assert_eq!(at("right =").as_deref(), Some("vector3"));
+}
+
+#[test]
 fn off_by_default_rules_turn_on() {
     let text = "---@async\nlocal function wait() end\nlocal function f()\n    wait()\nend\nlocal u\nfor i = 1, 2 do print(i) end\nf()\nprint(u)\n";
     let f = codes(text);

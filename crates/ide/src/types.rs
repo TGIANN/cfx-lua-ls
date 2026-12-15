@@ -10084,6 +10084,21 @@ impl<'a> Infer<'a> {
         (!written && home(&value) == home(cond)).then_some(value)
     }
 
+    /// The library function a local holds when its only value is the global
+    /// (`local M = GetEntityMatrix`), for calls through it.
+    fn held_library_function(&self, e: &SyntaxNode) -> Option<String> {
+        let v = self.local_value(e)?;
+        let Target::Decl(d) = self.ref_at(e.first_token()?.text_range())?.target else { return None };
+        if v.kind() != NAME_EXPR
+            || self.ref_at(v.first_token()?.text_range())?.target != Target::Global
+            || self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
+        {
+            return None;
+        }
+        let g = &self.text[v.text_range()];
+        crate::library::library().get(g).iter().any(|i| i.function).then(|| g.to_string())
+    }
+
     fn local_value(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         if e.kind() != NAME_EXPR {
             return None;
@@ -10380,8 +10395,10 @@ impl<'a> Infer<'a> {
         // `runtime.special` names (`xx.require`) count as the builtin they stand for.
         let mapped = self.builtin(&callee);
         let special = !self.special.borrow().is_empty() && mapped != self.text[callee.text_range()].split_whitespace().collect::<String>();
-        let callee_name = (callee.kind() == NAME_EXPR || special).then(|| mapped.into_owned());
-        let global = special || callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
+        // `local M = GetEntityMatrix`, never written again: `M()` is that call.
+        let held = self.held_library_function(&callee);
+        let callee_name = held.clone().or_else(|| (callee.kind() == NAME_EXPR || special).then(|| mapped.into_owned()));
+        let global = special || held.is_some() || callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
         if global && let Some(n) = callee_name.as_deref() {
             match n {
                 "setmetatable" => return vec![args.first().map_or_else(unknown, |a| self.expr_type(a))],
