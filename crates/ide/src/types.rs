@@ -10725,6 +10725,23 @@ impl<'a> Infer<'a> {
         None
     }
 
+    /// The function a class member's written value is: `function A.f()`, a
+    /// `function` in the constructor, a local or global function it names
+    /// (`{ f = f }`) or a `function M.f()` of this file (`{ f = M.f }`; only
+    /// by its name, a member of a class is not followed again).
+    fn written_body(&self, v: &SyntaxNode) -> Option<SyntaxNode> {
+        match v.kind() {
+            FUNC_NAME => v.parent()?.children().find(|c| c.kind() == FUNC_BODY),
+            FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
+            NAME_EXPR => self.function_body(v),
+            INDEX_EXPR => {
+                let key: String = self.text[v.text_range()].split_whitespace().collect();
+                self.file_functions().get(&key).cloned()
+            }
+            _ => None,
+        }
+    }
+
     /// The function written on the variable of a class (or a parent) as `m`.
     fn class_member_body(&self, class: &str, m: &str) -> Option<SyntaxNode> {
         let mut todo = vec![class.to_string()];
@@ -10736,11 +10753,7 @@ impl<'a> Infer<'a> {
             if let Some(vs) = self.class_members().get(&c).and_then(|f| f.get(m))
                 && let [v] = vs.as_slice()
             {
-                return match v.kind() {
-                    FUNC_NAME => v.parent()?.children().find(|c| c.kind() == FUNC_BODY),
-                    FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
-                    _ => None,
-                };
+                return self.written_body(v);
             }
             if let Some(def) = self.classes.get(&c) {
                 todo.extend(def.parents.iter().cloned());
@@ -11264,11 +11277,7 @@ impl<'a> Infer<'a> {
             if let Some(vs) = self.class_members().get(&c).and_then(|m| m.get(field.text()))
                 && let [v] = vs.as_slice()
             {
-                return match v.kind() {
-                    FUNC_NAME => v.parent()?.children().find(|c| c.kind() == FUNC_BODY),
-                    FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
-                    _ => None,
-                };
+                return self.written_body(v);
             }
             if let Some(def) = self.classes.get(&c) {
                 todo.extend(def.parents.iter().cloned());

@@ -2714,6 +2714,31 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A `---@class` on a table built inside a function: its members are the
+    /// functions it holds, as with one at the top of the file.
+    #[test]
+    fn class_on_a_table_built_in_a_function() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-inner-class-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "---@param n integer\n---@return InnerApi\nlocal function build(n)\n    ---@param x integer\n    ---@return integer\n    local function f(x) return x + n end\n    ---@class InnerApi\n    local api = { f = f }\n    return api\nend\n---@class Holder\n---@field api InnerApi\n---@type Holder\nlocal h = { api = build(1) }\n---@type string\nlocal r = h.api.f(2)\nlocal M = {}\n---@return integer\nfunction M.g() return 1 end\n---@class TopApi\nlocal top = { g = M.g }\n---@type string\nlocal s = top.g()\nprint(r, s)\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "r"), ("assign-type-mismatch", "s")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value typed `I["f"]` is called as the `fun` the member is.
     #[test]
     fn tlua_indexed_type_value_is_callable() {
