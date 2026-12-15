@@ -2793,6 +2793,34 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A function a module writes on its exported class (`function P.ring()`)
+    /// read as a value by an importer (`local ring = P.ring`): that function,
+    /// as a call of it already is.
+    #[test]
+    fn tlua_imported_class_member_read_as_a_value() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-import-member-value-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_script 'm.lua'\nclient_script 'a.lua'\n");
+        write(&root, "app/m.tlua", "---@class Parts\n---@field files table<string, table>\nexport local P = { files = {} }\n\nfunction P.ring(path: string): table\n    return { path = path }\nend\n");
+        let text = "import { P } from './m'\nlocal ring = P.ring\nlocal n: number = ring('x')\nprint(n)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "n: number")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// `---@type` above a field the module writes (`M.META = { ... }`): the
     /// importer reads the field with that type, as the module does.
     #[test]

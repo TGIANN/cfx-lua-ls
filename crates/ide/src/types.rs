@@ -10271,6 +10271,8 @@ impl<'a> Infer<'a> {
                 chain
                     .iter()
                     .find_map(|c| self.written_member(c, k))
+                    // or, for another file's class, what that file writes on it.
+                    .or_else(|| chain.iter().find_map(|c| self.ext_written_member(c, k)))
                     .or_else(|| chain.iter().find_map(|c| self.class_def(c).and_then(|def| def.indexes.iter().find(|(kt, _)| is(kt, "string")).map(|(_, v)| v.clone()))))
                     .or(from_table)
             }
