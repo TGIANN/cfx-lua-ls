@@ -1081,7 +1081,8 @@ Everything left, in order; each line is done only with the check it names.
   import it, while the module itself types it: a module's export types are
   summarised per file, without its imports and without the library classes
   (`---@class C : OxClass` then `C:new()`, `new` coming from ox_lib, is
-  unknown too). A class or function of the module's own file carries. Fix: resolve the module's imports when its
+  unknown too, with ox_lib loaded; a same-file `---@class` with its own
+  `new` carries). A class or function of the module's own file carries. Fix: resolve the module's imports when its
   summary is read (workspace, cycle guard) (2026-12-15).
 - An imported value of a class whose `---@field dead boolean` is set to
   `false` in the constructor is reported as `true` in an
