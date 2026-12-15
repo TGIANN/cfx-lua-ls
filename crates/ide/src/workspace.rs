@@ -2686,6 +2686,34 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `exports[RES]` with a local given the resource name once and never
+    /// assigned again is `exports['res']`: its calls are typed and checked.
+    #[test]
+    fn export_through_a_fixed_local_resource_name() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "interface Acc { id: integer }\nexports('GetAcc', function(id: integer): Acc return { id = id } end)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local LIB = 'lib'\nlocal acc = exports[LIB]:GetAcc(1)\nlocal s: string = acc.id\nexports[LIB]:GetAcc('x')\nprint(s)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "s: string"), ("param-type-mismatch", "'x'")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value typed `I["f"]` is called as the `fun` the member is.
     #[test]
     fn tlua_indexed_type_value_is_callable() {

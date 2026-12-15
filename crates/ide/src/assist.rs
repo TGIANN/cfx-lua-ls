@@ -123,6 +123,8 @@ pub(crate) fn chain(text: &str, names: &Names, e: &SyntaxNode) -> Option<(Ref, V
         }
         let f = match crate::lint::field_name(&e) {
             Some(f) => f.text().to_string(),
+            // `exports[RES]` with a local holding the name (`local RES = 'res'`).
+            None if e.children().nth(1).is_some_and(|k| k.kind() == NAME_EXPR) => api::exports_resource(text, names, &e)?,
             None => {
                 let key = e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR)?;
                 crate::util::unquote(key.first_token()?.text())?.to_string()
@@ -140,7 +142,6 @@ pub(crate) fn chain(text: &str, names: &Names, e: &SyntaxNode) -> Option<(Ref, V
         Target::Global => Ref::Global(t.text().to_string()),
         Target::Decl(d) => Ref::Local(d as u32),
     };
-    let _ = text;
     fields.reverse();
     Some((root, fields))
 }

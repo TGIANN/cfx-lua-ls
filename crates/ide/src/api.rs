@@ -711,7 +711,8 @@ fn args(call: &SyntaxNode) -> Vec<cfx_lua_syntax::SyntaxElement> {
         .collect()
 }
 
-/// `exports.res` / `exports['res']`: the resource name.
+/// `exports.res` / `exports['res']` / `exports[RES]` with a local given the
+/// name once and never assigned again: the resource name.
 pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Option<String> {
     if e.kind() != INDEX_EXPR {
         return None;
@@ -724,7 +725,11 @@ pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Opt
         return Some(f.text().to_string());
     }
     let key = e.children().nth(1)?;
-    (key.kind() == LITERAL_EXPR).then(|| string_value(text, &key.first_token()?)).flatten()
+    match key.kind() {
+        LITERAL_EXPR => string_value(text, &key.first_token()?),
+        NAME_EXPR => crate::consts::fixed_string(&e.ancestors().last()?, names, text, &key),
+        _ => None,
+    }
 }
 
 /// `exports` naming FiveM's exports table: the global, or a local set from it
