@@ -3176,3 +3176,25 @@ f(nil, nil)
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
     assert_eq!(only(&f, "assign-type-mismatch"), ["s"], "{f:?}");
 }
+
+#[test]
+fn field_of_a_local_naming_a_table_local() {
+    // `local area = AREA` with `AREA = { minX = 1.0 }`: `area.minX` is a number, as in LuaLS.
+    let src = "local AREA = { minX = -4000.0, maxX = 4600.0 }
+---@param n integer
+local function f(n)
+    local area = AREA
+    local a = area.minX
+    for col = 1, n do
+        local x = area.minX + col
+        print(x)
+    end
+    print(a)
+end
+f(1)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+}

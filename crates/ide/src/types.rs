@@ -8124,7 +8124,13 @@ impl<'a> Infer<'a> {
                 let stat = dt.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
                 let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().start() == decl.range.start())?;
                 let v = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
-                (v.kind() == TABLE_EXPR).then_some(v)
+                match v.kind() {
+                    TABLE_EXPR => Some(v),
+                    // `local area = AREA`: the table the other local holds (always
+                    // declared before this one, so the chain ends).
+                    NAME_EXPR => self.constructor(&v),
+                    _ => None,
+                }
             }
             INDEX_EXPR => self.written_ctor(e),
             _ => None,
