@@ -276,6 +276,11 @@ pub struct FileApi {
     pub aliases: Vec<(String, DocType)>,
     /// `.tlua` `declare` statements.
     pub declared: Declared,
+    /// `.tlua` `import { a } from 'x'`: the local it declares, the path as
+    /// written and the exported name.
+    pub imported: Vec<(u32, String, String)>,
+    /// `.tlua` `export local` / `export function`: the name and its local.
+    pub exported_locals: Vec<(String, u32)>,
 }
 
 impl FileApi {
@@ -331,7 +336,7 @@ impl FileApi {
                 && a.generics == b.generics
                 && a.exact == b.exact
                 && a.partial == b.partial
-        }) && self.class_binds == other.class_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
+        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.exported_locals == other.exported_locals && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
             a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.export_calls, &other.export_calls, |a, b| {
             a.callee == b.callee && a.name == b.name && a.value == b.value
@@ -1974,20 +1979,41 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
 }
 
 pub fn file_api(parse: &Parse, text: &str, names: &Names) -> FileApi {
-    finish(build(parse, text, names, false))
+    with_modules(finish(build(parse, text, names, false)), parse, names)
+}
+
+/// A `.tlua` module's links: the locals its imports declare and the locals
+/// it exports, so a value read through an import is the module's own local.
+fn with_modules(mut api: FileApi, parse: &Parse, names: &Names) -> FileApi {
+    if !parse.is_tlua() {
+        return api;
+    }
+    for imp in crate::tlua_modules::imports(parse, names).into_iter().filter(|i| !i.all) {
+        for item in &imp.items {
+            if let Some(d) = item.decl {
+                api.imported.push((d as u32, imp.path.clone(), item.name.clone()));
+            }
+        }
+    }
+    for e in crate::tlua_modules::exports(parse, names).into_iter().filter(|e| !e.is_type) {
+        if let Some(d) = e.decl {
+            api.exported_locals.push((e.name, d as u32));
+        }
+    }
+    api
 }
 
 /// The summary with every local kept, not only the file-level ones: the open
 /// file's view, where the cursor is usually inside a function.
 pub fn file_api_full(parse: &Parse, text: &str, names: &Names) -> FileApi {
-    finish(build(parse, text, names, true))
+    with_modules(finish(build(parse, text, names, true)), parse, names)
 }
 
 /// The full summary (`file_api_full`) and what the expression `e` is in it.
 pub fn expr_ref(parse: &Parse, text: &str, names: &Names, e: &SyntaxNode) -> (FileApi, Ref) {
     let mut b = build(parse, text, names, true);
     let r = b.reference(e, 0);
-    (finish(b), r)
+    (with_modules(finish(b), parse, names), r)
 }
 
 fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Builder<'a> {

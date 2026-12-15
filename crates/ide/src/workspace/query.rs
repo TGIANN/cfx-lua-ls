@@ -393,6 +393,22 @@ impl<'a> Q<'a> {
         true
     }
 
+    /// A local of `file`; one an `import { a }` declares is the module's own
+    /// exported local, so what the module writes on it is found.
+    fn local_base(&self, file: &str, decl: u32) -> Base {
+        let here = Base::Local { file: file.to_string(), decl };
+        let Some((path, name)) = self.api(file).and_then(|a| a.imported.iter().find(|(d, _, _)| *d == decl)).map(|(_, p, n)| (p.clone(), n.clone())) else {
+            return here;
+        };
+        let Some((id, rel)) = self.ws.files.get(file).and_then(|e| Some((e.resource?, e.rel.clone()))) else { return here };
+        let Some(k) = crate::tlua_modules::resolve(&rel, &path) else { return here };
+        let module = super::key(&self.ws.resources[id].root.join(format!("{k}.tlua")));
+        match self.api(&module).and_then(|a| a.exported_locals.iter().find(|(n, _)| *n == name)) {
+            Some((_, d)) => Base::Local { file: module, decl: *d },
+            None => here,
+        }
+    }
+
     pub(crate) fn api(&self, file: &str) -> Option<&'a api::FileApi> {
         if let Some((k, a)) = self.overlay
             && k == file
@@ -599,7 +615,7 @@ impl<'a> Q<'a> {
             Ref::Global(n) => {
                 out.push(Val::Anchor(Anchor { base: Base::Global { res: cx.res, side: cx.side, name: n.clone() }, path: Vec::new() }))
             }
-            Ref::Local(d) => out.push(Val::Anchor(Anchor { base: Base::Local { file: cx.file.clone(), decl: *d }, path: Vec::new() })),
+            Ref::Local(d) => out.push(Val::Anchor(Anchor { base: self.local_base(&cx.file, *d), path: Vec::new() })),
             Ref::Table(t) => out.push(Val::Anchor(Anchor { base: Base::Table { file: cx.file.clone(), id: *t }, path: Vec::new() })),
             Ref::Func(f) => out.push(Val::Func { file: cx.file.clone(), id: *f, cx: cx.clone() }),
             Ref::Field(object, name) => {
@@ -1544,7 +1560,7 @@ impl<'a> Q<'a> {
             None => {
                 let base = match root {
                     Ref::Global(n) => Base::Global { res: cx.res, side: cx.side, name: n.clone() },
-                    Ref::Local(d) => Base::Local { file: cx.file.clone(), decl: *d },
+                    Ref::Local(d) => self.local_base(&cx.file, *d),
                     _ => return Arity::Unknown,
                 };
                 for (d, dcx) in self.defs(&Anchor { base, path: Vec::new() }, false) {

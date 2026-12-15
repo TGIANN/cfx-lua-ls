@@ -2636,6 +2636,30 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A module table another resource gets through an export keeps what the
+    /// module writes on it: a callback given to its function takes types.
+    #[test]
+    fn exported_module_table_reaches_other_resources() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-module-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_scripts { 'a.lua', 'e.lua' }\n");
+        write(&root, "lib/a.tlua", "interface Ad { cb: fun(x: number) }\nexport local M = {}\nfunction M.reg(ad: Ad) print(ad) end\n");
+        write(&root, "lib/e.tlua", "import { M } from './a'\nexports('Get', function() return M end)\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_script 's.lua'\n");
+        let text = "local L = exports['lib']:Get()\nL.reg({ cb = function(x) print(x) end })\n";
+        write(&root, "app/s.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/s.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "implicit-any").map(|l| &text[l.range]).collect();
+        assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value of a class another file binds to a local takes the class's
     /// functions written there with `.` as well as its `:` methods.
     #[test]
