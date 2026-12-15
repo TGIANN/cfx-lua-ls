@@ -2926,6 +2926,31 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `io.readdir` is CfxLua's, and `_G.X` reads a global another file sets:
+    /// neither is an undefined field of the library's `iolib` / `_G`.
+    #[test]
+    fn cfxlua_io_readdir_and_g_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-readdir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'a.lua', 'b.lua' }\n");
+        write(&root, "app/a.lua", "_G.SOME_SETTINGS = { KEY = 1 }\n");
+        let text = "---@param path string\nlocal function list(path)\n    local dir = io.readdir(path)\n    if dir then\n        for line in dir:lines() do print(line) end\n        dir:close()\n    end\n    print(_G.SOME_SETTINGS.KEY)\nend\nlist('x')\n";
+        write(&root, "app/b.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, []);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A `---@class` on a table built inside a function: its members are the
     /// functions it holds, as with one at the top of the file.
     #[test]

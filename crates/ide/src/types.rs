@@ -8671,6 +8671,13 @@ impl<'a> Infer<'a> {
                     let _ = item;
                     return name("function");
                 }
+                // A table global of the library (`math`): its class (`mathlib`).
+                // Not `_G`: its fields are every global, set in any file.
+                if global != "_G"
+                    && let Some(c) = crate::library::global_class(global)
+                {
+                    return name(&c);
+                }
                 return unknown();
             }
             union(parts)
@@ -8793,6 +8800,13 @@ impl<'a> Infer<'a> {
                     && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
                 {
                     return f.clone();
+                }
+                // A function of a library table read as a value (`math.floor`).
+                if has_unknown(&t)
+                    && let Some(path) = global_field_path(self.text, self.names, e)
+                    && crate::library::library().get(&path).iter().any(|i| i.function)
+                {
+                    return name("function");
                 }
                 match self.field_guard(e) {
                     Some(f) if !has_unknown(&t) => self.apply_effect(t, f),

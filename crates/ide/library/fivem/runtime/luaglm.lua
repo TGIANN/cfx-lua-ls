@@ -60,6 +60,11 @@
 ---@return number
 function joaat(input, ignore_casing) end
 
+---Opens a directory for reading its entry names (server only): `for name in dir:lines() do`, then `dir:close()`.
+---@param path string
+---@return file*? dir nil when the directory cannot be opened
+function io.readdir(path) end
+
 ---Creates a new empty table.
 ---@param narr number a hint for how many elements the table will contain in a sequence.
 ---@param nrec number a hint for how many other elements the table will have.

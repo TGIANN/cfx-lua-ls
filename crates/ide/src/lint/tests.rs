@@ -3131,3 +3131,23 @@ f(nil, nil)
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
     assert_eq!(only(&f, "assign-type-mismatch"), ["x"], "{f:?}");
 }
+
+#[test]
+fn library_tables_and_their_fields_have_types() {
+    // `math`, `math.pi`, `math.floor` as values: the library's class, its
+    // field types and `function`, as in LuaLS.
+    let src = "local m = math
+local p = math.pi
+local h = 2.0 * math.huge
+local fl = math.floor
+local c = table.concat
+---@type string
+local s = math.maxinteger
+print(m, p, h, fl, c, s)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["s"], "{f:?}");
+}
