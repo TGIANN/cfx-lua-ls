@@ -732,6 +732,12 @@ impl<'a> Q<'a> {
                 }
             }
             Ref::Export(res, name) => {
+                // An empty resource: the one the file runs in.
+                let res = match (res.is_empty(), cx.res) {
+                    (false, _) => res.as_str(),
+                    (true, Some(id)) => self.ws.resources[id].name.as_str(),
+                    (true, None) => return,
+                };
                 for (value, vcx) in self.export_values(res, name, cx.side) {
                     self.resolve(&value, &vcx, out);
                 }
@@ -2211,7 +2217,7 @@ impl Workspace {
             }
             // No argument to check: kept for what it returns.
             let no_args = call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
-            let Some((root, mut fields)) = crate::assist::chain(text, names, &callee) else { continue };
+            let Some((root, mut fields)) = self.callee_chain(&cx, text, names, &callee) else { continue };
             // A local of the same name (the callee is keyed by its text) is not the
             // global; a lone local holding a function is followed (`local send = F`).
             match root {
@@ -2655,7 +2661,7 @@ impl Workspace {
                 }
                 METHOD_CALL_EXPR => {
                     let (Some(object), Some(m)) = (n.first_child(), api::method_name(&n)) else { continue };
-                    if let Some(res) = api::exports_resource(text, names, &object) {
+                    if let Some(res) = api::exports_resource_in(text, names, &object, cx.res.map(|id| self.resources[id].name.as_str())) {
                         q.budget.set(BUDGET);
                         let Some(raw) = q.exports_raw(&res) else { continue };
                         let (id, members, sides, complete) = &*raw;
@@ -3241,11 +3247,11 @@ impl Workspace {
         let method_call = call.kind() == METHOD_CALL_EXPR;
         // `exports.res:f(a)`: FiveM drops the proxy the `:` passes, so `a` is
         // f's first parameter (`exports.res.f(a)` is `fivem/export-dot-call`).
-        let export_res = if method_call { api::exports_resource(text, names, &callee) } else { None };
-        let export_call = export_res.is_some();
+        let export_res = if method_call { api::exports_resource_in(text, names, &callee, cx.res.map(|id| self.resources[id].name.as_str())) } else { None };
+        let export_call = method_call && api::exports_key(text, names, &callee).is_some();
         let target = if method_call {
             let Some(m) = api::method_name(call) else { return out };
-            crate::assist::chain(text, names, &callee).map(|(root, mut fields)| {
+            self.callee_chain(cx, text, names, &callee).map(|(root, mut fields)| {
                 fields.push(m.text().to_string());
                 (root, fields)
             })
@@ -3441,7 +3447,7 @@ impl Workspace {
         let Some(callee) = call.first_child() else { return false };
         let target = match call.kind() {
             METHOD_CALL_EXPR => {
-                if api::exports_resource(text, names, &callee).is_some() {
+                if api::exports_key(text, names, &callee).is_some() {
                     return false;
                 }
                 let Some(m) = api::method_name(call) else { return false };
@@ -4502,6 +4508,15 @@ impl Workspace {
     pub(crate) fn with_query<R>(&self, file: &Path, f: impl FnOnce(&Q<'_>, &str, &Cx) -> R) -> R {
         let (k, cx) = self.query_cx(file);
         f(&Q::new(self, None), &k, &cx)
+    }
+
+    /// `crate::assist::chain` of a callee, with `exports[GetCurrentResourceName()]`
+    /// (`api::ExportsKey::Own`) read as the file's own resource.
+    fn callee_chain(&self, cx: &Cx, text: &str, names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Option<(Ref, Vec<String>)> {
+        crate::assist::chain(text, names, callee).or_else(|| match api::exports_key(text, names, callee)? {
+            api::ExportsKey::Own => Some((Ref::Global("exports".to_string()), vec![self.resources[cx.res?].name.clone()])),
+            api::ExportsKey::Named(_) => None,
+        })
     }
 
     fn query_cx(&self, file: &Path) -> (String, Cx) {

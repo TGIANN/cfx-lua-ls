@@ -164,6 +164,11 @@ impl Plugin for OxLib {
         matches!(name, "lib" | "cache")
             .then_some(" ox_lib is not loaded for this file: add '@ox_lib/init.lua' to shared_scripts in fxmanifest.lua.")
     }
+
+    /// `cache.resource`: ox_lib's `GetCurrentResourceName()`.
+    fn own_resource_name(&self, expr: &str) -> bool {
+        expr == "cache.resource"
+    }
 }
 
 const RULES: &[Rule] = &[

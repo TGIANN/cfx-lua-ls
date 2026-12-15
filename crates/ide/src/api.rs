@@ -37,7 +37,9 @@ pub enum Ref {
     Method(Box<Ref>, String),
     /// `require 'a.b'` / `require '@res.a.b'` (ox_lib's module loader).
     Require(String),
-    /// `exports.res:Name` / `exports['res']:Name`: the exported function.
+    /// `exports.res:Name` / `exports['res']:Name`: the exported function. An
+    /// empty resource is the one the file runs in
+    /// (`exports[GetCurrentResourceName()]:Name`).
     Export(String, String),
     /// What the handlers of a callback return, by the net event it travels
     /// as (`lib.callback.await('shop:buy')`: `__ox_cb_shop:buy`).
@@ -711,9 +713,18 @@ fn args(call: &SyntaxNode) -> Vec<cfx_lua_syntax::SyntaxElement> {
         .collect()
 }
 
+/// The resource an `exports` proxy names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ExportsKey {
+    Named(String),
+    /// The resource the file runs in: `exports[GetCurrentResourceName()]`, or
+    /// a system's own name for it (`Plugin::own_resource_name`).
+    Own,
+}
+
 /// `exports.res` / `exports['res']` / `exports[RES]` with a local given the
-/// name once and never assigned again: the resource name.
-pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Option<String> {
+/// name once and never assigned again, or the file's own resource.
+pub(crate) fn exports_key(text: &str, names: &Names, e: &SyntaxNode) -> Option<ExportsKey> {
     if e.kind() != INDEX_EXPR {
         return None;
     }
@@ -722,14 +733,41 @@ pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Opt
         return None;
     }
     if let Some(f) = crate::lint::field_name(e) {
-        return Some(f.text().to_string());
+        return Some(ExportsKey::Named(f.text().to_string()));
     }
     let key = e.children().nth(1)?;
     match key.kind() {
-        LITERAL_EXPR => string_value(text, &key.first_token()?),
-        NAME_EXPR => crate::consts::fixed_string(&e.ancestors().last()?, names, text, &key),
+        LITERAL_EXPR => string_value(text, &key.first_token()?).map(ExportsKey::Named),
+        NAME_EXPR => crate::consts::fixed_string(&e.ancestors().last()?, names, text, &key).map(ExportsKey::Named),
+        _ if names_own_resource(text, names, &key) => Some(ExportsKey::Own),
         _ => None,
     }
+}
+
+/// `exports_key` when it names a resource.
+pub(crate) fn exports_resource(text: &str, names: &Names, e: &SyntaxNode) -> Option<String> {
+    match exports_key(text, names, e)? {
+        ExportsKey::Named(n) => Some(n),
+        ExportsKey::Own => None,
+    }
+}
+
+/// `exports_key`'s resource, `own` standing for the file's own.
+pub(crate) fn exports_resource_in(text: &str, names: &Names, e: &SyntaxNode, own: Option<&str>) -> Option<String> {
+    match exports_key(text, names, e)? {
+        ExportsKey::Named(n) => Some(n),
+        ExportsKey::Own => own.map(str::to_string),
+    }
+}
+
+/// `GetCurrentResourceName()`, or what a plugin names the running resource.
+fn names_own_resource(text: &str, names: &Names, key: &SyntaxNode) -> bool {
+    if key.kind() == CALL_EXPR {
+        return key.first_child().is_some_and(|c| c.kind() == NAME_EXPR && text[c.text_range()].trim() == "GetCurrentResourceName" && is_global(names, c.text_range()))
+            && key.children().find(|c| c.kind() == ARG_LIST).is_some_and(|a| a.children().next().is_none());
+    }
+    let expr: String = text[key.text_range()].split_whitespace().collect();
+    crate::plugins::ALL.iter().any(|p| p.own_resource_name(&expr))
 }
 
 /// `exports` naming FiveM's exports table: the global, or a local set from it
@@ -1025,8 +1063,10 @@ impl Builder<'_> {
             }
             METHOD_CALL_EXPR => {
                 let (Some(object), Some(m)) = (e.first_child(), method_name(e)) else { return Ref::Unknown };
-                if let Some(res) = exports_resource(self.text, self.names, &object) {
-                    return Ref::Call(Box::new(Ref::Export(res, m.text().to_string())));
+                match exports_key(self.text, self.names, &object) {
+                    Some(ExportsKey::Named(res)) => return Ref::Call(Box::new(Ref::Export(res, m.text().to_string()))),
+                    Some(ExportsKey::Own) => return Ref::Call(Box::new(Ref::Export(String::new(), m.text().to_string()))),
+                    None => {}
                 }
                 Ref::Method(Box::new(self.reference(&object, depth + 1)), m.text().to_string())
             }

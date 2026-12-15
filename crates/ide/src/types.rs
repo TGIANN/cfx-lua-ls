@@ -8793,7 +8793,7 @@ impl<'a> Infer<'a> {
                 let Some(object) = e.first_child() else { return unknown() };
                 // `exports['res']` / `exports.res`: the resource's export proxy, a
                 // table its calls are typed through.
-                if crate::api::exports_resource(self.text, self.names, e).is_some() {
+                if crate::api::exports_key(self.text, self.names, e).is_some() {
                     return name("table");
                 }
                 let key = match crate::lint::field_name(e) {
@@ -11945,8 +11945,9 @@ pub(crate) fn keyed_local(names: &Names, d: usize, key: &str) -> bool {
 pub(crate) fn ext_call_key(text: &str, names: &Names, call: &SyntaxNode) -> Option<String> {
     let callee = call.first_child()?;
     let mut key: String = text[callee.text_range()].split_whitespace().collect();
-    // Names, fields and string keys (`exports['my-res']`).
-    if !key.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-')) || key.is_empty() {
+    // Names, fields and string keys (`exports['my-res']`), and the running
+    // resource's name as an `exports` key (`exports[GetCurrentResourceName()]`).
+    if !key.replace("[GetCurrentResourceName()]", "").chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-')) || key.is_empty() {
         return None;
     }
     if call.kind() == METHOD_CALL_EXPR {

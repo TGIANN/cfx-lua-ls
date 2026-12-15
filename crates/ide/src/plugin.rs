@@ -262,6 +262,12 @@ pub(crate) trait Plugin: Send + Sync {
     fn missing_global_hint(&self, _name: &str) -> Option<&'static str> {
         None
     }
+
+    /// An expression (its text, spaces removed) the system sets to the name of
+    /// the resource the file runs in (`exports[<it>]`).
+    fn own_resource_name(&self, _expr: &str) -> bool {
+        false
+    }
 }
 
 /// The `TriggerEvent('<event>', ...)` calls of a file.

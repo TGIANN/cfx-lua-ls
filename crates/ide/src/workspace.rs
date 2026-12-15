@@ -3134,6 +3134,31 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `exports[GetCurrentResourceName()]` and a system's name for the running
+    /// resource (`cache.resource`) reach the file's own exports: a `declare
+    /// export` of a JavaScript one and a Lua one.
+    #[test]
+    fn own_resource_exports_are_typed() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-own-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "server_scripts { 'e.js', 'x.lua', 'a.lua' }\n");
+        write(&root, "r/e.js", "exports('getName', () => 'x');\n");
+        write(&root, "r/x.tlua", "exports('count', function(): integer return 1 end)\n");
+        let text = "declare export 'r'.getName(): string\n\nlocal function f()\n    local a: integer = exports[GetCurrentResourceName()]:getName()\n    local b: integer = exports[cache.resource]:getName()\n    local c: string = exports[GetCurrentResourceName()]:count()\n    local d: integer = exports['r']:getName()\n    return a, b, c, d\nend\nreturn f\n";
+        write(&root, "r/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("r/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<usize> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+            .iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| text[..l.range.start().into()].lines().count())
+            .collect();
+        assert_eq!(found, [4, 5, 6, 7], "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A resource's export proxy (`exports['res']`, `exports.res`) is a table.
     #[test]
     fn export_proxy_is_a_table() {
