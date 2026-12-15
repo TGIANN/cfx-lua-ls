@@ -1,14 +1,15 @@
-//! `cfx-lua-ls migrate [--dry-run] <file-or-folder>...`: each `.lua` file's
-//! `---@` comments written as inline types in a `.tlua` next to it, and the
-//! `.lua` rewritten as that file's build (docs/TLUA.md, "Migration"). A
-//! `.tlua` file's remaining tags are written inline in place.
+//! `cfx-lua-ls migrate [--dry-run] [--tlua] <file-or-folder>...`: each `.lua`
+//! file's `---@` comments written as inline types in a `.tlua` next to it, and
+//! the `.lua` rewritten as that file's build (docs/TLUA.md, "Migration").
+//! With `--tlua`, only `.tlua` files, their remaining tags written inline in
+//! place.
 
 use crate::build_cmd::{collect, marker};
 use cfx_lua_ide::tlua_migrate::{Skip, migrate, migrate_tlua};
 use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
-    eprintln!("usage: cfx-lua-ls migrate [--dry-run] <file-or-folder>...");
+    eprintln!("usage: cfx-lua-ls migrate [--dry-run] [--tlua] <file-or-folder>...");
     std::process::exit(2);
 }
 
@@ -25,13 +26,14 @@ fn skipped(path: &Path, text: &str) -> bool {
 
 pub(crate) fn migrate_cmd(args: &[String]) {
     let dry = args.iter().any(|a| a == "--dry-run");
-    let paths: Vec<&String> = args.iter().filter(|a| *a != "--dry-run").collect();
+    let finish = args.iter().any(|a| a == "--tlua");
+    let paths: Vec<&String> = args.iter().filter(|a| *a != "--dry-run" && *a != "--tlua").collect();
     if paths.is_empty() || paths.iter().any(|p| p.starts_with("--")) {
         usage();
     }
     let mut files: Vec<PathBuf> = Vec::new();
     for p in paths {
-        collect(Path::new(p), &["lua", "tlua"], &mut files);
+        collect(Path::new(p), if finish { &["tlua"] } else { &["lua"] }, &mut files);
     }
     let (mut migrated, mut converted, mut kept, mut untyped, mut syntax, mut unsafe_) = (0, 0, 0, 0, 0, 0);
     for path in files {

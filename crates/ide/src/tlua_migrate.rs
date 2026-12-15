@@ -56,6 +56,14 @@ fn function_of(stat: &SyntaxNode) -> Option<(SyntaxNode, TextSize)> {
             }
             Some((f.children().find(|c| c.kind() == FUNC_BODY)?, tok_end(f, FUNCTION_KW)?))
         }
+        // `exports('x', function(...) end)`: the call's one function argument
+        // takes the block (`api.rs`, as LuaLS binds it).
+        CALL_STAT => {
+            let args = stat.first_child()?.children().find(|a| a.kind() == ARG_LIST)?;
+            let funcs: Vec<SyntaxNode> = args.children().filter(|v| v.kind() == FUNCTION_EXPR).collect();
+            let [f] = funcs.as_slice() else { return None };
+            Some((f.children().find(|c| c.kind() == FUNC_BODY)?, tok_end(f, FUNCTION_KW)?))
+        }
         _ => None,
     }
 }
@@ -66,7 +74,12 @@ fn function_of(stat: &SyntaxNode) -> Option<(SyntaxNode, TextSize)> {
 fn type_text(raw: &str, ty: &DocType) -> Option<String> {
     let raw = raw.trim();
     let t = if raw.is_empty() { luacats::view(ty) } else { raw.to_string() };
-    reads_as(&t, ty).then_some(t)
+    if reads_as(&t, ty) {
+        return Some(t);
+    }
+    // `fun(): A, B` reads back only in parentheses (its `,` would end it).
+    let p = format!("({t})");
+    reads_as(&p, ty).then_some(p)
 }
 
 /// `t` parses as `.tlua` type syntax and lowers to `ty`.
@@ -92,7 +105,7 @@ pub(crate) fn inline_type(t: &str) -> Option<String> {
 /// A type in a list a `fun(): R` could swallow (parameters, returns):
 /// parenthesised.
 fn guarded(t: String) -> String {
-    if t.contains("):") { format!("({t})") } else { t }
+    if t.contains("):") && !(t.starts_with("(fun") && t.ends_with(')')) { format!("({t})") } else { t }
 }
 
 /// A tag on one line with no description: written inline it loses nothing.
@@ -202,7 +215,8 @@ fn interface_of(text: &str, g: &luacats::DocGroup) -> Option<(TextRange, String)
             Some(luacats::Visibility::Package) => return None,
         };
         let key = match key {
-            luacats::Key::Name(n) if crate::is_name(n) => n.clone(),
+            // A keyword names a member right before its `:` (`until?: number`).
+            luacats::Key::Name(n) if n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => n.clone(),
             luacats::Key::Index(k) => format!("[{}]", type_text("", k)?),
             luacats::Key::Name(_) => return None,
         };
@@ -533,6 +547,7 @@ mod tests {
         assert_eq!(m("---@generic T\n---@param x T the value\n---@return T\nfunction id(x) return x end\n"), "---@generic T\n---@param x T the value\nfunction id(x): T return x end\n");
         assert_eq!(m("---@param cb fun(): string\n---@param n integer\nlocal f = function(cb, n) end\n"), "local f = function(cb: (fun(): string), n: integer) end\n");
         assert_eq!(m("---@param ... string\nfunction g(...) end\n"), "function g(...: string) end\n");
+        assert_eq!(m("---@param f fun(): string, boolean\nlocal function k(f) end\n"), "local function k(f: (fun(): string, boolean)) end\n");
         let twice = "---@param a number\n---@param a string\nfunction h(a) end\n";
         assert_eq!(m(twice), twice);
     }
@@ -579,6 +594,8 @@ mod tests {
         assert_eq!(t("---@param x? string\nlocal function g(x) end\n"), "local function g(x?: string) end\n");
         // A local's type with a description.
         assert_eq!(t("    ---@type table<string, boolean> every id seen\n    local seen = {}\n"), "    ---every id seen.\n    local seen: table<string, boolean> = {}\n");
+        // The one function argument of a call takes the block above it.
+        assert_eq!(t("---@param on? boolean nil = toggle\n---@return boolean on now\nexports(\"T\", function(on) return true end)\n"), "---`on`: nil = toggle.\n---Returns `on` (now).\nexports(\"T\", function(on?: boolean): boolean return true end)\n");
         // A name the code lacks stays.
         let odd = "---@param z string the z\nlocal function h(a) end\n";
         assert_eq!(t(odd), odd);
@@ -587,8 +604,8 @@ mod tests {
     #[test]
     fn tlua_free_standing_class_is_an_interface() {
         assert_eq!(
-            t("--- A row.\n---@class Row: Base\n---@field id integer\n---@field name? string shown name\n---@field [string] any\n\nlocal x = 1\n"),
-            "--- A row.\ninterface Row extends Base {\n    id: integer\n    ---shown name\n    name?: string\n    [string]: any\n}\n\nlocal x = 1\n"
+            t("--- A row.\n---@class Row: Base\n---@field id integer\n---@field name? string shown name\n---@field until? number\n---@field [string] any\n\nlocal x = 1\n"),
+            "--- A row.\ninterface Row extends Base {\n    id: integer\n    ---shown name\n    name?: string\n    until?: number\n    [string]: any\n}\n\nlocal x = 1\n"
         );
         // A class on a table stays (its table is the class).
         let table = "---@class Shop\n---@field id integer\nlocal Shop = {}\n";

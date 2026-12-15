@@ -539,10 +539,13 @@ owns it from then on). `--dry-run` writes nothing and prints the same summary.
 - **What moves inline.** `---@param` (`a: T`, `a?: T`), `---@return` (all of a
   function's returns or none, as their order is their meaning), `---@generic`
   (one `<...>` list for all of a function's generic lines), `---@type` on a
-  one-name `local`, and a one-line `---@alias` with a plain name at statement
+  one-name `local`, the block above a call with one function argument
+  (`exports('x', function(a) end)`, bound to that function as the checker
+  binds it), and a one-line `---@alias` with a plain name at statement
   level (`type Name<T> = T`). A type is written as the comment wrote it when
   the inline grammar reads that text as the same type, else as the checker
-  shows it; a function type in a list is put in parentheses.
+  shows it; a function type in a list, or one with several returns, is put in
+  parentheses.
 - **What stays a comment.** A tag with a description (on its line or the next
   `---` line), `---@class` / `---@field` / `---@overload` and the other tags
   with no inline form, an alias with members (`---|`) or a dotted name, a name
@@ -558,6 +561,26 @@ owns it from then on). `--dry-run` writes nothing and prints the same summary.
   build must have the original's tokens (comments aside); a file that fails
   is not written ("not valid .tlua; please report this file", exit code 1).
   `crates/ide/examples/migrate_probe.rs` prints why for one file.
+
+**Finishing a `.tlua` file.** `migrate --tlua <file-or-folder>...` takes only
+`.tlua` files and rewrites them in place (no `.lua` is touched; build them
+afterwards):
+
+- A tag with a description moves inline too, and its description becomes doc
+  text in the same block, written like the block's other text lines:
+  `` ---`ref`: profile id or handle. `` for a parameter, ``---Returns `ok`,
+  `err` (an error lang key).`` for the returns (names, then each tag's
+  description), `---every id seen.` for a `---@type` on a local.
+- A tag the code already types inline is dropped (the inline type wins, as it
+  does in checking).
+- A free-standing `---@class` (a blank line or the end after its block) with
+  only `---@field` lines becomes an `interface` (`extends` for its parents,
+  `name?:`, `[K]:`, `private` / `protected`, a field's description as a `---`
+  line above its member; a keyword is a member name there). This closes it:
+  an interface is exact, so a field another file writes that it lacks is
+  `inject-field`. A class on a table (`---@class X` above `local X = {}`, an
+  ox_lib `Class("X")`), a `(partial)` one and one with a `package` field stay.
+- The check: the file's build has the same tokens before and after.
 
 Measured 2026-12-13 on corpora A-E (3,738 files with tags, 45,388 tags
 inline, 14,481 kept as comments, 182 files with syntax errors skipped): 0
