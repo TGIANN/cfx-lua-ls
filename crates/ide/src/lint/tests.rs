@@ -2977,6 +2977,18 @@ local q = B.make(S)
     assert_eq!(only(&codes(src), "assign-type-mismatch"), ["r", "q"]);
 }
 
+/// A field read's mismatch message shows the field's type without nil and
+/// `false`: `boolean`, where LuaLS 3.19.2 shows `true`.
+#[test]
+fn field_read_mismatch_shows_boolean() {
+    let src = "---@class F\n---@field a boolean\n---@field b boolean?\n\n---@param s string\nlocal function f(s) return s end\n\n---@type F\nlocal x = { a = false }\n---@type string\nlocal p = x.a\n---@type string\nlocal q = x.b\nprint(p, q, f(x.a))\n";
+    let p = parse(src);
+    let n = names(&p, src);
+    let got: Vec<String> = lint(&p, src, &n, &Context::default()).into_iter().filter(|d| d.code.ends_with("type-mismatch")).map(|d| d.message).collect();
+    assert_eq!(got.len(), 3, "{got:?}");
+    assert!(got.iter().all(|m| m.contains("`boolean`") && !m.contains("`true`")), "{got:?}");
+}
+
 /// G8: a field read after a write in the same block holds that write's value
 /// (and those between them), not every value the file writes to it.
 #[test]

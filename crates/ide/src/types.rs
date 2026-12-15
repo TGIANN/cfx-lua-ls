@@ -93,6 +93,14 @@ fn truthy(t: T) -> T {
     }
 }
 
+/// What a message shows of a field read `truthy` leaves: its type without nil
+/// and `false`, `boolean` kept (LuaLS shows `true`, which the field never
+/// promised).
+fn truthy_shown(t: T) -> T {
+    let kept: Vec<T> = members_of(&non_nil(t)).into_iter().filter(|p| !matches!(p, T::Bool(false)) && !is(p, "nil")).collect();
+    if kept.is_empty() { unknown() } else { union(kept) }
+}
+
 /// LuaLS's `node:alwaysTruthy()`: a known type none of whose members may be nil
 /// or false (`boolean`, `any` and `unknown` may).
 fn always_truthy(t: &T) -> bool {
@@ -3976,7 +3984,9 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         // A field read is not narrowed: its falsy members are left out (LuaLS).
+        let mut shown = None;
         if matches!(e.kind(), INDEX_EXPR) {
+            shown = Some(truthy_shown(got.clone()));
             got = truthy(got);
         }
         if drop_nil {
@@ -3992,7 +4002,7 @@ impl<'a> FileTypes<'a> {
         if inf.can_cast(&got, want) != Some(false) {
             return None;
         }
-        Some((crate::luacats::view(&got), crate::luacats::view(want)))
+        Some((crate::luacats::view(shown.as_ref().unwrap_or(&got)), crate::luacats::view(want)))
     }
 
     /// The writes of an assignment that surely do not fit: (target, code,
@@ -4606,7 +4616,7 @@ impl<'a> FileTypes<'a> {
         };
         let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(literal).or_else(long).is_some_and(|v| !crate::util::lua_number(v));
         // What is checked; the message shows the argument's own type.
-        let shown = got.clone();
+        let shown = if arg.kind() == INDEX_EXPR { truthy_shown(inf.expr_type(arg)) } else { got.clone() };
         if library
             && !inf.ts_strict.get()
             && !no_number

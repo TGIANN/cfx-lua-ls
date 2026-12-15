@@ -1100,11 +1100,6 @@ Everything left, in order; each line is done only with the check it names.
   `---@class` line is removed; a three-file case with an import cycle, the
   read inside `..` and built `.lua` siblings did not reproduce it
   (2026-12-15).
-- An imported value of a class whose `---@field dead boolean` is set to
-  `false` in the constructor is reported as `true` in an
-  `assign-type-mismatch` message (`Cannot assign \`true\` to \`string\``);
-  the type should read `boolean` (2026-12-15; three-file case: `a` exports a `---@class` table with `new`,
-  `b` exports `Ctl.new()`, `c` reads `.dead`).
 - A value given where an interface is expected is checked only when it is
   a constructor or a doc-typed name: `local c: Api = Mod` with `Mod` a module
   table whose `function Mod.f(x: string)` does not fit `Api.f` (or lacks a
@@ -1495,6 +1490,12 @@ These describe finished checks and what they leave out on purpose.
   changes, about 1 s more (21.6 s to 22.6 s).
 
 ## Design decisions
+
+- **A field read's mismatch message names `boolean`** (2026-12-15). A
+  field read is checked without its nil and `false` members, as LuaLS does,
+  but LuaLS 3.19.2 then names a `boolean` field `true` (`Cannot assign
+  \`true\` to \`string\``), which the field never promised; the message
+  shows `boolean` (`truthy_shown`). What is reported does not change.
 
 - **Dot folders are not scanned** (2026-12-13). `.git`, `.vscode`, `.claude`
   and every other folder whose name starts with a dot hold tools, not
