@@ -8,7 +8,7 @@
 ---
 ---Unless the return value is 2, the other return values are undefined.
 ---@param shapeTestHandle integer
----@return integer, boolean, vector3, vector3, integer
+---@return integer, integer, vector3, vector3, integer
 function GetShapeTestResult(shapeTestHandle) end
 
 ---@deprecated
@@ -22,7 +22,7 @@ GetRaycastResult = GetShapeTestResult
 ---
 ---Unless the return value is 2, the other return values are undefined.
 ---@param shapeTestHandle integer
----@return integer, boolean, vector3, vector3, integer, integer
+---@return integer, integer, vector3, vector3, integer, integer
 function GetShapeTestResultIncludingMaterial(shapeTestHandle) end
 
 ---@deprecated

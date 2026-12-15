@@ -22,7 +22,7 @@ function GetIsLoadingScreenActive() end
 ---Always returns true.
 ---```
 ---@param unused any
----@return boolean, boolean
+---@return boolean, integer
 function HasCloudRequestsFinished(unused) end
 
 ---@deprecated

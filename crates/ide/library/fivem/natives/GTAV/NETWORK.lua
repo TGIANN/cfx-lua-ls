@@ -5447,7 +5447,7 @@ function NetworkRegisterPlayerBroadcastVariables(numVars) end
 ---@param contextHash integer | string
 ---@param nameHash integer | string
 ---@param value? boolean
----@return boolean, boolean
+---@return boolean, integer
 function NetworkRegisterTunableBoolHash(contextHash, nameHash, value) end
 
 ---@deprecated

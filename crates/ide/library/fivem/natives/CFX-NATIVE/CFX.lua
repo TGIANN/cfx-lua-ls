@@ -3814,7 +3814,7 @@ function GetVehicleLightMultiplier(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x7C278621)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, boolean, boolean
+---@return boolean, integer, integer
 function GetVehicleLightsState(vehicle) end
 
 ---**`CFX` `server`**  

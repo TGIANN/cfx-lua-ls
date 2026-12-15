@@ -2091,7 +2091,7 @@ function N_0xa0ad167e4b39d9a2(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 
 ---
 ---GET_SAVE_UNLESS_CUSTOM_DOT ?
 ---```
----@return boolean, vector3, number, boolean, boolean
+---@return boolean, vector3, number, integer, integer
 function N_0xa4a0065e39c9f25c() end
 
 ---**`MISC` `client`**  

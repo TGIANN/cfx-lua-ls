@@ -2195,7 +2195,7 @@ function GetVehicleLayoutHash(vehicle) end
 ---[Native Documentation](https://docs.fivem.net/natives/?_0xB91B4C20085BD12F)  
 ---This native does not have an official description.
 ---@param vehicle integer
----@return boolean, boolean, boolean
+---@return boolean, integer, integer
 function GetVehicleLightsState(vehicle) end
 
 ---**`VEHICLE` `client`**  

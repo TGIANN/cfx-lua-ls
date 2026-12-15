@@ -2000,7 +2000,7 @@ GetMinimapRevealPercentage = GetMinimapFowDiscoveryRatio
 ---    In order to use this Native you MUST have controls 239, 240, 237, 238 enabled!
 ---    This native, due to its erroneous redundancy of the returned boolean value, works differently in C#: shifting the parameters (where `received` becomes `selectionType` and so on making the fourth parameter unused and always 0).
 ---@param scaleformHandle integer
----@return boolean, boolean, integer, integer, integer
+---@return boolean, integer, integer, integer, integer
 function GetMouseEvent(scaleformHandle) end
 
 ---@deprecated

@@ -148,7 +148,7 @@ function GetPedWetnessHeight(ped) end
 ---
 ---Unless the return value is 2, the other return values are undefined.
 ---@param shapeTestHandle integer
----@return integer, boolean, vector3, vector3, integer, integer
+---@return integer, integer, vector3, vector3, integer, integer
 function GetShapeTestResultIncludingMaterial(shapeTestHandle) end
 
 ---**`CFX` `server`**  

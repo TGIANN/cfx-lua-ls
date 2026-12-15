@@ -646,7 +646,7 @@ function GetEntityPopulationType(entity) end
 ---NativeDB Introduced: v1604
 ---```
 ---@param entity integer
----@return boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean
+---@return boolean, integer, integer, integer, integer, integer, integer, integer, integer
 function GetEntityProofs(entity) end
 
 ---**`ENTITY` `client`**  

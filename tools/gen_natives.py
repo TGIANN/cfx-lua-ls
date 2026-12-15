@@ -103,7 +103,9 @@ def lua_type(t, param, name=""):
     if base in FLOAT:
         return "number"
     if base in BOOL:
-        return "boolean"
+        # A `BOOL*` comes back as an integer (`_i`, `PointerValueInt`: 0 or
+        # 1); only the native's own `BOOL` result is turned into a boolean.
+        return "integer" if is_pointer(t) and not param else "boolean"
     if t in STRING:
         return "string"
     if base in VECTOR:

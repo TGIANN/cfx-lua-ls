@@ -320,7 +320,7 @@ function GetIsWaypointRecordingLoaded(name) end
 ---3 - Finished Generating
 ---```
 ---@param ped integer
----@return integer, number, boolean
+---@return integer, number, integer
 function GetNavmeshRouteDistanceRemaining(ped) end
 
 ---**`TASK` `client`**  

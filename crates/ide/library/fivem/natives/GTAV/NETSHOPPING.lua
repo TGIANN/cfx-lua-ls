@@ -306,7 +306,7 @@ NetworkShopGetPrice = NetGameserverGetPrice
 ---**`NETSHOPPING` `client`**  
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x897433D292B44130)  
 ---This native does not have an official description.
----@return boolean, integer, boolean
+---@return boolean, integer, integer
 function NetGameserverGetTransactionManagerData() end
 
 ---@deprecated

@@ -2394,7 +2394,7 @@ function StatDeleteSlot(p0) end
 ---This native does not have an official description.
 ---@param statHash integer | string
 ---@param p2 any
----@return boolean, boolean
+---@return boolean, integer
 function StatGetBool(statHash, p2) end
 
 ---**`STATS` `client`**  

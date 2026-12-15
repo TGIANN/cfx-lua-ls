@@ -694,7 +694,7 @@ function GetSafePickupCoords(x, y, z, p3, p4) end
 ---@param x number
 ---@param y number
 ---@param z number
----@return boolean, number
+---@return integer, number
 function GetStateOfClosestDoorOfType(type, x, y, z) end
 
 ---**`OBJECT` `client`**  

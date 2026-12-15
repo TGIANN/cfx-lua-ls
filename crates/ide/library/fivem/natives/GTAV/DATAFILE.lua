@@ -532,7 +532,7 @@ N_0x2ed61456317b8178 = DatafileStoreMissionHeader
 ---[Native Documentation](https://docs.fivem.net/natives/?_0x4DFDD9EB705F8140)  
 ---This native does not have an official description.
 ---@param p0? boolean
----@return boolean, boolean
+---@return boolean, integer
 function DatafileUpdateSaveToCloud(p0) end
 
 ---@deprecated

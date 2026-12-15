@@ -191,6 +191,14 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// A `BOOL*` out argument comes back from FiveM's Lua as an integer
+/// (`PointerValueInt`), the native's own `BOOL` result as a boolean.
+#[test]
+fn native_bool_pointer_results_are_integers() {
+    let src = "---@param b boolean\nlocal function f(b) return b end\n---@param n integer\nlocal function g(n) return n end\nlocal _, hit = GetShapeTestResult(1)\nlocal on, lights = GetVehicleLightsState(1)\nprint(f(hit), g(hit), f(on), g(lights))\n";
+    assert_eq!(only(&codes(src), "param-type-mismatch"), ["hit"]);
+}
+
 #[test]
 fn native_argument_types() {
     let bad = |src: &str| only(&codes(src), "param-type-mismatch");
