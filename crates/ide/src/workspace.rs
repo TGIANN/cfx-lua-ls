@@ -2658,6 +2658,58 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A member another resource's class gets from its table (`---@class Api`
+    /// on `local api = { clip = clip }`, `function Api.f()`): read as a value
+    /// and through `Api["clip"]` it is the function, as it is when called.
+    #[test]
+    fn tlua_far_class_member_read_as_a_value() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-far-member-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "local function clip(text: string): string return text end\n\n---@class LibApi\nlocal api = { clip = clip }\nfunction api.count(): integer return 1 end\n\nexports('Api', function(): LibApi return api end)\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_script 'a.lua'\n");
+        let text = "declare export 'lib'.Api(): LibApi\nlocal api = exports['lib']:Api()\nlocal f: LibApi[\"clip\"] = api.clip\nlocal g = api.count\nlocal a: integer = f('x')\nlocal b: string = g()\nprint(a, b)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "undefined-field"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "a: integer"), ("assign-type-mismatch", "b: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A value typed `I["f"]` is called as the `fun` the member is.
+    #[test]
+    fn tlua_indexed_type_value_is_callable() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-index-call-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "interface I {\n    clip: (fun(t: string): string)\n}\nlocal function make(): I return { clip = function(t: string): string return t end } end\nlocal f: I[\"clip\"] = make().clip\nlocal a: integer = f('x')\nlocal b: string? = f('x')\nf(1)\nprint(a, b)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "a: integer"), ("param-type-mismatch", "1")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A module that loads after its importer (an import cycle): reading it
     /// inside a function is fine and builds to a read through its table at
     /// that use; reading it while the file loads is `import-order`.

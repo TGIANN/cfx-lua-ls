@@ -4522,7 +4522,7 @@ impl<'a> FileTypes<'a> {
         };
         // A value a doc types as one function (`---@param cb fun(x: T)`,
         // `---@type fun(x: T)`): its parameters (LuaLS).
-        let typed_fun = call.kind() == CALL_EXPR && !pcalled && matches!(non_nil(inf.expr_type(&callee)), T::Fun(_));
+        let typed_fun = call.kind() == CALL_EXPR && !pcalled && matches!(non_nil(inf.fun_value_type(&callee)), T::Fun(_));
         // A documented function of another file counts as the file's own, and
         // a state bag's `:set` of a declared key.
         if !local && !typed_fun && inf.ext_funs(&call).is_none() && inf.declared_state_set(&call).is_none() && inf.declared_send(&call).is_none() {
@@ -8420,7 +8420,12 @@ impl<'a> Infer<'a> {
                         T::Str(s, _) => Key::Name(s),
                         k => Key::Index(k),
                     };
-                    found.push(self.member_of_type(first, &key)?);
+                    // `Api['f']` of another file's class: also what that file writes on it.
+                    let ext = || match (first, &key) {
+                        (T::Name(c), Key::Name(k)) => self.ext_written_member(c, k),
+                        _ => None,
+                    };
+                    found.push(self.member_of_type(first, &key).or_else(ext)?);
                 }
                 nonempty(found)
             }
@@ -10571,7 +10576,7 @@ impl<'a> Infer<'a> {
             }
             return Some(info);
         }
-        let ft = self.expr_type(f);
+        let ft = self.fun_value_type(f);
         let mut info = fun_info(&ft)?;
         // `---@generic K` on the local holding the `fun` type.
         if f.kind() == NAME_EXPR
@@ -10588,6 +10593,16 @@ impl<'a> Infer<'a> {
             info.generics = open;
         }
         Some(info)
+    }
+
+    /// The type of a called value, a type operator put out (`local f:
+    /// Api['clip']`: the `fun` it stands for).
+    fn fun_value_type(&self, f: &SyntaxNode) -> T {
+        let ft = self.expr_type(f);
+        match non_nil(ft.clone()) {
+            T::Generic(n, _) if self.is_type_op(&n) => self.expand(&ft),
+            _ => ft,
+        }
     }
 
     /// `obj:m()` where the file has `function obj:m()` / `function obj.m()`.
@@ -11186,6 +11201,23 @@ impl<'a> Infer<'a> {
             }
         }
         None
+    }
+
+    /// A function another file writes on a class it declares (`function A.f()`,
+    /// `local a = { f = f }` under `---@class A`), as `ext_method_funs` finds it
+    /// for a call: the member `A["f"]` names.
+    fn ext_written_member(&self, class: &str, field: &str) -> Option<T> {
+        let lookup = self.class_method?;
+        if self.classes.contains_key(class) || !self.ext_classes.contains_key(class) {
+            return None;
+        }
+        let funs = lookup(class, field, false)?;
+        let mut types: Vec<T> = funs.into_iter().map(|f| T::Fun(Box::new(f))).collect();
+        match types.len() {
+            0 => None,
+            1 => types.pop(),
+            _ => Some(T::Union(types)),
+        }
     }
 
     /// The type of a field written on a class's variable (`function A.f()`,
