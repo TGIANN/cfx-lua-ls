@@ -102,14 +102,23 @@ impl Plugin for Oxmysql {
             return Some(vec![DocType::Name("boolean".into())]);
         }
         let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
-        // A list of rows, for a literal `SELECT`.
+        let any = || DocType::Name("any".into());
+        let query = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, _)| lint::literal_text(&t, text).map(|q| q.into_owned()));
+        // A list of rows, for a literal `SELECT`; a query that starts with a
+        // value gives rows or a result header, a table either way.
         if matches!(callee, "MySQL.query.await" | "MySQL.Sync.fetchAll") {
-            let select = crate::lint::Linter::args(call)
-                .first()
-                .and_then(lint::query_literal)
-                .and_then(|(t, _)| lint::literal_text(&t, text))
-                .is_some_and(|q| q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")));
-            return select.then(|| vec![DocType::Generic("table".into(), vec![DocType::Name("integer".into()), row])]);
+            return match query {
+                Some(q) => q
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|w| w.eq_ignore_ascii_case("select"))
+                    .then(|| vec![DocType::Generic("table".into(), vec![DocType::Name("integer".into()), row])]),
+                None => Some(vec![DocType::Generic("table".into(), vec![any(), any()])]),
+            };
+        }
+        // The first column of a query that starts with a value: any value.
+        if matches!(callee, "MySQL.scalar.await" | "MySQL.Sync.fetchScalar") {
+            return query.is_none().then(|| vec![any()]);
         }
         if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
             return None;

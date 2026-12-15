@@ -3198,3 +3198,24 @@ f(1)
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
+
+#[test]
+fn query_of_a_built_statement_is_a_table() {
+    // A query whose text starts with a value, not a literal: `MySQL.query.await`
+    // gives rows or a result header, a table either way; `MySQL.scalar.await`
+    // the first column, any value.
+    let src = "---@param sql string
+local function f(sql)
+    local rows = MySQL.query.await(sql .. ' LIMIT ?', { 1 }) or {}
+    for _, row in ipairs(rows) do print(row.id) end
+    local n = MySQL.scalar.await(sql, { 1 })
+    local u = MySQL.query.await('UPDATE t SET a = 1', {})
+    print(n, u)
+end
+f('x')
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "no-unknown"), ["u"], "{f:?}");
+}
