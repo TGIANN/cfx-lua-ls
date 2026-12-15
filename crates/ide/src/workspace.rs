@@ -2753,6 +2753,33 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// The same local name set once in two functions: each call is typed by
+    /// its own local, not dropped as ambiguous.
+    #[test]
+    fn same_local_name_in_two_functions() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-twice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
+        write(&root, "lib/e.tlua", "interface Acc { id: integer }\nexports('GetAcc', function(id: integer): Acc return { id = id } end)\nexports('Count', function(): integer return 1 end)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local function f()\n    local api = exports['lib']\n    local s: string = api:GetAcc(1).id\n    print(s)\nend\nlocal function g()\n    local api = exports['lib']\n    local b: boolean = api:Count()\n    print(b)\nend\nf()\ng()\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "b: boolean")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A `---@class` on a table built inside a function: its members are the
     /// functions it holds, as with one at the top of the file.
     #[test]
@@ -4408,8 +4435,9 @@ Core.notif(1, 'a')
         let all = lint_file(&ws, &path, &p, text, &n, &LintConfig::default());
         let line = |l: &crate::lint::Lint| text[..usize::from(l.range.start())].matches('\n').count() + 1;
         let found: Vec<(usize, &str)> = all.iter().filter(|l| l.code == "param-type-mismatch").map(|l| (line(l), l.code)).collect();
-        // `g` is declared twice in the file: its calls are not keyed by name.
-        assert_eq!(found, [(1, "param-type-mismatch"), (4, "param-type-mismatch")], "{all:?}");
+        // `g` is declared twice in the file: each call is keyed by its own
+        // declaration; `Apart`'s two signatures disagree, so none is used.
+        assert_eq!(found, [(1, "param-type-mismatch"), (4, "param-type-mismatch"), (7, "param-type-mismatch")], "{all:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

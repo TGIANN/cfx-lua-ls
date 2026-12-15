@@ -2128,7 +2128,7 @@ impl Workspace {
             let key = match &pcalled {
                 Some((_, key, _)) => key.clone(),
                 None => {
-                    let Some(key) = crate::types::ext_call_key(text, &call) else { continue };
+                    let Some(key) = crate::types::ext_call_key(text, names, &call) else { continue };
                     if let Some(cb) = crate::types::callback_key(text, &call)
                         && !callbacks.iter().any(|(c, _)| *c == cb)
                     {
@@ -2158,7 +2158,7 @@ impl Workspace {
             // global; a lone local holding a function is followed (`local send = F`).
             match root {
                 Ref::Global(_) => {}
-                Ref::Local(d) if crate::types::lone_local(names, d as usize) => {}
+                Ref::Local(d) if crate::types::keyed_local(names, d as usize, &key) => {}
                 _ => continue,
             }
             // A local inside a function is kept only as its first value

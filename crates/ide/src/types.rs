@@ -6695,7 +6695,7 @@ impl<'a> Infer<'a> {
         }
         // A function of another file: the guard its summary holds.
         let Some(body) = self.function_body(&callee) else {
-            let key = format!("{} guard", ext_call_key(self.text, call)?);
+            let key = format!("{} guard", ext_call_key(self.text, self.names, call)?);
             let g = self.ext_funs_at(&callee, &key, None)?;
             let p = g.first()?.params.first()?;
             return (truth && p.name.parse::<usize>().ok()? == k).then(|| p.ty.clone().map(Effect::Narrow)).flatten();
@@ -10561,7 +10561,7 @@ impl<'a> Infer<'a> {
     fn ext_funs(&self, call: &SyntaxNode) -> Option<Vec<FunType>> {
         let callee = call.first_child()?;
         if !self.ext_calls.is_empty()
-            && let Some(key) = ext_call_key(self.text, call)
+            && let Some(key) = ext_call_key(self.text, self.names, call)
             && let Some(funs) = self.ext_funs_at(&callee, &key, callback_key(self.text, call))
         {
             return Some(funs);
@@ -10628,7 +10628,7 @@ impl<'a> Infer<'a> {
         let funs = cb.and_then(|k| self.ext_calls.get(&k)).or_else(|| self.ext_calls.get(key))?;
         let root = callee.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
         match self.ref_at(root.text_range()).map(|r| r.target) {
-            Some(Target::Decl(d)) if !lone_local(self.names, d) => None,
+            Some(Target::Decl(d)) if !keyed_local(self.names, d, key) => None,
             _ => Some(funs.clone()),
         }
     }
@@ -11832,9 +11832,23 @@ pub(crate) fn lone_local(names: &Names, d: usize) -> bool {
         && !names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write)
 }
 
+/// Local `d` is never written after its declaration, though another local
+/// of the file has its name: a call through it is keyed by its name and `#d`.
+fn set_once_local(names: &Names, d: usize) -> bool {
+    names.decls[d].kind == DeclKind::Local && !names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write)
+}
+
+/// Whether the call key `key` may stand for the callee rooted at local `d`:
+/// the file's one local of that name, or one keyed by its declaration.
+pub(crate) fn keyed_local(names: &Names, d: usize, key: &str) -> bool {
+    lone_local(names, d) || key.split(' ').next().is_some_and(|k| k.ends_with(&format!("#{d}")))
+}
+
 /// The callee of a call as `ext_calls` keys it: `F`, `A.b.c`, `A:m` (names
-/// and dots only, spaces dropped); None for any other callee.
-pub(crate) fn ext_call_key(text: &str, call: &SyntaxNode) -> Option<String> {
+/// and dots only, spaces dropped), with `#d` after it when the root is a
+/// local set once whose name another local of the file shares; None for
+/// any other callee.
+pub(crate) fn ext_call_key(text: &str, names: &Names, call: &SyntaxNode) -> Option<String> {
     let callee = call.first_child()?;
     let mut key: String = text[callee.text_range()].split_whitespace().collect();
     // Names, fields and string keys (`exports['my-res']`).
@@ -11844,6 +11858,14 @@ pub(crate) fn ext_call_key(text: &str, call: &SyntaxNode) -> Option<String> {
     if call.kind() == METHOD_CALL_EXPR {
         key.push(':');
         key.push_str(crate::api::method_name(call)?.text());
+    }
+    let root = callee.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
+    if let Ok(i) = names.refs.binary_search_by_key(&root.text_range().start(), |r| r.range.start())
+        && let Target::Decl(d) = names.refs[i].target
+        && !lone_local(names, d)
+        && set_once_local(names, d)
+    {
+        key.push_str(&format!("#{d}"));
     }
     Some(key)
 }
