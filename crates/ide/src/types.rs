@@ -1052,6 +1052,20 @@ impl<'a> FileTypes<'a> {
         };
         let inf = &self.inf;
         let known = fields.len();
+        // A constructor field's own `---@type` (or cast) is its type, as the
+        // module's reads see it.
+        let mut retyped = false;
+        if let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
+            for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
+                let Some(n) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                let Some(ty) = field_doc_type(inf.text, &f) else { continue };
+                match fields.iter_mut().find(|x| matches!(&x.key, Key::Name(k) if k == n.text())) {
+                    Some(field) => field.ty = ty,
+                    None => fields.push(crate::luacats::TableField { key: Key::Name(n.text().to_string()), ty, optional: false }),
+                }
+                retyped = true;
+            }
+        }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
             let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { continue };
             let Some(parent) = tok.parent() else { continue };
@@ -1074,7 +1088,7 @@ impl<'a> FileTypes<'a> {
                 fields.push(crate::luacats::TableField { key: Key::Name(key), ty, optional: false });
             }
         }
-        if fields.len() == known { t } else { T::Table(fields) }
+        if fields.len() == known && !retyped { t } else { T::Table(fields) }
     }
 
     /// Classes declared in other files (see `Infer::ext_classes`); the file's

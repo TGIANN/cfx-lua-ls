@@ -2630,8 +2630,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-import-fields-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\n");
-        write(&root, "app/a.tlua", "export local M = {}\n\nfunction M.each(cb: fun(x: number)): number\n    cb(1)\n    return 1\nend\nM.name = 'shop'\nfunction M.count() return 1 end\nlocal function size(): integer return 1 end\nM.size = size\n");
-        let text = "import { M } from './a'\n\nlocal n: string = M.each(function(x) print(x + 1) end)\nlocal s: string = M.name\nlocal c: string = M.count()\nlocal z: string = M.size()\nprint(n, s, c, z)\n";
+        write(&root, "app/a.tlua", "export local M = {\n    ---@type table<number, string>\n    names = {},\n}\n\nfunction M.each(cb: fun(x: number)): number\n    cb(1)\n    return 1\nend\nM.name = 'shop'\nfunction M.count() return 1 end\nlocal function size(): integer return 1 end\nM.size = size\n");
+        let text = "import { M } from './a'\n\nlocal n: string = M.each(function(x) print(x + 1) end)\nlocal s: string = M.name\nlocal c: string = M.count()\nlocal z: string = M.size()\nlocal w = M.names[1]\nprint(n, s, c, z, w)\n";
         write(&root, "app/b.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/b.tlua");
@@ -2639,10 +2639,11 @@ mod tests {
         let n = crate::names(&p, text);
         let mut config = LintConfig { strict: true, ..LintConfig::default() };
         config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
         let config = config.for_file(&p, text);
         let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
             .into_iter()
-            .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any" | "undefined-field"))
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any" | "no-unknown"))
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "n: string"), ("assign-type-mismatch", "c: string"), ("assign-type-mismatch", "z: string")]);
