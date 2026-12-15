@@ -767,7 +767,8 @@ import * as utils from '../shared/utils'
   at all (types are resource-wide), and one used only in type positions is
   not an unused local.
   An export built from what the module itself imports (`export local V =
-  make()` with `make` imported) is unknown to its importers for now, though
+  make()` with `make` imported, or `C:new()` inherited from a library class)
+  is unknown to its importers for now, though
   the module types it (ROADMAP, Open gaps); naming its type
   (`export local V: integer = make()`) carries it.
 - **Erasure invariant, restated for T4.** Every token that stays keeps its
