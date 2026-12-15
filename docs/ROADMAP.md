@@ -1478,8 +1478,9 @@ These describe finished checks and what they leave out on purpose.
   again whose keys the file writes by name only (constructor, `Mod.f = v`,
   `function Mod.f()` / `Mod:f()`) is checked by its fields
   (`module_shape_mismatches`): a missing member is `missing-fields`, a
-  member of another type `assign-type-mismatch`; a computed key leaves it
-  alone.
+  member of another type `assign-type-mismatch`; a computed key, or the
+  table passed to a call (`setmetatable(Mod, { __index = Base })`, a helper
+  that fills it), leaves it alone.
 - A native's own `BOOL` result is typed `false | integer` (2026-12-15): the
   Lua runtime returns `false` for 0 and the integer otherwise, never `true`
   (measured on a test server: `IsDuplicityVersion()` and `IsAceAllowed` give
@@ -1490,6 +1491,20 @@ These describe finished checks and what they leave out on purpose.
 - A class value given where an `interface` is expected fits it when it has
   every field the interface (and its parents) needs, of a fitting type, as in
   TypeScript (`fits_interface`, 2026-12-15); a `---@class` stays nominal.
+  An optional field the class has must fit too, and an all-optional
+  interface needs at least one field in common (TypeScript's weak type
+  check; an empty class fits it).
+- Review fixes (2026-12-16): module typing reads other files' aliases as
+  written, so two files whose `typeof` aliases name each other give the same
+  result on every thread order (the shared "typing now" set is gone);
+  `import-order` counts a read inside a local function the top level calls
+  (`load_order::load_time_reads`, the analysis `fivem/load-order` uses);
+  fields an importer writes on a module's exported table (`function M.h()`
+  in `b.tlua`) are found for its reads, calls and arity; `written_ctor` and
+  `settled_field` read one per-file map of field writes (`name_field_writes`)
+  instead of walking the tree per read. Same-name classes of several
+  resources stay exact when any declaration is: LuaLS's `inject-field` reads
+  `isExact` from any of the class's sets, so no change.
 - `type X = typeof v` across files and resources (2026-12-15): a `.tlua`
   alias with a `typeof x` keeps its text in the summary and is resolved in
   the declaring file with its imports (`Workspace::aliases_of`, cached with
