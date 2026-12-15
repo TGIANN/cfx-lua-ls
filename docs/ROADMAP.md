@@ -1087,6 +1087,13 @@ Everything left, in order; each line is done only with the check it names.
   `false` in the constructor is reported as `true` in an
   `assign-type-mismatch` message (`Cannot assign \`true\` to \`string\``);
   the type should read `boolean` (2026-12-15, seen once, not reduced).
+- A value given where an interface is expected is checked only when it is
+  a constructor or a doc-typed name: `local c: Api = Mod` with `Mod` a module
+  table whose `function Mod.f(x: string)` does not fit `Api.f` (or lacks a
+  member) is silent, where TypeScript checks the value's shape (2026-12-15).
+- `type X = typeof v` declared in one resource is unknown where another
+  resource names `X` (`declare export 'res'.F(): X`): `typeof` is resolved
+  in the file that reads the alias, not the one that declares it (2026-12-15).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
