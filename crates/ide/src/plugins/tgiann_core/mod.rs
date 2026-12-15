@@ -48,6 +48,11 @@ impl Plugin for TgiannCore {
         admin::init_runs(root, entry, side)
     }
 
+    /// The admin lib's side modules, which `AdminPanel.Define` loads.
+    fn init_defers(&self, root: &std::path::Path, entry: &str, side: crate::manifest::FileSide) -> Option<(&'static str, Vec<String>)> {
+        admin::init_defers(root, entry, side)
+    }
+
     fn lint_node(&self, l: &mut crate::lint::Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
         lint::node(l, n);
     }

@@ -1485,6 +1485,15 @@ These describe finished checks and what they leave out on purpose.
   (`~INPUT_CONTEXT~`, `~HC_13~`, `~r~`) are hovered and completed inside any
   string. A string call argument (`data_file 'X'`) now counts as argument 0
   for every asset position. Five corpora: 0 new findings, same check time.
+- A resource's own exports (2026-12-15): `exports[GetCurrentResourceName()]` and
+  a plugin's name for the running resource (`Plugin::own_resource_name`,
+  ox_lib's `cache.resource`) reach its exports like `exports['res']`: typed
+  calls, arity, `unknown-export`, a `declare export` of a JavaScript export.
+- A library import's deferred files (2026-12-15, `Plugin::init_defers`): the
+  tgiann-lib admin lib loads its side modules when the script calls
+  `AdminPanel.Define`, so their globals are nil (`fivem/load-order`) in code
+  that runs before that call; with no load-time call they count from the
+  import, as before.
 
 ## Design decisions
 

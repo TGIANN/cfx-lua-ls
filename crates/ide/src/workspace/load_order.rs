@@ -408,15 +408,20 @@ impl Workspace {
             }
         };
         let mut pos = 0usize;
+        // Globals an import defines only once the resource calls a function
+        // (`Plugin::init_defers`): (that function, the globals, the import's position).
+        let mut deferred: Vec<(&'static str, HashSet<String>, usize)> = Vec::new();
         for entry in lists.into_iter().flatten() {
             if entry.starts_with('@') {
                 // Another resource's file: its globals exist from here on. Unknown
                 // globals (missing, escrow): give up on this side.
                 let imported = self.imports_entry(entry, side);
                 let Some(globals) = imported else { return out };
-                for g in globals {
-                    def(&mut defs, &g, (pos, 0));
+                let later = self.deferred_globals(entry, side);
+                for g in globals.iter().filter(|g| !later.iter().any(|(_, l)| l.contains(*g))) {
+                    def(&mut defs, g, (pos, 0));
                 }
+                deferred.extend(later.into_iter().map(|(call, l)| (call, l, pos)));
                 pos += 1;
                 continue;
             }
@@ -444,6 +449,21 @@ impl Workspace {
                 }
                 order.push((f, pos));
                 pos += 1;
+            }
+        }
+        // From the first top-level call of the function on; from the import
+        // when no file calls it while loading (it may run from elsewhere).
+        let mut loaded_by: HashMap<String, &'static str> = HashMap::new();
+        for (call, later, at) in deferred {
+            let first = order
+                .iter()
+                .filter(|(_, p)| *p >= at)
+                .find_map(|&(f, p)| self.files[f].load.top.calls.iter().filter(|(c, _)| c == call).map(|&(_, off)| off).min().map(|off| (p, off)));
+            for g in later {
+                if first.is_some() {
+                    loaded_by.insert(g.clone(), call);
+                }
+                def(&mut defs, &g, first.unwrap_or((at, 0)));
             }
         }
         let game = m.game();
@@ -475,7 +495,9 @@ impl Workspace {
             let facts = &self.files[f].load;
             for read in &facts.top.reads {
                 if let Some(dp) = nil_at(&read.name, (p, read.at)) {
-                    let msg = if dp == p {
+                    let msg = if let Some(call) = loaded_by.get(&read.name) {
+                        format!("`{}` is nil here: `{call}` loads it, and `{}` calls that later. Use `{}` only after that call.", read.name, def_file(dp), read.name)
+                    } else if dp == p {
                         format!("`{}` is nil here: this file defines it further down, after its top-level code uses it.", read.name)
                     } else {
                         format!(

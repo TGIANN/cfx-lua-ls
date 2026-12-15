@@ -1946,6 +1946,28 @@ impl Workspace {
         out
     }
 
+    /// `Plugin::init_defers`: the globals only the files an `@res/file` entry
+    /// runs later define, with the global function whose call runs them.
+    pub(crate) fn deferred_globals(&self, entry: &str, side: FileSide) -> Vec<(&'static str, HashSet<String>)> {
+        let mut out = Vec::new();
+        let Some((res, file)) = entry[1..].split_once('/') else { return out };
+        let Some(&id) = self.by_name.get(&res.to_lowercase()) else { return out };
+        let rr = &self.resources[id];
+        let globals = |path: &str| self.listed_file(&rr.root.join(path)).filter(|e| !e.escrow).map(|e| e.globals.clone()).unwrap_or_default();
+        for p in crate::plugins::ALL {
+            let Some((call, later)) = p.init_defers(&rr.root, file, side) else { continue };
+            let mut now = self.import_globals(entry).unwrap_or_default();
+            for path in p.init_runs(&rr.root, file, side).iter().filter(|x| !later.contains(x)) {
+                now.extend(globals(path));
+            }
+            let only: HashSet<String> = later.iter().flat_map(|x| globals(x)).filter(|g| !now.contains(g)).collect();
+            if !only.is_empty() {
+                out.push((call, only));
+            }
+        }
+        out
+    }
+
     /// The globals of the workspace's copy of an `@res/file` entry; `None` when it
     /// is missing or escrow (its globals cannot be read).
     fn import_globals(&self, entry: &str) -> Option<HashSet<String>> {
@@ -3928,6 +3950,43 @@ declare event 'lib:buy'(item: string, amount: integer)\n";
             .collect();
         assert_eq!(found, [("undefined-field", "y".to_string())], "{found:?}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The admin lib's side modules load at the script's `AdminPanel.Define`
+    /// call: their globals are nil in code that runs before it.
+    #[test]
+    fn load_order_admin_lib_side_modules_wait_for_define() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-order-admin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "tgiann-lib/fxmanifest.lua", "files { 'adminPanel/**.lua' }\n");
+        write(
+            &root,
+            "tgiann-lib/adminPanel/init.lua",
+            "AdminPanel = {}\nlocal MODULES = {\n    shared = { \"shared/main.lua\" },\n    server = { \"server/budget.lua\" },\n}\nprint(MODULES)\n",
+        );
+        write(&root, "tgiann-lib/adminPanel/shared/main.lua", "AdminShared = {}\n");
+        write(&root, "tgiann-lib/adminPanel/server/budget.lua", "AdminBudget = {}\n");
+        write(&root, "app/fxmanifest.lua", "shared_scripts { '@tgiann-lib/adminPanel/init.lua', 'early.lua', 'schema.lua' }\nserver_script 'server.lua'\n");
+        write(&root, "app/early.lua", "print(AdminShared.a, AdminBudget.b)\n");
+        write(&root, "app/schema.lua", "print(AdminBudget.c)\nAdminPanel.Define({})\nprint(AdminBudget.d)\n");
+        write(&root, "app/server.lua", "print(AdminBudget.e)\n");
+        // No load-time `AdminPanel.Define` call: the order is not known, nothing is reported.
+        write(&root, "other/fxmanifest.lua", "shared_scripts { '@tgiann-lib/adminPanel/init.lua', 'early.lua' }\n");
+        write(&root, "other/early.lua", "print(AdminBudget.b)\nCreateThread(function() AdminPanel.Define({}) end)\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let at = |rel: &str| {
+            let path = root.join(rel);
+            let text = std::fs::read_to_string(&path).unwrap();
+            ws.load_order_lints(&path).into_iter().map(|(r, m)| (text[..r.start().into()].lines().count().max(1), text[r].to_string(), m)).collect::<Vec<_>>()
+        };
+        let early = at("app/early.lua");
+        assert_eq!(early.iter().map(|(_, n, _)| n.as_str()).collect::<Vec<_>>(), ["AdminBudget"], "{early:?}");
+        assert!(early[0].2.contains("AdminPanel.Define") && early[0].2.contains("schema.lua"), "{}", early[0].2);
+        let schema: Vec<usize> = at("app/schema.lua").into_iter().map(|(l, _, _)| l).collect();
+        assert_eq!(schema, [1]);
+        assert!(at("app/server.lua").is_empty());
+        assert!(at("other/early.lua").is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

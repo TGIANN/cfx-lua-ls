@@ -102,6 +102,13 @@ pub(crate) trait Plugin: Send + Sync {
         Vec::new()
     }
 
+    /// Of the files `init_runs` gives, those the import runs only when the
+    /// importing resource calls the global function `.0`: their globals are
+    /// nil before that call (`fivem/load-order`).
+    fn init_defers(&self, _root: &std::path::Path, _entry: &str, _side: crate::manifest::FileSide) -> Option<(&'static str, Vec<String>)> {
+        None
+    }
+
     /// What a call of one of the system's event functions does, by its callee
     /// (`aiLib.onClientEvent`). Read while a file is summarized: built-in
     /// plugins only.

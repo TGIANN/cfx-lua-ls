@@ -28,6 +28,22 @@ pub(super) fn init_runs(root: &Path, entry: &str, side: FileSide) -> Vec<String>
     if entry.eq_ignore_ascii_case(ENTRY) && is_lib(root) { module_paths(root, side) } else { Vec::new() }
 }
 
+/// The modules of `side`'s own section: `init.lua` loads them when the
+/// script calls `AdminPanel.Define` (they need its schema).
+pub(super) fn init_defers(root: &Path, entry: &str, side: FileSide) -> Option<(&'static str, Vec<String>)> {
+    let section = match side {
+        FileSide::Server => "server",
+        FileSide::Client => "client",
+        _ => return None,
+    };
+    if !(entry.eq_ignore_ascii_case(ENTRY) && is_lib(root)) {
+        return None;
+    }
+    let text = std::fs::read_to_string(root.join(ENTRY)).ok()?;
+    let paths: Vec<String> = modules(&text).into_iter().filter(|(s, _)| *s == section).map(|(_, p)| format!("adminPanel/{p}")).collect();
+    (!paths.is_empty()).then_some(("AdminPanel.Define", paths))
+}
+
 /// The paths, relative to the lib, of the modules a state on `side` runs.
 fn module_paths(root: &Path, side: FileSide) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(root.join(ENTRY)) else { return Vec::new() };
