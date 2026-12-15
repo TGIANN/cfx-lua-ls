@@ -10435,9 +10435,9 @@ impl<'a> Infer<'a> {
             match crate::plugins::ALL.iter().find_map(|p| p.scalar(&path, call, self.text)) {
                 Some(crate::plugin::Scalar::Type(t)) => return vec![t],
                 Some(crate::plugin::Scalar::Column(table, column)) => {
-                    if let Some(t) = self.sql_column.and_then(|f| f(&table, &column)) {
-                        return vec![if matches!(t, T::Optional(_)) { t } else { T::Optional(Box::new(t)) }];
-                    }
+                    // A column the workspace's `.sql` files do not create: any value.
+                    let t = self.sql_column.and_then(|f| f(&table, &column)).unwrap_or_else(|| name("any"));
+                    return vec![if matches!(t, T::Optional(_)) || is(&t, "any") { t } else { T::Optional(Box::new(t)) }];
                 }
                 None => {}
             }

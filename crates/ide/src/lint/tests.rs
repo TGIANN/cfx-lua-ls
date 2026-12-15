@@ -3219,3 +3219,20 @@ f('x')
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "no-unknown"), ["u"], "{f:?}");
 }
+
+#[test]
+fn scalar_of_a_column_the_schema_does_not_give_is_any() {
+    // `MySQL.scalar.await`: the first column of the first row. A column the
+    // workspace's `.sql` files do not give (an aggregate other than COUNT, a
+    // joined table, a column filled in by `format`) is any value.
+    let src = "local a = MySQL.scalar.await('SELECT MIN(x) FROM t WHERE id = ?', { 1 })
+local b = MySQL.scalar.await('SELECT m.sender FROM m JOIN c ON c.id = m.c WHERE m.id = ?', { 1 })
+local c = MySQL.scalar.await(('SELECT %s FROM t WHERE id = ?'):format('x'), { 1 })
+local d = MySQL.scalar.await('SELECT COUNT(*) FROM t', {})
+print(a, b, c, d)
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+}

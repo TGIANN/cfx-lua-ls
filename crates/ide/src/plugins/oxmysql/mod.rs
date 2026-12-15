@@ -62,18 +62,20 @@ impl Plugin for Oxmysql {
         }
         let (t, part) = crate::lint::Linter::args(call).first().and_then(lint::query_literal)?;
         let q = lint::literal_text(&t, text)?;
+        // A column the query does not name plainly: any value.
+        let any = Scalar::Type(crate::luacats::DocType::Name("any".into()));
         // `SELECT 1 FROM ...`: an existence check, nil when no row matched.
         if q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && q.split_whitespace().nth(1).is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit())) {
             return Some(Scalar::Type(crate::luacats::DocType::Optional(Box::new(crate::luacats::DocType::Name("integer".into())))));
         }
         if lint::aggregates_only(&q, part) {
             let first = q.split_whitespace().nth(1)?.to_ascii_lowercase();
-            return first.starts_with("count(").then(|| Scalar::Type(crate::luacats::DocType::Name("number".into())));
+            return Some(if first.starts_with("count(") { Scalar::Type(crate::luacats::DocType::Name("number".into())) } else { any });
         }
         if part {
-            return None;
+            return Some(any);
         }
-        crate::sql_schema::select_column(&q).map(|(t, c)| Scalar::Column(t, c))
+        Some(crate::sql_schema::select_column(&q).map_or(any, |(t, c)| Scalar::Column(t, c)))
     }
 
     /// `MySQL.query.await('SELECT ...')`: no row matched gives an empty list,
