@@ -2533,13 +2533,14 @@ impl<'a> FileTypes<'a> {
 
     /// The writes of the file as (object token, field token, a `:` method, the
     /// object expression of `o.f = v`): `o.f = v` and `function o.f()` /
-    /// `function o:f()` on a plain name.
+    /// `function o:f()` on a plain name, and `a.b.f = v` on a path of names
+    /// (the token its first name).
     fn field_writes(&self) -> Vec<(SyntaxToken, SyntaxToken, bool, Option<SyntaxNode>)> {
         let mut out = Vec::new();
         for n in self.inf.root.descendants() {
             match n.kind() {
                 INDEX_EXPR if n.parent().is_some_and(|p| p.kind() == VAR_LIST) => {
-                    let (Some(o), Some(f)) = (n.first_child().filter(|o| o.kind() == NAME_EXPR), crate::lint::field_name(&n)) else { continue };
+                    let (Some(o), Some(f)) = (n.first_child().filter(|o| self.name_path(o).is_some()), crate::lint::field_name(&n)) else { continue };
                     if let Some(t) = o.first_token() {
                         out.push((t, f, false, Some(o)));
                     }
@@ -2552,6 +2553,28 @@ impl<'a> FileTypes<'a> {
                     }
                 }
                 _ => {}
+            }
+        }
+        out
+    }
+
+    /// `a.b.c` written as names and dots only: the path, spaces left out.
+    fn name_path(&self, e: &SyntaxNode) -> Option<String> {
+        let path: String = self.inf.text[e.text_range()].split_whitespace().collect();
+        let ok = matches!(e.kind(), NAME_EXPR | INDEX_EXPR)
+            && path.split('.').all(|p| p.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+        ok.then_some(path)
+    }
+
+    /// The classes `---@class C` gives a path of names (`---@class C` above
+    /// `Fw.P = {}`): the path, the class.
+    fn path_classes(&self) -> HashMap<String, String> {
+        let inf = &self.inf;
+        let mut out = HashMap::new();
+        for st in inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
+            let Some(target) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == INDEX_EXPR) else { continue };
+            if let (Some(path), Some(c)) = (self.name_path(&target), class_tag(inf.text, &st)) {
+                out.insert(path, c);
             }
         }
         out
@@ -2604,10 +2627,16 @@ impl<'a> FileTypes<'a> {
         }
         let globals = self.global_classes();
         let writes = self.field_writes();
+        let paths = self.path_classes();
+        // `a.b.f = v`: the class `a.b`'s own variable is of, if any.
+        let own_class = |o: &SyntaxToken, object: &Option<SyntaxNode>| match object {
+            Some(e) if e.kind() == INDEX_EXPR => self.name_path(e).and_then(|p| paths.get(&p).cloned()),
+            _ => self.token_class(o, &globals),
+        };
         // Names defined on each class's own variable.
         let mut defined: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
-        for (o, f, _, _) in &writes {
-            if let Some(c) = self.token_class(o, &globals) {
+        for (o, f, _, object) in &writes {
+            if let Some(c) = own_class(o, object) {
                 defined.entry(c).or_default().insert(f.text().to_string());
             }
         }
@@ -2679,7 +2708,8 @@ impl<'a> FileTypes<'a> {
             if !inf.next_item(&mut out, &mut item, f.text_range()) {
                 return out;
             }
-            let own = self.token_class(o, &globals);
+            let own = own_class(o, object);
+            let nested = object.as_ref().is_some_and(|e| e.kind() == INDEX_EXPR);
             if let Some(c) = &own {
                 let self_node = inf.ref_at(o.text_range()).is_some_and(|r| matches!(r.target, Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam));
                 if !inf.classes.get(c).is_some_and(|d| d.exact) || (*method && !self_node) {
@@ -2692,6 +2722,7 @@ impl<'a> FileTypes<'a> {
             // A global no class or shape types (its cached type) has nothing to
             // check: its writes skip the read at the write.
             if target == Some(Target::Global)
+                && !nested
                 && !members_of(&inf.expand_aliases(&non_nil(inf.global_type(o.text())), 0)).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
             {
                 continue;
@@ -2734,13 +2765,14 @@ impl<'a> FileTypes<'a> {
                     let msg = if exact && inf.tlua.get() {
                         format!("`{class}` has no field `{}`: declare it in `{class}`.", f.text())
                     } else if own.is_none() {
-                        message(&class, f.text(), format!("To do so, use `---@class` for `{}`.", o.text()))
+                        let var = object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
+                        message(&class, f.text(), format!("To do so, use `---@class` for `{var}`."))
                     } else {
                         message(&class, f.text(), String::new())
                     };
                     out.push((f.text_range(), chain, msg, exact));
                 }
-                T::Table(shape) if own.is_none() => {
+                T::Table(shape) if own.is_none() && !nested => {
                     // A shape is a doc's (`---@type`, a `---@return` read through
                     // `pcall` and `ipairs`, G9): a constructor is a `table`, which
                     // takes any field.
@@ -9071,6 +9103,7 @@ impl<'a> Infer<'a> {
                 && block.text_range().contains_range(e.text_range())
                 && !e.ancestors().take_while(|a| *a != block).any(|a| a.kind() == FUNC_BODY)
         };
+        let flow = writes.iter().any(dominates);
         let reaching: Vec<SyntaxNode> = match writes.iter().filter(|w| dominates(w)).max_by_key(|w| w.text_range().start()) {
             Some(last) => {
                 let from = last.text_range().start();
@@ -9087,10 +9120,20 @@ impl<'a> Infer<'a> {
         };
         // Nothing known from those: every write of the file, as LuaLS reads a
         // field (`integer|unknown`).
-        match self.writes_type(&reaching) {
+        let t = match self.writes_type(&reaching) {
             Some(t) if !has_unknown(&t) => Some(t),
             _ => self.writes_type(writes),
+        };
+        // No write of the file reaches the read: what other files write or
+        // declare there too (`---@type L1` on the field in one file, `A1`
+        // written in this one: `A1|L1`, as LuaLS).
+        if !flow
+            && let Some(t) = &t
+            && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
+        {
+            return Some(union(vec![t.clone(), f.clone()]));
         }
+        t
     }
 
     /// The union of the values `path_write`'s writes give, `nil` left out.

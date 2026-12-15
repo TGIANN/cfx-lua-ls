@@ -1075,9 +1075,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- A field written on a nested path (`Fw.P.k = 1` with `---@type T` on
-  `Fw.P`) is not checked for `inject-field`, in its file or others; LuaLS
-  reports it. Only a plain name's writes are (2026-12-14).
 - A function given by name to a `fun`-typed member (`interface Api { clip:
   (fun(t: string): string) }`, `local api: Api = { clip = Clip }`) is not
   checked against it (only a `function` written in place is, `cfx.strict`),
@@ -1492,6 +1489,14 @@ These describe finished checks and what they leave out on purpose.
   constructor (doc above the field) or by `t.f = function`, is that
   function (`local_member_body`): its parameters are checked, its returns
   typed, as for `function t.f` (LuaLS).
+- Writes on a path of names (2026-12-15): `Fw.P.zz = 1` with `Fw.P` a
+  `---@type T` reference is an `inject-field`, in its file and others; a
+  path `---@class` gives is the class's own variable (`path_classes`).
+  A global's field this file writes where no write reaches the read is
+  also what other files write or declare (`path_write`): `A1|L1` for a
+  field declared `---@type L1` elsewhere and given an `A1` here (LuaLS).
+  A union is not checked for `inject-field` yet (LuaLS reports a field
+  none of its members has).
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed

@@ -7539,6 +7539,56 @@ print(t.id, t.name, t.count, t._tag)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A field written on a path of names (`Fw.P.zz = 1`) whose value a
+    /// `---@type` gives is checked as a plain name's write, in its file and
+    /// others; a path `---@class` gives is the class's own variable (LuaLS).
+    #[test]
+    fn nested_path_field_writes_are_checked() {
+        let root = std::env::temp_dir().join(format!("cfx-nested-inject-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+        let a = "---@class T4\n---@field k integer\n\nFw = {}\n---@type T4\nFw.P = { k = 1 }\nFw.P.zz = 1\n---@class Q4\nFw.Q = {}\nFw.Q.free = 1\nFw.P.k = 2\n";
+        write(&root, "app/a.lua", a);
+        let b = "Fw.P.yy = 2\nFw.Q.more = 1\n";
+        write(&root, "app/b.lua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |name: &str, text: &str| -> Vec<String> {
+            let file = root.join(name);
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default()).iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(found("app/a.lua", a), ["zz"]);
+        assert_eq!(found("app/b.lua", b), ["yy"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A global's field one file declares (`last = nil, ---@type L1`) and this
+    /// file writes (`client.last = d`, `d: A1`) reads as both where no write
+    /// of this file reaches the read: `A1|L1` (LuaLS), so `w` of `L1` is no
+    /// injected field.
+    #[test]
+    fn field_written_here_and_declared_elsewhere() {
+        let root = std::env::temp_dir().join(format!("cfx-field-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'm.lua', 'a.lua' }\n");
+        write(&root, "app/t.lua", "---@class A1\n---@field label string\n\n---@class L1 : A1\n---@field w boolean\n");
+        write(&root, "app/m.lua", "OnX = 1\n\nclient = {\n    ui = false,\n    last = nil, ---@type L1\n}\n");
+        let text = "---@param d A1\nfunction Send(d) client.last = d end\nfunction F() client.last.w = true end\nfunction H()\n    ---@type integer\n    local z = client.last\n    return z\nend\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let got: Vec<String> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default())
+            .iter()
+            .filter(|l| matches!(l.code, "inject-field" | "assign-type-mismatch"))
+            .map(|l| l.message.clone())
+            .collect();
+        assert_eq!(got, ["Cannot assign `A1|L1` to `integer`."]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A doc block binds to what starts on the line after it, at any depth: a
     /// `---@param p` to the first function there with a parameter `p`, once
     /// (LuaLS `bindDocWithSources`); the types and `undefined-doc-param`
