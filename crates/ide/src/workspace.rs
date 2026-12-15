@@ -437,6 +437,8 @@ pub struct Workspace {
     event_strings: HashMap<String, usize>,
     /// Class name to the files that declare it or bind a value to it.
     classes: HashMap<String, Vec<String>>,
+    /// `---@alias` / `---@enum` name to the files that declare it.
+    alias_files: HashMap<String, Vec<String>>,
     /// Global name to the files that define it or a field of it, or bind a
     /// class to it: the only files a lookup of the global reads.
     pub(crate) global_owners: HashMap<String, HashSet<String>>,
@@ -1057,6 +1059,12 @@ impl Workspace {
                 files.push(k.clone());
             }
         }
+        for (n, _) in &api.aliases {
+            let files = self.alias_files.entry(n.clone()).or_default();
+            if !files.contains(&k) {
+                files.push(k.clone());
+            }
+        }
         for n in api.global_owners() {
             self.global_owners.entry(n.to_string()).or_default().insert(k.clone());
         }
@@ -1179,6 +1187,14 @@ impl Workspace {
                 files.retain(|f| f != k);
                 if files.is_empty() {
                     self.classes.remove(n);
+                }
+            }
+        }
+        for (n, _) in &api.aliases {
+            if let Some(files) = self.alias_files.get_mut(n) {
+                files.retain(|f| f != k);
+                if files.is_empty() {
+                    self.alias_files.remove(n);
                 }
             }
         }
@@ -1516,6 +1532,50 @@ impl Workspace {
                     }
                 }
             }
+        }
+        out
+    }
+
+    /// The `---@alias` types that the types `named` mention (what other
+    /// resources' functions and values give the file: an export's
+    /// `---@return Key|nil`) and `have` lacks, each from the one resource that
+    /// declares it, with the aliases those name in turn. LuaLS sees every
+    /// alias of the workspace; a name two resources declare is left out.
+    pub(crate) fn far_aliases(
+        &self,
+        have: &[(String, crate::luacats::DocType)],
+        calls: &[(String, Vec<crate::luacats::FunType>)],
+        named: &[(String, crate::luacats::DocType)],
+        classes: &[crate::api::ClassDef],
+    ) -> Vec<(String, crate::luacats::DocType)> {
+        let mut todo: Vec<String> = Vec::new();
+        for f in calls.iter().flat_map(|(_, fs)| fs) {
+            type_names(&crate::luacats::DocType::Fun(Box::new(f.clone())), &mut todo);
+        }
+        for (_, t) in named {
+            type_names(t, &mut todo);
+        }
+        for c in classes {
+            for f in &c.fields {
+                type_names(&f.ty, &mut todo);
+            }
+        }
+        let mut out: Vec<(String, crate::luacats::DocType)> = Vec::new();
+        while let Some(name) = todo.pop() {
+            if have.iter().chain(out.iter()).any(|(n, _)| *n == name) {
+                continue;
+            }
+            let Some(files) = self.alias_files.get(&name) else { continue };
+            let mut homes = files.iter().filter_map(|f| self.files.get(f).and_then(|e| e.resource));
+            let Some(first) = homes.next() else { continue };
+            if !homes.all(|r| r == first) {
+                continue;
+            }
+            let Some(t) = files.iter().filter_map(|f| self.files.get(f)).find_map(|e| e.api.aliases.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone())) else {
+                continue;
+            };
+            type_names(&t, &mut todo);
+            out.push((name, t));
         }
         out
     }
@@ -2164,7 +2224,7 @@ pub fn lint_file(
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let methods = std::cell::RefCell::new(HashMap::new());
     let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, c, m, call, config.strict);
-    let aliases = ws.visible_aliases(path);
+    let mut aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
     let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, &overlay, text, names, parse, config.strict) };
@@ -2234,6 +2294,8 @@ pub fn lint_file(
     named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
     named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
     let classes = ws.visible_classes(path, text, &aliases, &calls, &named);
+    let far = ws.far_aliases(&aliases, &calls, &named, &classes);
+    aliases.extend(far);
     let mut module_problems = Vec::new();
     if parse.is_tlua() {
         module_problems = crate::tlua_modules::problems(parse, names, &tlua_imports, &modules);
@@ -2777,6 +2839,35 @@ mod tests {
             .map(|l| (l.code, &text[l.range]))
             .collect();
         assert_eq!(found, [("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "b: boolean")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// An export's return naming an `---@alias` only its own resource
+    /// declares: the caller sees the alias's type.
+    #[test]
+    fn alias_of_an_exporting_resource() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-far-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_scripts { 'types.lua', 'e.lua' }\n");
+        write(&root, "lib/types.lua", "---@alias LibKey \"A\" | \"B\"\n\n---@class LibInfo\n---@field key LibKey\n");
+        write(&root, "lib/e.lua", "---@return integer, LibKey|nil\nexports('Get', function() return 1, nil end)\n---@return LibInfo\nexports('Info', function() return { key = 'A' } end)\n");
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "local n, k = exports.lib:Get()\nprint(n, k)\nlocal c: boolean = exports.lib:Info().key\nprint(c)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "c: boolean")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

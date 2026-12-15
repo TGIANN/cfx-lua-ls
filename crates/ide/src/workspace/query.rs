@@ -2727,8 +2727,10 @@ impl Workspace {
             if handles {
                 named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
             }
-            let aliases = self.visible_aliases(path);
+            let mut aliases = self.visible_aliases(path);
             let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, text, &aliases, calls, &named) };
+            let far = self.far_aliases(&aliases, calls, &named, &ext);
+            aliases.extend(far);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let methods = std::cell::RefCell::new(HashMap::new());
             let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, c, m, call, config.strict);
