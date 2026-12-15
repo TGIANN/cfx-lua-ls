@@ -7133,8 +7133,10 @@ impl<'a> Infer<'a> {
         if v.kind() == CAST_EXPR || cast_after(v).is_some() {
             return Some(self.expr_type(v)).filter(|t| !has_unknown(t));
         }
-        if v.kind() == FUNCTION_EXPR
-            && let Some(t) = v.children().find(|c| c.kind() == FUNC_BODY).and_then(|b| self.body_fun(&b))
+        // A function, or a name of a local one (`{ add = add }`): its
+        // signature.
+        if matches!(v.kind(), FUNCTION_EXPR | NAME_EXPR)
+            && let Some(t) = self.function_body(v).and_then(|b| self.body_fun(&b))
         {
             return Some(t);
         }

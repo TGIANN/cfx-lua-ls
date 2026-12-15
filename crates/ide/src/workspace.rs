@@ -3557,6 +3557,34 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `typeof api` with `api = { add = add }`: a field holding a local
+    /// function is that function's signature, in the file and through an
+    /// export in another resource.
+    #[test]
+    fn tlua_typeof_of_a_table_of_local_functions() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-typeof-fns-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "resa/fxmanifest.lua", "server_script 'a.lua'\n");
+        write(&root, "resa/a.tlua", "local function add(a: integer): integer return a end\nlocal name = function(id: number): string? return tostring(id) end\nlocal api = { add = add, name = name }\ntype Api14 = typeof api\nexports('Get', function(): Api14 return api end)\n");
+        write(&root, "resb/fxmanifest.lua", "server_script 'b.lua'\n");
+        let text = "declare export 'resa'.Get(): Api14\nlocal a: Api14 = exports.resa:Get()\na.add(\"x\")\nlocal s: string = a.name(1)\nprint(s)\n";
+        write(&root, "resb/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("resb/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("param-type-mismatch", "\"x\""), ("assign-type-mismatch", "s: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A field an importing file writes on a module's exported table
     /// (`function M.helper()` in `b.tlua`) is a field of that table there:
     /// its calls are checked, as the module's own fields are.
