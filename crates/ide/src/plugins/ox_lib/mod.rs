@@ -72,9 +72,13 @@ impl Plugin for OxLib {
         modules::ox_lib(q, files).map(|ox| modules::modules(q, ox, side)).unwrap_or_default()
     }
 
-    /// ox_lib's start modules (`Class`) in every state that loads it.
-    fn state_files<'a>(&self, q: &Q<'a>, _side: FileSide, files: &mut Vec<&'a str>) {
+    /// ox_lib's start modules (`Class`) in every state that loads it. A
+    /// module's file of the other side is not one: `lib.<name>` loads
+    /// `imports/<name>/<lib.context>.lua`, though its manifest lists the client
+    /// files under `files`, which every side would otherwise see.
+    fn state_files<'a>(&self, q: &Q<'a>, side: FileSide, files: &mut Vec<&'a str>) {
         if let Some(ox) = modules::ox_lib(q, files) {
+            files.retain(|f| modules::runs_on(q, ox, f, side));
             files.extend(modules::startup_modules(q, ox));
         }
     }

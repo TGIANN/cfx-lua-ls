@@ -37,6 +37,20 @@ pub(super) fn startup_modules<'a>(q: &Q<'a>, ox: usize) -> Vec<&'a str> {
     q.resource_files(ox).filter(|(_, rel)| names.iter().any(|n| rel.eq_ignore_ascii_case(n))).map(|(f, _)| f).collect()
 }
 
+/// Whether a file runs in a state on `side`: false for one of ox_lib's module
+/// files of the other side (`imports/<name>/client.lua` on the server).
+pub(super) fn runs_on(q: &Q<'_>, ox: usize, file: &str, side: FileSide) -> bool {
+    let Some((id, rel)) = q.file_place(file) else { return true };
+    if id != ox {
+        return true;
+    }
+    match rel.strip_prefix("imports/").and_then(|r| r.split_once('/')).map(|(_, f)| f) {
+        Some("client.lua") => side_sees(side, FileSide::Client),
+        Some("server.lua") => side_sees(side, FileSide::Server),
+        _ => true,
+    }
+}
+
 /// The files of `lib.<name>` on a side.
 pub(super) fn module_files<'a>(q: &Q<'a>, ox: usize, name: &str, side: FileSide) -> Vec<&'a str> {
     let prefix = format!("imports/{name}/");

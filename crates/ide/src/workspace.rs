@@ -3810,6 +3810,40 @@ Fields.number('z')
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// ox_lib loads `lib.<name>` from `imports/<name>/<side>.lua` by
+    /// `lib.context`, through a `load` of a path it builds: a module's client
+    /// file is not a definition on the server, so a server call gets the
+    /// server file's signature even where the client's differs.
+    #[test]
+    fn ox_lib_module_of_the_other_side_is_not_a_definition() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ox-side-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "ox_lib/fxmanifest.lua", "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua', 'imports/**/shared.lua' }\n");
+        write(&root, "ox_lib/init.lua", "lib = {}\n");
+        // Its own `lib.x = fn` is also exported (`__newindex`), so an importer's
+        // `lib.x` reaches its state's definitions.
+        write(&root, "ox_lib/resource/init.lua", "lib = { context = IsDuplicityVersion() and 'server' or 'client' }\nlib = setmetatable(lib, {\n    __newindex = function(self, key, fn)\n        rawset(self, key, fn)\n        AddEventHandler(('__cfx_export_ox_lib_%s'):format(key), function(setCB) setCB(fn) end)\n    end,\n    __index = function(self, key)\n        local chunk = LoadResourceFile(GetCurrentResourceName(), ('imports/%s/%s.lua'):format(key, self.context))\n        return chunk and load(chunk)()\n    end,\n})\n");
+        write(&root, "ox_lib/imports/near/client.lua", "---@param x number\n---@param mine? boolean\n---@return { id: number }[]\nfunction lib.near(x, mine) return {} end\n\nreturn lib.near\n");
+        write(&root, "ox_lib/imports/near/server.lua", "---@param x number\n---@return { id: number }[]\nfunction lib.near(x) return {} end\n\nreturn lib.near\n");
+        write(&root, "app/fxmanifest.lua", "shared_script '@ox_lib/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+        let found = |file: &str, body: &str| -> Vec<String> {
+            write(&root, file, body);
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            let path = root.join(file);
+            let p = crate::parse_file(&path, body);
+            let n = crate::names(&p, body);
+            let mut config = LintConfig { strict: true, ..LintConfig::default() };
+            config.make_strict(false);
+            config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+            let config = config.for_file(&p, body);
+            lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| body[l.range].to_string()).collect()
+        };
+        let body = "local list = lib.near(1)\nfor _, v in ipairs(list) do print(v.id) end\n";
+        assert_eq!(found("app/server.lua", body), Vec::<String>::new());
+        assert_eq!(found("app/client.lua", body), Vec::<String>::new());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn ox_lib_startup_modules_define_globals() {
         let root = std::env::temp_dir().join(format!("cfx-ws-ox-{}", std::process::id()));
