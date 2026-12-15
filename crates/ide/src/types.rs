@@ -978,6 +978,37 @@ impl<'a> FileTypes<'a> {
         self
     }
 
+    /// The fields of a local's table constructor a `---@type` or a cast
+    /// declares (`local M = { ---@type T x = {} }`).
+    pub(crate) fn declared_ctor_fields(&self, d: usize) -> Vec<String> {
+        let inf = &self.inf;
+        let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) else { return Vec::new() };
+        table
+            .children()
+            .filter(|f| f.kind() == FIELD_NAMED)
+            .filter(|f| field_doc_type(inf.text, f).is_some() || f.children().last().is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some()))
+            .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()))
+            .collect()
+    }
+
+    /// `M.x.y` of a name a `.tlua` import declares, as `M.x.y`.
+    fn import_field_path(&self, e: &SyntaxNode) -> Option<String> {
+        let inf = &self.inf;
+        let mut keys = Vec::new();
+        let mut n = e.clone();
+        while n.kind() == INDEX_EXPR {
+            keys.push(crate::lint::field_name(&n)?.text().to_string());
+            n = n.first_child()?;
+        }
+        let Some(Target::Decl(d)) = (n.kind() == NAME_EXPR).then(|| n.first_token()).flatten().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return None };
+        if keys.is_empty() || !inf.ext_imports.contains_key(&inf.names.decls[d].range.start()) {
+            return None;
+        }
+        keys.push(inf.text[n.text_range()].to_string());
+        keys.reverse();
+        Some(keys.join("."))
+    }
+
     /// The type each value export of a module has, by name: a function's
     /// signature from its own types, a local's type.
     pub(crate) fn export_types(&self, exports: &[crate::tlua_modules::Export]) -> Vec<(String, T)> {
@@ -3809,8 +3840,9 @@ impl<'a> FileTypes<'a> {
                 {
                     return true;
                 }
-                // A global table's field a `---@type` or a cast declares.
-                if global_field_path(inf.text, inf.names, e).is_some_and(|p| inf.declared_fields.contains(&p)) {
+                // A global table's field a `---@type` or a cast declares, or
+                // one of a table a `.tlua` module exports.
+                if global_field_path(inf.text, inf.names, e).or_else(|| self.import_field_path(e)).is_some_and(|p| inf.declared_fields.contains(&p)) {
                     return true;
                 }
                 // A constructor field with its own `---@type` or a cast.

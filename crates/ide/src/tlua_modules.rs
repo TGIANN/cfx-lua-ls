@@ -62,6 +62,9 @@ pub struct ModuleExport {
     pub live: bool,
     /// Its type (`any` for a type export).
     pub ty: crate::luacats::DocType,
+    /// The fields of its table constructor a `---@type` or a cast declares:
+    /// importers check values against them as the module does.
+    pub declared: Vec<String>,
 }
 
 /// What an import resolved to: the module's key and its exports.

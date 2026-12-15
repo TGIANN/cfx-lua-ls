@@ -718,12 +718,14 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
 /// A `.tlua` module's exports with their types, as importers see them.
 fn module_exports(parse: &crate::Parse, names: &crate::names::Names, text: &str) -> Vec<crate::tlua_modules::ModuleExport> {
     let exports = crate::tlua_modules::exports(parse, names);
-    let types = crate::types::FileTypes::from_root(parse.syntax(), names, text).export_types(&exports);
+    let ft = crate::types::FileTypes::from_root(parse.syntax(), names, text);
+    let types = ft.export_types(&exports);
     exports
         .into_iter()
         .map(|e| {
             let ty = types.iter().find(|(n, _)| *n == e.name).map_or_else(|| crate::luacats::DocType::Name("any".to_string()), |(_, t)| t.clone());
-            crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty }
+            let declared = e.decl.map(|d| ft.declared_ctor_fields(d)).unwrap_or_default();
+            crate::tlua_modules::ModuleExport { name: e.name, is_type: e.is_type, live: e.live, ty, declared }
         })
         .collect()
 }
@@ -2224,6 +2226,8 @@ pub fn lint_file(
                 import_types.push((at, crate::luacats::DocType::Table(fields)));
             } else if let Some(e) = m.exports.iter().find(|e| e.name == item.name && !e.is_type) {
                 import_types.push((at, e.ty.clone()));
+                let local = &text[names.decls[d].range];
+                declared_fields.extend(e.declared.iter().map(|f| format!("{local}.{f}")));
             }
         }
     }
@@ -2631,7 +2635,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\n");
         write(&root, "app/a.tlua", "export local M = {\n    ---@type table<number, string>\n    names = {},\n}\n\nfunction M.each(cb: fun(x: number)): number\n    cb(1)\n    return 1\nend\nM.name = 'shop'\nfunction M.count() return 1 end\nlocal function size(): integer return 1 end\nM.size = size\n");
-        let text = "import { M } from './a'\n\nlocal n: string = M.each(function(x) print(x + 1) end)\nlocal s: string = M.name\nlocal c: string = M.count()\nlocal z: string = M.size()\nlocal w = M.names[1]\nprint(n, s, c, z, w)\n";
+        let text = "import { M } from './a'\n\nlocal n: string = M.each(function(x) print(x + 1) end)\nlocal s: string = M.name\nlocal c: string = M.count()\nlocal z: string = M.size()\nlocal w: integer = M.names[1]\nlocal v: integer = M.names\nprint(n, s, c, z, w, v)\n";
         write(&root, "app/b.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/b.tlua");
@@ -2646,7 +2650,7 @@ mod tests {
             .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any" | "no-unknown"))
             .map(|l| (l.code, &text[l.range]))
             .collect();
-        assert_eq!(found, [("assign-type-mismatch", "n: string"), ("assign-type-mismatch", "c: string"), ("assign-type-mismatch", "z: string")]);
+        assert_eq!(found, [("assign-type-mismatch", "n: string"), ("assign-type-mismatch", "c: string"), ("assign-type-mismatch", "z: string"), ("assign-type-mismatch", "w: integer"), ("assign-type-mismatch", "v: integer")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
