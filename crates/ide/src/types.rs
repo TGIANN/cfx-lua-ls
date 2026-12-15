@@ -6952,8 +6952,19 @@ impl<'a> Infer<'a> {
             }
             return Some(Effect::Set(self.decl_type(d)));
         }
+        // A local with a declared type (`---@type Sh[]?`, `local s: Sh[]?`).
+        let typed = self.names.decls[d].kind == DeclKind::Local
+            && self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })));
         let value_of = |w: &crate::names::NameRef| {
             let e = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent())?;
+            // Given a table constructor (`shares = {}`): the declared type
+            // without nil, as LuaLS keeps it, not the constructor's `table`.
+            if typed && self.write_value(&e).is_some_and(|v| v.kind() == TABLE_EXPR) {
+                let want = self.decl_type(d);
+                if !has_unknown(&want) {
+                    return Some(non_nil(want));
+                }
+            }
             let t = self.assigned_value(&e)?;
             // `x = false` leaves `false`, not `boolean`: `if x then` after it
             // does not run (as in LuaLS, which still shows `x = true` as `boolean`).

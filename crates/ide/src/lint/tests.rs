@@ -3075,3 +3075,32 @@ fn nil_declarations_and_method_overloads() {
     let m = codes("local M = {}\n---@overload fun(self: table, a: string): string\n---@param a integer\n---@return integer\nfunction M:get(a) return a end\nprint(M:get('x'), M:get(true))\n");
     assert_eq!(only(&m, "param-type-mismatch"), ["true"], "{m:?}");
 }
+
+#[test]
+fn typed_local_given_an_empty_table_keeps_its_type() {
+    // `---@type Sh[]?` then `shares = {}`: the declared array, as in LuaLS.
+    let src = "---@class Sh
+---@field id integer
+
+---@param k integer
+---@param cache table<integer, Sh[]>
+local function f(k, cache)
+    ---@type Sh[]?
+    local shares = cache[k]
+    if not shares then
+        shares = {}
+    end
+    for _, s in ipairs(shares) do
+        ---@type string
+        local x = s.id
+        print(x)
+    end
+end
+f(1, {})
+";
+    let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    config.severity.insert("no-unknown".into(), Some(Severity::Information));
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["x"], "{f:?}");
+}
