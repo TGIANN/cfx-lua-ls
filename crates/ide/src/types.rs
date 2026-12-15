@@ -4857,6 +4857,26 @@ impl<'a> FileTypes<'a> {
             .then(|| (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
     }
 
+    /// `{ clip = Clip }` where the constructor's type asks for one `fun(...)`
+    /// there: the function `Clip` names against it, as a function written in
+    /// its place is (`signature_mismatch`).
+    pub(crate) fn named_function_mismatch(&self, e: &SyntaxNode) -> Option<(TextRange, String, String)> {
+        let inf = &self.inf;
+        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() || !e.parent().is_some_and(|p| matches!(p.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
+            return None;
+        }
+        let body = inf.function_body(e)?;
+        let mut got = self.documented_signature(&body)?;
+        let mut want = *inf.expected_type(e).map(non_nil).and_then(one_fun)?;
+        let is_self = |f: &FunType| f.params.first().is_some_and(|p| p.name == "self");
+        if is_self(&want) && is_self(&got) {
+            want.params.remove(0);
+            got.params.remove(0);
+        }
+        self.fun_mismatch(&want, &got)
+            .then(|| (e.text_range(), crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
+    }
+
     /// `C(x)` on a local `---@class C` with `---@overload fun(x: T): C`: an
     /// argument no overload takes.
     fn class_call_mismatch(&self, call: &SyntaxNode, callee: &SyntaxNode, arg: &SyntaxNode) -> Option<(String, String)> {

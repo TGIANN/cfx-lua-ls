@@ -3420,6 +3420,31 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A function given by name to a `fun`-typed member (`{ clip = Clip }`)
+    /// is checked as one written in its place.
+    #[test]
+    fn tlua_named_function_in_a_fun_member_is_checked() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-named-fun-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "interface I {\n    clip: (fun(t: string): string),\n    ok: (fun(t: string): string),\n}\nlocal function Clip(t: integer): integer return t end\nlocal function Ok(t: string): string return t end\nlocal api: I = { clip = Clip, ok = Ok }\nprint(api)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "Clip")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value typed `I["f"]` is called as the `fun` the member is.
     #[test]
     fn tlua_indexed_type_value_is_callable() {

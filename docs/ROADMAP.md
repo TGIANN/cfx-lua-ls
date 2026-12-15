@@ -1075,12 +1075,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- A function given by name to a `fun`-typed member (`interface Api { clip:
-  (fun(t: string): string) }`, `local api: Api = { clip = Clip }`) is not
-  checked against it (only a `function` written in place is, `cfx.strict`),
-  so a hand-written interface of a table of functions can drift from them;
-  `---@class Api` on the table itself gives each member the function's own
-  type (2026-12-15).
 - A table constructor's field read gives no `assign-type-mismatch` where
   LuaLS 3.19.2 gives one, with or without `---@class` on the table: one `.lua`
   file with `---@return number` `local function now()`, `---@class A2`
@@ -1497,6 +1491,10 @@ These describe finished checks and what they leave out on purpose.
   field declared `---@type L1` elsewhere and given an `A1` here (LuaLS).
   A union is not checked for `inject-field` yet (LuaLS reports a field
   none of its members has).
+- A function given by name to a `fun` member (2026-12-15): `{ clip = Clip }`
+  where the constructor's type asks for one `fun(...)` checks the local
+  function `Clip` as one written in place (`named_function_mismatch`,
+  `.tlua` and `cfx.strict`).
 - A name no code assigns again (2026-12-15): a local or loop variable never
   written after its declaration, whose value has a known type that is not a
   table or function (a table may still get fields), is checked as a doc-typed
