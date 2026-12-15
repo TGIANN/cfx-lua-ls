@@ -989,13 +989,33 @@ impl<'a> FileTypes<'a> {
                 DeclKind::LocalFunction => crate::util::token_at(&inf.root, e.range.start())
                     .and_then(|tok| tok.parent_ancestors().find(|a| a.kind() == FUNCTION_STAT))
                     .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
-                    .and_then(|body| self.documented_signature(&body))
-                    .map_or_else(|| name("function"), |f| T::Fun(Box::new(f))),
+                    .map_or_else(|| name("function"), |body| T::Fun(Box::new(self.export_signature(&body)))),
                 _ => self.with_written_fields(d, inf.decl_type(d)),
             };
             out.push((e.name.clone(), t));
         }
         out
+    }
+
+    /// What an importer sees of a module's function: its written signature,
+    /// with the values its body returns when no return type is written (as a
+    /// call in the module itself sees them).
+    fn export_signature(&self, body: &SyntaxNode) -> FunType {
+        let mut f = self.documented_signature(body).unwrap_or_else(|| FunType {
+            params: body
+                .children()
+                .filter(|c| c.kind() == PARAM_LIST)
+                .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
+                .filter_map(|p| p.first_token())
+                .map(|t| crate::luacats::FunParam { name: if t.kind() == DOT3 { "...".to_string() } else { t.text().to_string() }, ty: None, optional: false })
+                .collect(),
+            rets: Vec::new(),
+            is_async: false,
+        });
+        if f.rets.is_empty() {
+            f.rets = self.inf.body_returns(body).into_iter().map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect();
+        }
+        f
     }
 
     /// An exported local table with the fields the module writes on it after
@@ -1018,7 +1038,7 @@ impl<'a> FileTypes<'a> {
                 if parts.len() != 2 || parts[0] != tok || parent.children_with_tokens().any(|e| e.kind() == COLON) {
                     continue;
                 }
-                let sig = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)).and_then(|b| self.documented_signature(&b));
+                let sig = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)).map(|b| self.export_signature(&b));
                 sig.map(|f| (parts[1].text().to_string(), T::Fun(Box::new(f))))
             } else {
                 let Some(var) = parent.parent().filter(|v| v.kind() == INDEX_EXPR && v.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
