@@ -1086,14 +1086,18 @@ Everything left, in order; each line is done only with the check it names.
 - An imported value of a class whose `---@field dead boolean` is set to
   `false` in the constructor is reported as `true` in an
   `assign-type-mismatch` message (`Cannot assign \`true\` to \`string\``);
-  the type should read `boolean` (2026-12-15, seen once, not reduced).
+  the type should read `boolean` (2026-12-15; three-file case: `a` exports a `---@class` table with `new`,
+  `b` exports `Ctl.new()`, `c` reads `.dead`).
 - A value given where an interface is expected is checked only when it is
   a constructor or a doc-typed name: `local c: Api = Mod` with `Mod` a module
   table whose `function Mod.f(x: string)` does not fit `Api.f` (or lacks a
   member) is silent, where TypeScript checks the value's shape (2026-12-15).
-- `type X = typeof v` declared in one resource is unknown where another
-  resource names `X` (`declare export 'res'.F(): X`): `typeof` is resolved
-  in the file that reads the alias, not the one that declares it (2026-12-15).
+- `type X = typeof v` declared in one resource (`v` a local table built from
+  imported module tables) is unknown where another resource names `X`
+  (`declare export 'res'.F(): X`); whether the alias does not cross
+  resources, `typeof` is read in the wrong file or `typeof` of imports fails
+  is not split yet (2026-12-15). A `---@class` on the module table and an
+  `interface` naming those classes carries across (the working form).
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
