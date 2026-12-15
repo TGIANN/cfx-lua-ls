@@ -258,7 +258,7 @@ impl<'a> Q<'a> {
                             for (owner, class) in &api.class_binds {
                                 let same = match (base, owner) {
                                     (Base::Global { name, .. }, Owner::Global(g)) => name == g,
-                                    (Base::Local { file: f, decl }, Owner::Local(d)) => f == file && decl == d,
+                                    (Base::Local { file: f, decl, .. }, Owner::Local(d)) => f == file && decl == d,
                                     (Base::Table { file: f, id }, Owner::Table(t)) => f == file && id == t,
                                     _ => false,
                                 };

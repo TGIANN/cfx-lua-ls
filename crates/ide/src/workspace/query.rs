@@ -46,7 +46,9 @@ pub(crate) struct Cx {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Base {
     Global { res: Option<usize>, side: FileSide, name: String },
-    Local { file: String, decl: u32 },
+    /// A local of `file`, read in the state of `side` (what other files
+    /// write on it is seen only where they run).
+    Local { file: String, decl: u32, side: FileSide },
     Table { file: String, id: u32 },
     /// A value of a `---@class` (seen from a resource: its own declaration
     /// first, then any in the workspace, then the library).
@@ -398,8 +400,9 @@ impl<'a> Q<'a> {
 
     /// A local of `file`; one an `import { a }` declares is the module's own
     /// exported local, so what the module writes on it is found.
-    fn local_base(&self, file: &str, decl: u32) -> Base {
-        let here = Base::Local { file: file.to_string(), decl };
+    fn local_base(&self, cx: &Cx, decl: u32) -> Base {
+        let (file, side) = (cx.file.as_str(), cx.side);
+        let here = Base::Local { file: file.to_string(), decl, side };
         let Some((path, name)) = self.api(file).and_then(|a| a.imported.iter().find(|(d, _, _)| *d == decl)).map(|(_, p, n)| (p.clone(), n.clone())) else {
             return here;
         };
@@ -407,7 +410,7 @@ impl<'a> Q<'a> {
         let Some(k) = crate::tlua_modules::resolve(&rel, &path) else { return here };
         let module = super::key(&self.ws.resources[id].root.join(format!("{k}.tlua")));
         match self.api(&module).and_then(|a| a.exported_locals.iter().find(|(n, _)| *n == name)) {
-            Some((_, d)) => Base::Local { file: module, decl: *d },
+            Some((_, d)) => Base::Local { file: module, decl: *d, side },
             None => here,
         }
     }
@@ -657,10 +660,17 @@ impl<'a> Q<'a> {
         // on it (`function M.helper()` in an importer), as a class-bound
         // table's are found above. Not the local itself: an importer's
         // `import { M }` is not a value of it.
-        if let Base::Local { file, decl } = &a.base
+        if let Base::Local { file, decl, side } = &a.base
             && (fields || !path.is_empty())
         {
-            for (f, local) in self.importers(file, *decl) {
+            // On the side the table is read on, the importers that run there
+            // (a shared read sees the shared ones).
+            let sees = |f: &str| match (side, self.entry(f).map(|e| e.side)) {
+                (_, None | Some(FileSide::Shared | FileSide::Unknown)) => true,
+                (FileSide::Client | FileSide::Server, Some(s)) => s == *side,
+                _ => false,
+            };
+            for (f, local) in self.importers(file, *decl).into_iter().filter(|(f, _)| sees(f)) {
                 let Some(fapi) = self.api(f) else { continue };
                 let fcx = self.cx_of(f, FileSide::Unknown);
                 let ok = |d: &Def| if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
@@ -686,7 +696,7 @@ impl<'a> Q<'a> {
             Ref::Global(n) => {
                 out.push(Val::Anchor(Anchor { base: Base::Global { res: cx.res, side: cx.side, name: n.clone() }, path: Vec::new() }))
             }
-            Ref::Local(d) => out.push(Val::Anchor(Anchor { base: self.local_base(&cx.file, *d), path: Vec::new() })),
+            Ref::Local(d) => out.push(Val::Anchor(Anchor { base: self.local_base(cx, *d), path: Vec::new() })),
             Ref::Table(t) => out.push(Val::Anchor(Anchor { base: Base::Table { file: cx.file.clone(), id: *t }, path: Vec::new() })),
             Ref::Func(f) => out.push(Val::Func { file: cx.file.clone(), id: *f, cx: cx.clone() }),
             Ref::Field(object, name) => {
@@ -1637,7 +1647,7 @@ impl<'a> Q<'a> {
             None => {
                 let base = match root {
                     Ref::Global(n) => Base::Global { res: cx.res, side: cx.side, name: n.clone() },
-                    Ref::Local(d) => self.local_base(&cx.file, *d),
+                    Ref::Local(d) => self.local_base(cx, *d),
                     _ => return Arity::Unknown,
                 };
                 for (d, dcx) in self.defs(&Anchor { base, path: Vec::new() }, false) {
@@ -3865,7 +3875,7 @@ impl Workspace {
                     // A function, or a local holding one function (`local function buy`).
                     let func = match handler {
                         Ref::Func(id) => fapi.funcs.get(*id as usize),
-                        Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d }, path: Vec::new() }, false).as_slice() {
+                        Ref::Local(d) => match q.defs(&Anchor { base: Base::Local { file: hcx.file.clone(), decl: *d, side: hcx.side }, path: Vec::new() }, false).as_slice() {
                             [(def, dcx)] => match &def.value {
                                 Ref::Func(id) => q.api(&dcx.file).and_then(|a| a.funcs.get(*id as usize)),
                                 _ => None,

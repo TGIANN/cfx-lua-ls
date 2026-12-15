@@ -3583,6 +3583,32 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A field a client file writes on a shared module's table is that
+    /// table's on the client only: a server file does not see it.
+    #[test]
+    fn importer_fields_keep_their_side() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-importer-side-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_script 'm.lua'\nclient_scripts { 'c.lua', 'd.lua' }\nserver_script 's.lua'\n");
+        write(&root, "app/m.tlua", "export local M = {}\n");
+        write(&root, "app/c.tlua", "import { M } from './m'\nfunction M.clientOnly(a: integer) print(a) end\n");
+        let call = "import { M } from './m'\nM.clientOnly(1, 2)\n";
+        write(&root, "app/d.tlua", call);
+        write(&root, "app/s.tlua", call);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |rel: &str| -> Vec<&'static str> {
+            let path = root.join(rel);
+            let p = crate::parse_file(&path, call);
+            let n = crate::names(&p, call);
+            let config = LintConfig::default();
+            let config = config.for_file(&p, call);
+            lint_file(&ws, &path, &p, call, &n, &config).into_iter().map(|l| l.code).filter(|c| *c == "redundant-parameter").collect()
+        };
+        assert_eq!(found("app/d.tlua"), ["redundant-parameter"]);
+        assert_eq!(found("app/s.tlua"), Vec::<&str>::new());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// Two files whose `typeof` aliases name each other's: each is resolved
     /// in its own file with the other's alias as written, the same whichever
     /// is typed first, and the walk ends.
