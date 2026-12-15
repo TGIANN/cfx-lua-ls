@@ -283,6 +283,7 @@ pub(crate) fn interfaces(root: &SyntaxNode) -> Vec<crate::api::ClassDef> {
                 generics,
                 exact: true,
                 partial: false,
+                interface: true,
                 offset: u32::from(name_tok.text_range().start()),
             };
             for f in n.children().filter(|c| c.kind() == TYPE_TABLE).flat_map(|b| b.children()) {

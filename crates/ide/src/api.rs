@@ -136,6 +136,9 @@ pub struct ClassDef {
     pub exact: bool,
     /// `---@class (partial) Name: Parent`: the parent's fields are not required.
     pub partial: bool,
+    /// A `.tlua` `interface`: a shape, which a class value with its fields
+    /// fits (TypeScript's structural check); a `---@class` stays nominal.
+    pub interface: bool,
     pub offset: u32,
 }
 
@@ -430,7 +433,7 @@ pub fn doc_classes(text: &str) -> Vec<ClassDef> {
                                 _ => None,
                             })
                             .collect();
-                        out.push(ClassDef { name, parents, parent_types, fields: Vec::new(), operators: Vec::new(), indexes: Vec::new(), generics, exact, partial, offset });
+                        out.push(ClassDef { name, parents, parent_types, fields: Vec::new(), operators: Vec::new(), indexes: Vec::new(), generics, exact, partial, interface: false, offset });
                         cur = Some(out.len() - 1);
                     }
                     Tag::Operator { op, param, ret: Some(ret) } => {

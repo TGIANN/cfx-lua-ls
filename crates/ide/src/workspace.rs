@@ -2633,6 +2633,7 @@ fn merge_class(have: &mut crate::api::ClassDef, c: &crate::api::ClassDef) {
     have.indexes.extend(c.indexes.iter().cloned());
     have.exact |= c.exact;
     have.partial |= c.partial;
+    have.interface |= c.interface;
 }
 
 #[cfg(test)]
@@ -3650,7 +3651,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-fits-interface-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
-        let text = "---@class Rep12\n---@field id number\n---@field reason string\n\ninterface Item12 extends Rep12 {\n    target?: string\n}\ninterface Need12 extends Rep12 {\n    extra: string\n}\n---@class Num12\n---@field id number\n---@field reason string\n---@field target number\ninterface Weak12 {\n    only?: string\n}\nlocal function list(): Rep12[] return {} end\nlocal function nums(): Num12[] return {} end\nfor _, r in ipairs(list()) do\n    local a: Item12 = r\n    local b: Need12 = r\n    local w: Weak12 = r\n    print(a, b, w)\nend\nfor _, n in ipairs(nums()) do\n    local c: Item12 = n\n    print(c)\nend\n";
+        let text = "---@class Rep12\n---@field id number\n---@field reason string\n\ninterface Item12 extends Rep12 {\n    target?: string\n}\ninterface Need12 extends Rep12 {\n    extra: string\n}\n---@class Num12\n---@field id number\n---@field reason string\n---@field target number\ninterface Weak12 {\n    only?: string\n}\n---@class Ctl12\nlocal Ctl12 = {}\nfunction Ctl12:run() end\nlocal function ctl(): Ctl12 return Ctl12 end\nlocal m: Weak12 = ctl()\nprint(m)\nlocal function list(): Rep12[] return {} end\nlocal function nums(): Num12[] return {} end\nfor _, r in ipairs(list()) do\n    local a: Item12 = r\n    local b: Need12 = r\n    local w: Weak12 = r\n    print(a, b, w)\nend\nfor _, n in ipairs(nums()) do\n    local c: Item12 = n\n    print(c)\nend\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
@@ -3660,7 +3661,26 @@ mod tests {
         config.make_strict(false);
         let config = config.for_file(&p, text);
         let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
-        assert_eq!(found, ["b: Need12", "w: Weak12", "c: Item12"]);
+        assert_eq!(found, ["m: Weak12", "b: Need12", "w: Weak12", "c: Item12"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `---@class (exact)` stays nominal: only an `interface` is a shape.
+    #[test]
+    fn exact_class_is_not_structural() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-exact-nominal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "---@class (exact) Box13\n---@field id number\n\n---@class Tag13\n---@field id number\n\n---@param b Box13\nlocal function take(b) print(b) end\n---@type Tag13\nlocal t = { id = 1 }\ntake(t)\n";
+        write(&root, "app/a.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["t"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

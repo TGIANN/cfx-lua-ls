@@ -447,6 +447,11 @@ struct Infer<'a> {
     typed_fields: std::cell::OnceCell<HashMap<String, Vec<(SyntaxNode, T)>>>,
     /// The statement declaring each local asked.
     decl_stats: RefCell<HashMap<usize, Option<SyntaxNode>>>,
+    /// `fits_interface` results by (class, interface), and the pairs being
+    /// checked now with the lowest of them a check reached again.
+    fits: RefCell<HashMap<(String, String), Option<bool>>>,
+    fitting: RefCell<Vec<(String, String)>>,
+    fit_low: Cell<usize>,
     /// nil is checked against declared types (`Lua.type.weakNilCheck` off).
     strict_nil: Cell<bool>,
     /// `runtime.special`: names that behave as builtins.
@@ -5625,6 +5630,9 @@ impl<'a> Infer<'a> {
             name_field_writes: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
             decl_stats: RefCell::default(),
+            fits: RefCell::default(),
+            fitting: RefCell::default(),
+            fit_low: Cell::new(usize::MAX),
             strict_nil: Cell::new(false),
             special: RefCell::new(Vec::new()),
             expand_alias: Cell::new(true),
@@ -8645,7 +8653,7 @@ impl<'a> Infer<'a> {
                 match self.class_extends(&x, &|n| n == y, 0) {
                     // An `interface` is a shape (TypeScript): a class that has
                     // every field it needs fits it.
-                    Some(false) if self.declared_class(&y).is_some_and(|d| d.exact) => self.fits_interface(&x, &y, depth),
+                    Some(false) if self.declared_class(&y).is_some_and(|d| d.interface) => self.fits_interface(&x, &y, depth),
                     found => found,
                 }
             }
@@ -8659,7 +8667,32 @@ impl<'a> Infer<'a> {
     /// checks a shape: every field `y` needs, and every optional one `x` has,
     /// of a type that fits; an all-optional `y` shares at least one field
     /// with `x` (the weak type check). `None` when it cannot be told.
+    /// A pair reached again while it is being checked fits (TypeScript's
+    /// "maybe" for recursive types); a result is kept once it does not lean on
+    /// an outer pair, so a recursive interface is walked once per pair.
     fn fits_interface(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
+        let key = (x.to_string(), y.to_string());
+        if let Some(r) = self.fits.borrow().get(&key) {
+            return *r;
+        }
+        if let Some(i) = self.fitting.borrow().iter().position(|k| *k == key) {
+            self.fit_low.set(self.fit_low.get().min(i));
+            return Some(true);
+        }
+        let at = self.fitting.borrow().len();
+        self.fitting.borrow_mut().push(key.clone());
+        let outer = self.fit_low.replace(usize::MAX);
+        let r = self.fits_interface_walk(x, y, depth);
+        self.fitting.borrow_mut().pop();
+        let low = self.fit_low.get();
+        self.fit_low.set(outer.min(low));
+        if low >= at {
+            self.fits.borrow_mut().insert(key, r);
+        }
+        r
+    }
+
+    fn fits_interface_walk(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
         let mut unsure = false;
         let mut stack = vec![y.to_string()];
         let mut seen = std::collections::HashSet::new();
@@ -8691,9 +8724,9 @@ impl<'a> Infer<'a> {
             }
             stack.extend(def.parents.iter().cloned());
         }
-        // An empty class fits any all-optional shape, as `{}` does.
-        let empty = self.declared_class(x).is_some_and(|d| d.fields.is_empty() && d.parents.is_empty());
-        if fields > 0 && !required && !shared && !empty {
+        // A class value has its methods even with no field declared, so an
+        // empty class is no `{}` here.
+        if fields > 0 && !required && !shared {
             return Some(false);
         }
         if unsure { None } else { Some(true) }
