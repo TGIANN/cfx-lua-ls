@@ -1066,6 +1066,10 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
+- A loop variable given straight to a typed local (`for _, id in ipairs(xs)`
+  with `xs: string[]`, then `local n: integer = id`) is not checked: a plain
+  name is checked only when a doc types it. LuaLS and TypeScript report it
+  (2026-12-15).
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.

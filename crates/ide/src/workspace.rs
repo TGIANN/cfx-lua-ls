@@ -2712,14 +2712,16 @@ mod tests {
 
     /// A list or map written on a module table after its constructor
     /// (`M.LIST = { 'a' }`) gives `ipairs` / `pairs` its key and value types,
-    /// in the module and through the import.
+    /// in the module and through the import. A loop variable given straight to
+    /// a typed local is not checked (a plain name is, only when a doc types
+    /// it), so its methods show the type.
     #[test]
     fn tlua_loop_over_a_written_module_field() {
         let root = std::env::temp_dir().join(format!("cfx-ws-loop-field-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "client_script 'a.lua'\nclient_script 'b.lua'\n");
-        write(&root, "app/a.tlua", "export local M = {}\nM.LIST = { 'a', 'b' }\nM.MAP = { a = true }\n");
-        let text = "import { M } from './a'\nfor _, id in ipairs(M.LIST) do\n    local n: integer = id:upper()\n    print(n)\nend\nfor k, v in pairs(M.MAP) do\n    local a: integer = k:upper()\n    print(a, v)\nend\n";
+        write(&root, "app/a.tlua", "export local M = {}\nM.LIST = { 'a', 'b' }\nM.MAP = { a = 'x' }\n");
+        let text = "import { M } from './a'\nfor _, id in ipairs(M.LIST) do\n    local n: integer = id:upper()\n    print(n)\nend\nfor k, v in pairs(M.MAP) do\n    local a: integer = k:upper()\n    local b: boolean = v:len()\n    print(a, b)\nend\n";
         write(&root, "app/b.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/b.tlua");
@@ -2734,7 +2736,7 @@ mod tests {
             .filter(|l| matches!(l.code, "assign-type-mismatch" | "no-unknown"))
             .map(|l| (l.code, &text[l.range]))
             .collect();
-        assert_eq!(found, [("assign-type-mismatch", "n: integer"), ("assign-type-mismatch", "a: integer")]);
+        assert_eq!(found, [("assign-type-mismatch", "n: integer"), ("assign-type-mismatch", "a: integer"), ("assign-type-mismatch", "b: boolean")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
