@@ -191,6 +191,16 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// `type(x) == 'string' and f(x) or x` with `f(x)` never falsy: the `or` side
+/// runs only when the test was false, so `x` is not a string there.
+#[test]
+fn or_after_an_always_truthy_and_narrows() {
+    let src = "---@param model string|number\n---@return integer\nlocal function f(model)\n    local hash = type(model) == 'string' and joaat(model) or model\n    return hash % 2\nend\n---@param m string|number\n---@param s string\n---@return integer\nlocal function g(m, s)\n    local x = type(m) == 'string' and s or m\n    return x % 2\nend\nreturn f, g\n";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let f = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&f, "type/bad-operand"), ["x"], "{f:?}");
+}
+
 /// A `BOOL*` out argument comes back from FiveM's Lua as an integer
 /// (`PointerValueInt`), the native's own `BOOL` result as a boolean.
 #[test]

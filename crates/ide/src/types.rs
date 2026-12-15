@@ -5879,6 +5879,9 @@ impl<'a> Infer<'a> {
                             // `sh.kind == 'circle' and sh.radius`, `d.show and d.seconds`.
                             (Some(AND_KW), _) if let Some(f) = self.field_effect(&l, d, true) => effects.push(f),
                             (Some(OR_KW), _) if let Some(f) = self.field_effect(&l, d, false) => effects.push(f),
+                            // `type(x) == 'string' and joaat(x) or x`: the `and` side always
+                            // truthy, the `or` side runs only when its test was false.
+                            (Some(OR_KW), _) if let Some(f) = self.and_test_false(&l, d) => effects.push(f),
                             // `type(x) == 'string' and x`.
                             (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => effects.push(Effect::Narrow(t)),
                             // `type(x) ~= 'table' or #x`.
@@ -6407,6 +6410,24 @@ impl<'a> Infer<'a> {
 
     /// A value that is never nil or false: a string or number literal, or
     /// a value whose known type has neither.
+    /// For `a and b or ...` with `b` always truthy: what `a` being false says
+    /// of local `d` (a type test only).
+    fn and_test_false(&self, l: &SyntaxNode, d: usize) -> Option<Effect> {
+        if l.kind() != BINARY_EXPR || !has_op(l, &[AND_KW]) {
+            return None;
+        }
+        let (a, b) = (l.first_child()?, l.last_child()?);
+        let truthy = self.surely_truthy(&b)
+            || (matches!(b.kind(), CALL_EXPR | METHOD_CALL_EXPR) && {
+                let t = self.expr_type(&b);
+                !has_unknown(&t) && !mentions_any(&t) && always_truthy(&t)
+            });
+        if !truthy {
+            return None;
+        }
+        self.type_effect(&a, d, false)
+    }
+
     fn surely_truthy(&self, e: &SyntaxNode) -> bool {
         if e.kind() == LITERAL_EXPR {
             return e.first_token().is_some_and(|t| matches!(t.kind(), STRING | NUMBER | TRUE_KW));
