@@ -2352,6 +2352,14 @@ impl Workspace {
             }
             out.push((cb, funs));
         }
+        // A library's own annotations that are wrong (`Plugin::fixed_returns`).
+        for (key, funs) in &mut out {
+            if let Some(rets) = crate::plugins::ALL.iter().find_map(|p| p.fixed_returns(key)) {
+                for f in funs.iter_mut() {
+                    f.rets = rets.iter().map(|t| crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }).collect();
+                }
+            }
+        }
         out
     }
 

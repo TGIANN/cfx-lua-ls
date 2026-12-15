@@ -226,6 +226,13 @@ pub(crate) trait Plugin: Send + Sync {
         None
     }
 
+    /// What one of the system's functions really returns where its own
+    /// annotations say otherwise: the callee's path as written, the types.
+    /// Replaces the returns its docs give the files that call it.
+    fn fixed_returns(&self, _callee: &str) -> Option<Vec<crate::luacats::DocType>> {
+        None
+    }
+
     /// The type of a field of one of the system's globals that its code sets
     /// under a computed key, so no assignment shows it (`cache:set('ped', ped)`
     /// gives `cache.ped`): the field's path as written.

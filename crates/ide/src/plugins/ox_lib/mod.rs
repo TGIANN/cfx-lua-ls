@@ -144,6 +144,17 @@ impl Plugin for OxLib {
         crate::luacats::parse_type(ty)
     }
 
+    /// `lib.raycast.*`: its docs give `hit` as `boolean`, but it returns the
+    /// shape test's `hit`, which FiveM gives Lua as `0` or `1`.
+    fn fixed_returns(&self, callee: &str) -> Option<Vec<crate::luacats::DocType>> {
+        use crate::luacats::DocType;
+        if !matches!(callee, "lib.raycast.fromCoords" | "lib.raycast.fromCamera" | "lib.raycast.cam") {
+            return None;
+        }
+        let name = |n: &str| DocType::Name(n.to_string());
+        Some(vec![name("integer"), name("integer"), name("vector3"), name("vector3"), name("integer")])
+    }
+
     /// `ox/cache-ped` and `ox/cache-playerid` report these.
     fn covers_native(&self, name: &str) -> bool {
         matches!(name, "PlayerPedId" | "PlayerId")

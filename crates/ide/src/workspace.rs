@@ -4294,6 +4294,28 @@ Fields.number('z')
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `lib.raycast.fromCoords` documents `hit` as `boolean` but returns the
+    /// shape test's integer: callers get `integer` (`Plugin::fixed_returns`).
+    #[test]
+    fn ox_lib_raycast_hit_is_an_integer() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ox-raycast-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "ox_lib/fxmanifest.lua", "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua' }\n");
+        write(&root, "ox_lib/init.lua", "lib = {}\n");
+        write(&root, "ox_lib/resource/init.lua", "lib = {}\n");
+        write(&root, "ox_lib/imports/raycast/client.lua", "lib.raycast = {}\n---@param coords vector3\n---@param destination vector3\n---@return boolean hit\n---@return number entityHit\nfunction lib.raycast.fromCoords(coords, destination)\n    local _, hit, _, _, entity = GetShapeTestResult(1)\n    return hit, entity\nend\n\nreturn lib.raycast\n");
+        write(&root, "app/fxmanifest.lua", "shared_script '@ox_lib/init.lua'\nclient_script 'client.lua'\n");
+        let body = "local hit = lib.raycast.fromCoords(vector3(0, 0, 0), vector3(1, 1, 1))\nprint(hit == 1, hit == true)\n";
+        write(&root, "app/client.lua", body);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/client.lua");
+        let p = crate::parse_file(&path, body);
+        let n = crate::names(&p, body);
+        let found: Vec<String> = lint_file(&ws, &path, &p, body, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "type/no-overlap").map(|l| body[l.range].to_string()).collect();
+        assert_eq!(found, ["hit == true"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// The globals the admin lib's modules define are defined in a script
     /// that loads `@tgiann-lib/adminPanel/init.lua`, on the modules' side.
     #[test]
