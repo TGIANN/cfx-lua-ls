@@ -1486,6 +1486,9 @@ These describe finished checks and what they leave out on purpose.
   (`module_shape_mismatches`): a missing member is `missing-fields`, a
   member of another type `assign-type-mismatch`; a computed key leaves it
   alone.
+- A class value given where an `interface` is expected fits it when it has
+  every field the interface (and its parents) needs, of a fitting type, as in
+  TypeScript (`fits_interface`, 2026-12-15); a `---@class` stays nominal.
 - `type X = typeof v` across files and resources (2026-12-15): a `.tlua`
   alias with a `typeof x` keeps its text in the summary and is resolved in
   the declaring file with its imports (`Workspace::aliases_of`, cached with

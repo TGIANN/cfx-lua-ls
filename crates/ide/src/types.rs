@@ -8663,12 +8663,44 @@ impl<'a> Infer<'a> {
                 if x == y {
                     return Some(true);
                 }
-                self.class_extends(&x, &|n| n == y, 0)
+                match self.class_extends(&x, &|n| n == y, 0) {
+                    // An `interface` is a shape (TypeScript): a class that has
+                    // every field it needs fits it.
+                    Some(false) if self.declared_class(&y).is_some_and(|d| d.exact) => self.fits_interface(&x, &y, depth),
+                    found => found,
+                }
             }
             (Kind::Class(x), Kind::Basic(b)) => self.class_extends(&x, &|n| n == b, 0),
             // `---@class A: string` takes a string.
             (Kind::Basic(a), Kind::Class(y)) => self.class_extends(&y, &|n| n == a, 0),
         }
+    }
+
+    /// Whether class `x` has every field `interface` `y` (with its parents)
+    /// needs, each of a type that fits; `None` when it cannot be told.
+    fn fits_interface(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
+        let mut unsure = false;
+        let mut stack = vec![y.to_string()];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(c) = stack.pop() {
+            if !seen.insert(c.clone()) || seen.len() > 16 {
+                continue;
+            }
+            let def = self.declared_class(&c)?;
+            if !def.indexes.is_empty() {
+                return None;
+            }
+            for f in def.fields.iter().filter(|f| !nil_able(&f.ty)) {
+                let Some(have) = self.member_of_type(&name(x), &Key::Name(f.name.clone())) else { return Some(false) };
+                match self.cast(&have, &f.ty, depth + 1) {
+                    Some(false) => return Some(false),
+                    None => unsure = true,
+                    Some(true) => {}
+                }
+            }
+            stack.extend(def.parents.iter().cloned());
+        }
+        if unsure { None } else { Some(true) }
     }
 
     /// Whether a declared type takes nil (`T?`, `T|nil`, `any`); `None` when

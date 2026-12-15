@@ -3551,6 +3551,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A class value fits an `interface` that has every field it needs
+    /// (TypeScript's structural check), not one that needs another.
+    #[test]
+    fn tlua_class_fits_an_interface_by_its_fields() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-fits-interface-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
+        let text = "---@class Rep12\n---@field id number\n---@field reason string\n\ninterface Item12 extends Rep12 {\n    target?: string\n}\ninterface Need12 extends Rep12 {\n    extra: string\n}\nlocal function list(): Rep12[] return {} end\nfor _, r in ipairs(list()) do\n    local a: Item12 = r\n    local b: Need12 = r\n    print(a, b)\nend\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["b: Need12"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value typed `I["f"]` is called as the `fun` the member is.
     #[test]
     fn tlua_indexed_type_value_is_callable() {
