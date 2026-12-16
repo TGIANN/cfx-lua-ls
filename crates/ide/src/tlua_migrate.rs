@@ -1108,9 +1108,9 @@ fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::Hash
                 types.push(ty);
             }
         }
-        // `T?` with `T` or `nil` is one optional `T` (not a `fun` returning
-        // `T?`).
-        let maybe = |t: &str| (!t.starts_with("fun")).then(|| t.strip_suffix('?')).flatten().map(str::to_string);
+        // `T?` with `T` or `nil` is one optional `T` (as parsed: not a `fun`
+        // returning `T?`).
+        let maybe = |t: &str| matches!(crate::luacats::parse_type(t), Some(DocType::Optional(_))).then(|| t.strip_suffix('?').unwrap_or(t).to_string());
         let optional = types.contains(&"nil") || types.iter().any(|t| maybe(t).is_some());
         types.retain(|t| *t != "nil");
         let bare: Vec<String> = types.iter().map(|t| maybe(t).unwrap_or_else(|| t.to_string())).collect();
@@ -1245,10 +1245,10 @@ fn value_type(u: &Unit, v: &SyntaxNode) -> Result<String, &'static str> {
                 let text = annot.text().to_string();
                 let optional = text.trim_start().starts_with('?');
                 let ty = text.trim().trim_start_matches('?').trim().trim_start_matches(':').trim().to_string();
-                return Ok(match optional {
-                    true if ty.contains('|') || ty.starts_with("fun") => format!("({ty})?"),
-                    true => format!("{ty}?"),
-                    false => ty,
+                return Ok(match (optional, crate::luacats::parse_type(&ty)) {
+                    (false, _) => ty,
+                    (true, Some(DocType::Union(_) | DocType::Fun(_))) => format!("({ty})?"),
+                    (true, _) => format!("{ty}?"),
                 });
             }
             let stat = root.covering_element(decl.owner).into_node().ok_or(NO)?;
@@ -1561,11 +1561,11 @@ mod tests {
         // A function returning `T?` is not an optional member.
         let got = classes(&[(
             "a.tlua",
-            "---@class A\nlocal A = {}\nA.count = 0\nA.name = nil\nlocal function find(): string? return nil end\nA.find = find\nfunction A:set(n: integer, s?: string)\n    self.count = n\n    self.name = s\nend\n",
+            "---@class A\nlocal A = {}\nA.count = 0\nA.name = nil\nlocal function find(): string? return nil end\nA.find = find\nA.wait = nil\nA.late = nil\nfunction A:set(n: integer, s?: string, w: async fun(): string?, l?: fun(): integer)\n    self.count = n\n    self.name = s\n    self.wait = w\n    self.late = l\nend\n",
         )]);
         assert_eq!(
-            got[0].as_ref().map(|(t, _, _)| t.lines().take(5).collect::<Vec<_>>().join("\n")),
-            Some("interface A {\n    count: integer\n    name?: string\n    find: fun(): string?\n    set: fun(self: A, n: integer, s?: string)".to_string())
+            got[0].as_ref().map(|(t, _, _)| t.lines().take(7).collect::<Vec<_>>().join("\n")),
+            Some("interface A {\n    count: integer\n    name?: string\n    find: fun(): string?\n    wait?: async fun(): string?\n    late?: (fun(): integer)\n    set: fun(self: A, n: integer, s?: string, w: async fun(): string?, l?: fun(): integer)".to_string())
         );
         let src = "---@class A\nlocal A = {}\nA.x = 1\nA.x = 'one'\n";
         assert_eq!(classes(&[("a.tlua", src)])[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "values of different types")])));
