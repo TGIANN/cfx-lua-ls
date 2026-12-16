@@ -1649,6 +1649,10 @@ These describe finished checks and what they leave out on purpose.
   the function, a `goto` leaves a loop only to a label outside it; the
   `.tlua` class table is the first `{ ... } as T` written to a `local` or a
   global (not a parameter), from a per-file index.
+  The workspace summary binds that class table too (`cast_binds`), so a
+  value reached through a global of another file or another resource's
+  export has the interface's members; a write on it still defines nothing
+  (found converting the phone's namespace tables to interfaces).
 
 ## Design decisions
 

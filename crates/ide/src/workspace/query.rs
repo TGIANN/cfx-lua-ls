@@ -3014,7 +3014,9 @@ impl Workspace {
                     .filter(|(_, e)| ours(e))
                     .filter_map(|(f, _)| q.api(f))
                     .flat_map(|a| {
-                        let bound = a.class_binds.iter().filter_map(|(o, c)| match o {
+                        // A `.tlua` class table (`T = {} as I`): a write on it defines
+                        // nothing, as an interface is closed in every file.
+                        let bound = a.class_binds.iter().filter(|(o, _)| !a.cast_binds.contains(o)).filter_map(|(o, c)| match o {
                             Owner::Global(g) => Some((g.clone(), Vec::new(), c.clone())),
                             _ => None,
                         });
@@ -3044,7 +3046,7 @@ impl Workspace {
                         .iter()
                         .filter(|(f, e)| ours(e) && f.as_str() != k.as_str())
                         .filter_map(|(f, _)| q.api(f))
-                        .any(|a| a.class_binds.iter().filter(|(_, c)| chain.contains(c)).any(|(o, _)| a.defs_of(o).iter().any(|d| d.path.len() == 1 && d.path[0] == name)))
+                        .any(|a| a.class_binds.iter().filter(|(o, c)| chain.contains(c) && !a.cast_binds.contains(o)).any(|(o, _)| a.defs_of(o).iter().any(|d| d.path.len() == 1 && d.path[0] == name)))
             };
             for (range, chain, message, excess) in injected {
                 let own = |c: &String| q.class_files(c, cx.res).iter().all(|f| *f == k.as_str());

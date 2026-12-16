@@ -4130,6 +4130,48 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A `.tlua` interface's `fun` member is called from another resource
+    /// through a global another file sets, as a `---@class`'s `---@field` is.
+    #[test]
+    fn interface_member_through_a_global_of_another_resource() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-iface-member-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_script 'a.lua'\n");
+        write(&root, "lib/a.tlua", "interface Logins33 {\n    accountsOf: fun(app: string, id: number): number[],\n}\nexport local Logins33 = {} as Logins33\nfunction Logins33.accountsOf(app: string, id: number): number[]\n    print(app, id)\n    return {}\nend\ninterface Bans33 { count: fun(): integer }\nBans33 = {} as Bans33\nfunction Bans33.count(): integer return 0 end\ninterface Api33 { logins: Logins33, bans: Bans33 }\nlocal api: Api33 = { logins = Logins33, bans = Bans33 }\nexports('Get', function(): Api33 return api end)\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_scripts { 'main.lua', 'use.lua' }\n");
+        write(&root, "app/main.lua", "Api = exports['lib']:Get()\n");
+        let text = "---@type string\nlocal a = Api.logins.accountsOf('x', 1)\n---@type string\nlocal b = Api.bans.count()\nprint(a, b)\n";
+        write(&root, "app/use.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/use.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["a", "b"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A write on the table a `---@class` binds stays a definition when an
+    /// `interface` of the same name adds members to the class (the class is
+    /// open, as in LuaLS); on an interface's own class table it is an injection.
+    #[test]
+    fn interface_merged_with_a_class_stays_open() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-iface-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "app/a.lua", "---@class Panel34\nPanel34G = {}\n");
+        write(&root, "app/b.tlua", "interface Panel34 { tools: integer }\ninterface Shut34 { n: integer }\nShut34G = { n = 1 } as Shut34\n");
+        let text = "Panel34G.isAdmin = 1\nShut34G.extra = 1\n";
+        write(&root, "app/c.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["extra"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A value of a class another file binds to a local takes the class's
     /// functions written there with `.` as well as its `:` methods.
     #[test]

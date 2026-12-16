@@ -275,6 +275,9 @@ pub struct FileApi {
     /// Values a `---@class` comment names (`---@class xPlayer` above
     /// `local self = {}`): what is set on them belongs to the class.
     pub class_binds: Vec<(Owner, String)>,
+    /// The owners of `class_binds` a `.tlua` `{ ... } as T` binds, not a
+    /// `---@class`: a write on them defines no field (an interface is closed).
+    pub cast_binds: Vec<Owner>,
     /// `---@alias` and `---@enum` names of the file.
     pub doc_names: Vec<String>,
     /// What each `---@alias` and `---@enum` of the file stands for.
@@ -348,7 +351,7 @@ impl FileApi {
                 && a.exact == b.exact
                 && a.partial == b.partial
                 && a.interface == b.interface
-        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.imported_all == other.imported_all && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
+        }) && self.class_binds == other.class_binds && self.cast_binds == other.cast_binds && self.imported == other.imported && self.imported_all == other.imported_all && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
             a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.export_calls, &other.export_calls, |a, b| {
             a.callee == b.callee && a.name == b.name && a.value == b.value
@@ -571,6 +574,18 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
         return crate::types::const_literal_shape(&value, 0);
     }
     t.filter(strong_type)
+}
+
+/// `{ ... } as T`: `T`, the class the table is (the class table an
+/// interface's methods sit on), as `crate::types` reads it in the file.
+fn cast_table_class(e: &SyntaxNode) -> Option<String> {
+    if e.kind() != CAST_EXPR || e.first_child().is_none_or(|c| c.kind() != TABLE_EXPR) {
+        return None;
+    }
+    match e.children().find(|c| c.kind() == AS_TYPE)?.first_child().and_then(|t| crate::tlua::doc_type(&t))? {
+        DocType::Name(n) if n != "const" => Some(n),
+        _ => None,
+    }
 }
 
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {
@@ -1121,9 +1136,14 @@ impl Builder<'_> {
                 if let Some(d0) = locals.first().and_then(|t| self.decls.get(&t.text_range().start()).copied()) {
                     self.declare(d0, &tags);
                 }
-                for (t, v) in locals.iter().zip(values.iter()) {
+                for (i, (t, v)) in locals.iter().zip(values.iter()).enumerate() {
                     let Some(&d) = self.decls.get(&t.text_range().start()) else { continue };
                     let mut value = self.reference(v, 0);
+                    if i == 0
+                        && let Some(c) = cast_table_class(v)
+                    {
+                        self.bind_cast_table(Owner::Local(d), &value, c);
+                    }
                     if let (Some(c), Ref::Table(i)) = (self.bound.get(&d), &value) {
                         self.api.class_binds.push((Owner::Table(*i), c.clone()));
                     }
@@ -1248,6 +1268,17 @@ impl Builder<'_> {
                     if i == 0 {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
+                        }
+                        if path.is_empty()
+                            && t.kind() == NAME_EXPR
+                            && let Some(c) = values.first().and_then(cast_table_class)
+                            && match &owner {
+                                Owner::Global(_) => true,
+                                Owner::Local(d) => self.names.decls.get(*d as usize).is_some_and(|x| x.kind == DeclKind::Local),
+                                _ => false,
+                            }
+                        {
+                            self.bind_cast_table(owner.clone(), &value, c);
                         }
                         if path.is_empty()
                             && let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags)
@@ -1393,6 +1424,21 @@ impl Builder<'_> {
         let tags = if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() };
         // `.tlua`: the statement's inline types.
         crate::tlua::merge(tags, n)
+    }
+
+    /// The first `{ ... } as T` written to a local or a global makes it the
+    /// class table of `T`, as a `---@class` above it does: another file
+    /// reaches `T`'s members through it.
+    fn bind_cast_table(&mut self, owner: Owner, value: &Ref, class: String) {
+        if self.api.class_binds.iter().any(|(o, _)| *o == owner) {
+            return;
+        }
+        if let Ref::Table(id) = value {
+            self.api.class_binds.push((Owner::Table(*id), class.clone()));
+            self.api.cast_binds.push(Owner::Table(*id));
+        }
+        self.api.cast_binds.push(owner.clone());
+        self.api.class_binds.push((owner, class));
     }
 
     /// A local's `---@class` or `---@type`.
