@@ -8,6 +8,8 @@ contextual typing, `expect-error` and the build stopping on strict errors are
 built (2026-12-13, see "Strict profile" and "Build"), and the interface
 rules (see "Interfaces and class tables").
 
+A worked example of every form: [`examples/resources/typed-bakery`](../examples/README.md).
+
 What TypeScript is to JavaScript, `.tlua` is to CfxLua: the same language with
 types written inline, checked before the code runs, and erased by a build step
 that leaves plain CfxLua for FiveM. The goals, in the owner's words: catch

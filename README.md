@@ -28,6 +28,10 @@
 
 ![A server event handler in VS Code: cfx-lua-ls flags a value joined into an SQL query and a client value passed to AddItem unchecked](docs/images/security.png)
 
+Examples: [`examples/`](examples/README.md) has two small resources, one in
+typed `.tlua` and one in `.lua` with LuaCATS, plus a mistakes file per
+dialect that shows each check firing.
+
 ## Why cfx-lua-ls
 
 - **It reads your server the way FiveM does.** Every `fxmanifest.lua` decides

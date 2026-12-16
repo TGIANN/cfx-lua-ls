@@ -7442,9 +7442,9 @@ f(1)
 
     #[test]
     fn imported_class_table_method_arity_is_the_same_by_both_imports() {
-        // `import * as m` reads `m.T.f` as `import { T }` reads `T.f` (the
-        // class's wider `---@field f fun(a, b?)` is not read by either: an open
-        // gap in docs/ROADMAP.md).
+        // `import * as m` reads `m.T.f` as `import { T }` reads `T.f`. The
+        // class's wider `---@field f fun(a, b?)` is read by neither (see the
+        // open gap in docs/ROADMAP.md; not compared with LuaLS yet).
         let root = std::env::temp_dir().join(format!("cfx-ws-import-class-arity-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "client_scripts { 'm.lua', 'a.lua' }\n");

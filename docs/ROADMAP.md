@@ -1089,8 +1089,9 @@ Everything left, in order; each line is done only with the check it names.
   the class's own code known across files (a method written on the class
   table in another file is the class's code) (2026-12-16).
 - `redundant-parameter` counts a class method by its implementation when
-  the class's `---@field f fun(a, b?)` is wider (`function T.f(a)`); LuaLS
-  takes the widest of both and is silent (2026-12-16).
+  the class's `---@field f fun(a, b?)` is wider (`function T.f(a)`), in one
+  file and across files alike. Not compared with LuaLS yet: if LuaLS
+  reports it too, drop this line (2026-12-16).
 - `migrate --tlua`'s trailing `---@type` pass counts a tag it leaves (a cast
   already there, a table a cast would loosen) as kept, which it is; those
   skip paths have no test yet (2026-12-16).
