@@ -150,6 +150,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("global-element", None),
     ("no-unknown", None),
     ("implicit-any", None),
+    ("missing-return-type", None),
     ("name-style-check", None),
     ("spell-check", None),
     ("codestyle-check", None),
@@ -376,6 +377,11 @@ impl LintConfig {
 /// The codes the `.tlua` strict profile makes errors: what TypeScript reports
 /// as type errors. A build stops on them; `---@diagnostic expect-error`
 /// counts them.
+/// `.tlua` rules whose fix writes a type (`missing-return-type`: the
+/// inferred return list); every other fix leaves a `.tlua` file's types as
+/// they are.
+pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type"];
+
 pub const TLUA_STRICT_CODES: &[&str] = &[
     "assign-type-mismatch",
     "cast-local-type",
@@ -386,6 +392,7 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "missing-fields",
     "missing-parameter",
     "missing-return",
+    "missing-return-type",
     "missing-return-value",
     "need-check-nil",
     "param-type-mismatch",

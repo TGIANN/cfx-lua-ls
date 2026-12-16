@@ -2660,6 +2660,39 @@ fn checked_as(file: &str, text: &str, base: &LintConfig, side: FileSide) -> Vec<
     lint(&p, text, &n, &ctx).into_iter().map(|d| (d.code, text[d.range].to_string(), d.severity)).collect()
 }
 
+/// `.tlua` strict profile: every function that returns a value declares
+/// its returns, unless a `fun(...)` type where it is passed or put does; the
+/// fix writes the inferred list when it is fully known.
+#[test]
+fn tlua_missing_return_type() {
+    let base = LintConfig::default();
+    let src = "local function a()\n    return 1\nend\nlocal function b(x: number)\n    return x\nend\nlocal function c(...)\n    return ...\nend\nlocal M = {}\nfunction M.d(x: string)\n    return x\nend\nfunction M:e()\n    return self\nend\nlocal f = function(x: number)\n    return x > 1\nend\nlocal t = { g = function() return 'x' end }\nlocal function typed(): number\n    return 1\nend\n---@return number\nlocal function doc()\n    return 1\nend\nlocal function silent(x: number)\n    print(x)\n    return\nend\nlocal cb: fun(): number = function() return 1 end\nlocal s: string[] = {}\ntable.sort(s, function(p, q) return p < q end)\nprint(a, b, c, M, f, t, typed, doc, silent, cb)\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert_eq!(codes_of(&f, "missing-return-type"), ["a", "b", "c", "M.d", "M:e", "function", "function"], "{f:?}");
+    let msgs: Vec<String> = {
+        let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
+        let n = names(&p, src);
+        let config = base.for_file(&p, src);
+        let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
+        lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").map(|l| l.message).collect()
+    };
+    assert!(msgs[5].starts_with("Function `f` ") && msgs[6].starts_with("Function `g` "), "{msgs:?}");
+    assert!(f.iter().filter(|(c, _, _)| *c == "missing-return-type").all(|(_, _, s)| *s == Severity::Error));
+    // Plain `.lua` and a file out of the profile are not asked.
+    assert!(codes_of(&checked_as("a.lua", src.split("local function typed").next().unwrap(), &base, FileSide::Shared), "missing-return-type").is_empty());
+    assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "missing-return-type").is_empty());
+    // The fix: the inferred list, literals widened; none for `...`.
+    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
+    let n = names(&p, src);
+    let config = base.for_file(&p, src);
+    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
+    let fixes: Vec<Lint> = lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").collect();
+    let fixed = apply_fixes(src, &fixes).0;
+    for line in ["local function a(): integer", "local function b(x: number): number", "local function c(...)\n", "function M.d(x: string): string", "local f = function(x: number): boolean", "g = function(): string return"] {
+        assert!(fixed.contains(line), "{line}\n{fixed}");
+    }
+}
+
 fn codes_of(f: &[(&'static str, String, Severity)], code: &str) -> Vec<String> {
     f.iter().filter(|(c, _, _)| *c == code).map(|(_, t, _)| t.clone()).collect()
 }
@@ -2883,10 +2916,18 @@ AddEventHandler('my:event', function(a) end)
 RegisterNetEvent('my:net', function(b) end)
 RegisterNUICallback('ui', function(body, cb) end)
 local t = setmetatable({}, { __index = function(o, k) return rawget(o, k) end })
+local function r(...: string) return ... end
+local function u(_: any, ...: any) end
+---@param ... number
+local function v(...) end
+---@type fun(_, ...)
+local w = function(_, ...) end
 "#;
     let f = checked_as("a.tlua", src, &base, FileSide::Client);
-    // The event names no type: what arrives is typed by hand.
-    assert_eq!(codes_of(&f, "implicit-any"), ["x", "a", "b"], "{f:?}");
+    // The event names no type: what arrives is typed by hand. `_` and `...`
+    // are parameters too (TypeScript's 7006 and 7019); a `fun(...)` type
+    // gives an untyped `...` nothing, as a native's callback does.
+    assert_eq!(codes_of(&f, "implicit-any"), ["x", "_", "...", "a", "b", "..."], "{f:?}");
 }
 
 #[test]

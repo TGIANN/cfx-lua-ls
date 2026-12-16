@@ -390,7 +390,8 @@ no panic, no bad range.
 
 | TypeScript | `.tlua` |
 |---|---|
-| `noImplicitAny` | a parameter with no type and no contextual type is an error |
+| `noImplicitAny` | a parameter with no type and no contextual type is an error, `_` and `...` included |
+| (inferred returns) | a function that returns a value declares its return type unless a contextual `fun(...)` type gives it (`missing-return-type`): TypeScript infers it, `.tlua` asks, so every signature is written once and other files check against it |
 | assignability | a value that may not fit is an error, not only one that surely does not |
 | `strictNullChecks` | `T` excludes nil, `T?` includes it, and a use of `T?` needs narrowing |
 | excess property checks | `inject-field` / `undefined-field` on interfaces are errors |
@@ -411,8 +412,20 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   turns off or sets to `"None"` stays off. `---@tlua nostrict` on the first
   line and `"tlua.strict": false` give the file the project's configuration
   unchanged.
-- `implicit-any` reports a parameter nothing types. `_` and `...` are left
-  `any`, as a placeholder and a rest are in TypeScript.
+- `implicit-any` reports a parameter nothing types, `_` and `...` too, as
+  TypeScript does (7006, 7019): `_: any`, `...: T`.
+- `missing-return-type` (2026-12-16) reports a function that returns a
+  value with no `): T`, `---@return`, `---@type fun(...)` or `---@overload`,
+  unless it is passed or put where a `fun(...)` type is expected (a
+  callback, a field of a typed table, `local f: fun(): R = function`).
+  `return f()` of a function that returns nothing is an early exit, not a
+  value. Its fix (editor and `check --fix`) writes the inferred list when
+  every value is known and not `any`, nil as `?`, `integer` inside `number`;
+  a bare `table` (a constructor) gets no fix: an interface keeps its
+  fields. `check --fix` lets only this rule's fix change a `.tlua` file's
+  types. Why it is asked although TypeScript infers: the per-file API reads
+  another file's returns only from literals, so a written return type is what
+  callers in other files and resources check against.
 - Where a callback's parameters take their types: a documented function's
   `fun(...)` (optional or in a union with non-functions too: `hud?:
   fun(st)`, `__index: table|fun(t, k)`); a library function's `---@param`, or

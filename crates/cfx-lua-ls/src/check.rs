@@ -223,12 +223,15 @@ pub(crate) fn fix_text(
     let lints: Vec<Lint> =
         lint_file(ws, path, &parse, text, &names, &config.lint).into_iter().filter(|l| l.severity <= min).collect();
     let (out, n) = cfx_lua_ide::lint::apply_fixes(text, &lints);
-    // A fix never lands in a `.tlua` type (those rules skip type syntax): a
-    // result that no longer parses, or whose types changed, is not written.
-    if parse.is_tlua()
-        && (!cfx_lua_ide::parse_file(path, &out).errors_in(config.lint.lua_version).is_empty() || cfx_lua_fmt::tlua_types(text) != cfx_lua_fmt::tlua_types(&out))
-    {
-        return None;
+    // A fix never lands in a `.tlua` type (those rules skip type syntax), but
+    // for the rules that write one: a result that no longer parses, or whose
+    // types changed otherwise, is not written.
+    if parse.is_tlua() {
+        let typing: Vec<Lint> = lints.iter().filter(|l| cfx_lua_ide::lint::TYPE_FIX_CODES.contains(&l.code)).cloned().collect();
+        let (typed, _) = cfx_lua_ide::lint::apply_fixes(text, &typing);
+        if !cfx_lua_ide::parse_file(path, &out).errors_in(config.lint.lua_version).is_empty() || cfx_lua_fmt::tlua_types(&typed) != cfx_lua_fmt::tlua_types(&out) {
+            return None;
+        }
     }
     (n > 0).then_some((out, n))
 }

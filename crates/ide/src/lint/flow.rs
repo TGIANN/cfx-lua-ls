@@ -49,6 +49,48 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             let name = n.first_token().map(|t| t.text().to_string()).unwrap_or_default();
             l.push("implicit-any", n.text_range(), format!("Parameter `{name}` has no type: write one (`{name}: any` to take anything)."));
         }
+        FUNC_BODY if l.ctx.config.tlua_profile && l.enabled("missing-return-type") && l.types().missing_return_type(n) => {
+            let holder = n.parent();
+            let name = holder.as_ref().and_then(|h| h.children().find(|c| c.kind() == FUNC_NAME).map(|f| (f.text_range(), f.text().to_string())).or_else(|| {
+                h.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| (t.text_range(), t.text().to_string()))
+            }));
+            // `local f = function`, `{ f = function }`: reported at `function`,
+            // named by where it is put.
+            let name = name.or_else(|| {
+                let h = holder.as_ref()?;
+                let kw = h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW)?.text_range();
+                let place = h.parent()?;
+                let text = match place.kind() {
+                    FIELD_NAMED => place.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?.text().to_string(),
+                    EXPR_LIST => {
+                        let i = place.children().position(|c| c == *h)?;
+                        let stat = place.parent()?;
+                        match stat.kind() {
+                            LOCAL_STAT => stat.children().filter(|c| c.kind() == LOCAL_NAME).nth(i)?.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?.text().to_string(),
+                            ASSIGN_STAT => stat.children().find(|c| c.kind() == VAR_LIST)?.children().nth(i)?.text().to_string(),
+                            _ => return None,
+                        }
+                    }
+                    _ => return None,
+                };
+                Some((kw, text.trim().to_string()))
+            });
+            let (range, msg) = match name {
+                Some((range, name)) => (range, format!("Function `{name}` returns a value but has no return type: write `): T` after its parameters (`): any` to return anything).")),
+                None => {
+                    let kw = holder.as_ref().and_then(|h| h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW)).map_or(n.text_range(), |e| e.text_range());
+                    (kw, "This function returns a value but has no return type: write `): T` after its parameters, or pass it where a `fun(...)` type is expected.".to_string())
+                }
+            };
+            let params_end = n.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.text_range().end());
+            match (params_end, l.types().inferred_return_text(n)) {
+                (Some(at), Some(t)) => {
+                    let fix = super::Fix { title: format!("Add the inferred return type `{t}`"), edits: vec![(TextRange::empty(at), format!(": {t}"))] };
+                    l.push_fix("missing-return-type", range, msg, fix);
+                }
+                _ => l.push("missing-return-type", range, msg),
+            }
+        }
         UNARY_EXPR => {
             for (range, msg) in l.types().bad_operands(n) {
                 l.push("type/bad-operand", range, msg);
