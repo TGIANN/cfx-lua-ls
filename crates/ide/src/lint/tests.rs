@@ -3005,6 +3005,32 @@ end)
 }
 
 #[test]
+fn tlua_library_types_a_callback_given_by_name() {
+    // A local function given by name to a library function (`table.sort`)
+    // or a system's (`lib.callback.register`) takes the callback type as
+    // one written in place does.
+    let src = r#"interface Foo { n: integer }
+local xs: Foo[] = {}
+local function less(a, b)
+    local s: string = a.n
+    return a.n < b.n
+end
+table.sort(xs, less)
+local function onStop(res)
+    local n: integer = res
+end
+AddEventHandler('onResourceStop', onStop)
+local function handle(source, id: number)
+    local s: string = source
+end
+lib.callback.register('cb', handle)
+"#;
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
+    assert!(codes_of(&f, "implicit-any").is_empty() && codes_of(&f, "missing-return-type").is_empty(), "{f:?}");
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string", "n: integer", "s: string"], "{f:?}");
+}
+
+#[test]
 fn tlua_method_member_types_a_callback() {
     // `obj:m(cb)` on a value of an interface whose member is a `fun(self, ...)`
     // and whose methods are written in another file: the member types `cb`

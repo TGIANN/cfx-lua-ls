@@ -8176,8 +8176,8 @@ impl<'a> Infer<'a> {
                 let found = self.expected_arg(e, &parent);
                 // A callback of a system's function whose code says only
                 // `function` (`lib.callback.register(name, cb)`): the plugin's
-                // `fun(...)`.
-                if e.kind() == FUNCTION_EXPR
+                // `fun(...)`; also for a local function given by name.
+                if matches!(e.kind(), FUNCTION_EXPR | NAME_EXPR)
                     && !matches!(found, Some(T::Fun(_)))
                     && let Some(call) = parent.parent().filter(|c| c.kind() == CALL_EXPR)
                     && let Some(callee) = call.first_child()
@@ -8188,7 +8188,7 @@ impl<'a> Infer<'a> {
                 }
                 // A function of the library (`RegisterNUICallback`, a native,
                 // `AddEventHandler('onResourceStop', ...)` by its overload).
-                if matches!(e.kind(), FUNCTION_EXPR | TABLE_EXPR)
+                if matches!(e.kind(), FUNCTION_EXPR | TABLE_EXPR | NAME_EXPR)
                     && found.is_none()
                     && let Some(t) = self.library_callback_type(e, &parent)
                 {

@@ -1623,10 +1623,10 @@ These describe finished checks and what they leave out on purpose.
   latter shares `context_funs` with the parameters); the fix marks every
   value nil-able when the body's end can be reached and refuses `return
   ...`; another file's function that only raises gives no nil.
-  `migrate --tlua` moves a `---@type` after a field or `local` inline. Open:
-  a local function passed by name to a library function (`table.sort(xs,
-  less)`) takes no context, for its parameters or its return; a function
-  expression there does (`library_callback_type` reads only those).
+  `migrate --tlua` moves a `---@type` after a field or `local` inline. A
+  local function passed by name to a library or plugin function
+  (`table.sort(xs, less)`, `lib.callback.register(name, handle)`) takes its
+  parameters and return from there, as a function expression does.
   Second review round: the return fix and another file's nil read the
   stricter `end_unreachable` (a loop that may run no time, a `while true`
   with a `break`, reaches the end); `missing-return` keeps LuaLS's looser
