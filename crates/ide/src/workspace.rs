@@ -4333,8 +4333,10 @@ mod tests {
     fn typeof_alias_shape_is_closed() {
         let root = std::env::temp_dir().join(format!("cfx-ws-typeof-closed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.tlua' }\n");
-        let a = "local M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\ntype MT = typeof M\nlocal function use(p: MT, q: typeof M): integer return p.nope1 + q.nope2 + p.x + p.f() end\nlocal k = 'dyn'\nlocal C = { a = 1 }\nC[k] = 2\ntype CT = typeof C\nlocal S = { a = 1 }\nsetmetatable(S, { __index = function() return 1 end })\ntype ST = typeof S\nlocal W = { a = 1 }\nrawset(W, k, 1)\nlocal function mixin(t: table): nil print(t) end\nlocal X = { a = 1 }\nmixin(X)\nlocal function open(c: CT, s: ST, w: typeof W, x: typeof X): integer return c.dyn + s.other + w.dyn + c.a + x.base end\nlocal Y = { a = 1 }\nprint(setmetatable({}, Y), json.encode(Y))\nlocal function shut(y: typeof Y): integer return y.nope3 end\nprint(use, open, shut)\n";
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.tlua', 'b.tlua' }\n");
+        // A key another file writes by name on a global table read through `typeof`.
+        write(&root, "app/b.tlua", "G.later = 2\n");
+        let a = "G = { a = 1 }\ntype GT = typeof G\nlocal function g(x: GT): integer return x.later end\ntype K = keyof typeof M\nlocal key: K = 'nope4'\nprint(g, key)\nlocal M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\ntype MT = typeof M\nlocal function use(p: MT, q: typeof M): integer return p.nope1 + q.nope2 + p.x + p.f() end\nlocal k = 'dyn'\nlocal C = { a = 1 }\nC[k] = 2\ntype CT = typeof C\nlocal S = { a = 1 }\nsetmetatable(S, { __index = function() return 1 end })\ntype ST = typeof S\nlocal W = { a = 1 }\nrawset(W, k, 1)\nlocal function mixin(t: table): nil print(t) end\nlocal X = { a = 1 }\nmixin(X)\nlocal function open(c: CT, s: ST, w: typeof W, x: typeof X): integer return c.dyn + s.other + w.dyn + c.a + x.base end\nlocal Y = { a = 1 }\nprint(setmetatable({}, Y), json.encode(Y))\nlocal function shut(y: typeof Y): integer return y.nope3 end\nprint(use, open, shut)\n";
         write(&root, "app/a.tlua", a);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
@@ -4342,6 +4344,9 @@ mod tests {
         let n = crate::names(&p, a);
         let got: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "undefined-field").map(|l| &a[l.range]).collect();
         assert_eq!(got, ["nope1", "nope2", "nope3"]);
+        // An alias of another operator (`keyof`) opens too.
+        let mismatch: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &a[l.range]).collect();
+        assert_eq!(mismatch, ["key: K"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -6017,11 +6022,11 @@ Fields.number('z')
         // flagged with the fix. Not a field set elsewhere, through a string key,
         // on a global also set from a call, a local set again, nor far names.
         write(&root, "app/fxmanifest.lua", "shared_scripts { 'config.lua', 'other.lua', 'main.lua' }\n");
-        write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\nA = { water = 1 }\nB = { water = 1 }\nC = { water = 1 }\nD = { water = 1 }\nE = { water = 1 }\nfunction E:put(k, v) self[k] = v end\nF = { water = 1 }\nfunction F:put(k, v) rawset(self, k, v) end\n");
+        write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\nA = { water = 1 }\nB = { water = 1 }\nC = { water = 1 }\nD = { water = 1 }\nE = { water = 1 }\nfunction E:put(k, v) self[k] = v end\nF = { water = 1 }\nfunction F:put(k, v) rawset(self, k, v) end\nH = { water = 1 }\n");
         // Filled some other way: a computed key, a metatable, a function given
         // it, a computed key through a local, or through `self` in a method.
-        write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\nfor k, v in pairs(GetData()) do A[k] = v end\nsetmetatable(B, mt)\nMerge(C, GetData())\nlocal d = D\nd[GetKey()] = 1\n");
-        let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nprint(A.watr, B.watr, C.watr, D.watr, E.watr, F.watr, cache.sat)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
+        write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\nfor k, v in pairs(GetData()) do A[k] = v end\nsetmetatable(B, mt)\nMerge(C, GetData())\nlocal d = D\nd[GetKey()] = 1\nlocal o = setmetatable({}, H)\nprint(o)\n");
+        let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nprint(A.watr, B.watr, C.watr, D.watr, E.watr, F.watr, cache.sat, H.watr)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
         write(&root, "app/main.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
@@ -6031,7 +6036,8 @@ Fields.number('z')
             .filter(|l| l.code == "undefined-field")
             .map(|l| (&text[l.range], l.fix.map(|f| f.edits[0].1.clone()).unwrap_or_default()))
             .collect();
-        let want = [("Itmes", "Items"), ("iderr", "idrr"), ("watr", "water"), ("Extr", "Extra")];
+        // `H` is only the metatable of `setmetatable({}, H)`: still checked.
+        let want = [("Itmes", "Items"), ("iderr", "idrr"), ("watr", "water"), ("Extr", "Extra"), ("watr", "water")];
         assert_eq!(found, want.map(|(a, b)| (a, b.to_string())));
         // Outside a resource: nothing.
         write(&root, "loose/main.lua", text);

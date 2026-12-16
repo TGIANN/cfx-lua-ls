@@ -7511,9 +7511,12 @@ impl<'a> Infer<'a> {
 
     /// Whether a table given as argument `arg` of the call `list` belongs to
     /// keeps its keys: `KEY_SAFE_CALLS`, and the metatable of
-    /// `setmetatable(obj, M)` (only `obj` gets one).
+    /// `setmetatable(obj, M)` (only `obj` gets one); not a local of that name.
     fn arg_keeps_keys(&self, arg: &SyntaxNode, list: &SyntaxNode) -> bool {
         let Some(callee) = list.parent().and_then(|c| c.first_child()) else { return false };
+        if callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| matches!(r.target, Target::Decl(_))) {
+            return false;
+        }
         let name = self.builtin(&callee);
         KEY_SAFE_CALLS.contains(&&*name) || (name == "setmetatable" && list.first_child().as_ref() != Some(arg))
     }

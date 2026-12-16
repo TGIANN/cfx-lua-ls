@@ -1725,11 +1725,11 @@ These describe finished checks and what they leave out on purpose.
 
 - `type MT = typeof M` names what `typeof M` stands for: `p.nope` with
   `p: MT` is `undefined-field` as with `p: typeof M` (`expand` opens an alias
-  of a type operator). A local table code gives keys no name shows (`M[k] =
+  of a type operator, any one: `keyof`, `Partial<>`, `&` too). A local table code gives keys no name shows (`M[k] =
   v`, `rawset(M, ...)`, `setmetatable(M, ...)`) has a `[string]: any` part in
   its `typeof`, so any key reads; before, `p.dyn` was reported on such a
-  table. `local M = {}` built in steps by name is closed in `.tlua` like a
-  constructor of named fields (`M.nope`: "`M` is built with `x`, `f`").
+  table. `local M = {}` built in steps by name is closed under `cfx.strict`
+  (`.tlua` and strict `.lua`) like a constructor of named fields (`M.nope`: "`M` is built with `x`, `f`").
   Whole server: no change (2026-12-16).
 
 - `tools/gen_library.lua` gives the checked-in library again, byte for byte
@@ -1747,7 +1747,9 @@ These describe finished checks and what they leave out on purpose.
   computed write on `self`, `self` passed on or returned, and `M` given to a
   call that is not one of `KEY_SAFE_CALLS` (`pairs`, `print`, `json.encode`,
   `Trigger*Event`, ...: a mixin, `setmetatable(M, ...)`, `rawset`) leave it
-  open; `setmetatable(obj, M)` only reads `M`. `function M.sub:m()` writes on
+  open; `setmetatable(obj, M)` only reads `M` (for the table-filling check
+  of `FileApi::passed` too), and a local named like one of those calls
+  counts as any call. `function M.sub:m()` writes on
   `M.sub`, not on `M`. Before, the closed-table check
   missed `self` writes (`M.running` after `self.running = true` was
   reported) and `typeof` stayed closed for a table given to a mixin. Whole

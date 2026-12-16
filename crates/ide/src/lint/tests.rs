@@ -3571,9 +3571,10 @@ fn table_built_in_steps_is_closed() {
 /// computed write on `self`, or `self` passed on, leaves `M` open.
 #[test]
 fn self_writes_in_methods_are_keys() {
-    let src = "local M = {}\nfunction M:start() self.running = true end\nlocal N = { a = 1 }\nfunction N:start() self.on = true end\nlocal k = 'z'\nlocal O = { a = 1 }\nfunction O:set() self[k] = 1 end\nlocal P = { a = 1 }\nfunction P:go() return self end\nlocal Q = { sub = {} }\nfunction Q.sub:go() self.shadow = 1 end\nlocal R = { a = 1 }\nprint(setmetatable({}, R), json.encode(R))\nprint(M.running, N.on, N.off, O.z, P.z, Q.shadow, R.z)\n";
+    let src = "local M = {}\nfunction M:start() self.running = true end\nlocal N = { a = 1 }\nfunction N:start() self.on = true end\nlocal k = 'z'\nlocal O = { a = 1 }\nfunction O:set() self[k] = 1 end\nlocal P = { a = 1 }\nfunction P:go() return self end\nlocal Q = { sub = {} }\nfunction Q.sub:go() self.shadow = 1 end\nlocal R = { a = 1 }\nprint(setmetatable({}, R), json.encode(R), msgpack.pack(R))\nTriggerEvent('e', R)\nTriggerClientEvent('e', -1, R)\nTriggerServerEvent('e', R)\nlocal T = { a = 1 }\nsetmetatable(T, {})\nlocal U = { a = 1 }\nlocal function TriggerEvent2(t: table): nil print(t) end\nlocal tostring = TriggerEvent2\ntostring(U)\nprint(M.running, N.on, N.off, O.z, P.z, Q.shadow, R.z, T.z, U.z)\n";
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    // `self` of `Q.sub:go` is `Q.sub`; `R` only read by both calls.
+    // `self` of `Q.sub:go` is `Q.sub`; `R` only read or sent; `T` gets a
+    // metatable; `U` given to a local named `tostring`.
     assert_eq!(codes_of(&f, "undefined-field"), ["off", "shadow", "z"], "{f:?}");
 }
 
@@ -3593,4 +3594,13 @@ fn function_statement_on_a_callback_parameter() {
     let src = "---@param f fun(name: string)\nlocal function on(f) f('x') end\non(function(name) function name() end end)\n---@param s string\nlocal function g(s) function s() end end\nprint(g)\n";
     let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "cast-local-type"), ["s"], "{f:?}");
+}
+
+/// An alias naming itself through `typeof` ends (`type A = typeof a` with
+/// `local a: A`) and says nothing.
+#[test]
+fn typeof_alias_cycle_ends() {
+    let src = "type A = typeof a\nlocal a: A = {}\nprint(a.x)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert!(codes_of(&f, "undefined-field").is_empty(), "{f:?}");
 }

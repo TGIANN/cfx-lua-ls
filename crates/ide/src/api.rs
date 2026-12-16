@@ -1443,9 +1443,10 @@ impl Builder<'_> {
 
     /// `FileApi::passed`: the names and fields a call gets as arguments,
     /// unless the callee is a library function other than `setmetatable` and
-    /// `rawset`.
+    /// `rawset` (of `setmetatable(obj, M)` only `obj`: `M` is read).
     fn passed(&mut self, call: &SyntaxNode) {
         let Some(callee) = call.first_child() else { return };
+        let mut only_first = false;
         if call.kind() == CALL_EXPR && matches!(callee.kind(), NAME_EXPR | INDEX_EXPR) {
             let name = &self.text[callee.text_range()];
             let root = callee.first_token().filter(|t| t.kind() == NAME);
@@ -1453,8 +1454,9 @@ impl Builder<'_> {
             if global && !matches!(name, "setmetatable" | "rawset") && crate::library::library().get(name).iter().next().is_some() {
                 return;
             }
+            only_first = global && name == "setmetatable";
         }
-        for a in args(call) {
+        for a in args(call).into_iter().take(if only_first { 1 } else { usize::MAX }) {
             let rowan::NodeOrToken::Node(a) = a else { continue };
             if !matches!(a.kind(), NAME_EXPR | INDEX_EXPR) {
                 continue;
