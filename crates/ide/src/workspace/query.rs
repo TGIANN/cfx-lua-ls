@@ -3029,7 +3029,8 @@ impl Workspace {
                 push("different-requires", range, "The same file is required with different names.".to_string(), None);
             }
         }
-        if parse.is_tlua() {
+        // Under the strict profile, as TypeScript's other shape checks.
+        if parse.is_tlua() && (config.tlua_profile || config.strict) {
             for (range, class, missing) in q.unimplemented_members(&cx, k.as_str(), parse, text, names) {
                 let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
                 push("missing-fields", range, format!("Missing required fields in type `{class}`: {list}"), None);

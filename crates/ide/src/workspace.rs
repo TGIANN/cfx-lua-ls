@@ -4218,6 +4218,11 @@ mod tests {
             found,
             [(m("M44", "g"), "{} as M44"), (m("M44", "g"), "{ f = function(): integer return 1 end } as M44"), (m("C44", "stop"), "Class('C44') as C44")]
         );
+        // `---@tlua nostrict`: checked as the `.lua` file was, no shape check.
+        let loose = format!("---@tlua nostrict\n{a}");
+        let p = crate::parse_file(&path, &loose);
+        let n = crate::names(&p, &loose);
+        assert!(lint_file(&ws, &path, &p, &loose, &n, &LintConfig::default()).iter().all(|l| l.code != "missing-fields"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
