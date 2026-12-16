@@ -150,6 +150,20 @@ fn falsy(t: T, nil_only: bool) -> T {
 }
 
 /// The members of a type (`A` of `A`, `A` and nil of `A?`, the parts of `A|B`).
+/// A table by the local holding it (its declaration) or by its global name.
+type TableId = (Option<usize>, String);
+
+/// What a write adds to a table (`Infer::added_value`): nothing, part of the
+/// value, or all of it.
+enum Added {
+    Own,
+    Part(T),
+    Whole,
+}
+
+/// The writes into a table (`Infer::table_writes`).
+type TableWrites = Vec<(Option<Key>, T)>;
+
 fn members_of(t: &T) -> Vec<T> {
     match t {
         // `(string|false)?`: its members are `string`, `false` and `nil`.
@@ -479,6 +493,8 @@ struct Infer<'a> {
     /// field name (`""` for a key that is not a name): the name's reference
     /// and the `INDEX_EXPR` or `FUNC_NAME`.
     name_field_writes: std::cell::OnceCell<HashMap<String, Vec<(TextRange, SyntaxNode)>>>,
+    /// `table_writes` by the table's local (its declaration) or global name.
+    table_writes: RefCell<HashMap<TableId, TableWrites>>,
     /// The call arguments that name a local (`work(cb)`), by its declaration.
     local_args: std::cell::OnceCell<HashMap<usize, Vec<SyntaxNode>>>,
     /// Field writes with a `---@type` above them, by field name: (the object
@@ -6116,6 +6132,7 @@ impl<'a> Infer<'a> {
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
+            table_writes: RefCell::default(),
             local_args: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
             decl_stats: RefCell::default(),
@@ -9124,13 +9141,15 @@ impl<'a> Infer<'a> {
         }
         for (k, v) in self.table_writes(e) {
             match k {
-                Key::Name(_) => keys.push(name("string")),
-                Key::Index(k) => {
+                Some(Key::Name(_)) => keys.push(name("string")),
+                Some(Key::Index(k)) => {
                     if numeric(&k).is_some() {
                         pos.push(v.clone());
                     }
                     keys.push(widen(&k));
                 }
+                // A key it already has: any of its values.
+                None => pos.push(v.clone()),
             }
             all.push(v);
         }
@@ -9142,36 +9161,60 @@ impl<'a> Infer<'a> {
     /// its constructor (`t.x = v`, `t[k] = v`, `function t.f() end`), in file
     /// order: each write's key and value type, for reads that stand for any of
     /// the table's values. A `nil` write removes, it adds no value (nor does
-    /// the nil of `t[k] = c and v or nil`). Only a
-    /// plain name (`M.LIST[k] = v` is not followed).
-    fn table_writes(&self, holder: &SyntaxNode) -> Vec<(Key, T)> {
-        let Some(target) = holder.first_token().filter(|_| holder.kind() == NAME_EXPR).and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else {
-            return Vec::new();
+    /// the nil of `t[k] = c and v or nil`). The key is None for one the table
+    /// already has (`for k in pairs(t) do t[k] = v end`). Only a plain name
+    /// (`M.LIST[k] = v` is not followed).
+    fn table_writes(&self, holder: &SyntaxNode) -> TableWrites {
+        let Some(tok) = holder.first_token().filter(|_| holder.kind() == NAME_EXPR) else { return Vec::new() };
+        let Some(target) = self.ref_at(tok.text_range()).map(|r| r.target) else { return Vec::new() };
+        // A global's references carry no name: the write's must match.
+        let id = match target {
+            Target::Decl(d) => (Some(d), String::new()),
+            Target::Global => (None, tok.text().to_string()),
         };
-        let mut found: Vec<(TextRange, &SyntaxNode)> =
-            self.name_field_writes().values().flatten().filter(|(r, _)| self.ref_at(*r).is_some_and(|x| x.target == target)).map(|(r, v)| (*r, v)).collect();
+        if let Some(w) = self.table_writes.borrow().get(&id) {
+            return w.clone();
+        }
+        // A write whose value reads the table (`t[k] = t[k] or v`) sees none.
+        self.table_writes.borrow_mut().insert(id.clone(), Vec::new());
+        let same = |r: &TextRange| self.ref_at(*r).is_some_and(|x| x.target == target) && (id.0.is_some() || self.text[*r] == id.1);
+        let mut found: Vec<(TextRange, &SyntaxNode)> = self.name_field_writes().values().flatten().filter(|(r, _)| same(r)).map(|(r, v)| (*r, v)).collect();
         found.sort_by_key(|(r, _)| r.start());
         let mut out = Vec::new();
         for (_, var) in found {
             if var.kind() == FUNC_NAME {
                 if let Some(f) = var.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).last() {
-                    out.push((Key::Name(f.text().to_string()), name("function")));
+                    out.push((Some(Key::Name(f.text().to_string())), name("function")));
                 }
                 continue;
             }
+            // The value first: a removal (`t[k] = nil`) is passed over before
+            // its key, often the loop's own variable, is typed. What the table
+            // already holds adds nothing (`added_value`).
+            let v = match self.write_value(var).map(|w| self.added_value(&w, &same, 0)) {
+                Some(Added::Own) => continue,
+                Some(Added::Part(t)) => Some(t),
+                Some(Added::Whole) | None => self.assigned_value(var),
+            };
+            let Some(v) = v.map(non_nil).filter(|v| !is(v, "nil")) else { continue };
             let key = match crate::lint::field_name(var) {
-                Some(f) => Key::Name(f.text().to_string()),
+                Some(f) => Some(Key::Name(f.text().to_string())),
                 None => {
                     let Some(k) = var.children().nth(1) else { continue };
                     match crate::util::unquote(&self.text[k.text_range()]).filter(|_| k.kind() == LITERAL_EXPR) {
-                        Some(n) => Key::Name(n.to_string()),
-                        None => Key::Index(self.expr_type(&k)),
+                        Some(n) => Some(Key::Name(n.to_string())),
+                        // Typing it would read the table being collected.
+                        None if self.own_loop_key(&k, &same) => None,
+                        None => Some(Key::Index(self.expr_type(&k))),
                     }
                 }
             };
-            if let Some(v) = self.assigned_value(var).map(non_nil).filter(|v| !is(v, "nil")) {
-                out.push((key, v));
-            }
+            out.push((key, v));
+        }
+        if self.exhausted.get() {
+            self.table_writes.borrow_mut().remove(&id);
+        } else {
+            self.table_writes.borrow_mut().insert(id, out.clone());
         }
         out
     }
@@ -10569,7 +10612,6 @@ impl<'a> Infer<'a> {
             }
             // A table constructor's field.
             if let Some(ctor) = self.constructor(object) {
-                let writes = self.table_writes(object);
                 // `t[#t]`, `t[i]`: any of its integer-keyed values.
                 if let Key::Index(k) = key
                     && !matches!(k, T::Int(_))
@@ -10586,7 +10628,11 @@ impl<'a> Infer<'a> {
                         .map(|v| self.expr_type(&v))
                         .collect();
                     // and those the file writes under a number (`t[#t + 1] = v`).
-                    vals.extend(writes.iter().filter(|(wk, _)| matches!(wk, Key::Index(w) if numeric(w).is_some() || has_unknown(w) || mentions_any(w))).map(|(_, v)| v.clone()));
+                    vals.extend(self.table_writes(object).iter().filter(|(wk, _)| match wk {
+                        Some(Key::Index(w)) => numeric(w).is_some() || has_unknown(w) || mentions_any(w),
+                        Some(Key::Name(_)) => false,
+                        None => true,
+                    }).map(|(_, v)| v.clone()));
                     if !vals.is_empty() {
                         return union(vals);
                     }
@@ -10594,7 +10640,7 @@ impl<'a> Infer<'a> {
                 if let Key::Index(k) = key
                     && !matches!(k, T::Int(_))
                     && numeric(k).is_none()
-                    && let Some(t) = self.keyed_values(&ctor, &writes, k)
+                    && let Some(t) = self.keyed_values(&ctor, &self.table_writes(object), k)
                 {
                     return t;
                 }
@@ -12868,13 +12914,69 @@ impl<'a> Infer<'a> {
             .collect()
     }
 
+    /// What a value written into the table `same` names adds to it: nothing
+    /// for one read from it (`t[new] = t[old]`, a local holding only that),
+    /// the rest of `t[k] or v` (get-or-create: `local e = t[k] or {}`, later
+    /// `t[k] = e`), else the whole value.
+    fn added_value(&self, v: &SyntaxNode, same: &dyn Fn(&TextRange) -> bool, depth: u8) -> Added {
+        if depth > 4 {
+            return Added::Whole;
+        }
+        match v.kind() {
+            INDEX_EXPR if v.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).is_some_and(|t| same(&t.text_range())) => Added::Own,
+            PAREN_EXPR => v.first_child().map_or(Added::Whole, |c| self.added_value(&c, same, depth + 1)),
+            BINARY_EXPR if has_op(v, &[OR_KW]) => {
+                let [l, r] = v.children().collect::<Vec<_>>().try_into().unwrap_or_else(|_| [v.clone(), v.clone()]);
+                match (self.added_value(&l, same, depth + 1), self.added_value(&r, same, depth + 1)) {
+                    (Added::Own, Added::Own) => Added::Own,
+                    (Added::Own, Added::Whole) => Added::Part(self.expr_type(&r)),
+                    (Added::Own, part) => part,
+                    _ => Added::Whole,
+                }
+            }
+            NAME_EXPR => {
+                let Some(Target::Decl(d)) = v.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return Added::Whole };
+                // A local set again may hold anything by the write.
+                if self.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write && r.range != self.names.decls[d].range) {
+                    return Added::Whole;
+                }
+                match self.local_value(v).map(|l| self.added_value(&l, same, depth + 1)) {
+                    Some(Added::Whole) | None => Added::Whole,
+                    Some(a) => a,
+                }
+            }
+            _ => Added::Whole,
+        }
+    }
+
+    /// `k` is the key of a loop over the table `same` names (`for k in pairs(t)`,
+    /// `for k in next, t`): a key the table already has.
+    fn own_loop_key(&self, k: &SyntaxNode, same: &dyn Fn(&TextRange) -> bool) -> bool {
+        let Some(Target::Decl(d)) = k.first_token().filter(|_| k.kind() == NAME_EXPR).and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else {
+            return false;
+        };
+        let Some(tok) = crate::util::token_at(&self.root, self.names.decls[d].range.start()) else { return false };
+        let Some(stat) = tok.parent().filter(|p| p.kind() == GENERIC_FOR_STAT) else { return false };
+        let first = stat.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME);
+        if first.as_ref() != Some(&tok) {
+            return false;
+        }
+        let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let table = match exprs.as_slice() {
+            [call] if call.kind() == CALL_EXPR => call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()),
+            [_, t, ..] => Some(t.clone()),
+            _ => None,
+        };
+        table.filter(|t| t.kind() == NAME_EXPR).and_then(|t| t.first_token()).is_some_and(|t| same(&t.text_range()))
+    }
+
     /// `t[k]` on a table constructor with a key the code computes: the values
     /// of its string keys (named and `['x'] =` fields) for a `string` key, of
     /// the named ones for literal keys (`k: 'a'|'b'`), every value for an
     /// `any` key, as LuaLS. None for any other key (one of unknown type
     /// too: `local k` with no value), or when no field fits.
     /// `writes` are the file's later writes into the table (`table_writes`).
-    fn keyed_values(&self, ctor: &SyntaxNode, writes: &[(Key, T)], k: &T) -> Option<T> {
+    fn keyed_values(&self, ctor: &SyntaxNode, writes: &TableWrites, k: &T) -> Option<T> {
         let open = mentions_any(k);
         let members = members_of(&non_nil(k.clone()));
         let lits: Vec<&str> = members.iter().filter_map(|m| if let T::Str(s, _) = m { Some(s.as_str()) } else { None }).collect();
@@ -12901,9 +13003,10 @@ impl<'a> Infer<'a> {
         }
         for (wk, v) in writes {
             let take = match wk {
-                Key::Name(n) => open || !only_lits || lits.contains(&n.as_str()),
+                Some(Key::Name(n)) => open || !only_lits || lits.contains(&n.as_str()),
                 // A number key only for an `any` read; a computed one may be any name.
-                Key::Index(w) => open || numeric(w).is_none(),
+                Some(Key::Index(w)) => open || numeric(w).is_none(),
+                None => true,
             };
             if take {
                 vals.push(v.clone());
@@ -13603,10 +13706,22 @@ mod tests {
         let pre = "local L = { 'a' }\nL[#L + 1] = 5\n";
         assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = L[i] end\n")), "string|integer");
         assert_eq!(ty(&format!("{pre}for _, <?v?> in ipairs(L) do end\n")), "string|integer");
-        let pre = "Items = { bread = 1 }\nItems.water = 'x'\n";
+        let pre = "Items = { bread = 1 }\nItems.water = 'x'\nConfig = {}\nConfig.label = false\n";
         assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(Items) do end\n")), "string|integer");
         let pre = "local S = {}\n---@param k string\n---@param v string[]\nlocal function set(k, v) S[k] = #v > 0 and v or nil end\n";
         assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(S) do end\n")), "string[]");
+        // A write in a loop over the table keeps its keys: the loop's key is
+        // typed from the other writes, whatever is typed first.
+        let pre = "local W = {}\n---@param src integer\nlocal function watch(src) W[src] = 'job' end\nlocal function move() for src, job in pairs(W) do if job == 'a' then W[src] = 'b' end end end\n";
+        assert_eq!(ty(&format!("{pre}for <?k?> in pairs(W) do end\n")), "integer");
+        // Moving an entry (`t[new] = t[old]`) adds no value; a local set again
+        // before the write (`local e = t[k]; if not e then e = {} end`) does.
+        let pre = "local P = {}\n---@param k string\nlocal function add(k) P[k] = 5 end\n---@param a string\n---@param b string\nlocal function move(a, b) local data = P[a] P[b] = data P[a] = nil end\n";
+        assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = P[k] end\n")), "integer");
+        let pre = "local C = {}\n---@param k string\nlocal function add(k) local list = C[k] or {} list[#list + 1] = 1 C[k] = list end\n";
+        assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(C) do end\n")), "table");
+        let pre = "local G = {}\n---@param k string\nlocal function get(k) local e = G[k] if not e then e = 5 G[k] = e end return e end\n";
+        assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = G[k] end\n")), "integer");
         let pre = "local M = { a = 1 }\n---@param k string\n---@param v boolean\nlocal function set(k, v) M[k] = v end\n";
         assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|integer");
     }
