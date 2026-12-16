@@ -1076,9 +1076,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global set from an export call in another file (`Social =
   Lib:Social()`) has no type in other files, with or without a class tag;
   calls through it are typed by `ext_calls` (2026-12-16).
-- A write to a field of a global table that is not a class (`G.list = 5`
-  after `G.list = {} as T`) is not checked against `T`; reads widen to the
-  union instead. A class table's field is checked (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1711,6 +1708,15 @@ These describe finished checks and what they leave out on purpose.
   member has, named by the union, as LuaLS; a `table`, `any`, `unknown` or
   shape member takes any field (`union_injected`). Whole server: no line
   changes (2026-12-16).
+
+- A field a `---@type` or a cast declares on a table that is no class
+  (`L.list = {} as Item[]`, `---@type T` above `G.list = {}`) checks its
+  other writes against that type: of the same local or global in the file,
+  and for a global in the other files of the resource
+  (`declared_field_type`, the `declared_fields` the reads use). LuaLS
+  checks the local's only. Whole server, strict: one new line, a real one
+  (a parent class written to a field declared as its subclass in another
+  file) (2026-12-16).
 
 ## Design decisions
 

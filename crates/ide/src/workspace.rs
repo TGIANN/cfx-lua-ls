@@ -4326,6 +4326,41 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A field a `---@type` or a cast declares on a table that is no class
+    /// (`L.list = {} as Item[]`, `---@type Item[]` above `G.list = {}`):
+    /// another write of it is checked against that type, in the file and,
+    /// for a global, in the other files of the resource (LuaLS checks a
+    /// local's).
+    #[test]
+    fn write_to_a_declared_field_of_a_plain_table() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-declared-field-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        let a = "interface Item { n: integer }\nG = {}\nG.list = {} as Item[]\nG.list = 5\nlocal L = {}\nL.list = {} as Item[]\nL.list = 'x'\nL.list = {}\nlocal M = {}\nM.list = 'y'\nprint(L, M)\n";
+        write(&root, "app/a.tlua", a);
+        let b = "G.list = true\nG.other = 1\n";
+        write(&root, "app/b.tlua", b);
+        let c = "---@class Thing\n---@field n integer\nlocal Thing = {}\nlocal T = {}\n---@type Thing[]\nT.list = {}\nT.list = 'z'\nprint(T, Thing)\n";
+        write(&root, "app/c.lua", c);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<(String, String)> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| (text[l.range].to_string(), l.message)).collect()
+        };
+        assert_eq!(
+            found("a.tlua", a),
+            [
+                ("G.list".to_string(), "Cannot assign `integer` to `Item[]`.".to_string()),
+                ("L.list".to_string(), "Cannot assign `string` to `Item[]`.".to_string())
+            ]
+        );
+        assert_eq!(found("b.tlua", b), [("G.list".to_string(), "Cannot assign `boolean` to `Item[]`.".to_string())]);
+        assert_eq!(found("c.lua", c), [("T.list".to_string(), "Cannot assign `string` to `Thing[]`.".to_string())]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// inject-field on a union of classes: a field no member has, unless a
     /// member is `table` / `any` (LuaLS's `skipCheckClass`); a primitive
     /// member has no fields. The message names the union, as LuaLS.

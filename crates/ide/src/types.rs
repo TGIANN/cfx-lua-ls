@@ -4487,9 +4487,14 @@ impl<'a> FileTypes<'a> {
                         }
                         continue;
                     }
-                    let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
-                    let declared = self.class_field_type(&class, field.text());
-                    let Some(want) = declared.or_else(|| self.typed_field(&class, field.text())).or_else(|| self.written_field(&class, field.text(), &object)) else { continue };
+                    let class_want = match non_nil(inf.expr_type(&object)) {
+                        T::Name(class) => self
+                            .class_field_type(&class, field.text())
+                            .or_else(|| self.typed_field(&class, field.text()))
+                            .or_else(|| self.written_field(&class, field.text(), &object)),
+                        _ => None,
+                    };
+                    let Some(want) = class_want.or_else(|| self.declared_field_type(var, stat)) else { continue };
                     if has_unknown(&want) || mentions_any(&want) {
                         continue;
                     }
@@ -4776,7 +4781,38 @@ impl<'a> FileTypes<'a> {
         if !inf.classes.contains_key(class) {
             return None;
         }
-        let typed = inf.typed_fields.get_or_init(|| {
+        self.typed_fields().get(field)?.iter().find_map(|(object, ty)| (non_nil(inf.expr_type(object)) == T::Name(class.to_string())).then(|| ty.clone()))
+    }
+
+    /// The type a `---@type` or a cast declares for a field of a table that
+    /// is no class, written elsewhere (`L.list = {} as Item[]`, `---@type T`
+    /// above `G.list = {}`): of the same local or global in this file (not
+    /// the statement `stat` itself), else for a global what another file of
+    /// the resource declares (`Infer::declared_fields`).
+    fn declared_field_type(&self, var: &SyntaxNode, stat: &SyntaxNode) -> Option<T> {
+        let inf = &self.inf;
+        let object = var.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let field = crate::lint::field_name(var)?;
+        let target = inf.ref_at(object.first_token()?.text_range())?.target;
+        let same = |o: &SyntaxNode| {
+            o.kind() == NAME_EXPR
+                && o.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) == Some(target)
+                && (target != Target::Global || inf.text[o.text_range()] == inf.text[object.text_range()])
+                && o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() != Some(stat)
+        };
+        if let Some(t) = self.typed_fields().get(field.text()).and_then(|ws| ws.iter().find(|(o, _)| same(o))).map(|(_, t)| t.clone()) {
+            return Some(t);
+        }
+        let path = global_field_path(inf.text, inf.names, var)?;
+        inf.declared_fields.contains(&path).then(|| inf.ext_globals.get(&path).cloned()).flatten()
+    }
+
+    /// The fields a `---@type` or a cast types where they are written
+    /// (`---@type integer` above `m.x = 1`, `m.x = v as T`), by field name:
+    /// the object written on and the type.
+    fn typed_fields(&self) -> &HashMap<String, Vec<(SyntaxNode, T)>> {
+        let inf = &self.inf;
+        inf.typed_fields.get_or_init(|| {
             let mut out: HashMap<String, Vec<(SyntaxNode, T)>> = HashMap::new();
             for stat in inf.root.descendants().filter(|n| n.kind() == ASSIGN_STAT) {
                 // `.tlua`: `M.f = v as T` declares it as a `---@type` does.
@@ -4798,8 +4834,7 @@ impl<'a> FileTypes<'a> {
                 }
             }
             out
-        });
-        typed.get(field)?.iter().find_map(|(object, ty)| (non_nil(inf.expr_type(object)) == T::Name(class.to_string())).then(|| ty.clone()))
+        })
     }
 
     /// The entries of a table constructor whose value surely does not fit the
