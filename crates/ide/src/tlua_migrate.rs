@@ -590,6 +590,33 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
             }
         }
     }
+    // `e --[[@as T]]`: `e as T`. The comment casts the outermost expression
+    // that ends right before it, as `as` (looser than any operator) does; an
+    // operand of a larger expression would need parentheses, which change the
+    // built tokens, so it keeps its comment.
+    for tok in root.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == BLOCK_COMMENT) {
+        let Some(inner) = tok.text().strip_prefix("--[[").and_then(|s| s.strip_suffix("]]")).map(str::trim).and_then(|s| s.strip_prefix("@as")) else { continue };
+        let inner = inner.trim();
+        let mut prev = cfx_lua_syntax::prev_token(&tok);
+        while let Some(p) = prev.as_ref().filter(|p| p.kind() == WHITESPACE && !p.text().contains('\n')) {
+            prev = cfx_lua_syntax::prev_token(p);
+        }
+        let expr = |k: cfx_lua_syntax::SyntaxKind| {
+            matches!(
+                k,
+                NAME_EXPR | LITERAL_EXPR | VARARG_EXPR | PAREN_EXPR | FUNCTION_EXPR | TABLE_EXPR | INDEX_EXPR | CALL_EXPR | METHOD_CALL_EXPR | BINARY_EXPR | UNARY_EXPR | CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR
+            )
+        };
+        let target = prev.as_ref().and_then(|p| p.parent_ancestors().take_while(|a| a.last_token().as_ref() == Some(p)).filter(|a| expr(a.kind())).last());
+        let ty = if inner == "const" { Some("const".to_string()) } else { inline_type(inner) };
+        match (target, ty) {
+            (Some(target), Some(ty)) if !target.parent().is_some_and(|p| expr(p.kind()) && p.kind() != PAREN_EXPR) => {
+                replace.push((TextRange::new(target.text_range().end(), tok.text_range().end()), format!(" as {ty}")));
+                converted += 1;
+            }
+            _ => kept += 1,
+        }
+    }
     // Apply: inserts at points, drops and replacements of whole lines.
     let mut edits: Vec<(TextRange, String)> = inserts.into_iter().map(|(at, s)| (TextRange::empty(at), s)).collect();
     edits.extend(drop.into_iter().map(|r| (r, String::new())));
@@ -771,6 +798,22 @@ mod tests {
         let nested = "---@type table<string, Meta>\nM.meta = { a = { size = 1 } }\n";
         assert_eq!(t(nested), nested);
         assert_eq!(t("---@type string[]\nM.list = { 'a' }\n"), "M.list = { 'a' } as string[]\n");
+    }
+
+    /// `e --[[@as T]]` casts the outermost expression ending at the comment,
+    /// as `e as T` does: written inline where no parentheses are needed; an
+    /// operand keeps its comment (parentheses would change the built tokens).
+    #[test]
+    fn tlua_inline_cast_comment_becomes_as() {
+        assert_eq!(
+            t("local h = type(m) == 'string' and joaat(m) or m --[[@as number]]\nf(tonumber(l) --[[@as number]], true)\nlocal k = { 'a' } --[[@as const]]\nreturn x --[[@as Foo?]]\n"),
+            "local h = type(m) == 'string' and joaat(m) or m as number\nf(tonumber(l) as number, true)\nlocal k = { 'a' } as const\nreturn x as Foo?\n"
+        );
+        let operand = "local n = a --[[@as number]] + 1\n";
+        assert_eq!(t(operand), operand);
+        assert_eq!(t("local s = (b --[[@as string]]):upper()\n"), "local s = (b as string):upper()\n");
+        let r = migrate("local n = tonumber(s) --[[@as number]]\n").unwrap();
+        assert_eq!(r.text, "---@tlua nostrict\nlocal n = tonumber(s) as number\n");
     }
 
     #[test]
