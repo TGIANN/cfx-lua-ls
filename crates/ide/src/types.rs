@@ -4805,6 +4805,10 @@ impl<'a> FileTypes<'a> {
                 && (target != Target::Global || inf.text[o.text_range()] == inf.text[object.text_range()])
                 && o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() != Some(stat)
         };
+        // A write with its own `---@type` or cast declares the field itself.
+        if self.typed_fields().get(field.text()).is_some_and(|ws| ws.iter().any(|(o, _)| o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() == Some(stat))) {
+            return None;
+        }
         if let Some(t) = self.typed_fields().get(field.text()).and_then(|ws| ws.iter().find(|(o, _)| same(o))).map(|(_, t)| t.clone()) {
             return Some(t);
         }

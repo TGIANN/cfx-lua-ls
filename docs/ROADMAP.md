@@ -1749,6 +1749,11 @@ These describe finished checks and what they leave out on purpose.
   reported) and `typeof` stayed closed for a table given to a mixin. Whole
   server: no change (2026-12-16).
 
+- A field write with its own `---@type` or cast declares the field: it is
+  not checked against another declaration of that field (two typed writes of
+  `S.mode` no longer report each other). Whole server: no change
+  (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A

@@ -3575,3 +3575,12 @@ fn self_writes_in_methods_are_keys() {
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "undefined-field"), ["off"], "{f:?}");
 }
+
+/// A field write with its own `---@type` declares the field: it is not
+/// checked against another declaration of it.
+#[test]
+fn a_typed_field_write_declares_itself() {
+    let src = "local S = {}\n---@type string\nS.mode = 'a'\n---@type integer\nS.mode = 1\nS.mode = true\nprint(S)\n";
+    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["S.mode"], "{f:?}");
+}
