@@ -1774,8 +1774,10 @@ These describe finished checks and what they leave out on purpose.
 - A local filled again in the branch that saw it nil is set after an `if`
   with `elseif` / `else` branches too, when only that branch writes it (`if
   h == nil then h = pick(); if not h then return end elseif h > 3 then ...
-  end`): the other branches saw it set. Before, only an `if` with no other
-  branch counted. Whole server: 1 false `param-type-mismatch` gone
+  end`): the other branches saw it set. A write in a nested block of that
+  branch counts only when the branch's statements leave no nil (`if c then
+  h = a else h = b end`, or a check after it), not `if c then h = a end`.
+  Before, only an `if` with no other branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
 - `string.strsplit` returns strings (`---@return string ...`); before, its
@@ -1803,8 +1805,9 @@ These describe finished checks and what they leave out on purpose.
 - A local table built in steps (`local e = { name = 'x' }`, then `e.id =
   5` in the same function before the call) fits a `---@class` parameter:
   the strict shape check counts the fields written by name after the
-  constructor too. A write after the call or in another function does not
-  count. Whole server: 2 false `param-type-mismatch` gone, nothing new
+  constructor too, when the write is a statement of a block around the call
+  (it runs before the call on every path). A write after the call, in a
+  branch (`if c then e.id = 5 end`) or in another function does not count. Whole server: 2 false `param-type-mismatch` gone, nothing new
   (2026-12-16).
 
 - A documented function of another file with no `---@return`, whose
