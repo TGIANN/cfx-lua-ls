@@ -4160,18 +4160,18 @@ mod tests {
 
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
-    /// `inject-field` there; a read of it elsewhere is left alone, as for any
-    /// field some file writes.
+    /// `inject-field` there and defines nothing: a read of it elsewhere is
+    /// `undefined-field`.
     #[test]
     fn cast_table_of_another_file_keeps_the_interface_closed() {
         let root = std::env::temp_dir().join(format!("cfx-ws-cast-closed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
-        let a = "interface I35 { private p: integer, n: integer }\nlocal function f(x: I35)\n    print(x.p, x.nn)\nend\nprint(f)\n";
+        let a = "interface I35 { private p: integer, n: integer }\nlocal function f(x: I35)\n    print(x.p, x.nn)\nend\nprint(f)\nH35 = { n = 3 } as I35\nH35.more = 1\n";
         write(&root, "app/a.tlua", a);
         let b = "local v = { n = 1 } as I35\nG35 = { n = 2 } as I35\nG35.extra = 1\nprint(v)\n";
         write(&root, "app/b.tlua", b);
-        let c = "print(G35.extra)\n";
+        let c = "print(G35.extra, H35.more)\n";
         write(&root, "app/c.tlua", c);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let found = |file: &str, text: &str| -> Vec<(String, String)> {
@@ -4185,9 +4185,9 @@ mod tests {
                 .collect()
         };
         let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
-        assert_eq!(found("a.tlua", a), [pair("invisible", "p"), pair("undefined-field", "nn")]);
+        assert_eq!(found("a.tlua", a), [pair("invisible", "p"), pair("undefined-field", "nn"), pair("inject-field", "more")]);
         assert_eq!(found("b.tlua", b), [pair("inject-field", "extra")]);
-        assert!(found("c.tlua", c).is_empty());
+        assert_eq!(found("c.tlua", c), [pair("undefined-field", "extra"), pair("undefined-field", "more")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

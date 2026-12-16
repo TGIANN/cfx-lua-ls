@@ -2973,7 +2973,8 @@ impl Workspace {
                     .iter()
                     .filter(|(f, e)| (e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r))) && f.as_str() != k.as_str())
                     .filter_map(|(f, _)| q.api(f))
-                    .flat_map(|a| a.defs.iter().filter_map(|d| d.path.last().map(String::as_str)))
+                    // A write on a `.tlua` class table defines nothing.
+                    .flat_map(|a| a.defs.iter().filter(|d| !a.cast_binds.contains(&d.owner)).filter_map(|d| d.path.last().map(String::as_str)))
                     .collect()
             };
             // Another file's class: not when a resource declaring it has
@@ -2989,7 +2990,7 @@ impl Workspace {
             let written = |chain: &[String], field: &str| {
                 chain.iter().any(|c| {
                     q.class_files(c, cx.res).iter().filter_map(|f| q.api(f)).any(|a| {
-                        a.defs.iter().any(|d| d.path.len() == 1 && d.path[0] == field && a.class_binds.iter().any(|(o, n)| *o == d.owner && n == c))
+                        a.defs.iter().any(|d| d.path.len() == 1 && d.path[0] == field && !a.cast_binds.contains(&d.owner) && a.class_binds.iter().any(|(o, n)| *o == d.owner && n == c))
                     })
                 })
             };
