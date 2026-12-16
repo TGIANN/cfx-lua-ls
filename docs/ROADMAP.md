@@ -1063,13 +1063,28 @@ Everything left, in order; each line is done only with the check it names.
   `[tgiann]` (7,953 stream files, 3,271 Enhanced drawables) no version warning,
   the new findings are the duplicates and broken files the `stream/` copies
   already had.
+- [x] Long files stay linear (2026-12-17). Three per-item costs grew with the
+  file: a token found by offset scanned every child of each level
+  (`util::token_at` searches them), a read of a `local function` looked back
+  past its own statement to the top of the file, and every read looked back
+  over the whole run of statements before it (`scan_back` keeps that look
+  back per statement and local, so the next read stops where the one before
+  ended; not kept when a read inside ran out of flow budget). Tests
+  `documented_functions_of_a_long_file_stay_linear`,
+  `calls_of_local_functions_stay_linear`,
+  `a_table_filled_field_by_field_stays_linear` (4x the file in under 7x the
+  time; 12.9x, 14.6x and 11.7x before) and `tests/token_lookup.rs`. A made-up
+  file of 8,000 documented functions: 395 s → 3.7 s (2,000: 36.6 s → 0.9 s).
+  Whole server: nothing new or lost in plain mode; in strict mode 46
+  `no-unknown` hints on three copies of one menu library's `for _, m in
+  pairs(self.Menus)` loops, which the old code also gives with a 100x flow
+  budget: they were cut short by the budget before, now the reads fit in it.
 
 ## Open gaps
 
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- The big-file bench still has a quadratic part.
 - A global another file sets to a constructor is not looped or read by its
   values (`for _, f in ipairs(FILES)` in a file that does not set `FILES`);
   LuaLS types it from every file's writes. Left out on purpose: the
