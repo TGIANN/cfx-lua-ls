@@ -15,13 +15,17 @@ fn usage() -> ! {
 
 /// Not a file to migrate: a manifest, an escrow file, a file a `.tlua` is
 /// built to, one that already has its `.tlua`.
-fn skipped(path: &Path, text: &str) -> bool {
+/// A file `migrate` leaves alone: a manifest or an escrowed file (never
+/// parsed), and for a `.lua` one a `.tlua` source sits next to or that
+/// cfx-lua-ls built.
+fn skipped(path: &Path, text: &str, tlua: bool) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     name == "fxmanifest.lua"
         || name == "__resource.lua"
         || text.starts_with("FXAP")
-        || path.with_extension("tlua").exists()
-        || text.trim_end().lines().last().is_some_and(|l| l.starts_with("-- built from ") && l.ends_with(" by cfx-lua-ls"))
+        || (!tlua
+            && (path.with_extension("tlua").exists()
+                || text.trim_end().lines().last().is_some_and(|l| l.starts_with("-- built from ") && l.ends_with(" by cfx-lua-ls"))))
 }
 
 pub(crate) fn migrate_cmd(args: &[String]) {
@@ -39,7 +43,7 @@ pub(crate) fn migrate_cmd(args: &[String]) {
     for path in files {
         let Ok(Ok(text)) = std::fs::read(&path).map(String::from_utf8) else { continue };
         let tlua = path.extension().is_some_and(|e| e == "tlua");
-        if !tlua && skipped(&path, &text) {
+        if skipped(&path, &text, tlua) {
             continue;
         }
         if tlua {
@@ -100,5 +104,20 @@ pub(crate) fn migrate_cmd(args: &[String]) {
     );
     if unsafe_ > 0 {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::skipped;
+    use std::path::Path;
+
+    #[test]
+    fn an_escrowed_file_is_skipped_in_both_modes() {
+        assert!(skipped(Path::new("a.lua"), "FXAP\u{1}", false));
+        assert!(skipped(Path::new("a.tlua"), "FXAP\u{1}", true));
+        assert!(!skipped(Path::new("a.tlua"), "local x = 1\n", true));
+        // A `.tlua` is its own source: only a `.lua` built from one is left.
+        assert!(!skipped(Path::new("a.tlua"), "local x = 1\n-- built from a.tlua by cfx-lua-ls\n", true));
     }
 }
