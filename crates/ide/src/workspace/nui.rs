@@ -271,10 +271,19 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     {
         return out;
     }
+    // A request name a file of the page defines itself is the page's own
+    // function (a mock's `const sendNui = ...` that emits messages to the
+    // page): its calls reach no callback. Not when that file takes the name
+    // from the package too: a wrapper that hands it on (`function
+    // fetchNuiRetry(name) { libFetchNuiRetry(name, ...) }`).
+    let mut own = page.clone();
+    own.other_requests.retain(|(r, _)| {
+        !texts.iter().any(|(_, t)| (t.contains(&format!("function {r}")) || t.contains(&format!("{r} ="))) && imported_from(t, r) != page.package.as_deref())
+    });
     let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
-        scan(file, text, page, &mut out, &mut decls, &mut written);
+        scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
     let mut types: HashMap<String, Option<(String, DocType)>> = HashMap::new();

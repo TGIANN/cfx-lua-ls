@@ -5964,6 +5964,66 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
     }
 
     #[test]
+    fn nui_callbacks_reached_by_every_request_of_the_page() {
+        // `useNuiCallback`, `sendNui`, `fetchNuiRetry` and `useSendNui` reach a
+        // callback as `fetchNui` does.
+        let root = std::env::temp_dir().join(format!("cfx-nui-requests-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/App.tsx",
+            "import { useNuiEvent, fetchNui, sendNui, fetchNuiRetry, useNuiCallback, useSendNui } from 'fivem-nui-react';\nuseNuiEvent('open', () => {});\nconst [loadRows] = useNuiCallback<Row[]>('loadRows', (rows) => {});\nconst [save] = useSendNui<Row>('saveRow');\nsendNui('ping');\nfetchNuiRetry('retry', { n: 1 });\nfetchNui('close');\n",
+        );
+        let text = "RegisterNUICallback('loadRows', function(_, cb) cb({}) end)
+RegisterNUICallback('saveRow', function(_, cb) cb('ok') end)
+RegisterNUICallback('ping', function(_, cb) cb('ok') end)
+RegisterNUICallback('retry', function(_, cb) cb('ok') end)
+RegisterNUICallback('close', function(_, cb) cb('ok') end)
+RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
+";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, ["fivem/nui-callback-uncalled 'nobody'"], "{found:?}");
+        // A page with a `sendNui` of its own (a mock that emits messages to
+        // the page) calls none of the callbacks with it.
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/mock/transport.ts", "export const sendNui = (action: string, data?: unknown) => window.dispatchEvent(new MessageEvent('message', { data: { action, data } }));\n");
+        write(&root, "app/web/src/App.tsx", "import { useNuiEvent } from 'fivem-nui-react';\nimport { sendNui } from './mock/transport';\nuseNuiEvent('open', () => {});\nsendNui('open', {});\n");
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, Vec::<String>::new(), "{found:?}");
+        // One that hands the name on to the package's is a wrapper: its calls
+        // reach the callback.
+        write(&root, "app/web/src/lib/nui.ts", "import { fetchNuiRetry as libFetchNuiRetry } from 'fivem-nui-react';\nexport function fetchNuiRetry(name: string): void {\n  void libFetchNuiRetry(name, undefined, { attempts: 10 });\n}\n");
+        write(&root, "app/web/src/Boot.tsx", "import { fetchNuiRetry } from './lib/nui';\nfetchNuiRetry('close');\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-callback-uncalled"))
+            .map(|l| text[l.range].to_string())
+            .collect();
+        assert_eq!(found, ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"], "{found:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn net_events_only_fired_by_the_server() {
         let root = std::env::temp_dir().join(format!("cfx-netev-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
