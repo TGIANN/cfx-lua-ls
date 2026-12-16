@@ -1690,6 +1690,14 @@ These describe finished checks and what they leave out on purpose.
   `RemoteClassConsumer.__index = index` and a subclass's `Sub.secret = {}`
   are not reported, a `---@type Base` value's `.secret` is (checked against
   LuaLS 3.19.2 `--check`, same two lines). Whole server: no line changes.
+  A class table on a path (`---@class Ped : OxClass` above `lib.ped =
+  lib.class('Ped')`) is its class's code where the path is read
+  (`lib.ped.__name`), as LuaLS's `getDefinedClass`: ox_lib had 4 false
+  `invisible` lines once other files' classes were read (LuaLS: 0). A
+  method written through `import * as m` (`function m.T.f()`) implements
+  `T`'s interface member. A method on a path class table in another file
+  (`function MyRes.Foo:m()`) is not checked: `self` there has no type, in
+  LuaLS as here.
 
 ## Design decisions
 
