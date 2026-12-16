@@ -43,18 +43,32 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
 }
 
 /// A loop can be left: a `break` of its own (not of a loop inside it, nor in
-/// a function in it), or a `goto` in it to a label outside it.
+/// a function in it), or a `goto` in it whose label is outside it.
 fn leaves(lp: &SyntaxNode) -> bool {
     let name = |n: &SyntaxNode| n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
-    // The function a node runs in, or the loop when it comes first.
-    let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY || a == lp);
-    let inner: Vec<String> = lp.descendants().filter(|l| l.kind() == LABEL_STAT && home(l).is_some_and(|a| a == *lp)).filter_map(|l| name(&l)).collect();
     lp.descendants().any(|n| match n.kind() {
         BREAK_STAT => n
             .ancestors()
             .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY))
             .is_some_and(|a| a == *lp),
-        GOTO_STAT => home(&n).is_some_and(|a| a == *lp) && name(&n).is_none_or(|g| !inner.contains(&g)),
+        GOTO_STAT => {
+            // The blocks from the `goto` up to the loop, unless a function comes
+            // first; Lua jumps to a label of one of them (a visible label).
+            let mut blocks = Vec::new();
+            for a in n.ancestors() {
+                if a.kind() == FUNC_BODY {
+                    return false;
+                }
+                if a == *lp {
+                    break;
+                }
+                if a.kind() == BLOCK {
+                    blocks.push(a);
+                }
+            }
+            let g = name(&n);
+            !blocks.iter().any(|b| b.children().any(|l| l.kind() == LABEL_STAT && name(&l) == g))
+        }
         _ => false,
     })
 }
