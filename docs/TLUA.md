@@ -176,7 +176,14 @@ end
 ```
 
 `as` is needed where the table is built in steps: `local Shop: Shop = { items
-= {} }` would be `missing-fields` (no `buy` yet), as in TypeScript. A method
+= {} }` would be `missing-fields` (no `buy` yet), as in TypeScript. The class
+table still implements its interface, as TypeScript's `class Shop implements
+Shop` does: a required `fun` member of the interface itself that neither the
+constructor nor a write on the table in any file of the resource (or a file
+importing it) gives is `missing-fields` on the cast. An ox_lib class (`local C =
+Class('C') as C`) is checked the same way; a parent's members are checked where
+the parent's class table is cast, and data fields are not asked (an instance
+sets them in its constructor). A method
 whose own types do not fit its member (`function Shop:buy(name: integer)`, a
 `string` return) is `assign-type-mismatch`, as is any function written to a
 `fun` its place gives (a typed local, `Shop.buy = function`, a table field, an

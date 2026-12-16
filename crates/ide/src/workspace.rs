@@ -4185,6 +4185,42 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A class table (`{ ... } as I`, an ox_lib `Class('C') as I`) implements
+    /// each required `fun` member of its interface somewhere in the resource:
+    /// its constructor, a write on it in any file. A parent's members are its
+    /// own class table's to implement.
+    #[test]
+    fn class_table_implements_its_interface() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-implements-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "shared_script 'class.lua'\n");
+        write(
+            &root,
+            "lib/class.lua",
+            "---@class OxClass\nlocal mixins = {}\n---@generic T\n---@param class T | OxClass\n---@return T\nfunction mixins.new(class, ...) return class end\n---@return OxClass\nfunction Class(name, parent) return mixins end\n",
+        );
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nshared_script '@lib/class.lua'\nserver_scripts { 'a.lua', 'b.lua' }\n");
+        let a = "interface M44 { f: fun(): integer, g: fun(): integer, h?: fun(), n: integer }\nG44 = {} as M44\nfunction G44.f(): integer return 1 end\nH44 = {} as M44\nfunction H44.f(): integer return 1 end\nlocal l = { f = function(): integer return 1 end } as M44\nprint(l)\ninterface C44 extends OxClass { run: fun(self: C44), stop: fun(self: C44) }\nlocal C44 = Class('C44') as C44\nfunction C44:run() end\ninterface D44 extends C44 {}\nlocal D44 = Class('D44', C44) as D44\nprint(D44)\n";
+        write(&root, "app/a.tlua", a);
+        let b = "function G44.g(): integer return 2 end\n";
+        write(&root, "app/b.tlua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, a);
+        let n = crate::names(&p, a);
+        let found: Vec<(String, &str)> = lint_file(&ws, &path, &p, a, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "missing-fields")
+            .map(|l| (l.message.clone(), &a[l.range]))
+            .collect();
+        let m = |t: &str, f: &str| format!("Missing required fields in type `{t}`: `{f}`");
+        assert_eq!(
+            found,
+            [(m("M44", "g"), "{} as M44"), (m("M44", "g"), "{ f = function(): integer return 1 end } as M44"), (m("C44", "stop"), "Class('C44') as C44")]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
     /// `inject-field` there and defines nothing: a read of it elsewhere is

@@ -1681,6 +1681,97 @@ impl<'a> Q<'a> {
         Some(self.item(&m))
     }
 
+    /// A `.tlua` class table (`T = { ... } as I`, a plugin's `Class('C') as I`
+    /// at the top of the file) and the required `fun` members of the
+    /// interface `I` itself that neither its constructor nor a write on it in
+    /// any file of the resource (or a file importing it) gives: TypeScript's
+    /// `class C implements I`. A parent's members are its own class table's.
+    fn unimplemented_members(&self, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names) -> Vec<(crate::TextRange, String, Vec<String>)> {
+        use cfx_lua_syntax::SyntaxKind::*;
+        let mut out = Vec::new();
+        for stat in parse.syntax().descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT)) {
+            if stat.ancestors().any(|a| a.kind() == FUNC_BODY) || api::leading_doc(text, stat.text_range()).contains("@class") {
+                continue;
+            }
+            let Some(value) = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR) else { continue };
+            let Some(inner) = value.first_child() else { continue };
+            let made = inner.kind() == CALL_EXPR
+                && inner.first_child().is_some_and(|c| {
+                    let callee: String = text[c.text_range()].split_whitespace().collect();
+                    crate::plugins::ALL.iter().any(|p| p.class_constructor(&callee))
+                });
+            if inner.kind() != TABLE_EXPR && !made {
+                continue;
+            }
+            let Some(DocType::Name(class)) = value.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).and_then(|t| crate::tlua::doc_type(&t)) else { continue };
+            let owner = if stat.kind() == LOCAL_STAT {
+                let Some(t) = stat.children().find(|c| c.kind() == LOCAL_NAME).and_then(|c| c.first_token()) else { continue };
+                let Some(d) = names.decls.iter().position(|d| d.range.start() == t.text_range().start()) else { continue };
+                Owner::Local(d as u32)
+            } else {
+                let Some(target) = stat.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()).filter(|t| t.kind() == NAME_EXPR) else { continue };
+                let Some(t) = target.first_token() else { continue };
+                match api::name_target(names, t.text_range()) {
+                    Some(crate::names::Target::Global) => Owner::Global(t.text().to_string()),
+                    Some(crate::names::Target::Decl(d)) if names.decls.get(d).is_some_and(|x| x.kind == crate::names::DeclKind::Local) => Owner::Local(d as u32),
+                    _ => continue,
+                }
+            };
+            let defs = self.class_defs(&class, cx.res);
+            if !defs.iter().any(|(d, _)| d.interface) {
+                continue;
+            }
+            let mut required: Vec<String> = Vec::new();
+            for f in defs.iter().flat_map(|(d, _)| d.fields.iter()) {
+                if matches!(f.ty, DocType::Fun(_)) && !required.contains(&f.name) {
+                    required.push(f.name.clone());
+                }
+            }
+            if required.is_empty() {
+                continue;
+            }
+            // Given: the constructor's named fields, then every write on the table.
+            let mut given: HashSet<String> = inner
+                .children()
+                .filter(|f| f.kind() == FIELD_NAMED)
+                .filter_map(|f| f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()))
+                .collect();
+            let mut wrote = |api: &api::FileApi, o: &Owner| {
+                for d in api.defs_of(o) {
+                    if let [name] = d.path.as_slice() {
+                        given.insert(name.clone());
+                    }
+                }
+            };
+            match &owner {
+                Owner::Global(_) => {
+                    let files = cx.res.map(|r| self.ws.resources[r].files.as_slice()).unwrap_or_default();
+                    for f in files.iter().map(String::as_str).chain(std::iter::once(k)) {
+                        if let Some(a) = self.api(f) {
+                            wrote(a, &owner);
+                        }
+                    }
+                }
+                Owner::Local(d) => {
+                    if let Some(a) = self.api(k) {
+                        wrote(a, &owner);
+                    }
+                    for (f, local) in self.importers(k, *d) {
+                        if let Some(a) = self.api(f) {
+                            wrote(a, &Owner::Local(local));
+                        }
+                    }
+                }
+                Owner::Table(_) => {}
+            }
+            let missing: Vec<String> = required.into_iter().filter(|r| !given.contains(r)).collect();
+            if !missing.is_empty() {
+                out.push((value.text_range(), class, missing));
+            }
+        }
+        out
+    }
+
     /// The arguments every definition of `root.fields...` takes: the most, and
     /// the fewest it requires (documented, not optional, not nil-able), `self`
     /// of a `:` method counted.
@@ -2931,6 +3022,12 @@ impl Workspace {
         if text.contains("require") {
             for range in self.different_requires(&q, &cx, k.as_str(), parse, text, names) {
                 push("different-requires", range, "The same file is required with different names.".to_string(), None);
+            }
+        }
+        if parse.is_tlua() {
+            for (range, class, missing) in q.unimplemented_members(&cx, k.as_str(), parse, text, names) {
+                let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+                push("missing-fields", range, format!("Missing required fields in type `{class}`: {list}"), None);
             }
         }
         if text.contains("@class") {

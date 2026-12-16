@@ -1662,6 +1662,12 @@ These describe finished checks and what they leave out on purpose.
   `redundant-parameter` / `missing-parameter` count a member's declared
   `fun` type (`---@field f fun(a, b?)`, an interface's member) beside its
   body, as LuaLS's `countParamsOfNode` takes the widest definition.
+  A `.tlua` class table implements its interface: a required `fun` member
+  of the interface itself left unwritten across the resource is
+  `missing-fields` on the cast (TypeScript's `implements`); ox_lib's
+  `Class('C') as C` counts as a class table through the plugin hook
+  `class_constructor`. Whole server: no line changes (the phone's classes
+  are complete); a renamed phone-lib method is reported.
 
 ## Design decisions
 

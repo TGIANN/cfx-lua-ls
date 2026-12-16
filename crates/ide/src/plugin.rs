@@ -282,6 +282,13 @@ pub(crate) trait Plugin: Send + Sync {
     fn own_resource_name(&self, _expr: &str) -> bool {
         false
     }
+
+    /// A call (its callee's text, spaces removed) that makes a class table
+    /// (`Class('C')`): `.tlua`'s `Class('C') as C` is then the class table of
+    /// `C`, whose methods the resource writes on it.
+    fn class_constructor(&self, _callee: &str) -> bool {
+        false
+    }
 }
 
 /// The `TriggerEvent('<event>', ...)` calls of a file.

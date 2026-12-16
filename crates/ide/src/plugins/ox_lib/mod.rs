@@ -144,6 +144,11 @@ impl Plugin for OxLib {
         crate::luacats::parse_type(ty)
     }
 
+    /// `Class('C')` / `lib.class('C')` makes a class table.
+    fn class_constructor(&self, callee: &str) -> bool {
+        matches!(callee, "Class" | "lib.class")
+    }
+
     /// `lib.raycast.*`: its docs give `hit` as `boolean`, but it returns the
     /// shape test's `hit`, which FiveM gives Lua as `0` or `1`.
     fn fixed_returns(&self, callee: &str) -> Option<Vec<crate::luacats::DocType>> {
