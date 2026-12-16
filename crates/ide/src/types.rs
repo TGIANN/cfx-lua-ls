@@ -4572,7 +4572,8 @@ impl<'a> FileTypes<'a> {
                     Tag::Type { tys } => tys.into_iter().next(),
                     _ => None,
                 });
-                let ty = tagged.or_else(|| cast.and_then(|v| v.children().find(|c| c.kind() == AS_TYPE)?.children().find_map(|c| crate::tlua::doc_type(&c))));
+                // The cast's type as the value reads (`as const`: its literal).
+                let ty = tagged.or_else(|| cast.map(|v| inf.expr_type(&v)).filter(|t| !has_unknown(t)));
                 if let Some(ty) = ty {
                     out.entry(f.text().to_string()).or_default().push((object, ty));
                 }

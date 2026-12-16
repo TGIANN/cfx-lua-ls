@@ -2754,6 +2754,10 @@ fn tlua_field_typed_by_a_cast_checks_later_writes() {
     let src = "---@class Plans\nlocal Plans = {}\nPlans.list = {} as string[]\nAddEventHandler('x', function()\n    for _, p in ipairs(Plans.list) do\n        print(p)\n    end\nend)\nPlans.list = 5\n";
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
     assert!(codes_of(&f, "param-type-mismatch").is_empty(), "{f:?}");
+    // `as const`: the literal it holds, as TypeScript gives it.
+    let src = "---@class Plans\nlocal Plans = {}\nPlans.k = 1 as const\nlocal function reset()\n    Plans.k = 2\nend\nreset()\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Plans.k"], "{f:?}");
 }
 
 #[test]
