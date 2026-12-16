@@ -345,6 +345,7 @@ impl FileApi {
                 && a.generics == b.generics
                 && a.exact == b.exact
                 && a.partial == b.partial
+                && a.interface == b.interface
         }) && self.class_binds == other.class_binds && self.imported == other.imported && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
             a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.export_calls, &other.export_calls, |a, b| {
@@ -2275,6 +2276,21 @@ mod tests {
         let p = crate::parse(text);
         let n = crate::names(&p, text);
         file_api(&p, text, &n)
+    }
+
+    /// An `interface` and an exact `---@class` with the same fields differ:
+    /// one fits by shape, the other by name, so dependents are checked again.
+    #[test]
+    fn an_interface_is_another_shape_than_an_exact_class() {
+        let tapi = |text: &str| {
+            let p = cfx_lua_syntax::parse_tlua(text);
+            let n = crate::names(&p, text);
+            file_api(&p, text, &n)
+        };
+        let i = tapi("interface X { a: number }\n");
+        let mut c = i.clone();
+        c.classes[0].interface = false;
+        assert!(!i.same_shape(&c));
     }
 
     #[test]
