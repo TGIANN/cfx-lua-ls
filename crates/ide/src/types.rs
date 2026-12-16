@@ -2261,11 +2261,22 @@ impl<'a> FileTypes<'a> {
         // a block around the call, so it runs before the call on every path.
         let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
         // `do ... end` runs straight through; a `repeat` body runs before its `until`.
-        // A `goto` between the constructor and the write may skip it.
-        let body = stat.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| inf.root.clone());
-        let gotos: Vec<TextRange> = body.descendants().filter(|n| n.kind() == GOTO_STAT).map(|n| n.text_range()).collect();
+        // A `goto` of this function between the constructor and the write
+        // may skip it when its label comes after the write (a label it cannot
+        // find counts as one).
+        let own = stat.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let body = own.clone().unwrap_or_else(|| inf.root.clone());
+        let mine = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY) == own;
+        let label = |n: &SyntaxNode| n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
+        let labels: Vec<(Option<String>, TextSize)> = body.descendants().filter(|n| n.kind() == LABEL_STAT && mine(n)).map(|n| (label(&n), n.text_range().start())).collect();
+        let gotos: Vec<(TextRange, Option<String>)> = body.descendants().filter(|n| n.kind() == GOTO_STAT && mine(n)).map(|n| (n.text_range(), label(&n))).collect();
         let around = |n: &SyntaxNode| {
-            if gotos.iter().any(|g| g.start() >= table.text_range().end() && g.end() <= n.text_range().start()) {
+            let at = n.text_range().start();
+            let skips = |to: &Option<String>| {
+                let mut targets = labels.iter().filter(|(l, _)| to.is_some() && l == to).peekable();
+                targets.peek().is_none() || targets.any(|(_, p)| *p > at)
+            };
+            if gotos.iter().any(|(g, to)| g.start() >= table.text_range().end() && g.end() <= at && skips(to)) {
                 return false;
             }
             let mut block = n.parent();
