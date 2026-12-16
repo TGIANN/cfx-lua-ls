@@ -1583,9 +1583,13 @@ These describe finished checks and what they leave out on purpose.
   function without its return type, `T[k] =`, a write from a `.lua` file,
   the same function twice, a table built with fields, a class inside a
   block). On the phone's files before their hand conversion it gives the
-  committed interfaces, member order included; the differences are the hand
-  edits (two member descriptions, the device store's `constructor`, three
-  API tables inside functions converted by hand) (2026-12-16).
+  committed interfaces, member order included (trailing commas not
+  compared); what differs: five API classes it keeps and that were
+  converted by hand (two inside a function, three tables built with
+  fields), two member descriptions and the device store's `constructor`
+  written by hand, and the config files, whose `---@type` lines it turns
+  into `as` while the owner keeps them (run it per file in `configs/`).
+  siren-control's conversion comes out the same (2026-12-16).
 - `migrate --tlua` (2026-12-16): a fun with several returns inside another
   type is written in parentheses (`(fun(): A, B)|false`, `table<K, (fun():
   A, B)>`), an interface member keeps the type text of its tag, a described
@@ -1692,12 +1696,13 @@ These describe finished checks and what they leave out on purpose.
   LuaLS 3.19.2 `--check`, same two lines). Whole server: no line changes.
   A class table on a path (`---@class Ped : OxClass` above `lib.ped =
   lib.class('Ped')`) is its class's code where the path is read
-  (`lib.ped.__name`), as LuaLS's `getDefinedClass`: ox_lib had 4 false
-  `invisible` lines once other files' classes were read (LuaLS: 0). A
-  method written through `import * as m` (`function m.T.f()`) implements
-  `T`'s interface member. A method on a path class table in another file
-  (`function MyRes.Foo:m()`) is not checked: `self` there has no type, in
-  LuaLS as here.
+  (`lib.ped.__name`), as LuaLS's `getDefinedClass` (a review found 4 such
+  false lines in an ox_lib copy once other files' classes were read; the
+  test server's ox_lib had none before or after, the unit test holds the
+  shape). A method written through `import * as m` (`function m.T.f()`)
+  implements `T`'s interface member. `self.x` in a method on a path class
+  table of another file (`function MyRes.Foo:m()`) is reported by neither
+  tool (made-up case, LuaLS 3.19.2 `--check`).
 
 ## Design decisions
 
