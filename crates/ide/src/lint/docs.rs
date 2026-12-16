@@ -72,7 +72,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("redundant-return-value", "A `return` with more values than the function's `---@return` lines give (LuaLS)."),
     (
         "redundant-parameter",
-        "More arguments than any definition of the function takes (a `:` call counts `self`). Functions of the caller's own resource and the Lua library only (the library's definition of a shadowed global counts too); silent when a definition takes `...`, has `---@overload` or `---@type`, is not a plain function, or is a local assigned again (LuaLS).",
+        "More arguments than any definition of the function takes (a `:` call counts `self`). Functions of the caller's own resource (a `.tlua` import is the module's function) and the Lua library only (the library's definition of a shadowed global counts too); silent when a definition takes `...`, has `---@overload` or `---@type`, is not a plain function, or is a local assigned again (LuaLS).",
     ),
     (
         "missing-parameter",
@@ -109,7 +109,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "invisible",
-        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it), or a `---@field protected` one outside the class and its subclasses. Only classes of this file; `Lua.doc.privateName` / `protectedName` patterns are not read.",
+        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it; in `.tlua` a `local` or global first written `{ ... } as T`), or a `---@field protected` one outside the class and its subclasses. Only classes of this file; `Lua.doc.privateName` / `protectedName` patterns are not read.",
     ),
     (
         "await-in-sync",

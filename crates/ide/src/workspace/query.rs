@@ -7441,6 +7441,27 @@ f(1)
     }
 
     #[test]
+    fn imported_class_table_method_arity_is_the_same_by_both_imports() {
+        // `import * as m` reads `m.T.f` as `import { T }` reads `T.f` (the
+        // class's wider `---@field f fun(a, b?)` is not read by either: an open
+        // gap in docs/ROADMAP.md).
+        let root = std::env::temp_dir().join(format!("cfx-ws-import-class-arity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'm.lua', 'a.lua' }\n");
+        write(&root, "app/m.tlua", "---@class Tab23\n---@field f fun(a: integer, b?: integer): integer\nexport local T = {}\nfunction T.f(a: integer): integer return a end\n");
+        let text = "import { T } from './m'\nimport * as m from './m'\nprint(T.f(1, 2), m.T.f(1, 2))\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.tlua");
+        let p = crate::parse_dialect(text, true);
+        let n = crate::names(&p, text);
+        let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
+        let got: Vec<(&str, &str)> = lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
+        assert_eq!(got, [("redundant-parameter", "2"), ("redundant-parameter", "2")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn undefined_field_own_classes_only() {
         let root = std::env::temp_dir().join(format!("cfx-undef-field-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

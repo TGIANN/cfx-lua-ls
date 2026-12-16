@@ -1088,6 +1088,12 @@ Everything left, in order; each line is done only with the check it names.
   where it is read (`.lua` and `.tlua`); LuaLS reports it. Closing it needs
   the class's own code known across files (a method written on the class
   table in another file is the class's code) (2026-12-16).
+- `redundant-parameter` counts a class method by its implementation when
+  the class's `---@field f fun(a, b?)` is wider (`function T.f(a)`); LuaLS
+  takes the widest of both and is silent (2026-12-16).
+- `migrate --tlua`'s trailing `---@type` pass counts a tag it leaves (a cast
+  already there, a table a cast would loosen) as kept, which it is; those
+  skip paths have no test yet (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1638,6 +1644,10 @@ These describe finished checks and what they leave out on purpose.
   its methods; no arity check on an imported function; another file's
   `---@overload`s picked by the nil tests of the body instead of the
   documented parameters; `fivem/unloaded-global` on a `---@meta` file.
+  Third and fourth review rounds: a `repeat` body that cannot finish ends
+  the function, a `goto` leaves a loop only to a label outside it; the
+  `.tlua` class table is the first `{ ... } as T` written to a `local` or a
+  global (not a parameter), from a per-file index.
 
 ## Design decisions
 
