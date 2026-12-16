@@ -1839,6 +1839,11 @@ impl<'a> Q<'a> {
             for alias in self.aliases(a, true) {
                 let (Base::Class { name, res, .. }, [field]) = (&alias.base, alias.path.as_slice()) else { continue };
                 for (ty, _) in self.class_field_types(name, *res, field, cx) {
+                    // `f?: fun(...)`: the function when it is set.
+                    let ty = match ty {
+                        DocType::Optional(t) => *t,
+                        t => t,
+                    };
                     let DocType::Fun(f) = ty else { continue };
                     if f.params.iter().any(|p| p.name == "...") {
                         return Arity::Unknown;
@@ -7609,7 +7614,7 @@ f(1)
         write(&root, "app/a.lua", a);
         let b = "interface Tab42 { f: fun(a: integer, b?: integer): integer, m: fun(self: Tab42, a: integer, b?: integer) }\nTab42 = {} as Tab42\nfunction Tab42.f(a: integer): integer return a end\nfunction Tab42:m(a: integer) print(a) end\nprint(Tab42.f(1, 2), Tab42:m(1, 2), Tab42:m(1, 2, 3))\n";
         write(&root, "app/b.tlua", b);
-        let c = "print(Tab41.f(1, 2), Tab42.f(1, 2), Tab42.f(1, 2, 3))\n";
+        let c = "print(Tab41.f(1, 2), Tab42.f(1, 2), Tab42.f(1, 2, 3))\ninterface Tab43 { f?: fun(a: integer, b?: integer) }\nTab43 = {} as Tab43\nfunction Tab43.f(a: integer) print(a) end\nTab43.f(1, 2)\n";
         write(&root, "app/c.tlua", c);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let got = |file: &str, text: &str| -> Vec<(&'static str, String)> {
