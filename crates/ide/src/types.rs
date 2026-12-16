@@ -13365,6 +13365,12 @@ mod tests {
     }
 
     #[test]
+    fn strsplit_gives_strings() {
+        assert_eq!(ty("local <?a?> = string.strsplit(':', 'a:b')\n"), "string");
+        assert_eq!(ty("local a, <?b?> = string.strsplit(':', 'a:b')\n"), "string");
+    }
+
+    #[test]
     fn library_return_tail_types_later_values() {
         // `---@return any ...` of the library: every value past the listed
         // ones, as LuaLS (not nil: `local a, b = s:match('(x)(y)')`).

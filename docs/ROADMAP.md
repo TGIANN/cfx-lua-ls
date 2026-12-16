@@ -1778,6 +1778,10 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- `string.strsplit` returns strings (`---@return string ...`); before, its
+  library entry said only `...`. Whole server: 21 `no-unknown` hints gone
+  (2026-12-16).
+
 - Values past the listed returns of a library function are what its
   `---@return T ...` repeats (`local a, b = s:match('(x)(y)')`: `b` is
   `any`, as in LuaLS); before, they were `nil`. Whole server: 9 false

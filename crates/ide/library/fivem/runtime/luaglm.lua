@@ -108,7 +108,7 @@ function string.strconcat(...) end
 ---@param delimiter string
 ---@param string string
 ---@param pieces? number
----@return ...
+---@return string ... pieces, the last one holding the rest when `pieces` is given
 function string.strsplit(delimiter, string, pieces) end
 
 --- Converts all arguments to strings.
