@@ -7958,7 +7958,20 @@ impl<'a> Infer<'a> {
                             }
                             return Some(Effect::Fill(vec![t]));
                         }
-                        return Some(Effect::Fill(writes.iter().filter_map(|w| value_of(w)).collect()));
+                        // The last write sits in a nested block (`if c then x = a else x = b
+                        // end`): filled when the branch's statements, run from nil, leave
+                        // no nil.
+                        let mut t = name("nil");
+                        for st in then.children() {
+                            match self.stat_effect(&st, d) {
+                                Some(Effect::Set(x)) => t = x,
+                                Some(e) => t = self.apply_effect(t, e),
+                                None => {}
+                            }
+                        }
+                        if !nil_able(&t) && !is(&t, UNSET) {
+                            return Some(Effect::Fill(vec![t]));
+                        }
                     }
                 }
                 // `if x then ... else x = V end`, `if not x then x = V else ... end`:
@@ -13501,6 +13514,27 @@ local <?w?> = v
         assert_eq!(ty(&format!("{head}if not v then v = 'x' elseif #v > 2 then v = key() end
 local <?w?> = v
 ")), "string|nil");
+        // A write in a nested block of the branch may not run.
+        assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end elseif #v > 2 then print(1) end
+local <?w?> = v
+")), "string|nil");
+        assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end else print(2) end
+local <?w?> = v
+")), "string|nil");
+        assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end end
+local <?w?> = v
+")), "string|nil");
+        // A nested if that writes it on every path fills it.
+        assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' else v = 'y' end end
+local <?w?> = v
+")), "string");
+        assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' else v = 'y' end elseif #v > 2 then print(1) end
+local <?w?> = v
+")), "string");
+        // One of the branch's own statements wrote it first.
+        assert_eq!(ty(&format!("{head}if not v then v = 'x'; if Ok() then v = 'y' end elseif #v > 2 then print(1) end
+local <?w?> = v
+")), "string");
         // Each test of an `or` keeps its own members.
         assert_eq!(ty("---@class Foo
 ---@param x Foo|string|integer|nil
