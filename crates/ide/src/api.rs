@@ -673,7 +673,7 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     // A body that returns no value gives nil; an empty one declares the
     // function (a stub filled in later) and one that only raises never
     // returns: they say nothing.
-    let raises_only = || own_returns().next().is_none() && crate::util::returns_always(&block);
+    let raises_only = || own_returns().next().is_none() && crate::util::end_unreachable(&block);
     if block.children().any(|s| s.kind() != EMPTY_STAT)
         && own_returns().all(|r| r.children().find(|c| c.kind() == EXPR_LIST).is_none_or(|l| l.children().next().is_none()))
         && !raises_only()

@@ -3679,7 +3679,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-raise-fn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'fail.lua', 'b.lua' }\n");
-        write(&root, "app/fail.tlua", "function Fail20(why: string)\n    error(why)\nend\n");
+        write(&root, "app/fail.tlua", "function Fail20(why: string)\n    error(why)\nend\nfunction Each20(list: string[])\n    for _, v in ipairs(list) do\n        error(v)\n    end\nend\n");
         let text = "local function get(t: { v: { a: number }? }): number\n    local v: { a: number } = Fail20('no v')\n    return v.a + (t.v and 1 or 0)\nend\nprint(get)\n";
         write(&root, "app/b.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -3691,6 +3691,14 @@ mod tests {
         let config = config.for_file(&p, text);
         let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| format!("{} {}", l.code, &text[l.range])).collect();
         assert!(found.is_empty(), "{found:?}");
+        // A loop that may run no time reaches the end: nil.
+        let loops = "local v: { a: number } = Each20({})\nprint(v)\n";
+        write(&root, "app/b.tlua", loops);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse_file(&path, loops);
+        let n = crate::names(&p, loops);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, loops, &n, &config).into_iter().map(|l| l.code).collect();
+        assert_eq!(found, ["assign-type-mismatch"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

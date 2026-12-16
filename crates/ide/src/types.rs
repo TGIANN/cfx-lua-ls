@@ -442,6 +442,8 @@ struct Infer<'a> {
     /// field name (`""` for a key that is not a name): the name's reference
     /// and the `INDEX_EXPR` or `FUNC_NAME`.
     name_field_writes: std::cell::OnceCell<HashMap<String, Vec<(TextRange, SyntaxNode)>>>,
+    /// The call arguments that name a local (`work(cb)`), by its declaration.
+    local_args: std::cell::OnceCell<HashMap<usize, Vec<SyntaxNode>>>,
     /// Field writes with a `---@type` above them, by field name: (the object
     /// written to, the type).
     typed_fields: std::cell::OnceCell<HashMap<String, Vec<(SyntaxNode, T)>>>,
@@ -3325,7 +3327,7 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         // The end of the body returns nothing: every value may be nil.
-        let falls = body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| !crate::util::returns_always(&b));
+        let falls = body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| !crate::util::end_unreachable(&b));
         let mut out = Vec::new();
         for t in &rets {
             let t = widen_deep(t);
@@ -5815,6 +5817,7 @@ impl<'a> Infer<'a> {
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
+            local_args: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
             decl_stats: RefCell::default(),
             fits: RefCell::default(),
@@ -7860,14 +7863,19 @@ impl<'a> Infer<'a> {
                 let Some(d) = holder.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).and_then(|t| self.decl_at(t.text_range())) else {
                     return Vec::new();
                 };
-                self.names
-                    .refs
-                    .iter()
-                    .filter(|r| r.target == Target::Decl(d))
-                    .filter_map(|r| self.root.covering_element(r.range).ancestors().find(|a| a.kind() == NAME_EXPR))
-                    .filter(|e| e.parent().is_some_and(|p| p.kind() == ARG_LIST))
-                    .filter_map(|e| self.expected_type(&e).and_then(one_fun).map(|f| *f))
-                    .collect()
+                let args = self.local_args.get_or_init(|| {
+                    let mut out: HashMap<usize, Vec<SyntaxNode>> = HashMap::new();
+                    for r in &self.names.refs {
+                        if let Target::Decl(d) = r.target
+                            && let Some(e) = self.root.covering_element(r.range).ancestors().find(|a| a.kind() == NAME_EXPR)
+                            && e.parent().is_some_and(|p| p.kind() == ARG_LIST)
+                        {
+                            out.entry(d).or_default().push(e);
+                        }
+                    }
+                    out
+                });
+                args.get(&d).into_iter().flatten().filter_map(|e| self.expected_type(e).and_then(one_fun).map(|f| *f)).collect()
             }
             _ => Vec::new(),
         }

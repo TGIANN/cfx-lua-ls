@@ -43,8 +43,10 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
 }
 
 /// The end of `block` cannot be reached: every path returns, raises
-/// (`error`, `os.exit`) or loops forever.
-pub(crate) fn returns_always(block: &SyntaxNode) -> bool {
+/// (`error`, `os.exit`) or stays in a `while true` it never breaks out of.
+/// A loop that may run no time does not count, unlike the looser check
+/// `missing-return` keeps for LuaLS.
+pub(crate) fn end_unreachable(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,
         CALL_STAT => s.first_child().and_then(|c| c.first_child()).is_some_and(|callee| {
@@ -56,26 +58,21 @@ pub(crate) fn returns_always(block: &SyntaxNode) -> bool {
                 .chain(s.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)))
                 .filter_map(|c| c.children().find(|b| b.kind() == BLOCK))
                 .collect();
-            s.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(returns_always)
+            s.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(end_unreachable)
         }
+        DO_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| end_unreachable(&b)),
         WHILE_STAT => {
-            let cond = s.children().find(|c| c.kind() != BLOCK);
-            cond.is_some_and(|c| c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW)))
-                || s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
+            let forever = s.children().find(|c| c.kind() != BLOCK).is_some_and(|c| {
+                c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW))
+            });
+            // A `break` of this loop (not of one inside it, nor of a function in it).
+            let breaks = s.descendants().filter(|b| b.kind() == BREAK_STAT).any(|b| {
+                b.ancestors()
+                    .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY))
+                    .is_some_and(|a| a == s)
+            });
+            forever && !breaks
         }
-        DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
-            s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
-        }
-        _ => false,
-    })
-}
-
-/// A `return` directly in a loop or `do` body (LuaLS counts it for the
-/// enclosing function: its parser marks the innermost `if` branch or function).
-fn returns_inside(block: &SyntaxNode) -> bool {
-    block.children().any(|s| match s.kind() {
-        RETURN_STAT => true,
-        DO_STAT | WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_inside(&b)),
         _ => false,
     })
 }
