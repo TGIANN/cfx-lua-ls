@@ -1083,6 +1083,11 @@ Everything left, in order; each line is done only with the check it names.
   union instead. A class table's field is checked (2026-12-16).
 - In a `.lua` file a function assigned to a `---@type string` local is not
   reported (2026-12-16).
+- `invisible` reads only the classes of the file it checks: a private
+  member of a class or interface another file declares is not reported
+  where it is read (`.lua` and `.tlua`); LuaLS reports it. Closing it needs
+  the class's own code known across files (a method written on the class
+  table in another file is the class's code) (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1618,6 +1623,21 @@ These describe finished checks and what they leave out on purpose.
   a local function passed by name to a library function (`table.sort(xs,
   less)`) takes no context, for its parameters or its return; a function
   expression there does (`library_callback_type` reads only those).
+  Second review round: the return fix and another file's nil read the
+  stricter `end_unreachable` (a loop that may run no time, a `while true`
+  with a `break`, reaches the end); `missing-return` keeps LuaLS's looser
+  check. Call arguments naming a local are indexed once per file.
+- Example resources (2026-12-16): `examples/resources/typed-bakery`
+  (`.tlua`) and `plain-bakery` (`.lua` + LuaCATS), with a mistakes file per
+  dialect where `---@diagnostic expect-error` proves each check fires;
+  `tests/examples.rs` holds them to a clean strict run, to the committed
+  build output, and to using every syntax node, `.tlua` keyword and type
+  node, LuaCATS tag (`---@module` left out: FiveM has no `require`) and
+  `.tlua` strict check. Writing them found and fixed: a `.tlua` class table
+  (`local T = { ... } as T`) not seeing its interface's private members in
+  its methods; no arity check on an imported function; another file's
+  `---@overload`s picked by the nil tests of the body instead of the
+  documented parameters; `fivem/unloaded-global` on a `---@meta` file.
 
 ## Design decisions
 

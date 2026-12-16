@@ -70,6 +70,7 @@ dependencies = [
  "lsp-server",
  "lsp-types",
  "rayon",
+ "rowan",
  "serde_json",
 ]
 

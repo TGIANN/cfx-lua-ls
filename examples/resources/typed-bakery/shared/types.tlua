@@ -1,0 +1,73 @@
+-- Types are seen by every file of the resource. Type-only statements build to
+-- empty lines, so every line of code keeps its number in the built .lua.
+
+---What one bake makes.
+type Flavor = 'plain' | 'sesame' | 'chocolate'
+
+---A loaf on a shelf.
+interface Loaf {
+    ---set when baked, never written again
+    readonly id: integer
+    flavor: Flavor
+    ---grams
+    weight: number
+    ---grams of sugar (nil = none)
+    sugar?: number
+}
+
+---A loaf with its price.
+interface PricedLoaf extends Loaf {
+    price: number
+}
+
+---The loaves the oven keeps, by id.
+type Shelf = table<integer, Loaf>
+
+---A tray: four slots, each may be empty.
+type Tray = [Loaf?, Loaf?, Loaf?, Loaf?]
+
+---A box of anything.
+interface Box<T> {
+    item: T
+    ---os.time() when packed
+    packedAt: integer
+}
+
+---The bakery's settings.
+interface BakeryConfig {
+    open: boolean
+    hours: { from: integer, to: integer }
+    prices: table<Flavor, number>
+}
+
+---'id' | 'flavor' | 'weight' | 'sugar'
+type LoafKey = keyof Loaf
+
+---The type of one field: number.
+type LoafWeight = Loaf['weight']
+
+---A loaf someone ordered: the loaf's fields and the buyer's.
+type Order = Loaf & { buyer: integer }
+
+---A draft: every field may be missing.
+type LoafDraft = Partial<Loaf>
+
+---Only what the client shows.
+type LoafView = Pick<Loaf, 'flavor' | 'weight'>
+
+---A function type with two returns is written in parentheses.
+type Weigher = (fun(loaf: Loaf): number, string?)
+
+---Parentheses group a type.
+type AnyLoaves = (Loaf | PricedLoaf)[]
+
+---What a customer asks: one shape per kind.
+type Request = { kind: 'buy', flavor: Flavor } | { kind: 'ask', question: string }
+
+-- FiveM declarations: net events, state bags and exports, typed once for the
+-- whole resource.
+declare event 'bakery:bake'(flavor: Flavor, amount: integer)
+declare event 'bakery:baked'(loaves: Loaf[])
+declare state player.apron: boolean
+declare state global.ovenHot: boolean
+declare export 'typed-bakery'.loafCount(): integer

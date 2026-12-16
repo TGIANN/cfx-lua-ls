@@ -1,0 +1,59 @@
+-- A module: the files that use it import its exports by name. The build
+-- resolves the imports, so nothing is loaded at run time.
+
+---Every flavor, a tuple of literals.
+export local FLAVORS = { 'plain', 'sesame', 'chocolate' } as const
+
+---Grams of flour per flavor.
+local RECIPES = {
+    plain = 500,
+    sesame = 520,
+    chocolate = 480,
+}
+
+---The recipe table's own type: { plain: integer, sesame: integer, chocolate: integer }.
+export type Recipes = typeof RECIPES
+
+---Flour for one loaf.
+export function flourFor(flavor: Flavor): number
+    return RECIPES[flavor]
+end
+
+---Is `v` a flavor? A call in a condition narrows `v`.
+export function isFlavor(v: any): v is Flavor
+    return v == 'plain' or v == 'sesame' or v == 'chocolate'
+end
+
+---Stops unless `v` is a loaf; after the call `v` is a Loaf.
+export function assertLoaf(v: any): asserts v is Loaf
+    assert(type(v) == 'table' and math.type(v.id) == 'integer', 'not a loaf')
+end
+
+---The first item of a list.
+export function first<T>(list: T[]): T?
+    return list[1]
+end
+
+---The heavier of two loaves, of any loaf type.
+export function heavier<T: Loaf>(a: T, b: T): T
+    if a.weight >= b.weight then return a end
+    return b
+end
+
+---Adds up any number of weights.
+export function total(...: number): number
+    local sum = 0.0
+    for i = 1, select('#', ...) do
+        sum += select(i, ...)
+    end
+    return sum
+end
+
+---The loaves of a list one by one.
+export function each<T>(list: T[]): fun(): T?
+    local i = 0
+    return function(): T?
+        i += 1
+        return list[i]
+    end
+end
