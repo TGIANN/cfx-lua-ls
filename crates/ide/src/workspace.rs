@@ -2554,7 +2554,8 @@ fn lint_file_as(
         }
     }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, side, &overlay, &file_globals) };
-    let globals_only_here = if info.manifest { Vec::new() } else { ws.globals_only_here(path, side, &overlay, &file_globals) };
+    // A file of the resource that cannot be read (escrow) may write any of them.
+    let globals_only_here = if info.manifest || info.globals_unknown { Vec::new() } else { ws.globals_only_here(path, side, &overlay, &file_globals) };
     let mut declared_fields = Vec::new();
     if !info.manifest {
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
@@ -2748,6 +2749,9 @@ mod tests {
         write(&root, "app/more.lua", "Items.water = 5\n");
         assert!(codes(&Workspace::scan(std::slice::from_ref(&root))).is_empty());
         write(&root, "app/more.lua", "---@param k string\nlocal function add(k) Items[k] = 5 end\nadd('x')\n");
+        assert!(codes(&Workspace::scan(std::slice::from_ref(&root))).is_empty());
+        // An escrowed file may write it.
+        write(&root, "app/more.lua", "FXAP\u{1}\u{2}");
         assert!(codes(&Workspace::scan(std::slice::from_ref(&root))).is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
