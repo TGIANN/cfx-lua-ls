@@ -1079,8 +1079,15 @@ Everything left, in order; each line is done only with the check it names.
   `no-unknown` hints on three copies of one menu library's `for _, m in
   pairs(self.Menus)` loops, which the old code also gives with a 100x flow
   budget: they were cut short by the budget before, now the reads fit in it.
+  Editor gate on a test server: highest warm median 167 ms (see the open gap
+  below; the commit before these three gives the same at those positions).
 
 ## Open gaps
+
+- The editor gate is over 100 ms: highest warm median 150-167 ms (2026-12-17),
+  at `.` positions of a 4,000-line menu library, where completion, hover and
+  signature together take ~120-150 ms (hover alone 60-85 ms) on the current
+  code and on the code of 2026-12-16 alike; an earlier run gave 93.3 ms.
 
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
