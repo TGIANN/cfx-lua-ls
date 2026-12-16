@@ -121,7 +121,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "cast-type-mismatch",
-        "`---@cast x T` (without `+` / `-`) on a local or parameter whose doc comment declares a type `T` does not fit, as LuaLS's `canCastType` (a subclass or one member of a union fits: `---@type string|boolean`, then `---@cast x number` does not). Locals typed only by their values are not checked.",
+        "`---@cast x T` (without `+` / `-`) on a local or parameter whose doc comment declares a type `T` does not fit, as LuaLS's `canCastType` (a subclass or one member of a union fits: `---@type string|boolean`, then `---@cast x number` does not). Locals typed only by their values are not checked. In `.tlua`, `v as T` is also checked: an error when neither `v`'s type fits `T` nor `T` fits it (TypeScript's TS2352: `5 as string`, a literal outside a literal union), each entry of a table constructor against `T`'s field; `as const` is not checked. The `.tlua` strict profile makes it an error.",
     ),
     (
         "global-in-nil-env",
