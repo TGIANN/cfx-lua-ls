@@ -284,6 +284,8 @@ pub struct FileApi {
     /// `.tlua` `import { a } from 'x'`: the local it declares, the path as
     /// written and the exported name.
     pub imported: Vec<(u32, String, String)>,
+    /// `.tlua` `import * as m from 'x'`: the local `m` and the path as written.
+    pub imported_all: Vec<(u32, String)>,
     /// `.tlua` `export local` / `export function`: the name and its local.
     pub exported_locals: Vec<(String, u32)>,
     /// `.tlua` `type X = typeof v`: the value `v` (a local outside any
@@ -346,7 +348,7 @@ impl FileApi {
                 && a.exact == b.exact
                 && a.partial == b.partial
                 && a.interface == b.interface
-        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
+        }) && self.class_binds == other.class_binds && self.imported == other.imported && self.imported_all == other.imported_all && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
             a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.export_calls, &other.export_calls, |a, b| {
             a.callee == b.callee && a.name == b.name && a.value == b.value
@@ -2060,7 +2062,13 @@ fn with_modules(mut api: FileApi, parse: &Parse, names: &Names) -> FileApi {
     if !parse.is_tlua() {
         return api;
     }
-    for imp in crate::tlua_modules::imports(parse, names).into_iter().filter(|i| !i.all) {
+    for imp in crate::tlua_modules::imports(parse, names) {
+        if imp.all {
+            if let Some(d) = imp.items.first().and_then(|i| i.decl) {
+                api.imported_all.push((d as u32, imp.path.clone()));
+            }
+            continue;
+        }
         for item in &imp.items {
             if let Some(d) = item.decl {
                 api.imported.push((d as u32, imp.path.clone(), item.name.clone()));

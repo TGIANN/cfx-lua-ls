@@ -401,18 +401,28 @@ impl<'a> Q<'a> {
     /// A local of `file`; one an `import { a }` declares is the module's own
     /// exported local, so what the module writes on it is found.
     fn local_base(&self, cx: &Cx, decl: u32) -> Base {
-        let (file, side) = (cx.file.as_str(), cx.side);
-        let here = Base::Local { file: file.to_string(), decl, side };
+        let file = cx.file.as_str();
+        let here = Base::Local { file: file.to_string(), decl, side: cx.side };
         let Some((path, name)) = self.api(file).and_then(|a| a.imported.iter().find(|(d, _, _)| *d == decl)).map(|(_, p, n)| (p.clone(), n.clone())) else {
             return here;
         };
-        let Some((id, rel)) = self.ws.files.get(file).and_then(|e| Some((e.resource?, e.rel.clone()))) else { return here };
-        let Some(k) = crate::tlua_modules::resolve(&rel, &path) else { return here };
+        self.module_local(cx, &path, &name).unwrap_or(here)
+    }
+
+    /// `m.name` with `m` an `import * as m`: the module's exported local `name`.
+    fn namespace_base(&self, cx: &Cx, decl: u32, name: &str) -> Option<Base> {
+        let path = self.api(&cx.file)?.imported_all.iter().find(|(d, _)| *d == decl)?.1.clone();
+        self.module_local(cx, &path, name)
+    }
+
+    /// The exported local `name` of the module `path` (as an import writes it)
+    /// of `cx`'s file.
+    fn module_local(&self, cx: &Cx, path: &str, name: &str) -> Option<Base> {
+        let (id, rel) = self.ws.files.get(cx.file.as_str()).and_then(|e| Some((e.resource?, e.rel.clone())))?;
+        let k = crate::tlua_modules::resolve(&rel, path)?;
         let module = super::key(&self.ws.resources[id].root.join(format!("{k}.tlua")));
-        match self.api(&module).and_then(|a| a.exported_locals.iter().find(|(n, _)| *n == name)) {
-            Some((_, d)) => Base::Local { file: module, decl: *d, side },
-            None => here,
-        }
+        let (_, d) = self.api(&module)?.exported_locals.iter().find(|(n, _)| n == name)?;
+        Some(Base::Local { file: module, decl: *d, side: cx.side })
     }
 
     /// The files of `file`'s resource that import its exported local `decl`,
@@ -1670,8 +1680,19 @@ impl<'a> Q<'a> {
     fn arity(&self, cx: &Cx, root: &Ref, fields: &[String]) -> Arity {
         let mut values: Vec<(Ref, Cx)> = Vec::new();
         let mut docs: Vec<String> = Vec::new();
-        match fields.split_last() {
-            None => {
+        // `m.f` with `m` an `import * as m`: the module's own `f`.
+        let namespace = match (root, fields.split_first()) {
+            (Ref::Local(d), Some((first, rest))) => self.namespace_base(cx, *d, first).map(|base| Anchor { base, path: rest.to_vec() }),
+            _ => None,
+        };
+        match (fields.split_last(), namespace) {
+            (_, Some(a)) => {
+                for (d, dcx) in self.defs(&a, false) {
+                    values.push((d.value.clone(), dcx));
+                    docs.push(d.doc.clone());
+                }
+            }
+            (None, None) => {
                 let base = match root {
                     Ref::Global(n) => Base::Global { res: cx.res, side: cx.side, name: n.clone() },
                     Ref::Local(d) => self.local_base(cx, *d),
@@ -1682,7 +1703,7 @@ impl<'a> Q<'a> {
                     docs.push(d.doc.clone());
                 }
             }
-            Some((last, parent)) => {
+            (Some((last, parent)), None) => {
                 let r = parent.iter().fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
                 let mut vals = Vec::new();
                 self.resolve(&r, cx, &mut vals);
@@ -3329,7 +3350,9 @@ impl Workspace {
         // again (`local ok, f = pcall(...)` then `f = function() end` is not known).
         if let (Ref::Local(d), true) = (&root, fields.is_empty()) {
             let decl = &names.decls[*d as usize];
-            let declared = matches!(decl.kind, crate::names::DeclKind::LocalFunction) || decl.function.is_some();
+            // An `import { f }` is the module's own `f`, and is never assigned.
+            let imported = q.api(&cx.file).is_some_and(|a| a.imported.iter().any(|(i, _, _)| i == d));
+            let declared = matches!(decl.kind, crate::names::DeclKind::LocalFunction) || decl.function.is_some() || imported;
             if !declared || arities.written.contains(&(*d as usize)) {
                 return out;
             }
@@ -7391,6 +7414,25 @@ f(1)
         let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
         let got: Vec<(&str, &str)> = lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
         assert_eq!(got, [("redundant-parameter", "2"), ("missing-parameter", "one()")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn imported_function_arity() {
+        // `import { one }` and `import * as m` call the module's function.
+        let root = std::env::temp_dir().join(format!("cfx-ws-import-arity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'm.lua', 'a.lua' }\n");
+        write(&root, "app/m.tlua", "export function one(a: integer): integer return a end\n");
+        let text = "import { one } from './m'\nimport * as m from './m'\nprint(one(1, 2), one(), m.one(1, 2), m.one(), one(1))\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let file = root.join("app/a.tlua");
+        let p = crate::parse_dialect(text, true);
+        let n = crate::names(&p, text);
+        let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
+        let got: Vec<(&str, &str)> = lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
+        assert_eq!(got, [("redundant-parameter", "2"), ("missing-parameter", "one()"), ("redundant-parameter", "2"), ("missing-parameter", "m.one()")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
