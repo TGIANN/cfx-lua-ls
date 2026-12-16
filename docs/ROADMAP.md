@@ -1071,6 +1071,21 @@ Everything left, in order; each line is done only with the check it names.
   global is usually written with other values elsewhere.
 - `inject-field` on a value whose type is a union of classes (`A1|L1`) is
   not checked; LuaLS reports a field none of the members has (2026-12-15).
+- A table built in steps, or named by `type X = typeof v`, is open for
+  direct reads: `M.nope` is not `undefined-field` unless `M` has a
+  `---@class` or an `interface` type (2026-12-16). Only reads through the
+  alias type are checked.
+- A global set from an export call in another file (`Social =
+  Lib:Social()`) has no type in other files, with or without a class tag;
+  calls through it are typed by `ext_calls` (2026-12-16).
+- A write to a field of a global table that is not a class (`G.list = 5`
+  after `G.list = {} as T`) is not checked against `T`; reads widen to the
+  union instead. A class table's field is checked (2026-12-16).
+- In a `.lua` file a function assigned to a `---@type string` local is not
+  reported (2026-12-16).
+- `gen_library.lua` output drifts from the checked-in library for
+  `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
+  the diff first. The big-file bench still has a quadratic part.
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1527,6 +1542,40 @@ These describe finished checks and what they leave out on purpose.
   `lib.raycast` docs (fixed in its plugin) and `type(x) == 's' and f(x) or x`
   (narrowed now); the rest are real (dead `hit == true` tests on integers,
   wrong `---@return` docs).
+- Review fixes (2026-12-16, second round): only an `interface` is checked by
+  its shape; a `---@class` with methods does not fit a weak (all-optional)
+  interface it shares no field with, and each (class, interface) pair is
+  checked once (`fits`). Fields an importer writes on a module table are seen
+  only by files of the importer's side. The RDR3 library copy writes a
+  native's `BOOL` result as `false | integer` too (`gen_library.lua`).
+- `typeof` of a module table (2026-12-16): a field holding a local function
+  reads as its signature (`value_shape`), and a table built in steps
+  (`local M = {}`, then `M.x = v`, `function M:m()`) has the fields the file
+  writes on it by name (`written_fields`). A value read through `type X =
+  typeof v` of another file reaches `v` (`FileApi::typeof_binds`), and a
+  module's aliases and export types see other files' function signatures
+  (`ModuleContext`). A function another file writes on a global table, read
+  as a value (`local f = lib.table.deepclone`), has the signature its calls
+  get (`ext_calls` keeps value reads). Whole server: 11 `no-unknown` lines
+  go, all such reads; none come.
+- `.tlua` casts declare fields (2026-12-16): `a.b = v as T` and `{ k = v as
+  T }` give the field `T` as a `---@type` above them does: later writes are
+  checked against it, reads elsewhere in the file and in importers see it
+  (`written_member`, `typed_field`, `declared_fields_of`, `export_value`),
+  and an importer's mismatch on it is reported. A cast's value no longer
+  stands for the field (`written_ctor`). Whole server: no line changes.
+- `migrate --tlua` (2026-12-16): a fun with several returns inside another
+  type is written in parentheses (`(fun(): A, B)|false`, `table<K, (fun():
+  A, B)>`), an interface member keeps the type text of its tag, a described
+  alias becomes `type X = T` with its text on a line above, and a `---@type`
+  above a constructor field or an assignment (`a.b = v`, `G = v`) becomes a
+  cast on the value. A constructor with fields keeps its tag unless the type
+  is a map or a list: the tag also asks for every required field, a cast
+  does not. On the tgiann phone: 18 + 8 tags inline, the built Lua has the
+  same tokens, and canary errors fire on both forms.
+- A doc-typed `table<string, V>` or `{ [string]: V }` read by a name (`t.a`)
+  is checked as `t['a']` is (2026-12-16; LuaLS checks both). Whole server:
+  no line changes.
 
 ## Design decisions
 

@@ -123,19 +123,24 @@ They stay `---@` comments in `.tlua`. Measured on the tgiann script pack: every
 | `class` | 2,241 | inline (interface) |
 | `type` above a `local` | 1,291 | inline |
 | `type` after a `local` on its line | 225 | inline |
-| `type` above a field or table-constructor field (`a.b = v`, `{ k = v }`) | 299 | comment (`a.b: T` would read as a method call) |
-| `type` above an assignment to a name (a global, or a local set again) | 165 | comment |
+| `type` above a field or table-constructor field (`a.b = v`, `{ k = v }`) | 299 | inline (`v as T`; a constructor with fields of a class type stays a comment) |
+| `type` above an assignment to a name (a global, or a local set again) | 165 | inline (`v as T`), as above |
 | `type` above `return`, other, or after a non-`local` | 40 | comment |
 | `diagnostic` | 490 | comment |
 | `private` / `protected` / `package` above a function | 266 | comment |
 | `alias` | 255 | inline (`type`) |
 | `overload` | 73 | comment |
-| `cast` | 40 | comment (`---@cast x T` retypes a variable; `as` casts one expression) |
+| `cast` | 40 | comment (`---@cast x T` retypes a variable; in `.tlua` flow narrowing, `x!` and `(e) as T` replace it) |
 | `generic` | 19 | inline |
 | `enum` | 18 | comment (the enum is a run-time table) |
 | `meta` | 12 | comment |
 | `deprecated`, `nodiscard`, `async`, `module`, other | few | comment |
 | `--[[@as T]]` | 470 | inline (`as`) |
+
+A cast on a written value declares the field, as the tag above it does:
+`a.b = v as T` and `{ k = v as T }` give the field `T` for later writes
+(checked), for reads in the file and for importers. `a.b: T` would read as a
+method call, so the type goes on the value.
 
 The inline forms cover about 97 % of the pack's leading doc lines (45,719 of
 47,098). What stays a comment is mostly typed fields, typed globals, method
@@ -580,6 +585,13 @@ afterwards):
   an interface is exact, so a field another file writes that it lacks is
   `inject-field`. A class on a table (`---@class X` above `local X = {}`, an
   ox_lib `Class("X")`), a `(partial)` one and one with a `package` field stay.
+- A fun with several returns inside another type is written in parentheses
+  (`table<K, (fun(): A, B)>`); an interface member keeps its tag's type text.
+- A one-line `---@alias X T text` becomes `type X = T` with `---text.` above.
+- A `---@type T` above a table constructor field (`{ k = v }`) or an
+  assignment (`a.b = v`, `G = v`) becomes `v as T`. A constructor with fields
+  keeps the tag unless `T` is a map or a list: the tag also asks the
+  constructor for every required field of `T`, a cast does not.
 - The check: the file's build has the same tokens before and after.
 
 Measured 2026-12-13 on corpora A-E (3,738 files with tags, 45,388 tags
