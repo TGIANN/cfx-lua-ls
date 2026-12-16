@@ -100,11 +100,81 @@ local function compile(text)
     return table.concat(out, '\n') .. '\n'
 end
 
+-- Our additions to the reference sources, each applied where its text
+-- matches exactly once (an upstream change that moves it stops the run):
+-- * table.insert keeps the list's element type (`table.insert(names, 1)` on a
+--   `string[]` is a mismatch).
+-- * AddEventHandler: the parameters of the events FiveM itself sends.
+-- * io.readdir: CfxLua's directory reader (server only).
+local EDITS = {
+    ['lua54/table.lua'] = {
+        { '---@overload fun(list: table, value: any)\n---@param list table\n---@param pos integer\n---@param value any\n',
+          '---@generic V\n---@overload fun(list: V[], value: V)\n---@param list V[]\n---@param pos integer\n---@param value V\n' },
+    },
+    ['runtime/event.lua'] = {
+        { '---@return EventHandler\nfunction AddEventHandler(eventName, eventRoutine) end\n',
+          '---@return EventHandler\n' .. [[
+--- The events FiveM itself sends, with the parameters docs.fivem.net gives
+--- (https://docs.fivem.net/docs/scripting-reference/events/list/):
+---@overload fun(eventName: 'onResourceStart', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onResourceStarting', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onResourceStop', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onClientResourceStart', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onClientResourceStop', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onServerResourceStart', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onServerResourceStop', eventRoutine: fun(resource: string)): EventHandler
+---@overload fun(eventName: 'onResourceListRefresh', eventRoutine: fun()): EventHandler
+---@overload fun(eventName: 'gameEventTriggered', eventRoutine: fun(name: string, data: number[])): EventHandler
+---@overload fun(eventName: 'populationPedCreating', eventRoutine: fun(x: number, y: number, z: number, model: number, overrideCalls: table)): EventHandler
+---@overload fun(eventName: 'mumbleConnected', eventRoutine: fun(address: string, reconnecting: boolean)): EventHandler
+---@overload fun(eventName: 'mumbleDisconnected', eventRoutine: fun(address: string)): EventHandler
+---@overload fun(eventName: 'entityDamaged', eventRoutine: fun(victim: number, culprit: number, weapon: number, baseDamage: number)): EventHandler
+---@overload fun(eventName: 'playerConnecting', eventRoutine: fun(playerName: string, setKickReason: fun(reason: string), deferrals: table)): EventHandler
+---@overload fun(eventName: 'playerJoining', eventRoutine: fun(source: string, oldID: string)): EventHandler
+---@overload fun(eventName: 'playerDropped', eventRoutine: fun(reason: string, resourceName: string, clientDropReason: integer)): EventHandler
+---@overload fun(eventName: 'entityCreated', eventRoutine: fun(handle: number)): EventHandler
+---@overload fun(eventName: 'entityCreating', eventRoutine: fun(handle: number)): EventHandler
+---@overload fun(eventName: 'entityRemoved', eventRoutine: fun(entity: number)): EventHandler
+---@overload fun(eventName: 'onEntityBucketChange', eventRoutine: fun(entity: integer, bucket: integer, oldBucket: integer)): EventHandler
+---@overload fun(eventName: 'onPlayerBucketChange', eventRoutine: fun(player: string, bucket: integer, oldBucket: integer)): EventHandler
+---@overload fun(eventName: 'weaponDamageEvent', eventRoutine: fun(sender: number, data: table)): EventHandler
+---@overload fun(eventName: 'startProjectileEvent', eventRoutine: fun(sender: number, data: table)): EventHandler
+---@overload fun(eventName: 'ptFxEvent', eventRoutine: fun(sender: number, data: table)): EventHandler
+---@overload fun(eventName: 'removeAllWeaponsEvent', eventRoutine: fun(sender: number, data: table)): EventHandler
+---@overload fun(eventName: 'respawnPlayerPedEvent', eventRoutine: fun(player: string, content: table)): EventHandler
+---@overload fun(eventName: 'playerEnteredScope', eventRoutine: fun(data: table)): EventHandler
+---@overload fun(eventName: 'playerLeftScope', eventRoutine: fun(data: table)): EventHandler
+]] .. 'function AddEventHandler(eventName, eventRoutine) end\n' },
+    },
+    ['runtime/luaglm.lua'] = {
+        { 'function joaat(input, ignore_casing) end\n\n',
+          'function joaat(input, ignore_casing) end\n\n' .. [[
+---Opens a directory for reading its entry names (server only): `for name in dir:lines() do`, then `dir:close()`.
+---@param path string
+---@return file*? dir nil when the directory cannot be opened
+function io.readdir(path) end
+
+]] },
+    },
+}
+
+-- `s` with `rel`'s edits, in the file's own line ends.
+local function edit(rel, s)
+    local nl = s:find('\r\n', 1, true) and '\r\n' or '\n'
+    for _, e in ipairs(EDITS[rel] or {}) do
+        local from, to = e[1]:gsub('\n', nl), e[2]:gsub('\n', nl)
+        local i, j = s:find(from, 1, true)
+        assert(i and not s:find(from, j + 1, true), rel .. ': an edit does not match exactly once')
+        s = s:sub(1, i - 1) .. to .. s:sub(j + 1)
+    end
+    return s
+end
+
 local files = {}
 
 for _, name in ipairs { 'builtin', 'basic', 'coroutine', 'debug', 'io', 'math', 'os', 'package', 'string', 'table', 'utf8' } do
     local rel = 'lua54/' .. name .. '.lua'
-    write(root .. '/crates/ide/library/' .. rel, compile(read(root .. '/ref/luals/meta/template/' .. name .. '.lua')))
+    write(root .. '/crates/ide/library/' .. rel, edit(rel, compile(read(root .. '/ref/luals/meta/template/' .. name .. '.lua'))))
     files[#files + 1] = rel
 end
 
@@ -141,7 +211,7 @@ for _, rel in ipairs(copied) do
         if rel:match('^natives/RDR3/') then
             s = s:gsub('(\n%-%-%-@return )boolean([,\r\n])', '%1false | integer%2')
         end
-        write(root .. '/crates/ide/library/fivem/' .. rel, s)
+        write(root .. '/crates/ide/library/fivem/' .. rel, edit(rel, s))
         listed[#listed + 1] = rel
     end
 end

@@ -1069,9 +1069,7 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- `gen_library.lua` output drifts from the checked-in library for
-  `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
-  the diff first. The big-file bench still has a quadratic part.
+- The big-file bench still has a quadratic part.
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1731,6 +1729,15 @@ These describe finished checks and what they leave out on purpose.
   table. `local M = {}` built in steps by name is closed in `.tlua` like a
   constructor of named fields (`M.nope`: "`M` is built with `x`, `f`").
   Whole server: no change (2026-12-16).
+
+- `tools/gen_library.lua` gives the checked-in library again, byte for byte
+  but line ends: our additions to the reference sources (`table.insert`'s
+  element type, the parameters of FiveM's own events on `AddEventHandler`,
+  `io.readdir`) were written into the output by hand; they are the
+  generator's `EDITS` now, each applied where its text matches exactly once,
+  so an upstream change that moves one stops the run instead of dropping it.
+  A change to the embedded library goes there, not into
+  `crates/ide/library` (2026-12-16).
 
 ## Design decisions
 

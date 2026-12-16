@@ -92,6 +92,7 @@ python -I tools/extract_codestyle_tests.py ref/emmylua-codestyle/Test/src crates
 # refresh the LuaLS definition / references / highlight / rename cases
 python -I tools/extract_luals_names.py ref/luals/test crates/ide/tests/data/luals_names.json
 # regenerate the embedded library after moving ref/luals or ref/fivem-lls-addon
+# (our additions to those files are the generator's EDITS: change them there)
 ref/luals-bin/bin/lua-language-server.exe tools/gen_library.lua .
 # GTA V / CFX natives and native facts (old names, Enhanced-only) from static.cfx.re/natives,
 # the data of docs.fivem.net (the `natives` workflow runs both every Monday and opens a PR)
