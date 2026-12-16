@@ -3672,6 +3672,29 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Another file's function with `---@overload`s: a call picks by the
+    /// documented parameters, as in the function's own file; the body testing
+    /// a parameter for nil does not make the function itself fit fewer
+    /// arguments.
+    #[test]
+    fn another_files_overload_is_picked_by_documented_parameters() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-ext-overload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua' }\n");
+        write(&root, "app/a.lua", "---@overload fun(s: string): string[]\n---@param s string\n---@param id integer\n---@return integer?\nfunction Find22(s, id)\n    if id then return id end\n    return { s }\nend\n");
+        let text = "---@type string[]\nlocal all = Find22('x')\n---@type integer?\nlocal one = Find22('x', 1)\nprint(all, one)\n";
+        write(&root, "app/b.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| format!("{} {}", l.code, &text[l.range])).collect();
+        assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// `.tlua`'s class table (`local T = { ... } as T`): its methods are the
     /// interface's own code, as those of a table under `---@class T` are.
     #[test]

@@ -2460,7 +2460,11 @@ impl Workspace {
                     .enumerate()
                     .map(|(i, n)| {
                         let ty = f.param_types.get(i).cloned().flatten();
-                        let optional = f.nil_ok.get(i).copied().unwrap_or(false) || matches!(ty, Some(DocType::Optional(_)));
+                        // With `---@overload`s the shorter calls are theirs: the
+                        // function itself takes what its doc says (LuaLS picks by
+                        // it), not what its body tests for nil.
+                        let nil_ok = f.overloads.is_empty() && f.nil_ok.get(i).copied().unwrap_or(false);
+                        let optional = nil_ok || matches!(ty, Some(DocType::Optional(_)));
                         crate::luacats::FunParam { name: n.clone(), ty, optional }
                     })
                     .collect(),
