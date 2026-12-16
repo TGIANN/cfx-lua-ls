@@ -7184,10 +7184,6 @@ impl<'a> Infer<'a> {
             if fields.iter().any(|f| matches!(&f.key, Key::Name(k) if *k == key)) {
                 continue;
             }
-            // `function M.a.b()` writes on `M.a`, not `a` itself.
-            if node.kind() == FUNC_NAME && node.children_with_tokens().filter(|e| e.kind() == NAME).count() != 2 {
-                continue;
-            }
             let ty = if node.kind() == FUNC_NAME {
                 let method = node.children_with_tokens().any(|e| e.kind() == COLON);
                 let body = node.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY));
@@ -9477,9 +9473,11 @@ impl<'a> Infer<'a> {
                     out.entry(field).or_default().push((object.text_range(), v));
                 }
             }
+            // `function M.f()` / `function M:f()`; `function M.a.b()` writes
+            // on `M.a`, not `a` on `M`.
             for f in self.root.descendants().filter(|n| n.kind() == FUNC_NAME) {
-                let mut names = f.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME);
-                if let (Some(object), Some(field)) = (names.next(), names.next()) {
+                let names: Vec<SyntaxToken> = f.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                if let [object, field] = names.as_slice() {
                     out.entry(field.text().to_string()).or_default().push((object.text_range(), f));
                 }
             }
