@@ -137,6 +137,11 @@ They stay `---@` comments in `.tlua`. Measured on the tgiann script pack: every
 | `deprecated`, `nodiscard`, `async`, `module`, other | few | comment |
 | `--[[@as T]]` | 470 | inline (`as`) |
 
+A cast is checked: `v as T` where neither `v`'s type nor `T` fits the other
+is `cast-type-mismatch` (TypeScript's 2352), a constructor entry by entry,
+and a literal outside a literal union too (TypeScript widens it and lets it
+through). A field the constructor lacks is not reported.
+
 A cast on a written value declares the field, as the tag above it does:
 `a.b = v as T` and `{ k = v as T }` give the field `T` for later writes
 (checked), for reads in the file and for importers. `a.b: T` would read as a
@@ -590,8 +595,9 @@ afterwards):
 - A one-line `---@alias X T text` becomes `type X = T` with `---text.` above.
 - A `---@type T` above a table constructor field (`{ k = v }`) or an
   assignment (`a.b = v`, `G = v`) becomes `v as T`. A constructor with fields
-  keeps the tag unless `T` is a map or a list: the tag also asks the
-  constructor for every required field of `T`, a cast does not.
+  keeps the tag unless `T` is a map or a list and no entry is a table: the
+  tag also asks the constructor for every required field of `T`, a cast does
+  not.
 - The check: the file's build has the same tokens before and after.
 
 Measured 2026-12-13 on corpora A-E (3,738 files with tags, 45,388 tags

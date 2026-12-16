@@ -1562,17 +1562,26 @@ These describe finished checks and what they leave out on purpose.
   T }` give the field `T` as a `---@type` above them does: later writes are
   checked against it, reads elsewhere in the file and in importers see it
   (`written_member`, `typed_field`, `declared_fields_of`, `export_value`),
-  and an importer's mismatch on it is reported. A cast's value no longer
-  stands for the field (`written_ctor`). Whole server: no line changes.
+  and an importer's mismatch on it is reported. `as const` gives the literal
+  it holds. Whole server: no line changes.
+- `.tlua` cast check (2026-12-16): `v as T` where neither `v`'s type nor `T`
+  fits the other is `cast-type-mismatch` (TypeScript's 2352): `5 as string`,
+  and a constructor's entries each against `T`'s members, nested ones too
+  (`{ phone = 5 } as table<string, string>`). A literal outside a literal
+  union is one as well (`'nonee' as State`, `{ 'a', 'typo' } as Plan[]`),
+  which TypeScript lets through by widening it. A field the constructor
+  lacks is not checked (a cast may start a table filled later), nor `nil`,
+  functions or unknown values. Whole server: no line changes.
 - `migrate --tlua` (2026-12-16): a fun with several returns inside another
   type is written in parentheses (`(fun(): A, B)|false`, `table<K, (fun():
   A, B)>`), an interface member keeps the type text of its tag, a described
   alias becomes `type X = T` with its text on a line above, and a `---@type`
   above a constructor field or an assignment (`a.b = v`, `G = v`) becomes a
   cast on the value. A constructor with fields keeps its tag unless the type
-  is a map or a list: the tag also asks for every required field, a cast
-  does not. On the tgiann phone: 18 + 8 tags inline, the built Lua has the
-  same tokens, and canary errors fire on both forms.
+  is a map or a list whose entries are not tables: the tag also asks a
+  constructor for every required field, a cast does not. On the tgiann
+  phone: 25 tags inline, the built Lua has the same tokens, and broken
+  entries (a wrong type, a typo'd literal) fail on both forms.
 - A doc-typed `table<string, V>` or `{ [string]: V }` read by a name (`t.a`)
   is checked as `t['a']` is (2026-12-16; LuaLS checks both). Whole server:
   no line changes.
