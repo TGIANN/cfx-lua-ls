@@ -452,6 +452,9 @@ struct Infer<'a> {
     fits: RefCell<HashMap<(String, String), Option<bool>>>,
     fitting: RefCell<Vec<(String, String)>>,
     fit_low: Cell<usize>,
+    /// Set when a `cast` below gave up at the depth limit: an unsure fit
+    /// found under it is not kept.
+    fit_cut: Cell<bool>,
     /// nil is checked against declared types (`Lua.type.weakNilCheck` off).
     strict_nil: Cell<bool>,
     /// `runtime.special`: names that behave as builtins.
@@ -5727,6 +5730,7 @@ impl<'a> Infer<'a> {
             fits: RefCell::default(),
             fitting: RefCell::default(),
             fit_low: Cell::new(usize::MAX),
+            fit_cut: Cell::new(false),
             strict_nil: Cell::new(false),
             special: RefCell::new(Vec::new()),
             expand_alias: Cell::new(true),
@@ -8626,6 +8630,7 @@ impl<'a> Infer<'a> {
 
     fn cast(&self, c: &T, p: &T, depth: usize) -> Option<bool> {
         if depth > 8 {
+            self.fit_cut.set(true);
             return None;
         }
         // `Partial<T>`, `A & B`, `keyof T`: what they stand for.
@@ -8821,11 +8826,14 @@ impl<'a> Infer<'a> {
         let at = self.fitting.borrow().len();
         self.fitting.borrow_mut().push(key.clone());
         let outer = self.fit_low.replace(usize::MAX);
+        let outer_cut = self.fit_cut.replace(false);
         let r = self.fits_interface_walk(x, y, depth);
         self.fitting.borrow_mut().pop();
         let low = self.fit_low.get();
         self.fit_low.set(outer.min(low));
-        if low >= at {
+        let cut = self.fit_cut.get();
+        self.fit_cut.set(outer_cut || cut);
+        if low >= at && !cut {
             self.fits.borrow_mut().insert(key, r);
         }
         r
@@ -12810,6 +12818,18 @@ mod tests {
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
         super::type_at(&p, &n, &text, crate::TextSize::from(o as u32)).unwrap_or_default()
+    }
+
+    /// A class-to-interface fit cut by the depth limit is not kept: the same
+    /// pair asked near the top is told.
+    #[test]
+    fn interface_fit_cut_by_depth_is_not_kept() {
+        let text = "interface Y { n: number }\n---@class X\n---@field n string\n\n---@class C\n---@field x X\n\ninterface L { x: Y }\n";
+        let p = cfx_lua_syntax::parse_tlua(text);
+        let n = crate::names(&p, text);
+        let ft = super::FileTypes::from_root(p.syntax(), &n, text);
+        assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 8), None);
+        assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 0), Some(false));
     }
 
     #[test]
