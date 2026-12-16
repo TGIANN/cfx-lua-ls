@@ -8713,7 +8713,8 @@ impl<'a> Infer<'a> {
             arg_types.iter().zip(&f.params).all(|(a, p)| match &p.ty {
                 // A generic takes anything.
                 Some(T::Name(g)) if gens.contains(g) => true,
-                Some(pt) if p.name != "..." => !literal_mismatch(a, pt) && self.cast(&widen(a), pt, 0) != Some(false),
+                // `nil` for an optional one (`data?: table`) is leaving it out.
+                Some(pt) if p.name != "..." => (p.optional && is(a, "nil")) || (!literal_mismatch(a, pt) && self.cast(&widen(a), pt, 0) != Some(false)),
                 _ => true,
             })
         };

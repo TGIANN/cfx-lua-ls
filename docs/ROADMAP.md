@@ -1778,6 +1778,12 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- An explicit `nil` for an optional parameter of an `---@overload`
+  (`reg:get(1, 'player', nil, src)` with `data?: table`) leaves it out, so
+  that overload still fits and its return is the call's; before, the
+  overload was dropped and the function's own wider return used. Whole
+  server: 1 false `param-type-mismatch` gone, nothing new (2026-12-16).
+
 - A local table built in steps (`local e = { name = 'x' }`, then `e.id =
   5` in the same function before the call) fits a `---@class` parameter:
   the strict shape check counts the fields written by name after the

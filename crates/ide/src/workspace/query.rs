@@ -6494,6 +6494,34 @@ Set('on', 'x')
     }
 
     #[test]
+    fn nil_for_an_optional_overload_parameter_keeps_the_overload() {
+        // `reg:get(1, 'player', nil, 1)`: the `nil` leaves `data?` out, so the
+        // `'player'` overload still fits and its return is the call's.
+        let root = std::env::temp_dir().join(format!("cfx-ovnil-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'lib.lua', 's.lua' }\n");
+        write(
+            &root,
+            "app/lib.lua",
+            "---@class Base\n---@class Special : Base\n\n---@class Reg\nReg = {}\n\n---@overload fun(self: Reg, id: number, kind: 'special', data?: table, src?: number): Special?\n---@param id number\n---@param kind? string\n---@param data? table\n---@param src? number\n---@return Base?\nfunction Reg:get(id, kind, data, src) return nil end\n",
+        );
+        let text = "---@param s Special\nlocal function use(s) return s end\n\nlocal function f()\n    local a = Reg:get(1, 'special', nil, 1)\n    if a then use(a) end\n    local b = Reg:get(1, 'other', nil, 1)\n    if b then use(b) end\nend\nreturn f\n";
+        write(&root, "app/s.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut config = crate::lint::LintConfig::default();
+        config.make_strict(false);
+        let found: Vec<usize> = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect();
+        assert_eq!(found, [8]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn overloads_of_another_files_function_pair_its_returns() {
         let root = std::env::temp_dir().join(format!("cfx-ovpair-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
