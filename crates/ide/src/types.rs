@@ -9089,10 +9089,17 @@ impl<'a> Infer<'a> {
             _ => {}
         }
         let Some(ctor) = self.constructor(e) else { return (unknown(), (unknown(), unknown())) };
+        // A list written in the loop (`ipairs({ 'a', 'b' })`) never changes:
+        // its strings keep their literal types.
+        let inline = e.kind() == TABLE_EXPR;
         let mut keys = Vec::new();
         let (mut all, mut pos) = (Vec::new(), Vec::new());
         for f in ctor.children() {
-            let v = f.children().last().map(|v| self.expr_type(&v)).unwrap_or_else(unknown);
+            let v = f
+                .children()
+                .last()
+                .map(|v| literal_type(&v).filter(|t| inline && matches!(t, T::Str(..))).unwrap_or_else(|| self.expr_type(&v)))
+                .unwrap_or_else(unknown);
             match f.kind() {
                 FIELD_NAMED => keys.push(name("string")),
                 FIELD_POS => {
@@ -13464,6 +13471,17 @@ mod tests {
         // gives nothing to a string key.
         assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = M[i] end\n")), "integer");
         assert_eq!(ty("local L = { 1, 2 }\n---@param k string\nlocal function f(k) local <?v?> = L[k] end\n"), "unknown");
+    }
+
+    #[test]
+    fn inline_literal_list_gives_its_strings() {
+        // A list written in the loop cannot change: each value is one of its
+        // strings, and a read with it takes only those fields. A list a local
+        // holds may be added to, so it gives `string`.
+        assert_eq!(ty("for _, g in ipairs({ 'male', 'female' }) do local <?x?> = g end\n"), "'female'|'male'");
+        assert_eq!(ty("local L = { 'a', 'b' }\nfor _, g in ipairs(L) do local <?x?> = g end\n"), "string");
+        let src = "local M = { active = false, male = {}, female = {} }\nfor _, g in ipairs({ 'male', 'female' }) do local <?x?> = M[g] end\n";
+        assert_eq!(ty(src), "table");
     }
 
     #[test]
