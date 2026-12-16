@@ -2744,6 +2744,15 @@ fn tlua_class_and_interface_of_one_name_merge_as_an_interface() {
     assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
 }
 
+/// `function M.a.b()` writes `b` on `M.a`, not `a` on `M`: `typeof M`
+/// does not make `a` that function.
+#[test]
+fn tlua_typeof_skips_a_function_named_deeper() {
+    let src = "local M = { n = 1 }\nfunction M.a.b(x: number): number return x end\ntype MT = typeof M\nlocal m: MT = M\nlocal q: string = m.a\nprint(q)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
+}
+
 /// A map's value read by a name (`t.a`) is checked as `t["a"]` is.
 #[test]
 fn map_value_read_by_name_is_checked() {

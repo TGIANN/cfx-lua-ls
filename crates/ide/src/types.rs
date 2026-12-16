@@ -7184,6 +7184,10 @@ impl<'a> Infer<'a> {
             if fields.iter().any(|f| matches!(&f.key, Key::Name(k) if *k == key)) {
                 continue;
             }
+            // `function M.a.b()` writes on `M.a`, not `a` itself.
+            if node.kind() == FUNC_NAME && node.children_with_tokens().filter(|e| e.kind() == NAME).count() != 2 {
+                continue;
+            }
             let ty = if node.kind() == FUNC_NAME {
                 let method = node.children_with_tokens().any(|e| e.kind() == COLON);
                 let body = node.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY));
