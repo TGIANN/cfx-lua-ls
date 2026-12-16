@@ -3527,3 +3527,32 @@ f('premium', 'a', nil)
     let f = run(src, &Context { config: &config, ..Context::default() });
     assert_eq!(only(&f, "no-unknown"), ["q"], "{f:?}");
 }
+
+/// `function u() end` writes a function to `u`: on a local declared another
+/// type it is `cast-local-type`, on a class field `assign-type-mismatch`, as
+/// LuaLS; a global, a `:` method and a field of a `fun` type are left alone.
+#[test]
+fn function_statement_on_a_typed_name() {
+    let f = codes(
+        "---@type string
+local u = 'a'
+function u() end
+---@type string
+Gs = 'a'
+function Gs() end
+---@class Hold
+---@field name string
+---@field cb fun(): integer
+local h = { name = 'a', cb = function() return 1 end }
+function h.name() end
+function h.cb() return 1 end
+function h:name() end
+---@type fun(): integer
+local g = function() return 1 end
+function g() return 2 end
+print(u, Gs, h, g)
+",
+    );
+    assert_eq!(only(&f, "cast-local-type"), ["u"], "{f:?}");
+    assert_eq!(only(&f, "assign-type-mismatch"), ["h.name"], "{f:?}");
+}

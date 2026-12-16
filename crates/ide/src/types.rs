@@ -5143,6 +5143,36 @@ impl<'a> FileTypes<'a> {
         want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && !is(&w.ty, "void") && inf.cast(&g.ty, &w.ty, 0) == Some(false))
     }
 
+    /// `function u() end` / `function h.f() end` writes a function where a
+    /// `---@type` local or a class's `---@field` takes another type: as an
+    /// assignment of a function value (`assign_mismatches`), (where, code,
+    /// message). A global and a `:` method (`function C:__index()` over a
+    /// `table` field) are left alone, as LuaLS.
+    pub(crate) fn function_stat_mismatch(&self, n: &SyntaxNode) -> Option<(TextRange, &'static str, String)> {
+        let inf = &self.inf;
+        let fname = n.children().find(|c| c.kind() == FUNC_NAME)?;
+        let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+        let got = name("function");
+        let fits = |want: &T| has_unknown(want) || mentions_any(want) || inf.can_cast(&got, want) != Some(false) || inf.exhausted.get();
+        match parts.as_slice() {
+            [one] => {
+                let Some(Target::Decl(d)) = inf.ref_at(one.text_range()).map(|r| r.target) else { return None };
+                let want = self.declared_local(d)?;
+                (!fits(&want)).then(|| (one.text_range(), "cast-local-type", format!("This variable is defined as type `{}`. Cannot convert its type to `function`.", crate::luacats::view(&want))))
+            }
+            [object, field] if !fname.children_with_tokens().any(|e| e.kind() == COLON) => {
+                let class = match inf.ref_at(object.text_range()).map(|r| r.target) {
+                    Some(Target::Decl(d)) => non_nil(inf.decl_type(d)),
+                    _ => return None,
+                };
+                let T::Name(class) = class else { return None };
+                let want = self.class_field_type(&class, field.text())?;
+                (!fits(&want)).then(|| (fname.text_range(), "assign-type-mismatch", format!("Cannot assign `function` to `{}`.", crate::luacats::view(&want))))
+            }
+            _ => None,
+        }
+    }
+
     /// A function whose own types (`: T`, `---@param`, `---@return`) do not
     /// fit the `fun(...)` its place gives, TypeScript's check of a function
     /// value against its target: `function A:m(x: integer)` against the

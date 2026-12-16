@@ -133,6 +133,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         FUNCTION_STAT | FUNCTION_EXPR => {
+            if n.kind() == FUNCTION_STAT
+                && let Some((range, code, msg)) = l.types().function_stat_mismatch(n)
+            {
+                l.push(code, range, msg);
+            }
             if let Some((range, got, want)) = l.types().signature_mismatch(n) {
                 // A callback written in the call: a wrong argument, as a named one is.
                 if n.parent().is_some_and(|p| p.kind() == ARG_LIST) {

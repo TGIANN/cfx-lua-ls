@@ -1081,8 +1081,6 @@ Everything left, in order; each line is done only with the check it names.
 - A write to a field of a global table that is not a class (`G.list = 5`
   after `G.list = {} as T`) is not checked against `T`; reads widen to the
   union instead. A class table's field is checked (2026-12-16).
-- In a `.lua` file a function assigned to a `---@type string` local is not
-  reported (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1703,6 +1701,13 @@ These describe finished checks and what they leave out on purpose.
   implements `T`'s interface member. `self.x` in a method on a path class
   table of another file (`function MyRes.Foo:m()`) is reported by neither
   tool (made-up case, LuaLS 3.19.2 `--check`).
+
+- `function u() end` on a `---@type string` local is `cast-local-type`,
+  `function h.name() end` over a class's `string` field
+  `assign-type-mismatch` (`function_stat_mismatch`), as LuaLS 3.19.2; a
+  global and a `:` method are not checked there either (ox_lib's
+  `function GameEntity:__index()` over OxClass's `table` field). Whole
+  server: no line changes (2026-12-16).
 
 ## Design decisions
 
