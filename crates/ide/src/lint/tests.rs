@@ -2680,6 +2680,14 @@ fn tlua_missing_return_type() {
     assert!(f.iter().filter(|(c, _, _)| *c == "missing-return-type").all(|(_, _, s)| *s == Severity::Error));
     // Plain `.lua` and a file out of the profile are not asked.
     assert!(codes_of(&checked_as("a.lua", src.split("local function typed").next().unwrap(), &base, FileSide::Shared), "missing-return-type").is_empty());
+    // In the profile this rule and `implicit-any` own a signature: LuaLS's
+    // `incomplete-signature-doc` would report the same functions again, and
+    // `return log(x)` of a function that returns nothing as a value.
+    let mut docs = base.clone();
+    docs.severity.insert("incomplete-signature-doc".into(), Some(Severity::Warning));
+    let early = "local function log(x: string)\n    print(x)\nend\nlocal function f(x: number)\n    if x > 1 then return log('x') end\n    print(x)\nend\nprint(f)\n";
+    assert!(codes_of(&checked_as("a.tlua", early, &docs, FileSide::Shared), "incomplete-signature-doc").is_empty());
+    assert!(codes_of(&checked_as("a.tlua", early, &docs, FileSide::Shared), "missing-return-type").is_empty());
     assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "missing-return-type").is_empty());
     // The fix: the inferred list, literals widened; none for `...`.
     let p = crate::parse_file(std::path::Path::new("a.tlua"), src);

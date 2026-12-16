@@ -596,6 +596,12 @@ afterwards):
   description), `---every id seen.` for a `---@type` on a local.
 - A tag the code already types inline is dropped (the inline type wins, as it
   does in checking).
+- `e --[[@as T]]` becomes `e as T` (`as const` too): the comment casts the
+  outermost expression that ends right before it, which is what `as` casts.
+  An operand of a larger expression (`a --[[@as T]] + 1`) keeps its comment:
+  the parentheses it would need change the built tokens. A written cast is
+  checked (`cast-type-mismatch`, `undefined-doc-name`), a comment one is not,
+  so converting can surface a wrong type that was there.
 - A free-standing `---@class` (a blank line or the end after its block) with
   only `---@field` lines becomes an `interface` (`extends` for its parents,
   `name?:`, `[K]:`, `private` / `protected`, a field's description as a `---`

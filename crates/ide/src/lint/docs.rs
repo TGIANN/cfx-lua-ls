@@ -133,7 +133,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "incomplete-signature-doc",
-        "Off by default, as in LuaLS. A function with some `---@param` / `---@return` lines that leaves out a parameter (not `self` or `_`) or a returned value.",
+        "Off by default, as in LuaLS. A function with some `---@param` / `---@return` lines that leaves out a parameter (not `self` or `_`) or a returned value. A `.tlua` file under the strict profile gets `implicit-any` and `missing-return-type` instead.",
     ),
     (
         "missing-global-doc",

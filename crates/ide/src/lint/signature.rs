@@ -18,7 +18,10 @@ pub(super) fn run(l: &mut Linter) {
     global_element(l);
     no_unknown(l);
     let root = l.root.clone();
-    for body in root.descendants().filter(|b| b.kind() == FUNC_BODY) {
+    // The `.tlua` strict profile asks for every signature itself
+    // (`implicit-any`, `missing-return-type`).
+    let profile = l.ctx.config.tlua_profile;
+    for body in root.descendants().filter(|b| b.kind() == FUNC_BODY && !profile) {
         let Some(holder) = body.parent() else { continue };
         let docs = docs_of(l, &holder);
         let tagged = docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
