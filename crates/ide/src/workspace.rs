@@ -4158,6 +4158,33 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A top-level local typed by what it is given (a call, a method call)
+    /// carries that type to a global other files read.
+    #[test]
+    fn local_typed_by_its_value_reaches_other_files() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-local-value-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua' }\n");
+        write(
+            &root,
+            "app/a.tlua",
+            "interface Box40 { each: fun(self: Box40, cb: fun(v: integer)), copy: fun(self: Box40): Box40 }\nlocal function make(): Box40\n    return nil as any\nend\nlocal b = make()\nB40 = b\nlocal c = b:copy()\nC40 = c\nD40 = b:copy()\n",
+        );
+        let text = "B40:each(function(v)\n    local s: string = v\nend)\nC40:each(function(w)\n    local s: string = w\nend)\nD40:each(function(x)\n    local s: string = x\nend)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| matches!(l.code, "assign-type-mismatch" | "implicit-any"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
+        assert_eq!(found, [("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "s: string"), ("assign-type-mismatch", "s: string")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
     /// `inject-field` there and defines nothing: a read of it elsewhere is

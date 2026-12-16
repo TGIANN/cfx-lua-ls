@@ -1164,6 +1164,13 @@ impl<'a> Q<'a> {
                                 _ => None,
                             }));
                         }
+                    } else if a.path.len() == 1 {
+                        // `b.copy` with `b` given a class value (`local b =
+                        // make()`): that class's member.
+                        out.extend(self.class_field_funs(&a, cx.side).into_iter().filter_map(|v| match v {
+                            Val::Fun(f, c) => Some((f, c)),
+                            _ => None,
+                        }));
                     }
                 }
                 Val::Func { .. } => {}

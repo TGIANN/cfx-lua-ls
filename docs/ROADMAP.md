@@ -1659,6 +1659,10 @@ These describe finished checks and what they leave out on purpose.
   `G = C:new()` reaches other files; `obj:m(cb)` on a member typed
   `fun(self, ...)` with no body in the file types `cb` past the object
   (both found converting an ox_lib class to an interface).
+  A method called on a local or global given a class value in another
+  file (`local b = make()`, `G = b:copy()`) resolves through that value to
+  the class's member (`doc_funs` follows the anchor as `class_field_funs`
+  does), so `G` is typed where another file reads it.
 
 ## Design decisions
 
