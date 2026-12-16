@@ -124,6 +124,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 l.push(code, range, msg);
             }
         }
+        CAST_EXPR => {
+            for (range, got, want) in l.types().cast_mismatches(n) {
+                l.push("cast-type-mismatch", range, format!("Cannot cast `{got}` to `{want}`: neither fits the other."));
+            }
+        }
         SATISFIES_EXPR => {
             if let Some((got, want)) = l.types().satisfies_mismatch(n) {
                 l.push("assign-type-mismatch", n.text_range(), format!("Cannot assign `{got}` to `{want}`."));

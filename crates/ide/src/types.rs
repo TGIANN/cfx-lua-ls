@@ -4328,6 +4328,60 @@ impl<'a> FileTypes<'a> {
     /// `v satisfies T` where `v` does not fit `T`: (got, want). A table
     /// constructor is checked field by field as any table with an expected
     /// type (`field_mismatches`, `missing_fields`).
+    /// `.tlua` `v as T` where neither `v`'s type nor `T` fits the other
+    /// (TypeScript's "conversion may be a mistake"): (where, got, want). A
+    /// table constructor is checked entry by entry against `T`'s members, its
+    /// nested constructors too; a field it lacks is not (a cast may start a
+    /// table filled later), and `nil`, functions and unknown values are left
+    /// alone. A literal outside a literal union is one (TypeScript widens it).
+    pub(crate) fn cast_mismatches(&self, e: &SyntaxNode) -> Vec<(TextRange, String, String)> {
+        let mut out = Vec::new();
+        let Some(want) = e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) else { return out };
+        if let (Some(value), false) = (e.first_child(), matches!(&want, T::Name(n) if n == "const")) {
+            self.cast_value_mismatches(&value, &want, &mut out);
+        }
+        out
+    }
+
+    fn cast_value_mismatches(&self, value: &SyntaxNode, want: &T, out: &mut Vec<(TextRange, String, String)>) {
+        let inf = &self.inf;
+        if inf.exhausted.get() || has_unknown(want) || mentions_any(want) {
+            return;
+        }
+        let value = crate::util::type_kept(value);
+        match value.kind() {
+            TABLE_EXPR => {
+                let mut pos = 0i64;
+                for field in value.children() {
+                    let (key, v) = match field.kind() {
+                        FIELD_POS => {
+                            pos += 1;
+                            (Key::Index(T::Int(pos)), field.first_child())
+                        }
+                        FIELD_NAMED => {
+                            let Some(k) = field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                            (Key::Name(k.text().to_string()), field.children().last())
+                        }
+                        _ => continue,
+                    };
+                    let (Some(v), Some(member)) = (v, inf.member_of_type(want, &key)) else { continue };
+                    self.cast_value_mismatches(&v, &member, out);
+                }
+            }
+            FUNCTION_EXPR | CAST_EXPR => {}
+            _ => {
+                // A literal as written (`'nonee'`), not widened.
+                let got = literal_type(&value).unwrap_or_else(|| inf.expr_type(&value));
+                if has_unknown(&got) || mentions_any(&got) || is(&got, "nil") {
+                    return;
+                }
+                if inf.can_cast(&got, want) == Some(false) && inf.can_cast(want, &got) == Some(false) {
+                    out.push((value.text_range(), crate::luacats::view(&got), crate::luacats::view(want)));
+                }
+            }
+        }
+    }
+
     pub(crate) fn satisfies_mismatch(&self, e: &SyntaxNode) -> Option<(String, String)> {
         let value = e.first_child().filter(|v| v.kind() != TABLE_EXPR)?;
         let want = satisfies_type(e)?;

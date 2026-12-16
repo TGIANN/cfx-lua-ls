@@ -2710,6 +2710,31 @@ fn tlua_callback_return_type_is_checked() {
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["hasMore"], "{f:?}");
 }
 
+/// `v as T` where neither fits the other is an error (TypeScript's 2352), a
+/// constructor's entries each against `T`'s member; a literal outside a
+/// literal union too, which TypeScript lets through. A missing field is not
+/// (a cast may start a table filled later).
+#[test]
+fn tlua_cast_of_an_unrelated_value_is_an_error() {
+    let src = "type Plan = 'premium'|'verified'
+interface Meta { category: string, size: number }
+local a = 5 as string
+local b = 'nonee' as Plan
+local c = { 'premium', 'verifed' } as Plan[]
+local d = { phone = 5 } as table<string, string>
+local e = { phone = { category = 'x', size = 'big' } } as table<string, Meta>
+local s: string = tostring(a)
+local ok1 = s as Plan
+local ok2 = { category = 'x' } as Meta
+local ok3 = nil as string?
+local ok4 = {} as Meta
+local ok5 = { 'premium' } as Plan[]
+print(a, b, c, d, e, ok1, ok2, ok3, ok4, ok5)
+";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "cast-type-mismatch"), ["5", "'nonee'", "'verifed'", "5", "'big'"], "{f:?}");
+}
+
 /// A map's value read by a name (`t.a`) is checked as `t["a"]` is.
 #[test]
 fn map_value_read_by_name_is_checked() {
