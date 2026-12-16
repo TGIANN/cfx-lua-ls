@@ -3087,6 +3087,30 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A documented method of another file without `---@return` whose
+    /// `return` gives a value no type is read from (`return count`) gives
+    /// something unknown, not nothing; one that returns nothing still gives nil.
+    #[test]
+    fn method_returning_a_local_without_return_doc() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-method-local-return-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'c.lua', 'm.lua', 'u.lua' }\n");
+        write(&root, "app/c.lua", "---@class Shelf\nShelf = {}\n");
+        write(&root, "app/m.lua", "---@param kind string\nfunction Shelf:stock(kind)\n    local count = #kind\n    return count\nend\n\n---@param kind string\nfunction Shelf:show(kind)\n    print(kind)\nend\n");
+        write(&root, "app/u.lua", "---@param n number\n---@return number\nlocal function take(n) return n end\n\n---@type Shelf\nlocal q = Shelf\ntake(q:stock('a'))\ntake(q:show('a'))\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let path = root.join("app/u.lua");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let p = crate::parse_file(&path, &text);
+        let n = crate::names(&p, &text);
+        let config = config.for_file(&p, &text);
+        let found: Vec<String> = lint_file(&ws, &path, &p, &text, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| text[l.range].to_string()).collect();
+        assert_eq!(found, ["q:show('a')"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A field another file writes on a class table with a local of its own
     /// as the value (`P.SELECT = SELECT_POST`) is what that local holds, for
     /// a global class and for an exported one; the class stays closed.

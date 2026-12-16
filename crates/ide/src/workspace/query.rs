@@ -2667,7 +2667,16 @@ impl Workspace {
                         crate::luacats::FunParam { name: n.clone(), ty, optional }
                     })
                     .collect(),
-                rets: f.returns.iter().cloned().chain(inferred(f)).map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect(),
+                rets: f
+                    .returns
+                    .iter()
+                    .cloned()
+                    .chain(inferred(f))
+                    // No `---@return` and no type read from a `return` that gives a
+                    // value (`return count`): it gives something unknown, not nothing.
+                    .chain((f.returns.is_empty() && inferred(f).is_none() && f.ret.is_some()).then(|| DocType::Name("unknown".to_string())))
+                    .map(|ty| crate::luacats::FunRet { ty, name: None, optional: false })
+                    .collect(),
                 is_async: false,
             };
             f.overloads.iter().cloned().chain(std::iter::once(own)).collect()

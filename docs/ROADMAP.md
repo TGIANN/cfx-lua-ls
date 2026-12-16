@@ -1778,6 +1778,15 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- A documented function of another file with no `---@return`, whose
+  `return` gives a value no type is read from (`local count = 0 ... return
+  count`, `return f()`), gives `unknown` to its caller, not nothing; before,
+  the call was `nil` (`Fail('x', shelf:stock(k))` reported "Cannot assign
+  `nil`"). A body that returns no value still gives nil. Whole server: 1
+  false `param-type-mismatch` gone, 7 `no-unknown` hints where the value was
+  `nil` before (`pcall(lib.callback.await, ...)`, whose `await` has no
+  `---@return`) (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A
