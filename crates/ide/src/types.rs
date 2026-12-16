@@ -149,7 +149,6 @@ fn falsy(t: T, nil_only: bool) -> T {
     union(kept)
 }
 
-/// The members of a type (`A` of `A`, `A` and nil of `A?`, the parts of `A|B`).
 /// A table by the local holding it (its declaration) or by its global name.
 type TableId = (Option<usize>, String);
 
@@ -164,6 +163,7 @@ enum Added {
 /// The writes into a table (`Infer::table_writes`).
 type TableWrites = Vec<(Option<Key>, T)>;
 
+/// The members of a type (`A` of `A`, `A` and nil of `A?`, the parts of `A|B`).
 fn members_of(t: &T) -> Vec<T> {
     match t {
         // `(string|false)?`: its members are `string`, `false` and `nil`.
@@ -12939,8 +12939,8 @@ impl<'a> Infer<'a> {
             }
             NAME_EXPR => {
                 let Some(Target::Decl(d)) = v.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return Added::Whole };
-                // A local set again may hold anything by the write.
-                if self.names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write && r.range != self.names.decls[d].range) {
+                // A local set again (`=`, `+=`) may hold anything by the write.
+                if self.written_decls().contains(&d) {
                     return Added::Whole;
                 }
                 match self.local_value(v).map(|l| self.added_value(&l, same, depth + 1)) {
@@ -12952,7 +12952,7 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// `k` is the key of a loop over the table `same` names (`for k in pairs(t)`,
+    /// `k` is the key of a `pairs` / `next` loop over the table `same` names (`for k in pairs(t)`,
     /// `for k in next, t`): a key the table already has.
     fn own_loop_key(&self, k: &SyntaxNode, same: &dyn Fn(&TextRange) -> bool) -> bool {
         let Some(Target::Decl(d)) = k.first_token().filter(|_| k.kind() == NAME_EXPR).and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else {
@@ -12965,9 +12965,11 @@ impl<'a> Infer<'a> {
             return false;
         }
         let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        // Only `pairs` and `next` give the keys it has; another iterator may make new ones.
+        let iterator = |f: &SyntaxNode| matches!(self.builtin(f).as_ref(), "pairs" | "next");
         let table = match exprs.as_slice() {
-            [call] if call.kind() == CALL_EXPR => call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()),
-            [_, t, ..] => Some(t.clone()),
+            [call] if call.kind() == CALL_EXPR && call.first_child().is_some_and(|f| iterator(&f)) => call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()),
+            [f, t, ..] if iterator(f) => Some(t.clone()),
             _ => None,
         };
         table.filter(|t| t.kind() == NAME_EXPR).and_then(|t| t.first_token()).is_some_and(|t| same(&t.text_range()))
@@ -13725,6 +13727,13 @@ mod tests {
         assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(C) do end\n")), "table");
         let pre = "local G = {}\n---@param k string\nlocal function get(k) local e = G[k] if not e then e = 5 G[k] = e end return e end\n";
         assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = G[k] end\n")), "integer");
+        // A local changed by `+=` holds a new value (here one read from the
+        // table being collected: not known, rather than the `0` alone); a loop
+        // over another iterator of the table may give new keys.
+        let pre = "local N = {}\n---@param a string\n---@param b string\nlocal function bump(a, b) local n = N[a] or 0 n += 1.5 N[b] = n end\n";
+        assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(N) do end\n")), "unknown");
+        let pre = "local K = {}\n---@param t table\n---@return fun(): string\nlocal function names(t) return function() return 'x' end end\nfor k in names(K) do K[k] = 1 end\n";
+        assert_eq!(ty(&format!("{pre}for <?k?> in pairs(K) do end\n")), "string");
         let pre = "local M = { a = 1 }\n---@param k string\n---@param v boolean\nlocal function set(k, v) M[k] = v end\n";
         assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|integer");
     }
