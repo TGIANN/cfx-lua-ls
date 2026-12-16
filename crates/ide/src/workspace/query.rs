@@ -2318,6 +2318,19 @@ impl Workspace {
         out
     }
 
+    /// The globals of `globals` that no other file of the file's state writes,
+    /// whole or a field of (`G = v`, `G.x = v`, `G[k] = v`).
+    pub(crate) fn globals_only_here(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, globals: &[String]) -> Vec<String> {
+        let (k, cx) = self.query_cx_as(path, side);
+        let q = Q::new(self, Some((k.as_str(), overlay)));
+        let files = q.state_files(cx.res, cx.side);
+        globals
+            .iter()
+            .filter(|g| !files.iter().any(|f| *f != k.as_str() && self.global_owners.get(g.as_str()).is_some_and(|o| o.contains(*f))))
+            .cloned()
+            .collect()
+    }
+
     /// What a global no file declares is given, when only other files write
     /// it and every write gives a class (a call's documented return, an
     /// export's: `G = mk()`, `Social = exports.lib:Social()`) or a type of its

@@ -447,6 +447,9 @@ struct Infer<'a> {
     /// The field paths of `ext_globals` a `---@type` or a cast declares
     /// (`Config.mode`), not a written value's type.
     declared_fields: std::collections::HashSet<String>,
+    /// The globals no other file writes, whole or a field of (`global_ctor`).
+    /// Empty outside a workspace query: there any file may write a global.
+    globals_only_here: std::collections::HashSet<String>,
     /// `.tlua` imports: the type of each imported local, by the start of its
     /// name, from the module that exports it (`with_imports`).
     ext_imports: HashMap<TextSize, T>,
@@ -1074,6 +1077,12 @@ impl<'a> FileTypes<'a> {
     /// Types other files declare for globals (see `Infer::ext_globals`).
     pub(crate) fn with_globals(mut self, ext: &[(String, T)]) -> FileTypes<'a> {
         self.inf.ext_globals.extend(ext.iter().cloned());
+        self
+    }
+
+    /// See `Infer::globals_only_here`.
+    pub(crate) fn with_globals_only_here(mut self, globals: &[String]) -> FileTypes<'a> {
+        self.inf.globals_only_here.extend(globals.iter().cloned());
         self
     }
 
@@ -6124,7 +6133,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
@@ -9257,9 +9266,13 @@ impl<'a> Infer<'a> {
 
     /// The constructor a global holds when the file sets it once, to a
     /// constructor with no `---@type` or `---@class` over it (`KIND = { ... }`):
-    /// read as a local's. Another file may set it too; its type stays what
-    /// the global is given (`global_type`), only loops and reads take this.
+    /// read as a local's. Only when no other file writes it or a field of it
+    /// (`globals_only_here`): their values would be missing. Its type stays
+    /// what the global is given (`global_type`), only loops and reads take this.
     fn global_ctor(&self, g: &str) -> Option<SyntaxNode> {
+        if !self.globals_only_here.contains(g) {
+            return None;
+        }
         let mut writes = self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == g);
         let w = writes.next()?;
         if writes.next().is_some() {
@@ -13652,6 +13665,18 @@ mod tests {
         super::type_at(&p, &n, &text, crate::TextSize::from(o as u32)).unwrap_or_default()
     }
 
+    /// `ty`, with `globals` written by no other file (as a workspace tells).
+    fn ty_own(t: &str, globals: &[&str]) -> String {
+        let o = t.find("<?").unwrap();
+        let text = t.replacen("<?", "", 1).replacen("?>", "", 1);
+        let p = crate::parse(&text);
+        let n = crate::names(&p, &text);
+        let mut inf = super::Infer::new(p.syntax(), &n, &text);
+        inf.globals_only_here.extend(globals.iter().map(|g| g.to_string()));
+        let tok = crate::util::token_at(&p.syntax(), crate::TextSize::from(o as u32)).unwrap();
+        inf.token_type(&tok).map(|t| super::infer_view(&t, super::TypeSettings::default().enums_limit)).unwrap_or_default()
+    }
+
     /// A class-to-interface fit cut by the depth limit is not kept: the same
     /// pair asked near the top is told.
     #[test]
@@ -13684,20 +13709,23 @@ mod tests {
         // A list written in the loop cannot change: each value is one of its
         // strings, and a read with it takes only those fields. A list a local
         // holds may be added to, so it gives `string`.
-        assert_eq!(ty("for _, g in ipairs({ 'male', 'female' }) do local <?x?> = g end\n"), "'female'|'male'");
+        assert_eq!(ty("for _, g in ipairs({ 'day', 'night' }) do local <?x?> = g end\n"), "'day'|'night'");
         assert_eq!(ty("local L = { 'a', 'b' }\nfor _, g in ipairs(L) do local <?x?> = g end\n"), "string");
-        let src = "local M = { active = false, male = {}, female = {} }\nfor _, g in ipairs({ 'male', 'female' }) do local <?x?> = M[g] end\n";
+        let src = "local M = { enabled = false, day = {}, night = {} }\nfor _, g in ipairs({ 'day', 'night' }) do local <?x?> = M[g] end\n";
         assert_eq!(ty(src), "table");
     }
 
     #[test]
     fn global_constructor_of_the_file_is_read_as_a_local_one() {
-        // A global the file sets once to a constructor: its loops and reads,
-        // as a local's. Written twice, or with a doc type, it is not.
-        assert_eq!(ty("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n"), "integer");
-        assert_eq!(ty("NAMES = { 'a', 'b' }\nfor _, <?v?> in ipairs(NAMES) do end\n"), "string");
-        assert_eq!(ty("NAMES = { 'a', 'b' }\n---@param i integer\nlocal function f(i) local <?v?> = NAMES[i] end\n"), "string");
-        assert_eq!(ty("NAMES = { 'a', 'b' }\nNAMES = { 1 }\nfor _, <?v?> in ipairs(NAMES) do end\n"), "unknown");
+        // A global the file sets once to a constructor, and no other file
+        // writes: its loops and reads, as a local's. Written twice, with a doc
+        // type, or possibly by another file (not known here), it is not.
+        let own = |t: &str, g: &str| ty_own(t, &[g]);
+        assert_eq!(own("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n", "KIND"), "integer");
+        assert_eq!(own("NAMES = { 'a', 'b' }\nfor _, <?v?> in ipairs(NAMES) do end\n", "NAMES"), "string");
+        assert_eq!(own("NAMES = { 'a', 'b' }\n---@param i integer\nlocal function f(i) local <?v?> = NAMES[i] end\n", "NAMES"), "string");
+        assert_eq!(own("NAMES = { 'a', 'b' }\nNAMES = { 1 }\nfor _, <?v?> in ipairs(NAMES) do end\n", "NAMES"), "unknown");
+        assert_eq!(ty("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n"), "unknown");
     }
 
     #[test]
@@ -13712,7 +13740,7 @@ mod tests {
         assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = L[i] end\n")), "string|integer");
         assert_eq!(ty(&format!("{pre}for _, <?v?> in ipairs(L) do end\n")), "string|integer");
         let pre = "Items = { bread = 1 }\nItems.water = 'x'\nConfig = {}\nConfig.label = false\n";
-        assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(Items) do end\n")), "string|integer");
+        assert_eq!(ty_own(&format!("{pre}for _, <?v?> in pairs(Items) do end\n"), &["Items", "Config"]), "string|integer");
         let pre = "local S = {}\n---@param k string\n---@param v string[]\nlocal function set(k, v) S[k] = #v > 0 and v or nil end\n";
         assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(S) do end\n")), "string[]");
         // A write in a loop over the table keeps its keys: the loop's key is

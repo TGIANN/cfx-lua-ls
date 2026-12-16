@@ -513,6 +513,9 @@ pub struct Context<'a> {
     pub globals: &'a [(String, crate::luacats::DocType)],
     /// The global field paths of `globals` a `---@type` or a cast declares.
     pub declared_fields: &'a [String],
+    /// The globals the file uses that no other file writes (see
+    /// `FileTypes::with_globals_only_here`).
+    pub globals_only_here: &'a [String],
     /// `.tlua` imports: each imported local's type, by the start of its name.
     pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
     /// The imported locals that are a class's own table (a `---@class` table
@@ -552,6 +555,7 @@ impl Default for Context<'_> {
             calls: &[],
             globals: &[],
             declared_fields: &[],
+            globals_only_here: &[],
             imports: &[],
             import_classes: &[],
             declared: &DECLARED,
@@ -649,7 +653,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_imports(self.ctx.imports).with_import_classes(self.ctx.import_classes).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_imports(self.ctx.imports).with_import_classes(self.ctx.import_classes).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
         })
     }
 

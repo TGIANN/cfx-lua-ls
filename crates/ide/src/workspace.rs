@@ -2554,6 +2554,7 @@ fn lint_file_as(
         }
     }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, side, &overlay, &file_globals) };
+    let globals_only_here = if info.manifest { Vec::new() } else { ws.globals_only_here(path, side, &overlay, &file_globals) };
     let mut declared_fields = Vec::new();
     if !info.manifest {
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
@@ -2608,6 +2609,7 @@ fn lint_file_as(
         calls: &calls,
         globals: &globals,
         declared_fields: &declared_fields,
+        globals_only_here: &globals_only_here,
         imports: &import_types,
         import_classes: &import_classes,
         declared: &declared,
@@ -2725,6 +2727,28 @@ mod tests {
         let config = config.for_file(&p, text);
         let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "implicit-any").map(|l| &text[l.range]).collect();
         assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn global_constructor_another_file_writes_is_not_read_as_a_local_one() {
+        // `Items = { ... }` looped in its file: its values are the
+        // constructor's only while no other file writes the global or a field.
+        let root = std::env::temp_dir().join(format!("cfx-ws-gctor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'items.lua', 'more.lua' }\n");
+        let text = "Items = { bread = 'b' }\nfor _, it in pairs(Items) do\n    local n = it + 1\n    print(n)\nend\n";
+        write(&root, "app/items.lua", text);
+        let path = root.join("app/items.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let codes = |ws: &Workspace| -> Vec<String> { lint_file(ws, &path, &p, text, &n, &LintConfig { strict: true, ..LintConfig::default() }).into_iter().map(|l| l.code.to_string()).filter(|c| c == "type/bad-operand").collect() };
+        write(&root, "app/more.lua", "print(Items)\n");
+        assert_eq!(codes(&Workspace::scan(std::slice::from_ref(&root))), ["type/bad-operand"]);
+        write(&root, "app/more.lua", "Items.water = 5\n");
+        assert!(codes(&Workspace::scan(std::slice::from_ref(&root))).is_empty());
+        write(&root, "app/more.lua", "---@param k string\nlocal function add(k) Items[k] = 5 end\nadd('x')\n");
+        assert!(codes(&Workspace::scan(std::slice::from_ref(&root))).is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
