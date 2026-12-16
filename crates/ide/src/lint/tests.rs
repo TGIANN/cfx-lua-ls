@@ -3005,6 +3005,23 @@ end)
 }
 
 #[test]
+fn tlua_method_member_types_a_callback() {
+    // `obj:m(cb)` on a value of an interface whose member is a `fun(self, ...)`
+    // and whose methods are written in another file: the member types `cb`
+    // past the object, as `obj.m(obj, cb)` does.
+    let src = r#"interface Mgr { track: fun(self: Mgr, key: string, onChange?: fun(veh: integer, value: any)) }
+local m = {} as Mgr
+m:track("a", function(veh, value)
+    local s: string = veh
+    print(value)
+end)
+"#;
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Client);
+    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string"], "{f:?}");
+}
+
+#[test]
 fn field_param_doc_wins_over_the_class() {
     let src = r#"---@class Base
 ---@class Sub : Base

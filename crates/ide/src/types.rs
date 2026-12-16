@@ -8113,7 +8113,15 @@ impl<'a> Infer<'a> {
             if self.method_body(&callee, m.text()).is_some_and(|b| self.dot_defined(&b)) {
                 i += 1;
             }
-            self.method_info(&callee, m.text())?
+            match self.method_info(&callee, m.text()) {
+                Some(info) => info,
+                // No body here (an interface's member, a `---@field`): its
+                // `fun(...)`, the object taking the first parameter.
+                None => {
+                    let T::Fun(f) = non_nil(self.index_type(&callee, &Key::Name(m.text().to_string()))) else { return None };
+                    return f.params.get(i + 1).and_then(fun_param_type);
+                }
+            }
         } else {
             match self.callee_info(&callee) {
                 Some(info) => info,
