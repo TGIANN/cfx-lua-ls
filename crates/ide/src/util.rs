@@ -42,10 +42,24 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
     false
 }
 
+/// A loop can be left: a `break` of its own (not of a loop inside it, nor in
+/// a function in it), or a `goto` in it (it may jump out).
+fn leaves(lp: &SyntaxNode) -> bool {
+    lp.descendants().any(|n| match n.kind() {
+        BREAK_STAT => n
+            .ancestors()
+            .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY))
+            .is_some_and(|a| a == *lp),
+        GOTO_STAT => n.ancestors().find(|a| a.kind() == FUNC_BODY || a == lp).is_some_and(|a| a == *lp),
+        _ => false,
+    })
+}
+
 /// The end of `block` cannot be reached: every path returns, raises
-/// (`error`, `os.exit`) or stays in a `while true` it never breaks out of.
-/// A loop that may run no time does not count, unlike the looser check
-/// `missing-return` keeps for LuaLS.
+/// (`error`, `os.exit`), stays in a `while true` it never leaves, or a
+/// `repeat` body that cannot finish. A loop that may run no time does not
+/// count, unlike the looser check `missing-return` keeps for LuaLS
+/// (`lint::luadoc::returns_always`).
 pub(crate) fn end_unreachable(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,
@@ -61,17 +75,14 @@ pub(crate) fn end_unreachable(block: &SyntaxNode) -> bool {
             s.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(end_unreachable)
         }
         DO_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| end_unreachable(&b)),
+        // The body runs at least once: it ends the function when it cannot
+        // finish and the loop is not left.
+        REPEAT_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| end_unreachable(&b)) && !leaves(&s),
         WHILE_STAT => {
             let forever = s.children().find(|c| c.kind() != BLOCK).is_some_and(|c| {
                 c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW))
             });
-            // A `break` of this loop (not of one inside it, nor of a function in it).
-            let breaks = s.descendants().filter(|b| b.kind() == BREAK_STAT).any(|b| {
-                b.ancestors()
-                    .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY))
-                    .is_some_and(|a| a == s)
-            });
-            forever && !breaks
+            forever && !leaves(&s)
         }
         _ => false,
     })

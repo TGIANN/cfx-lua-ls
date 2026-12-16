@@ -346,6 +346,9 @@ fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
     Some(members.into_iter().filter(|m| !handled.contains(m)).collect())
 }
 
+/// LuaLS's `missing-return` test: every path returns or raises, a loop or
+/// `do` whose body has a `return` counting as one. Looser than
+/// `util::end_unreachable`, which the nil decisions of `.tlua` read.
 fn returns_always(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,
