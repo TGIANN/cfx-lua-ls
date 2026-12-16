@@ -1855,6 +1855,16 @@ These describe finished checks and what they leave out on purpose.
 
 ## Design decisions
 
+- **`a or b` with `a` of unknown type stays unknown** (2026-12-16). LuaLS
+  drops an unknown left side and gives `b` (`cfg.cooldown or 0` is
+  `integer` when `cfg` comes from `json.decode`); the value may still be
+  whatever `a` holds, so the result is not known either, and under
+  `cfx.strict` the `no-unknown` hint points at the untyped value to type
+  (as `any || 0` is `any` in TypeScript). A left side with a known type
+  keeps LuaLS's rules (`x or 1` with `x: integer?` is `integer`). In eight
+  resources of a test server this was 153 of the 704 `no-unknown` hints
+  LuaLS does not give.
+
 - **A field read's mismatch message names `boolean`** (2026-12-15). A
   field read is checked without its nil and `false` members, as LuaLS does,
   but LuaLS 3.19.2 then names a `boolean` field `true` (`Cannot assign
