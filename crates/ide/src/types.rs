@@ -3282,8 +3282,8 @@ impl<'a> FileTypes<'a> {
             }
             let target = if st.kind() == LOCAL_STAT { inf.decl_at(tok.text_range()).map(Target::Decl) } else { inf.ref_at(tok.text_range()).map(|r| r.target) };
             match target {
-                // A local, not a parameter or loop variable given a table.
-                Some(Target::Decl(d)) if matches!(inf.names.decls[d].kind, DeclKind::Local | DeclKind::LocalFunction) => {
+                // A `local`, not a parameter or loop variable given a table.
+                Some(Target::Decl(d)) if inf.names.decls[d].kind == DeclKind::Local => {
                     out.locals.entry(d).or_insert(c);
                 }
                 Some(Target::Global) => {
