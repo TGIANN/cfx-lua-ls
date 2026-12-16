@@ -1765,6 +1765,12 @@ These describe finished checks and what they leave out on purpose.
   (LuaLS); a `---@param` or a `.tlua` type still reports it. Whole server: no
   change (2026-12-16).
 
+- A global is narrowed by each part of an `and` in an `if` / `elseif`
+  condition (`if G and DoesEntityExist(G) then`, `(a and G) and b`), by
+  `G ~= nil`, and on the right side of `G and f(G)`; before, only a bare
+  `if G then` and `type(G) == 'x'` narrowed it, as LuaLS does all of them.
+  Whole server: 4 false `param-type-mismatch` gone (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A

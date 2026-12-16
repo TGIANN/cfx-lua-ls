@@ -285,6 +285,21 @@ fn satisfies_type(e: &SyntaxNode) -> Option<T> {
     e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c)))
 }
 
+/// The operator of a binary expression.
+fn bin_op(e: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
+    e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind())
+}
+
+/// The parts `and` joins in `cond`, through parentheses (`(a and b) and c`:
+/// all three); `cond` itself when it is no `and`.
+fn conjuncts(cond: &SyntaxNode, out: &mut Vec<SyntaxNode>) {
+    match cond.kind() {
+        PAREN_EXPR if let Some(inner) = cond.first_child() => conjuncts(&inner, out),
+        BINARY_EXPR if bin_op(cond) == Some(AND_KW) => cond.children().for_each(|c| conjuncts(&c, out)),
+        _ => out.push(cond.clone()),
+    }
+}
+
 fn non_nil(t: T) -> T {
     match t {
         T::Optional(inner) => *inner,
@@ -10636,14 +10651,22 @@ impl<'a> Infer<'a> {
         let is_g = |n: &SyntaxNode| {
             n.kind() == NAME_EXPR && &self.text[n.text_range()] == g && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
         };
-        for block in e.ancestors().filter(|a| a.kind() == BLOCK) {
-            let Some(owner) = block.parent().filter(|o| matches!(o.kind(), IF_STAT | ELSEIF_CLAUSE)) else { continue };
-            let Some(cond) = owner.first_child() else { continue };
+        // `X and <read>` too: the right side runs only when the left one holds.
+        for n in e.ancestors() {
+            let Some(p) = n.parent() else { break };
+            let (test, from) = if p.kind() == BINARY_EXPR && p.children().nth(1).as_ref() == Some(&n) && bin_op(&p) == Some(AND_KW) {
+                (p.first_child(), p.text_range().start())
+            } else if n.kind() == BLOCK && matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE) {
+                (p.first_child(), n.text_range().start())
+            } else {
+                continue;
+            };
+            let Some(cond) = test else { continue };
             // Only a condition that names it costs the scan for writes.
             if !cond.descendants().any(|n| is_g(&n)) {
                 continue;
             }
-            let from = self.names.refs.partition_point(|r| r.range.start() < block.text_range().start());
+            let from = self.names.refs.partition_point(|r| r.range.start() < from);
             let written = self.names.refs[from..]
                 .iter()
                 .take_while(|r| r.range.start() < e.text_range().start())
@@ -10651,37 +10674,48 @@ impl<'a> Infer<'a> {
             if written {
                 break;
             }
-            if is_g(&cond) {
-                t = truthy(t);
-                continue;
-            }
-            if cond.kind() != BINARY_EXPR {
-                continue;
-            }
-            let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
-            let (Some(l), Some(r)) = (cond.first_child(), cond.children().nth(1)) else { continue };
-            let (call, lit) = if l.kind() == CALL_EXPR { (l, r) } else { (r, l) };
-            if !matches!(op, Some(EQ2 | NEQ)) || call.kind() != CALL_EXPR || call.first_child().is_none_or(|c| self.builtin(&c) != "type") {
-                continue;
-            }
-            let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).filter(|a| is_g(a)) else { continue };
-            let _ = arg;
-            let Some(want) = crate::util::unquote(&self.text[lit.text_range()]).map(str::to_string) else { continue };
-            let fits = |m: &T| {
-                is(m, &want)
-                    || (want == "number" && numeric(m).is_some())
-                    || (want == "boolean" && matches!(m, T::Bool(_)))
-                    || (want == "string" && matches!(m, T::Str(..)))
-                    || (want == "table" && matches!(m, T::Table(_) | T::Array(_) | T::Tuple(_)))
-                    || (want == "function" && matches!(m, T::Fun(_)))
-            };
-            let parts = members_of(&t);
-            let kept: Vec<T> = parts.into_iter().filter(|m| fits(m) == (op == Some(EQ2))).collect();
-            if !kept.is_empty() {
-                t = union(kept);
+            let mut tests = Vec::new();
+            conjuncts(&cond, &mut tests);
+            for test in &tests {
+                t = self.global_test(t, test, &is_g);
             }
         }
         t
+    }
+
+    /// `t`, the type of a global, where `test` holds: `X` and `X ~= nil`
+    /// leave out `nil` (and `false` for `X`), `type(X) == 'number'` keeps the
+    /// members of that type (`~=` the others).
+    fn global_test(&self, t: T, test: &SyntaxNode, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
+        if is_g(test) {
+            return truthy(t);
+        }
+        if test.kind() != BINARY_EXPR {
+            return t;
+        }
+        let op = bin_op(test);
+        let (Some(l), Some(r)) = (test.first_child(), test.children().nth(1)) else { return t };
+        if op == Some(NEQ) && ((is_g(&l) && self.text[r.text_range()].trim() == "nil") || (is_g(&r) && self.text[l.text_range()].trim() == "nil")) {
+            return non_nil(t);
+        }
+        let (call, lit) = if l.kind() == CALL_EXPR { (l, r) } else { (r, l) };
+        if !matches!(op, Some(EQ2 | NEQ)) || call.kind() != CALL_EXPR || call.first_child().is_none_or(|c| self.builtin(&c) != "type") {
+            return t;
+        }
+        if call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_none_or(|a| !is_g(&a)) {
+            return t;
+        }
+        let Some(want) = crate::util::unquote(&self.text[lit.text_range()]).map(str::to_string) else { return t };
+        let fits = |m: &T| {
+            is(m, &want)
+                || (want == "number" && numeric(m).is_some())
+                || (want == "boolean" && matches!(m, T::Bool(_)))
+                || (want == "string" && matches!(m, T::Str(..)))
+                || (want == "table" && matches!(m, T::Table(_) | T::Array(_) | T::Tuple(_)))
+                || (want == "function" && matches!(m, T::Fun(_)))
+        };
+        let kept: Vec<T> = members_of(&t).into_iter().filter(|m| fits(m) == (op == Some(EQ2))).collect();
+        if kept.is_empty() { t } else { union(kept) }
     }
 
     /// `self` in a doc comment (`---@field x self`, `---@return self`): the
@@ -13302,6 +13336,22 @@ local x
 lib.assert(x)
 print(<?x?>)
 "), "string?");
+    }
+
+    #[test]
+    fn global_tests_joined_by_and_narrow() {
+        let f = |body: &str| ty(&format!("---@type integer?\nG = nil\nlocal function f()\n{body}\nend\n"));
+        assert_eq!(f("if G then print(<?G?>) end"), "integer");
+        assert_eq!(f("if G and Ok() then print(<?G?>) end"), "integer");
+        assert_eq!(f("if (Ok() and G) and Ok() then print(<?G?>) end"), "integer");
+        assert_eq!(f("if G ~= nil and Ok() then print(<?G?>) end"), "integer");
+        assert_eq!(f("if Ok() and type(G) == 'number' then print(<?G?>) end"), "integer");
+        assert_eq!(f("if G and Ok(<?G?>) then end"), "integer");
+        // `or` joins nothing that holds in the branch.
+        assert_eq!(f("if G or Ok() then print(<?G?>) end"), "integer?");
+        assert_eq!(f("if Ok() or G and Ok(<?G?>) then end"), "integer");
+        // A write between the test and the read.
+        assert_eq!(f("if G and Ok() then G = nil print(<?G?>) end"), "integer?");
     }
 
     #[test]
