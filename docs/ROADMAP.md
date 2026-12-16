@@ -1653,6 +1653,15 @@ These describe finished checks and what they leave out on purpose.
   value reached through a global of another file or another resource's
   export has the interface's members; a write on it still defines nothing
   (found converting the phone's namespace tables to interfaces).
+  A cast table bound in another file does not make that file one of the
+  interface's (its own `invisible` / `undefined-field` stay with the
+  declaring file), a `---@class` line above a cast keeps the comment's open
+  class, and a cast to a built-in type (`{} as table`) binds nothing.
+  `local C = Class('C') as C` (any cast but a table or a `require`)
+  declares the local a `C` in the summary, as `local C: C` does, so
+  `G = C:new()` reaches other files; `obj:m(cb)` on a member typed
+  `fun(self, ...)` with no body in the file types `cb` past the object
+  (both found converting an ox_lib class to an interface).
 
 ## Design decisions
 

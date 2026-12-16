@@ -1141,6 +1141,17 @@ impl Builder<'_> {
                 for (i, (t, v)) in locals.iter().zip(values.iter()).enumerate() {
                     let Some(&d) = self.decls.get(&t.text_range().start()) else { continue };
                     let mut value = self.reference(v, 0);
+                    // `local C = Class('C') as C`: the local is declared a `C`,
+                    // as by `local C: C` (a cast table keeps its fields, a
+                    // `require` its module).
+                    let inner = if v.kind() == CAST_EXPR { v.first_child() } else { Some(v.clone()) };
+                    if !self.typed.contains_key(&d)
+                        && !matches!(value, Ref::Require(_))
+                        && inner.is_some_and(|c| c.kind() != TABLE_EXPR)
+                        && let Some(t) = cast_type(v)
+                    {
+                        self.typed.insert(d, t);
+                    }
                     if i == 0
                         && let Some(c) = cast_table_class(v)
                     {

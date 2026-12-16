@@ -2702,13 +2702,20 @@ mod tests {
             "lib/class.lua",
             "---@class OxClass\nlocal mixins = {}\n---@generic T\n---@param class T | OxClass\n---@return T\nfunction mixins.new(class, ...) return class end\n---@return OxClass\nfunction Class(name) return mixins end\n",
         );
-        write(&root, "app/fxmanifest.lua", "client_scripts { 'state.lua', 'main.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "client_scripts { 'state.lua', 'state2.lua', 'main.lua' }\n");
         write(
             &root,
             "app/state.tlua",
             "---@class Mgr : OxClass\nlocal Mgr = Class('Mgr')\nfunction Mgr:track(key: string, cb: fun(veh: number, value: any)) end\nmgr = Mgr:new()\n",
         );
-        let text = "mgr:track('k', function(veh, value) end)\n";
+        // The same class as an interface (`interface Mgr2 extends OxClass`,
+        // `Class('Mgr2') as Mgr2`): `new` gives it too.
+        write(
+            &root,
+            "app/state2.tlua",
+            "interface Mgr2 extends OxClass { track: fun(self: Mgr2, key: string, cb: fun(veh: number, value: any)) }\nlocal Mgr2 = Class('Mgr2') as Mgr2\nfunction Mgr2:track(key: string, cb: fun(veh: number, value: any)) end\nmgr2 = Mgr2:new()\n",
+        );
+        let text = "mgr:track('k', function(veh, value) end)\nmgr2:track('k', function(veh2, value2) end)\n";
         write(&root, "app/main.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/main.tlua");
