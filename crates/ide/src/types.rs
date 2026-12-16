@@ -2252,10 +2252,29 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         let table = first_value_of(inf, d).filter(|t| t.kind() == TABLE_EXPR)?;
-        self.table_misfits(&table, &class, 0).then(|| ("table".to_string(), class))
+        // Built in steps: `entry.id = f()` after the constructor, in its function
+        // and before the call, gives the table that field too.
+        let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+        let later: Vec<(String, Option<SyntaxNode>)> = inf
+            .names
+            .refs
+            .iter()
+            .filter(|r| r.target == Target::Decl(d) && r.range.start() >= table.text_range().end() && r.range.end() <= e.text_range().start())
+            .filter_map(|r| {
+                let object = crate::util::token_at(&inf.root, r.range.start())?.parent()?;
+                let index = object.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&object))?;
+                let field = crate::lint::field_name(&index)?;
+                let targets = index.parent().filter(|p| p.kind() == VAR_LIST)?;
+                let assign = targets.parent().filter(|p| p.kind() == ASSIGN_STAT && home(p) == home(&stat))?;
+                let at = targets.children().position(|c| c == index)?;
+                let value = assign.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(at));
+                Some((field.text().to_string(), value))
+            })
+            .collect();
+        self.table_misfits(&table, &class, 0, &later).then(|| ("table".to_string(), class))
     }
 
-    fn table_misfits(&self, table: &SyntaxNode, class: &str, depth: usize) -> bool {
+    fn table_misfits(&self, table: &SyntaxNode, class: &str, depth: usize, later: &[(String, Option<SyntaxNode>)]) -> bool {
         let inf = &self.inf;
         if depth > 8 {
             return false;
@@ -2269,6 +2288,12 @@ impl<'a> FileTypes<'a> {
                 values.push((n.text().to_string(), v));
             }
         }
+        for (n, v) in later {
+            given.push(n.clone());
+            if let Some(v) = v {
+                values.push((n.clone(), v.clone()));
+            }
+        }
         if self.class_missing(class, &given).is_none_or(|m| !m.is_empty()) {
             return self.class_missing(class, &given).is_some();
         }
@@ -2278,7 +2303,7 @@ impl<'a> FileTypes<'a> {
                 && let T::Name(inner) = non_nil(ty.clone())
                 && inf.declared_class(&inner).is_some()
             {
-                if self.table_misfits(&v, &inner, depth + 1) {
+                if self.table_misfits(&v, &inner, depth + 1, &[]) {
                     return true;
                 }
                 continue;

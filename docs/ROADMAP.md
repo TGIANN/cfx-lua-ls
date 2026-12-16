@@ -1778,6 +1778,13 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- A local table built in steps (`local e = { name = 'x' }`, then `e.id =
+  5` in the same function before the call) fits a `---@class` parameter:
+  the strict shape check counts the fields written by name after the
+  constructor too. A write after the call or in another function does not
+  count. Whole server: 2 false `param-type-mismatch` gone, nothing new
+  (2026-12-16).
+
 - A documented function of another file with no `---@return`, whose
   `return` gives a value no type is read from (`local count = 0 ... return
   count`, `return f()`), gives `unknown` to its caller, not nothing; before,
