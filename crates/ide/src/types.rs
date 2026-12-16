@@ -9123,7 +9123,10 @@ impl<'a> Infer<'a> {
             PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.constructor(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
-                let Target::Decl(d) = self.ref_at(tok.text_range())?.target else { return None };
+                let d = match self.ref_at(tok.text_range())?.target {
+                    Target::Decl(d) => d,
+                    Target::Global => return self.global_ctor(tok.text()),
+                };
                 let decl = &self.names.decls[d];
                 if decl.kind != DeclKind::Local {
                     return None;
@@ -9143,6 +9146,26 @@ impl<'a> Infer<'a> {
             INDEX_EXPR => self.written_ctor(e),
             _ => None,
         }
+    }
+
+    /// The constructor a global holds when the file sets it once, to a
+    /// constructor with no `---@type` or `---@class` over it (`KIND = { ... }`):
+    /// read as a local's. Another file may set it too; its type stays what
+    /// the global is given (`global_type`), only loops and reads take this.
+    fn global_ctor(&self, g: &str) -> Option<SyntaxNode> {
+        let mut writes = self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == g);
+        let w = writes.next()?;
+        if writes.next().is_some() {
+            return None;
+        }
+        let target = crate::util::token_at(&self.root, w.range.start())?.parent().filter(|t| t.kind() == NAME_EXPR)?;
+        let list = target.parent().filter(|l| l.kind() == VAR_LIST)?;
+        let stat = list.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
+        if stat_tags(self.text, &stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
+            return None;
+        }
+        let i = list.children().position(|c| c == target)?;
+        stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)
     }
 
     /// `M.LIST` where the file writes `M.LIST = { ... }` once, on the same
@@ -13482,6 +13505,16 @@ mod tests {
         assert_eq!(ty("local L = { 'a', 'b' }\nfor _, g in ipairs(L) do local <?x?> = g end\n"), "string");
         let src = "local M = { active = false, male = {}, female = {} }\nfor _, g in ipairs({ 'male', 'female' }) do local <?x?> = M[g] end\n";
         assert_eq!(ty(src), "table");
+    }
+
+    #[test]
+    fn global_constructor_of_the_file_is_read_as_a_local_one() {
+        // A global the file sets once to a constructor: its loops and reads,
+        // as a local's. Written twice, or with a doc type, it is not.
+        assert_eq!(ty("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n"), "integer");
+        assert_eq!(ty("NAMES = { 'a', 'b' }\nfor _, <?v?> in ipairs(NAMES) do end\n"), "string");
+        assert_eq!(ty("NAMES = { 'a', 'b' }\n---@param i integer\nlocal function f(i) local <?v?> = NAMES[i] end\n"), "string");
+        assert_eq!(ty("NAMES = { 'a', 'b' }\nNAMES = { 1 }\nfor _, <?v?> in ipairs(NAMES) do end\n"), "unknown");
     }
 
     #[test]
