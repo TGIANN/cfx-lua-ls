@@ -19,8 +19,23 @@ use std::collections::HashMap;
 
 mod hover;
 
-/// Calls that read a table without giving it keys (`pairs(M)`, `print(M)`).
-const KEY_SAFE_CALLS: &[&str] = &["pairs", "ipairs", "next", "print", "type", "tostring"];
+/// Calls that read a table without giving it keys (`pairs(M)`, `print(M)`,
+/// sending it: `json.encode(M)`, `TriggerClientEvent('x', src, M)`).
+const KEY_SAFE_CALLS: &[&str] = &[
+    "pairs",
+    "ipairs",
+    "next",
+    "print",
+    "type",
+    "tostring",
+    "json.encode",
+    "msgpack.pack",
+    "TriggerEvent",
+    "TriggerClientEvent",
+    "TriggerServerEvent",
+    "TriggerLatentClientEvent",
+    "TriggerLatentServerEvent",
+];
 
 const MAX_DEPTH: usize = 40;
 const FLOW_BUDGET: usize = 20_000;
@@ -3989,7 +4004,7 @@ impl<'a> FileTypes<'a> {
                 }
                 METHOD_CALL_EXPR if at.first_child().as_ref() == Some(&user) => {}
                 UNARY_EXPR if at.first_token().is_some_and(|t| t.kind() == HASH) => {}
-                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*inf.builtin(&c))) => {}
+                ARG_LIST if inf.arg_keeps_keys(&user, &at) => {}
                 _ => return None,
             }
         }
@@ -7488,16 +7503,29 @@ impl<'a> Infer<'a> {
             let Some(at) = user.parent() else { return false };
             match at.kind() {
                 INDEX_EXPR => at.first_child().as_ref() == Some(&user) && at.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&at).is_none(),
-                ARG_LIST => !at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*self.builtin(&c))),
+                ARG_LIST => !self.arg_keeps_keys(&user, &at),
                 _ => false,
             }
         })
     }
 
+    /// Whether a table given as argument `arg` of the call `list` belongs to
+    /// keeps its keys: `KEY_SAFE_CALLS`, and the metatable of
+    /// `setmetatable(obj, M)` (only `obj` gets one).
+    fn arg_keeps_keys(&self, arg: &SyntaxNode, list: &SyntaxNode) -> bool {
+        let Some(callee) = list.parent().and_then(|c| c.first_child()) else { return false };
+        let name = self.builtin(&callee);
+        KEY_SAFE_CALLS.contains(&&*name) || (name == "setmetatable" && list.first_child().as_ref() != Some(arg))
+    }
+
     /// The keys `function M:m()` (`fname`) writes on `self` by name; None
     /// when it may give it others (`self[k] = v`, `self` passed on, returned
-    /// or stored). Empty for `function M.f()`.
+    /// or stored). Empty for `function M.f()` and for `function M.sub:m()`,
+    /// whose `self` is `M.sub`.
     fn self_keys(&self, fname: &SyntaxNode) -> Option<Vec<String>> {
+        if fname.children_with_tokens().filter(|e| e.kind() == NAME).count() != 2 {
+            return Some(Vec::new());
+        }
         let Some(colon) = fname.children_with_tokens().find(|e| e.kind() == COLON) else { return Some(Vec::new()) };
         let Some(me) = self.names.decls.iter().position(|d| d.kind == DeclKind::SelfParam && d.range == colon.text_range()) else { return Some(Vec::new()) };
         let mut keys = Vec::new();
@@ -7511,7 +7539,7 @@ impl<'a> Infer<'a> {
                     }
                 }
                 METHOD_CALL_EXPR if at.first_child().as_ref() == Some(&user) => {}
-                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*self.builtin(&c))) => {}
+                ARG_LIST if self.arg_keeps_keys(&user, &at) => {}
                 _ => return None,
             }
         }
