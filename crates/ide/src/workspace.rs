@@ -4326,6 +4326,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// inject-field on a union of classes: a field no member has, unless a
+    /// member is `table` / `any` (LuaLS's `skipCheckClass`); a primitive
+    /// member has no fields. The message names the union, as LuaLS.
+    #[test]
+    fn inject_field_on_a_union_of_classes() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-union-inject-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua' }\n");
+        let src = "---@class A1\n---@field x integer\n---@class L1\n---@field y integer\n\n---@param a A1|L1\n---@param b A1|L1\n---@param c A1|table\n---@param d A1|any\n---@param s A1|string\n---@param n A1|L1|nil\nlocal function f(a, b, c, d, s, n)\n    a.za = 1\n    b.x = 2\n    c.zc = 1\n    d.zd = 1\n    s.zs = 1\n    n.zn = 1\nend\nf({ x = 1 }, { x = 1 }, {}, 1, 's', nil)\n";
+        write(&root, "app/a.lua", src);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.lua");
+        let p = crate::parse_file(&path, src);
+        let n = crate::names(&p, src);
+        let got: Vec<(String, String)> = lint_file(&ws, &path, &p, src, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| (src[l.range].to_string(), l.message)).collect();
+        let names: Vec<&str> = got.iter().map(|(f, _)| f.as_str()).collect();
+        assert_eq!(names, ["za", "zs", "zn"], "{got:?}");
+        assert_eq!(got[0].1, "Fields cannot be injected into the reference of `A1|L1` for `za`. To do so, use `---@class` for `a`.");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table on a path (`lib.ped = lib.class('Ped')` under `---@class
     /// Ped : OxClass`): its own code reads the parent's protected members
     /// (`lib.ped.__name`), as LuaLS's `getDefinedClass` on the path; a value

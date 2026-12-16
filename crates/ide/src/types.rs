@@ -2838,6 +2838,12 @@ impl<'a> FileTypes<'a> {
                 T::Union(parts) => {
                     let parts: Vec<T> = parts.into_iter().filter(|p| !is(p, "nil") && !matches!(p, T::Bool(false)) && !is(p, "false")).collect();
                     if parts.len() != 1 {
+                        if own.is_none() && !nested
+                            && let Some((chain, msg)) = self.union_injected(&parts, f.text(), &defined)
+                        {
+                            let var = object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
+                            out.push((f.text_range(), chain, message(&msg, f.text(), format!("To do so, use `---@class` for `{var}`.")), false));
+                        }
                         continue;
                     }
                     parts.into_iter().next().unwrap_or_else(unknown)
@@ -2884,6 +2890,34 @@ impl<'a> FileTypes<'a> {
         }
         inf.end_items(&mut out, item);
         out
+    }
+
+    /// A field written on a value of a union of classes (`A1|L1`, `A1|string`)
+    /// that no member has, as LuaLS's inject-field: none if a member is
+    /// `table`, `any`, `unknown` or a shape, or a member is no class or
+    /// primitive. (Every member's chain, the union's view.)
+    fn union_injected(&self, parts: &[T], field: &str, defined: &HashMap<String, std::collections::HashSet<String>>) -> Option<(Vec<String>, String)> {
+        let mut chains = Vec::new();
+        for p in parts {
+            match p {
+                T::Name(n) if matches!(n.as_str(), "string" | "number" | "integer" | "boolean" | "function" | "true") => {
+                    // `s.len = v` on a string: a string library name.
+                    if n == "string" && !crate::library::library().get(&format!("string.{field}")).is_empty() {
+                        return None;
+                    }
+                }
+                T::Name(n) => {
+                    let (chain, fields) = self.class_chain(n)?;
+                    if fields.contains(field) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(field))) {
+                        return None;
+                    }
+                    chains.extend(chain);
+                }
+                T::Str(..) | T::Int(_) | T::Bool(_) => {}
+                _ => return None,
+            }
+        }
+        (!chains.is_empty()).then(|| (chains, crate::luacats::view(&T::Union(parts.to_vec()))))
     }
 
     /// invisible: a `---@field private` / `protected` field of a class of

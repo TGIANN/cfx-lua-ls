@@ -1069,8 +1069,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- `inject-field` on a value whose type is a union of classes (`A1|L1`) is
-  not checked; LuaLS reports a field none of the members has (2026-12-15).
 - A `typeof` shape is open: `p.nope` with `p: typeof M` is not
   `undefined-field`, nor is `M.nope` on a table built in steps, unless `M`
   has a `---@class` or an `interface` type (2026-12-16). TypeScript reports
@@ -1708,6 +1706,11 @@ These describe finished checks and what they leave out on purpose.
   global and a `:` method are not checked there either (ox_lib's
   `function GameEntity:__index()` over OxClass's `table` field). Whole
   server: no line changes (2026-12-16).
+
+- `inject-field` on a union of classes (`A1|L1`, `A1|string`): a field no
+  member has, named by the union, as LuaLS; a `table`, `any`, `unknown` or
+  shape member takes any field (`union_injected`). Whole server: no line
+  changes (2026-12-16).
 
 ## Design decisions
 
