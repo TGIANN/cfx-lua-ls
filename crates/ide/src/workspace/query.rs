@@ -1687,6 +1687,8 @@ impl<'a> Q<'a> {
     fn arity(&self, cx: &Cx, root: &Ref, fields: &[String]) -> Arity {
         let mut values: Vec<(Ref, Cx)> = Vec::new();
         let mut docs: Vec<String> = Vec::new();
+        // The member's places: the class bound to each declares it too.
+        let mut members: Vec<Anchor> = Vec::new();
         // `m.f` with `m` an `import * as m`: the module's own `f`.
         let namespace = match (root, fields.split_first()) {
             (Ref::Local(d), Some((first, rest))) => self.namespace_base(cx, *d, first).map(|base| Anchor { base, path: rest.to_vec() }),
@@ -1698,6 +1700,7 @@ impl<'a> Q<'a> {
                     values.push((d.value.clone(), dcx));
                     docs.push(d.doc.clone());
                 }
+                members.push(a);
             }
             (None, None) => {
                 let base = match root {
@@ -1724,6 +1727,7 @@ impl<'a> Q<'a> {
                                 values.push((d.value.clone(), dcx));
                                 docs.push(d.doc.clone());
                             }
+                            members.push(a);
                         }
                         // A value known by its doc type only.
                         _ => return Arity::Unknown,
@@ -1738,6 +1742,22 @@ impl<'a> Q<'a> {
             return Arity::Unknown;
         }
         let (mut max, mut min) = (0, usize::MAX);
+        // `---@field f fun(a, b?)` (an interface's member) of the class the
+        // table is: one more definition, as LuaLS counts every one.
+        for a in &members {
+            for alias in self.aliases(a, true) {
+                let (Base::Class { name, res, .. }, [field]) = (&alias.base, alias.path.as_slice()) else { continue };
+                for (ty, _) in self.class_field_types(name, *res, field, cx) {
+                    let DocType::Fun(f) = ty else { continue };
+                    if f.params.iter().any(|p| p.name == "...") {
+                        return Arity::Unknown;
+                    }
+                    let required = f.params.iter().rposition(|p| !p.optional && p.ty.as_ref().is_some_and(required_type)).map_or(0, |i| i + 1);
+                    max = max.max(f.params.len());
+                    min = min.min(required);
+                }
+            }
+        }
         for (r, vcx) in &values {
             // Another resource's API (ox_lib, a core's `Functions`) is seen in part:
             // its other definitions may sit behind a side check or a lazy loader.
@@ -7452,14 +7472,14 @@ f(1)
 
     #[test]
     fn imported_class_table_method_arity_is_the_same_by_both_imports() {
-        // `import * as m` reads `m.T.f` as `import { T }` reads `T.f`. The
-        // class's wider `---@field f fun(a, b?)` is read by neither (see the
-        // open gap in docs/ROADMAP.md; not compared with LuaLS yet).
+        // `import * as m` reads `m.T.f` as `import { T }` reads `T.f`: the
+        // class's wider `---@field f fun(a, b?)` counts beside the body, as
+        // LuaLS counts every definition; a third argument is still extra.
         let root = std::env::temp_dir().join(format!("cfx-ws-import-class-arity-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "client_scripts { 'm.lua', 'a.lua' }\n");
         write(&root, "app/m.tlua", "---@class Tab23\n---@field f fun(a: integer, b?: integer): integer\nexport local T = {}\nfunction T.f(a: integer): integer return a end\n");
-        let text = "import { T } from './m'\nimport * as m from './m'\nprint(T.f(1, 2), m.T.f(1, 2))\n";
+        let text = "import { T } from './m'\nimport * as m from './m'\nprint(T.f(1, 2), m.T.f(1, 2), T.f(1, 2, 3))\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let file = root.join("app/a.tlua");
@@ -7467,7 +7487,38 @@ f(1)
         let n = crate::names(&p, text);
         let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
         let got: Vec<(&str, &str)> = lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
-        assert_eq!(got, [("redundant-parameter", "2"), ("redundant-parameter", "2")]);
+        assert_eq!(got, [("redundant-parameter", "3")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn declared_member_counts_beside_its_body() {
+        // A `---@class` field and an interface member wider than the body,
+        // in the file and from another; `self` of a `:` member counted.
+        let root = std::env::temp_dir().join(format!("cfx-ws-member-arity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        let a = "---@class Tab41\n---@field f fun(a: integer, b?: integer): integer\nTab41 = {}\n---@param a integer\n---@return integer\nfunction Tab41.f(a) return a end\nprint(Tab41.f(1, 2), Tab41.f(1, 2, 3))\n";
+        write(&root, "app/a.lua", a);
+        let b = "interface Tab42 { f: fun(a: integer, b?: integer): integer, m: fun(self: Tab42, a: integer, b?: integer) }\nTab42 = {} as Tab42\nfunction Tab42.f(a: integer): integer return a end\nfunction Tab42:m(a: integer) print(a) end\nprint(Tab42.f(1, 2), Tab42:m(1, 2), Tab42:m(1, 2, 3))\n";
+        write(&root, "app/b.tlua", b);
+        let c = "print(Tab41.f(1, 2), Tab42.f(1, 2), Tab42.f(1, 2, 3))\n";
+        write(&root, "app/c.tlua", c);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let got = |file: &str, text: &str| -> Vec<(&'static str, String)> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code.ends_with("-parameter"))
+                .map(|l| (l.code, text[l.range].to_string()))
+                .collect()
+        };
+        let r = |s: &str| ("redundant-parameter", s.to_string());
+        assert_eq!(got("a.lua", a), [r("3")]);
+        assert_eq!(got("b.tlua", b), [r("3")]);
+        assert_eq!(got("c.tlua", c), [r("3")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

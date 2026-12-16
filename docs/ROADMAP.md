@@ -1088,10 +1088,6 @@ Everything left, in order; each line is done only with the check it names.
   where it is read (`.lua` and `.tlua`); LuaLS reports it. Closing it needs
   the class's own code known across files (a method written on the class
   table in another file is the class's code) (2026-12-16).
-- `redundant-parameter` counts a class method by its implementation when
-  the class's `---@field f fun(a, b?)` is wider (`function T.f(a)`), in one
-  file and across files alike. Not compared with LuaLS yet: if LuaLS
-  reports it too, drop this line (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1663,6 +1659,9 @@ These describe finished checks and what they leave out on purpose.
   file (`local b = make()`, `G = b:copy()`) resolves through that value to
   the class's member (`doc_funs` follows the anchor as `class_field_funs`
   does), so `G` is typed where another file reads it.
+  `redundant-parameter` / `missing-parameter` count a member's declared
+  `fun` type (`---@field f fun(a, b?)`, an interface's member) beside its
+  body, as LuaLS's `countParamsOfNode` takes the widest definition.
 
 ## Design decisions
 
