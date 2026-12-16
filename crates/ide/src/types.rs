@@ -7977,7 +7977,13 @@ impl<'a> Infer<'a> {
                         // end`): filled when the branch's statements, run from nil, leave
                         // no nil.
                         let mut t = name("nil");
-                        for st in then.children() {
+                        // A `do ... end` block runs straight through: its statements in turn.
+                        let mut stats: Vec<SyntaxNode> = then.children().collect();
+                        while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
+                            let inner: Vec<SyntaxNode> = stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
+                            stats.splice(i..=i, inner);
+                        }
+                        for st in stats {
                             match self.stat_effect(&st, d) {
                                 Some(Effect::Set(x)) => t = x,
                                 Some(e) => t = self.apply_effect(t, e),
@@ -13544,6 +13550,10 @@ local <?w?> = v
 local <?w?> = v
 ")), "string");
         assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' else v = 'y' end elseif #v > 2 then print(1) end
+local <?w?> = v
+")), "string");
+        // A `do ... end` block runs straight through.
+        assert_eq!(ty(&format!("{head}if not v then do v = 'x' end end
 local <?w?> = v
 ")), "string");
         // One of the branch's own statements wrote it first.
