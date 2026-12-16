@@ -293,10 +293,14 @@ fn bin_op(e: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
 /// The parts `and` joins in `cond`, through parentheses (`(a and b) and c`:
 /// all three); `cond` itself when it is no `and`.
 fn conjuncts(cond: &SyntaxNode, out: &mut Vec<SyntaxNode>) {
-    match cond.kind() {
-        PAREN_EXPR if let Some(inner) = cond.first_child() => conjuncts(&inner, out),
-        BINARY_EXPR if bin_op(cond) == Some(AND_KW) => cond.children().for_each(|c| conjuncts(&c, out)),
-        _ => out.push(cond.clone()),
+    // A stack, not recursion: a generated `a and b and ...` can be thousands deep.
+    let mut stack = vec![cond.clone()];
+    while let Some(c) = stack.pop() {
+        match c.kind() {
+            PAREN_EXPR if let Some(inner) = c.first_child() => stack.push(inner),
+            BINARY_EXPR if bin_op(&c) == Some(AND_KW) => stack.extend(c.children().collect::<Vec<_>>().into_iter().rev()),
+            _ => out.push(c),
+        }
     }
 }
 
@@ -13436,6 +13440,10 @@ print(<?x?>)
         assert_eq!(f("if Ok() or G and Ok(<?G?>) then end"), "integer");
         // A write between the test and the read.
         assert_eq!(f("if G and Ok() then G = nil print(<?G?>) end"), "integer?");
+        // A generated chain thousands of tests long does not overflow the stack.
+        let long = format!("if G{} then print(<?G?>) end", " and Ok()".repeat(20_000));
+        let deep = std::thread::Builder::new().stack_size(2 << 20).spawn(move || f(&long)).unwrap().join();
+        assert_eq!(deep.ok().as_deref(), Some("integer"));
     }
 
     #[test]
