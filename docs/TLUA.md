@@ -648,7 +648,10 @@ afterwards):
   write types the member: `integer` with `number` is `number`, a `nil`
   makes it optional), a required `fun` field nothing writes on the table
   (set on instances, the class table would lack it), a file of the
-  resource it cannot read.
+  resource it cannot read (any class: a write in it is not seen, so fix
+  the syntax error first). A parameter's annotation types a value written
+  from it (`self.n = n` with `n: integer`; `s?: string` gives `string?`),
+  and `T?` with `T` or `nil` is one optional member `x?: T`.
 - A fun with several returns inside another type is written in parentheses
   (`table<K, (fun(): A, B)>`); an interface member keeps its tag's type text.
 - A one-line `---@alias X T text` becomes `type X = T` with `---text.` above.

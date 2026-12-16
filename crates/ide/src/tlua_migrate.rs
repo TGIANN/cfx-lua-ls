@@ -1108,8 +1108,16 @@ fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::Hash
                 types.push(ty);
             }
         }
-        let optional = types.contains(&"nil");
+        let optional = types.contains(&"nil") || types.iter().any(|t| t.ends_with('?'));
         types.retain(|t| *t != "nil");
+        // `T?` with `T` or `nil` is one optional `T`.
+        let bare: Vec<&str> = types.iter().map(|t| t.strip_suffix('?').unwrap_or(t)).collect();
+        let mut types: Vec<&str> = Vec::new();
+        for t in bare {
+            if !types.contains(&t) {
+                types.push(t);
+            }
+        }
         let ty = match types.as_slice() {
             [t] => *t,
             [a, b] if [*a, *b].contains(&"integer") && [*a, *b].contains(&"number") => "number",
@@ -1225,6 +1233,22 @@ fn value_type(u: &Unit, v: &SyntaxNode) -> Result<String, &'static str> {
             let Some(crate::Target::Decl(d)) = crate::api::name_target(&u.names, tok.text_range()) else { return Err(NO) };
             let decl = &u.names.decls[d];
             let root = u.parse.syntax();
+            // A parameter: its `: T` (`?: T` is `T?`).
+            if decl.kind == crate::DeclKind::Param {
+                let annot = crate::util::token_at(&root, decl.range.start())
+                    .and_then(|t| t.parent())
+                    .filter(|p| p.kind() == PARAM)
+                    .and_then(|p| p.children().find(|c| c.kind() == TYPE_ANNOT))
+                    .ok_or(NO)?;
+                let text = annot.text().to_string();
+                let optional = text.trim_start().starts_with('?');
+                let ty = text.trim().trim_start_matches('?').trim().trim_start_matches(':').trim().to_string();
+                return Ok(match optional {
+                    true if ty.contains('|') || ty.starts_with("fun") => format!("({ty})?"),
+                    true => format!("{ty}?"),
+                    false => ty,
+                });
+            }
             let stat = root.covering_element(decl.owner).into_node().ok_or(NO)?;
             let stat = stat.ancestors().find(|a| a.text_range() == decl.owner).ok_or(NO)?;
             match stat.kind() {
@@ -1530,6 +1554,12 @@ mod tests {
         assert_eq!(
             got[0].as_ref().map(|(t, _, _)| t.lines().take(5).collect::<Vec<_>>().join("\n")),
             Some("interface A {\n    rate: number\n    target?: integer\n    set: fun(self: A, p: number)\n}".to_string())
+        );
+        // A parameter's type types it; `T?` and `nil` give one optional `T`.
+        let got = classes(&[("a.tlua", "---@class A\nlocal A = {}\nA.count = 0\nA.name = nil\nfunction A:set(n: integer, s?: string)\n    self.count = n\n    self.name = s\nend\n")]);
+        assert_eq!(
+            got[0].as_ref().map(|(t, _, _)| t.lines().take(4).collect::<Vec<_>>().join("\n")),
+            Some("interface A {\n    count: integer\n    name?: string\n    set: fun(self: A, n: integer, s?: string)".to_string())
         );
         let src = "---@class A\nlocal A = {}\nA.x = 1\nA.x = 'one'\n";
         assert_eq!(classes(&[("a.tlua", src)])[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "values of different types")])));

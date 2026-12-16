@@ -4230,6 +4230,13 @@ mod tests {
         let en = crate::names(&ep, e);
         let got: Vec<String> = lint_file(&ws2, &epath, &ep, e, &en, &LintConfig::default()).into_iter().filter(|l| l.code == "missing-fields").map(|l| l.message).collect();
         assert!(got.is_empty(), "{got:?}");
+        // Written on another module's `E44`: not this one's.
+        std::fs::write(root.join("app/o.tlua"), "export local E44 = {}\n").unwrap();
+        std::fs::write(root.join("app/n.tlua"), "import * as m from './o'\nfunction m.E44.g(): integer return 2 end\n").unwrap();
+        std::fs::write(root.join("app/fxmanifest.lua"), "dependency 'lib'\nshared_script '@lib/class.lua'\nserver_scripts { 'a.lua', 'b.lua', 'e.lua', 'o.lua', 'n.lua' }\n").unwrap();
+        let ws3 = Workspace::scan(std::slice::from_ref(&root));
+        let got: Vec<String> = lint_file(&ws3, &epath, &ep, e, &en, &LintConfig::default()).into_iter().filter(|l| l.code == "missing-fields").map(|l| l.message).collect();
+        assert_eq!(got, ["Missing required fields in type `E44`: `g`"]);
         // `---@tlua nostrict`: checked as the `.lua` file was, no shape check.
         let loose = format!("---@tlua nostrict\n{a}");
         let p = crate::parse_file(&path, &loose);
