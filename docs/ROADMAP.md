@@ -1071,10 +1071,10 @@ Everything left, in order; each line is done only with the check it names.
   global is usually written with other values elsewhere.
 - `inject-field` on a value whose type is a union of classes (`A1|L1`) is
   not checked; LuaLS reports a field none of the members has (2026-12-15).
-- A table built in steps, or named by `type X = typeof v`, is open for
-  direct reads: `M.nope` is not `undefined-field` unless `M` has a
-  `---@class` or an `interface` type (2026-12-16). Only reads through the
-  alias type are checked.
+- A `typeof` shape is open: `p.nope` with `p: typeof M` is not
+  `undefined-field`, nor is `M.nope` on a table built in steps, unless `M`
+  has a `---@class` or an `interface` type (2026-12-16). TypeScript reports
+  both; closing it needs the shape marked exact where `typeof` makes it.
 - A global set from an export call in another file (`Social =
   Lib:Social()`) has no type in other files, with or without a class tag;
   calls through it are typed by `ext_calls` (2026-12-16).

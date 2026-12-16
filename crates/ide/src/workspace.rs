@@ -3705,6 +3705,8 @@ mod tests {
 
     /// `typeof M` of a module table built in steps (`function M.f()`,
     /// `M.x = v`, `function M:m()`): the fields the file writes on it by name.
+    /// The shape is open: a field it lacks (`p.nope`) is not checked here
+    /// (ROADMAP, open gaps).
     #[test]
     fn tlua_typeof_of_a_module_table_built_in_steps() {
         let root = std::env::temp_dir().join(format!("cfx-ws-typeof-steps-{}", std::process::id()));
