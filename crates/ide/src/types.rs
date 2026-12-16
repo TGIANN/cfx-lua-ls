@@ -2260,7 +2260,22 @@ impl<'a> FileTypes<'a> {
         // and before the call, gives the table that field too; only a statement of
         // a block around the call, so it runs before the call on every path.
         let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-        let around = |n: &SyntaxNode| n.parent().is_some_and(|b| e.ancestors().any(|a| a == b));
+        // `do ... end` runs straight through; a `repeat` body runs before its `until`.
+        let around = |n: &SyntaxNode| {
+            let mut block = n.parent();
+            while let Some(b) = block {
+                if e.ancestors().any(|a| a == b) {
+                    return true;
+                }
+                let Some(owner) = b.parent() else { return false };
+                match owner.kind() {
+                    DO_STAT => block = owner.parent(),
+                    REPEAT_STAT => return e.ancestors().any(|a| a == owner),
+                    _ => return false,
+                }
+            }
+            false
+        };
         let later: Vec<(String, Option<SyntaxNode>)> = inf
             .names
             .refs
