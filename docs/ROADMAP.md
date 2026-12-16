@@ -1812,9 +1812,11 @@ These describe finished checks and what they leave out on purpose.
   t[k] = v end`) adds no key, and a value read from it (`t[new] = t[old]`,
   `local e = t[k] or {}` then `t[k] = e`: only the `{}`; not when the local
   is set again, `+=` included) no value, so the reads do not wait on
-  themselves. Open: a read of the table typed while its writes are being
+  themselves. A read of the table typed while its writes are being
   collected (inside one of their values, `local x = t[a]` before `t[b] =
-  f(x)`) sees none of them; the patterns above are taken apart before that. A global's writes are matched by its name. Before, only the
+  f(x)`) gets an unknown part, never the constructor's values alone. Open:
+  which read comes first decides whether it is that or the full type, as for
+  an expression inside its own typing. A global's writes are matched by its name. Before, only the
   constructor's own fields counted, so `cache[k]` after `cache.extra = 'x'`
   was `integer` alone. Only a table a plain name holds (`M.LIST[k] = v` is
   not followed). Whole server: 789 `no-unknown` hints gone (`local t = {}`
@@ -1834,7 +1836,7 @@ These describe finished checks and what they leave out on purpose.
   it (`Items.water = 5` elsewhere: the loop stays unknown, not the
   constructor's values alone), which only a workspace query knows; hover
   and inlay hints without one leave it out. Whole server: 28 `no-unknown`
-  hints gone, nothing new (2026-12-16).
+  hints gone before that condition, fewer after it (2026-12-16).
 
 - Values past the listed returns of a library function are what its
   `---@return T ...` repeats (`local a, b = s:match('(x)(y)')`: `b` is
