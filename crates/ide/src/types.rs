@@ -9187,8 +9187,11 @@ impl<'a> Infer<'a> {
         if let Some(w) = self.table_writes.borrow().get(&id) {
             return w.clone();
         }
-        // A write whose value reads the table (`t[k] = t[k] or v`) sees none.
-        self.table_writes.borrow_mut().insert(id.clone(), Vec::new());
+        // A write whose value reads the table being collected (`local v =
+        // t[a]` then `t[b] = f(v)`) sees an unknown value of it, as an
+        // expression inside its own typing does: not the constructor's alone,
+        // which would depend on which read came first.
+        self.table_writes.borrow_mut().insert(id.clone(), vec![(None, unknown())]);
         let same = |r: &TextRange| self.ref_at(*r).is_some_and(|x| x.target == target) && (id.0.is_some() || self.text[*r] == id.1);
         let mut found: Vec<(TextRange, &SyntaxNode)> = self.name_field_writes().values().flatten().filter(|(r, _)| same(r)).map(|(r, v)| (*r, v)).collect();
         found.sort_by_key(|(r, _)| r.start());
@@ -13747,6 +13750,24 @@ mod tests {
         // typed from the other writes, whatever is typed first.
         let pre = "local W = {}\n---@param src integer\nlocal function watch(src) W[src] = 'job' end\nlocal function move() for src, job in pairs(W) do if job == 'a' then W[src] = 'b' end end end\n";
         assert_eq!(ty(&format!("{pre}for <?k?> in pairs(W) do end\n")), "integer");
+        // A read inside a write's value, while the writes are collected, is
+        // the full type or one with an unknown part, never the constructor's
+        // alone (which order gives which is not fixed, as for an expression
+        // inside its own typing).
+        let text = "local c = { d = 1 }\nc.e = 'x'\nfor _, x in pairs(c) do end\n---@param a string\n---@param b string\nlocal function f(a, b) local v = c[a] c[b] = v and 'y' or 'z' end\n";
+        let at = |inf: &super::Infer, p: &crate::Parse, word: &str| {
+            let tok = crate::util::token_at(&p.syntax(), crate::TextSize::from(text.find(word).unwrap() as u32)).unwrap();
+            inf.token_type(&tok).map(|t| super::infer_view(&t, super::TypeSettings::default().enums_limit)).unwrap_or_default()
+        };
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let v_first = at(&super::Infer::new(p.syntax(), &n, text), &p, "v = c");
+        let inf = super::Infer::new(p.syntax(), &n, text);
+        at(&inf, &p, "x in");
+        let v_after = at(&inf, &p, "v = c");
+        for v in [v_first, v_after] {
+            assert!(v == "string|integer" || v.contains("unknown"), "{v}");
+        }
         // Moving an entry (`t[new] = t[old]`) adds no value; a local set again
         // before the write (`local e = t[k]; if not e then e = {} end`) does.
         let pre = "local P = {}\n---@param k string\nlocal function add(k) P[k] = 5 end\n---@param a string\n---@param b string\nlocal function move(a, b) local data = P[a] P[b] = data P[a] = nil end\n";
