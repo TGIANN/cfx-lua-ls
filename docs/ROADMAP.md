@@ -1069,10 +1069,6 @@ Everything left, in order; each line is done only with the check it names.
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
-- A `typeof` shape is open: `p.nope` with `p: typeof M` is not
-  `undefined-field`, nor is `M.nope` on a table built in steps, unless `M`
-  has a `---@class` or an `interface` type (2026-12-16). TypeScript reports
-  both; closing it needs the shape marked exact where `typeof` makes it.
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1726,6 +1722,15 @@ These describe finished checks and what they leave out on purpose.
   Whole server, strict: 17 `no-unknown` lines go (literal globals such as
   `FINGER_COUNT = 10` read in other files), none come; the whole-server
   check takes about 1 s more of 33 (2026-12-16).
+
+- `type MT = typeof M` names what `typeof M` stands for: `p.nope` with
+  `p: MT` is `undefined-field` as with `p: typeof M` (`expand` opens an alias
+  of a type operator). A local table code gives keys no name shows (`M[k] =
+  v`, `rawset(M, ...)`, `setmetatable(M, ...)`) has a `[string]: any` part in
+  its `typeof`, so any key reads; before, `p.dyn` was reported on such a
+  table. `local M = {}` built in steps by name is closed in `.tlua` like a
+  constructor of named fields (`M.nope`: "`M` is built with `x`, `f`").
+  Whole server: no change (2026-12-16).
 
 ## Design decisions
 

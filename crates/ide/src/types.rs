@@ -3924,8 +3924,8 @@ impl<'a> FileTypes<'a> {
         self.closed_keys(d).is_some()
     }
 
-    /// The keys of a local set to a table constructor of named fields only,
-    /// never assigned again, whose every use is a field read or write by
+    /// The keys of a local set to a table constructor of named fields only
+    /// (or `{}`, a table built in steps), never assigned again, whose every use is a field read or write by
     /// name (`Cfg.x`, `Cfg['x']`, `function Cfg.f()`, `Cfg:m()`) or a read
     /// that adds nothing (`pairs(Cfg)`, `#Cfg`): the constructor's names and
     /// the names written. None when it escapes (passed on, returned, stored).
@@ -3956,9 +3956,6 @@ impl<'a> FileTypes<'a> {
                 return None;
             }
             keys.push(f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?.text().to_string());
-        }
-        if keys.is_empty() {
-            return None;
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
             if !matches!(r.access, Access::Read | Access::FieldSet) {
@@ -3991,6 +3988,10 @@ impl<'a> FileTypes<'a> {
                 ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| matches!(&*inf.builtin(&c), "pairs" | "ipairs" | "next" | "print" | "type" | "tostring")) => {}
                 _ => return None,
             }
+        }
+        // `local M = {}` with no key written by name: nothing to compare with.
+        if keys.is_empty() {
+            return None;
         }
         let mut seen = std::collections::HashSet::new();
         keys.retain(|k| seen.insert(k.clone()));
@@ -7434,7 +7435,15 @@ impl<'a> Infer<'a> {
             // file writes on it by name too (`M.x = v`, `function M.f()`,
             // `function M:m()`), as its own reads see them.
             return match (shape, self.decl_at(names[i].first_token()?.text_range())) {
-                (Some(T::Table(fields)), Some(d)) if value.kind() == TABLE_EXPR && !self.written_decls().contains(&d) => Some(T::Table(self.written_fields(d, fields))),
+                (Some(T::Table(fields)), Some(d)) if value.kind() == TABLE_EXPR && !self.written_decls().contains(&d) => {
+                    let mut fields = self.written_fields(d, fields);
+                    // Keys the code cannot name (`M[k] = v`, a metatable):
+                    // any other key reads as `any`.
+                    if self.keys_unnamed(d) {
+                        fields.push(crate::luacats::TableField { key: Key::Index(name("string")), ty: name("any"), optional: false });
+                    }
+                    Some(T::Table(fields))
+                }
                 (shape, _) => shape,
             };
         }
@@ -7449,6 +7458,20 @@ impl<'a> Infer<'a> {
             Some(value) => self.value_shape(&value, 0),
             None => Some(self.global_type(x)).filter(|t| !has_unknown(t)),
         }
+    }
+
+    /// Whether code gives local table `d` keys no name shows: a computed
+    /// write (`M[k] = v`), `rawset(M, ...)` or `setmetatable(M, ...)`.
+    fn keys_unnamed(&self, d: usize) -> bool {
+        self.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
+            let Some(user) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+            let Some(at) = user.parent() else { return false };
+            match at.kind() {
+                INDEX_EXPR => at.first_child().as_ref() == Some(&user) && at.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&at).is_none(),
+                ARG_LIST => at.first_child().as_ref() == Some(&user) && at.parent().and_then(|c| c.first_child()).is_some_and(|c| matches!(&*self.builtin(&c), "setmetatable" | "rawset")),
+                _ => false,
+            }
+        })
     }
 
     /// `fields` (a local table's constructor), then each field the file writes
@@ -9299,7 +9322,12 @@ impl<'a> Infer<'a> {
 
     fn expand(&self, t: &T) -> T {
         match t {
-            T::Name(n) => self.aliases.get(n).cloned().unwrap_or_else(|| t.clone()),
+            // An alias of an operator (`type MT = typeof M`): what it stands for.
+            T::Name(n) => match self.aliases.get(n) {
+                Some(body @ T::Generic(op, _)) if self.is_type_op(op) => self.expand(body),
+                Some(body) => body.clone(),
+                None => t.clone(),
+            },
             T::Optional(inner) => self.expand(inner),
             // What the operator stands for, expanded under the same depth
             // guard (`---@type typeof x` above `local x` names itself).

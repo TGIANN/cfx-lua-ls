@@ -3556,3 +3556,13 @@ print(u, Gs, h, g)
     assert_eq!(only(&f, "cast-local-type"), ["u"], "{f:?}");
     assert_eq!(only(&f, "assign-type-mismatch"), ["h.name"], "{f:?}");
 }
+
+/// A table built in steps from `{}` is closed like a constructor of named
+/// fields: its keys are the names written. A computed write, a call that may
+/// add keys, or no named key at all leaves it open.
+#[test]
+fn table_built_in_steps_is_closed() {
+    let src = "local M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\nlocal k = 'z'\nlocal T = {}\nT.a = 1\nT[k] = 1\nlocal U = {}\nU.a = 1\ntable.insert(U, 1)\nlocal V = {}\nprint(M.nope, M.x, T.z, U.z, V.z)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "undefined-field"), ["nope"], "{f:?}");
+}
