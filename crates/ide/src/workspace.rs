@@ -4326,6 +4326,57 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A global another file sets from a call (`G5 = mk()`, an export
+    /// `exports.lib:Social()`, through a global holding the exports `Lib =
+    /// exports.lib`): every write gives a class, so other files read it as
+    /// that class (LuaLS for the local function; it does not know exports).
+    /// A global some write gives another value stays untyped.
+    #[test]
+    fn global_set_from_a_call_in_another_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-call-global-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "server_scripts { 's.lua' }\n");
+        write(&root, "lib/s.lua", "---@class SocialApi\n---@field count integer\nlocal api = { count = 1 }\n---@return SocialApi\nlocal function Social() return api end\nexports('Social', Social)\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_scripts { 'a.lua', 'c.lua', 'b.lua', 'e.lua', 'f.lua' }\n");
+        write(
+            &root,
+            "app/a.lua",
+            "---@return SocialApi\nlocal function mk() return { count = 1 } end\nG5 = mk()\nMixed = mk()\nSocial3 = exports.lib:Social()\nLib = exports.lib\nSocial = Lib:Social()\n",
+        );
+        write(&root, "app/c.lua", "Mixed = 5\n");
+        let b = "print(G5.nope, Social3.nope, Social.nope, Mixed.nope, G5.count)\n";
+        write(&root, "app/b.lua", b);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.lua");
+        let p = crate::parse_file(&path, b);
+        let n = crate::names(&p, b);
+        let got: Vec<String> = lint_file(&ws, &path, &p, b, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| b[..usize::from(l.range.start())].rsplit(['(', ' ']).next().unwrap_or_default().trim_end_matches('.').to_string())
+            .collect();
+        // `Mixed` is `SocialApi|integer`: no field on either.
+        assert_eq!(got, ["G5", "Social3", "Social", "Mixed"]);
+        let overlay = crate::api::file_api(&p, b, &n);
+        let globals = ws.ext_globals(&path, None, &overlay, &["G5".to_string(), "Mixed".to_string(), "Lib".to_string()]);
+        let view: Vec<(String, String)> = globals.iter().map(|(g, t)| (g.clone(), crate::luacats::view(t))).collect();
+        assert_eq!(view, [("G5".to_string(), "SocialApi".to_string()), ("Mixed".to_string(), "SocialApi|integer".to_string())]);
+        // A file that writes the global itself reads its own value (one
+        // bridge file of several loaded at run time): no other file's call
+        // joins it, under `cfx.strict` either.
+        write(&root, "app/f.lua", "---@class BrB\n---@field items table\nlocal BrB = {}\n---@return BrB\nfunction BrB.new() return setmetatable({}, { __index = BrB }) end\nActive = BrB.new()\n");
+        let e = "---@class BrA\n---@field inventories table\nlocal BrA = {}\n---@return BrA\nfunction BrA.new() return setmetatable({}, { __index = BrA }) end\nActive = BrA.new()\nRegisterNetEvent('x', function() Active.inventories.x = 1 end)\n";
+        write(&root, "app/e.lua", e);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/e.lua");
+        let p = crate::parse_file(&path, e);
+        let n = crate::names(&p, e);
+        let strict = LintConfig { strict: true, ..LintConfig::default() };
+        let got: Vec<String> = lint_file(&ws, &path, &p, e, &n, &strict).into_iter().filter(|l| l.code == "undefined-field").map(|l| l.message).collect();
+        assert!(got.is_empty(), "{got:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A field a `---@type` or a cast declares on a table that is no class
     /// (`L.list = {} as Item[]`, `---@type Item[]` above `G.list = {}`):
     /// another write of it is checked against that type, in the file and,

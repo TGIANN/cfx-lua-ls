@@ -1073,9 +1073,6 @@ Everything left, in order; each line is done only with the check it names.
   `undefined-field`, nor is `M.nope` on a table built in steps, unless `M`
   has a `---@class` or an `interface` type (2026-12-16). TypeScript reports
   both; closing it needs the shape marked exact where `typeof` makes it.
-- A global set from an export call in another file (`Social =
-  Lib:Social()`) has no type in other files, with or without a class tag;
-  calls through it are typed by `ext_calls` (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1717,6 +1714,17 @@ These describe finished checks and what they leave out on purpose.
   checks the local's only. Whole server, strict: one new line, a real one
   (a parent class written to a field declared as its subclass in another
   file) (2026-12-16).
+
+- A global no file declares, written only in other files, each write a
+  call that gives a class (a documented return, an export's, `Lib:Social()`
+  through `Lib = exports.lib`) or a literal or library call's own type, is
+  that type (a union for several) where it is read (`given_global_type`).
+  LuaLS types the local function's call, not an export's. A documented
+  parameter given to a global stays left out, and a file that writes the
+  global reads its own value: one bridge file of several loaded at run time
+  would otherwise see the other bridges' classes (strict `undefined-field`).
+  Whole server, strict: 17 `no-unknown` lines go (literal globals such as
+  `FINGER_COUNT = 10` read in other files), none come (2026-12-16).
 
 ## Design decisions
 

@@ -2306,6 +2306,9 @@ impl Workspace {
                     }
                 }
             }
+            if types.is_empty() {
+                types = self.given_global_type(&q, &k, &cx, &vals);
+            }
             match types.len() {
                 0 => {}
                 1 => out.push((g.clone(), types.remove(0))),
@@ -2313,6 +2316,62 @@ impl Workspace {
             }
         }
         out
+    }
+
+    /// What a global no file declares is given, when only other files write
+    /// it and every write gives a class (a call's documented return, an
+    /// export's: `G = mk()`, `Social = exports.lib:Social()`) or a type of its
+    /// own (`written_type`); one other value (a table, a parameter, an
+    /// unknown call) leaves it untyped.
+    fn given_global_type(&self, q: &Q, k: &str, cx: &Cx, vals: &[Val]) -> Vec<DocType> {
+        let mut types: Vec<DocType> = Vec::new();
+        for v in vals {
+            let Val::Anchor(a) = v else { return Vec::new() };
+            if !matches!(a.base, Base::Global { .. }) || !a.path.is_empty() {
+                return Vec::new();
+            }
+            for (d, dcx) in q.defs(a, false) {
+                // A file that writes it reads its own value (one bridge file
+                // of several, loaded at run time).
+                if dcx.file == k {
+                    return Vec::new();
+                }
+                let mut given = Vec::new();
+                match (&d.value, written_type(d)) {
+                    // A literal (`G = 5`) or a library call (`tostring(x)`).
+                    (Ref::Doc(DocType::Name(n)), Some(t)) if matches!(n.as_str(), "integer" | "number" | "string" | "boolean") => given.push(t),
+                    (Ref::Call(_), Some(t)) => given.push(t),
+                    // A call's value only: a documented parameter given to a
+                    // global is left out on purpose (`global_from_a_typed_local`).
+                    (Ref::Call(_) | Ref::Method(..), None) => {
+                        let mut out = Vec::new();
+                        q.resolve(&d.value, &dcx, &mut out);
+                        for o in &out {
+                            match o {
+                                Val::Anchor(Anchor { base: Base::Class { name, .. }, path }) if path.is_empty() => given.push(DocType::Name(name.clone())),
+                                _ => return Vec::new(),
+                            }
+                        }
+                    }
+                    _ => return Vec::new(),
+                }
+                if given.is_empty() {
+                    return Vec::new();
+                }
+                for t in given {
+                    if let (Some(home), Some(theirs)) = (cx.res, dcx.res)
+                        && home != theirs
+                        && self.names_unclear(home, theirs, std::slice::from_ref(&t))
+                    {
+                        return Vec::new();
+                    }
+                    if !types.contains(&t) {
+                        types.push(t);
+                    }
+                }
+            }
+        }
+        types
     }
 
     /// `Config.text.title` where every write of that field has a type of its
