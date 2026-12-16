@@ -5696,6 +5696,7 @@ impl<'a> Infer<'a> {
                     have.indexes.extend(c.indexes);
                     have.exact |= c.exact;
                     have.partial |= c.partial;
+                    have.interface |= c.interface;
                 }
                 None => {
                     classes.insert(c.name.clone(), c);

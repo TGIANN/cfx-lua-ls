@@ -2735,6 +2735,15 @@ print(a, b, c, d, e, ok1, ok2, ok3, ok4, ok5)
     assert_eq!(codes_of(&f, "cast-type-mismatch"), ["5", "'nonee'", "'verifed'", "5", "'big'"], "{f:?}");
 }
 
+/// A name declared both as a `---@class` and an `interface` in one file is
+/// an interface: a value of another class with its fields fits it.
+#[test]
+fn tlua_class_and_interface_of_one_name_merge_as_an_interface() {
+    let src = "---@class Item\n---@field name string\n\ninterface Item { price: number }\ninterface Other { name: string, price: number }\nlocal o: Other = { name = 'a', price = 1 }\nlocal i: Item = o\nprint(i)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
+}
+
 /// A map's value read by a name (`t.a`) is checked as `t["a"]` is.
 #[test]
 fn map_value_read_by_name_is_checked() {
