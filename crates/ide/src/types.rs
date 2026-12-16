@@ -10497,6 +10497,13 @@ impl<'a> Infer<'a> {
                         return union(vals);
                     }
                 }
+                if let Key::Index(k) = key
+                    && !matches!(k, T::Int(_))
+                    && numeric(k).is_none()
+                    && let Some(t) = self.keyed_values(&ctor, k)
+                {
+                    return t;
+                }
                 let mut pos = 0i64;
                 for f in ctor.children() {
                     let value = f.children().last();
@@ -12767,6 +12774,39 @@ impl<'a> Infer<'a> {
             .collect()
     }
 
+    /// `t[k]` on a table constructor with a key the code computes: the values
+    /// of its string keys (named and `['x'] =` fields) for a `string` key, of
+    /// the named ones for literal keys (`k: 'a'|'b'`), every value for an
+    /// `any` key, as LuaLS. None for any other key (one of unknown type
+    /// too: `local k` with no value), or when no field fits.
+    fn keyed_values(&self, ctor: &SyntaxNode, k: &T) -> Option<T> {
+        let open = mentions_any(k);
+        let members = members_of(&non_nil(k.clone()));
+        let lits: Vec<&str> = members.iter().filter_map(|m| if let T::Str(s, _) = m { Some(s.as_str()) } else { None }).collect();
+        if !open && !members.iter().all(|m| is(m, "string") || matches!(m, T::Str(..))) {
+            return None;
+        }
+        let only_lits = !open && lits.len() == members.len();
+        let mut vals = Vec::new();
+        for f in ctor.children() {
+            let Some(v) = f.children().last() else { continue };
+            let field = match f.kind() {
+                FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()),
+                FIELD_INDEXED => f.first_child().and_then(|k2| crate::util::unquote(&self.text[k2.text_range()]).map(str::to_string)),
+                FIELD_POS => None,
+                _ => continue,
+            };
+            let take = match &field {
+                Some(n) => open || !only_lits || lits.contains(&n.as_str()),
+                None => open,
+            };
+            if take {
+                vals.push(field_doc_type(self.text, &f).unwrap_or_else(|| self.expr_type(&v)));
+            }
+        }
+        (!vals.is_empty()).then(|| union(vals))
+    }
+
     /// The key and value types of a table constructor's fields (`nil` for `{}`).
     fn constructor_kv(&self, ctor: &SyntaxNode) -> (T, T) {
         let mut keys = Vec::new();
@@ -13409,6 +13449,21 @@ mod tests {
         let ft = super::FileTypes::from_root(p.syntax(), &n, text);
         assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 8), None);
         assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 0), Some(false));
+    }
+
+    #[test]
+    fn constructor_read_with_a_computed_key() {
+        // A string key reads the values its string keys hold, an `any` key
+        // (an undocumented parameter) any value, as LuaLS; a literal key only
+        // its own field.
+        let pre = "local M = { a = 1, b = 'x', ['c'] = true, 9 }\n";
+        assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|string|integer");
+        assert_eq!(ty(&format!("{pre}local function f(k) local <?v?> = M[k] end\n")), "boolean|string|integer");
+        assert_eq!(ty(&format!("{pre}---@param k 'b'|'c'\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|string");
+        // A number key reads only the integer keys, a table with no string key
+        // gives nothing to a string key.
+        assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = M[i] end\n")), "integer");
+        assert_eq!(ty("local L = { 1, 2 }\n---@param k string\nlocal function f(k) local <?v?> = L[k] end\n"), "unknown");
     }
 
     #[test]
