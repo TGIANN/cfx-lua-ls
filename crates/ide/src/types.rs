@@ -2257,8 +2257,10 @@ impl<'a> FileTypes<'a> {
         }
         let table = first_value_of(inf, d).filter(|t| t.kind() == TABLE_EXPR)?;
         // Built in steps: `entry.id = f()` after the constructor, in its function
-        // and before the call, gives the table that field too.
+        // and before the call, gives the table that field too; only a statement of
+        // a block around the call, so it runs before the call on every path.
         let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+        let around = |n: &SyntaxNode| n.parent().is_some_and(|b| e.ancestors().any(|a| a == b));
         let later: Vec<(String, Option<SyntaxNode>)> = inf
             .names
             .refs
@@ -2269,7 +2271,7 @@ impl<'a> FileTypes<'a> {
                 let index = object.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&object))?;
                 let field = crate::lint::field_name(&index)?;
                 let targets = index.parent().filter(|p| p.kind() == VAR_LIST)?;
-                let assign = targets.parent().filter(|p| p.kind() == ASSIGN_STAT && home(p) == home(&stat))?;
+                let assign = targets.parent().filter(|p| p.kind() == ASSIGN_STAT && home(p) == home(&stat) && around(p))?;
                 let at = targets.children().position(|c| c == index)?;
                 let value = assign.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(at));
                 Some((field.text().to_string(), value))

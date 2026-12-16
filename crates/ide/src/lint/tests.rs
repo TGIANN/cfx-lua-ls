@@ -3094,12 +3094,13 @@ fn method_overload_of_the_file_picks_the_return() {
 fn table_built_in_steps_fits_a_class() {
     // A local table given to a class parameter is checked with the fields
     // its function writes by name after the constructor, before the call.
-    let src = "---@class Entry\n---@field id number\n---@field name string\n\n---@param e Entry\nlocal function use(e) return e.id end\n\nlocal function a()\n    local ea = { name = 'x' }\n    ea.id = 5\n    use(ea)\nend\n\nlocal function b()\n    local eb = { name = 'x' }\n    use(eb)\n    eb.id = 5\nend\n\nlocal function c()\n    local ec = { name = 'x' }\n    ec.id = 'five'\n    use(ec)\nend\n\nlocal function d()\n    local ed = { name = 'x' }\n    local function later() ed.id = 5 end\n    later()\n    use(ed)\nend\nreturn a, b, c, d\n";
+    let src = "---@class Entry\n---@field id number\n---@field name string\n\n---@param e Entry\nlocal function use(e) return e.id end\n\nlocal function a()\n    local ea = { name = 'x' }\n    ea.id = 5\n    use(ea)\nend\n\nlocal function b()\n    local eb = { name = 'x' }\n    use(eb)\n    eb.id = 5\nend\n\nlocal function c()\n    local ec = { name = 'x' }\n    ec.id = 'five'\n    use(ec)\nend\n\nlocal function d()\n    local ed = { name = 'x' }\n    local function later() ed.id = 5 end\n    later()\n    use(ed)\nend\n\nlocal function e(ok)\n    local ee = { name = 'x' }\n    if ok then ee.id = 5 end\n    use(ee)\nend\n\nlocal function g(ok)\n    local eg = { name = 'x' }\n    if ok then eg.id = 5 else use(eg) end\nend\n\nlocal function h(ok)\n    local eh = { name = 'x' }\n    eh.id = 5\n    if ok then use(eh) end\nend\nreturn a, b, c, d, e, g, h\n";
     let mut config = LintConfig { strict: true, ..LintConfig::default() };
     config.make_strict(false);
     let f = checked_as("a.lua", src, &config, FileSide::Shared);
-    // `b` writes it after the call, `c` a string, `d` in another function.
-    assert_eq!(codes_of(&f, "param-type-mismatch"), ["eb", "ec", "ed"], "{f:?}");
+    // `b` writes it after the call, `c` a string, `d` in another function, `e`
+    // in a branch that may not run, `g` in another branch; `h` before a branch.
+    assert_eq!(codes_of(&f, "param-type-mismatch"), ["eb", "ec", "ed", "ee", "eg"], "{f:?}");
 }
 
 #[test]
