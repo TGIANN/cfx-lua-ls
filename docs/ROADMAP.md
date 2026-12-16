@@ -1778,6 +1778,12 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- A `:` call of a `function C:m()` of the same file with `---@overload
+  fun(self: C, ...)` lines returns what the overloads the arguments fit
+  return (`self` is the receiver), as a call of another file's method
+  already did; before, the method's own `---@return` was used. Whole
+  server: nothing changed (2026-12-16).
+
 - An explicit `nil` for an optional parameter of an `---@overload`
   (`reg:get(1, 'player', nil, src)` with `data?: table`) leaves it out, so
   that overload still fits and its return is the call's; before, the

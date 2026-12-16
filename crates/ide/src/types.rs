@@ -8554,15 +8554,21 @@ impl<'a> Infer<'a> {
     /// (count and types). None without overloads or when none fits.
     fn overload_returns(&self, callee: &SyntaxNode, args: &[SyntaxNode]) -> Option<Vec<T>> {
         let (kept, gens) = self.overloads_kept(callee, args)?;
+        Some(self.kept_returns(&kept, gens, args))
+    }
+
+    /// What a call gives when it may reach any of `kept`: each one's
+    /// returns, a position the union of theirs.
+    fn kept_returns(&self, kept: &[FunType], gens: Vec<String>, args: &[SyntaxNode]) -> Vec<T> {
         let all: Vec<Vec<T>> = kept
             .iter()
             .map(|f| self.apply(&Callee { params: f.params.iter().map(|p| p.ty.clone()).collect(), rets: fun_rets(f), generics: gens.clone(), self_param: None }, args))
             .collect();
         if let [one] = all.as_slice() {
-            return Some(one.clone());
+            return one.clone();
         }
         let n = all.iter().map(Vec::len).max().unwrap_or(0);
-        Some((0..n).map(|i| union(all.iter().filter_map(|r| r.get(i).cloned()).collect())).collect())
+        (0..n).map(|i| union(all.iter().filter_map(|r| r.get(i).cloned()).collect())).collect()
     }
 
     /// `A()` on a `---@class A` local or global with `---@overload`s: the first
@@ -8606,12 +8612,24 @@ impl<'a> Infer<'a> {
             // A field declared several times (`---@field on fun(...)` lines).
             return self.choose_overload(field_funs(&self.expr_type(callee))?, Vec::new(), false, args, None);
         };
-        let stat = self.doc_stat_of(&body)?;
+        self.body_overloads_kept(&body, args, false)
+    }
+
+    /// `overloads_kept` of a function body. `receiver`: a `:` call of a
+    /// `function C:m()`, whose overloads' leading `self` is the object.
+    fn body_overloads_kept(&self, body: &SyntaxNode, args: &[SyntaxNode], receiver: bool) -> Option<(Vec<FunType>, Vec<String>)> {
+        let stat = self.doc_stat_of(body)?;
         let tags = stat_tags(self.text, &stat);
         let mut candidates: Vec<FunType> = tags
             .iter()
             .filter_map(|t| match t {
-                Tag::Overload(T::Fun(f)) => Some((**f).clone()),
+                Tag::Overload(T::Fun(f)) => {
+                    let mut f = (**f).clone();
+                    if receiver && f.params.first().is_some_and(|p| p.name == "self") {
+                        f.params.remove(0);
+                    }
+                    Some(f)
+                }
                 _ => None,
             })
             .collect();
@@ -8619,7 +8637,7 @@ impl<'a> Infer<'a> {
             return None;
         }
         // The function itself, as a `fun` of its parameters and returns.
-        let info = self.body_info(&body);
+        let info = self.body_info(body);
         let names: Vec<(String, bool)> = body
             .children()
             .find(|c| c.kind() == PARAM_LIST)
@@ -11367,6 +11385,15 @@ impl<'a> Infer<'a> {
                 && let Some(rs) = self.ext_returns(call, &args)
             {
                 return rs.into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
+            }
+            // `---@overload fun(self: C, ...)` of a `function C:m()` of this
+            // file: the returns of the ones the arguments fit (LuaLS).
+            if own.is_some()
+                && let Some(body) = self.method_body(&callee, m.text())
+                && body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|f| f.children_with_tokens().any(|e| e.kind() == COLON))
+                && let Some((kept, gens)) = self.body_overloads_kept(&body, &args, true)
+            {
+                return self.kept_returns(&kept, gens, &args).into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
             }
             let info = own.or_else(|| {
                 let ft = self.index_type(&callee, &Key::Name(m.text().to_string()));

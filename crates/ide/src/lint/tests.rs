@@ -3080,6 +3080,17 @@ fn exported_locals_are_used() {
 }
 
 #[test]
+fn method_overload_of_the_file_picks_the_return() {
+    // `reg:get(1, 'special')` on a `function Reg:get()` of this file with an
+    // `---@overload fun(self: Reg, id, kind: 'special'): Special?`.
+    let src = "---@class Base\n---@class Special : Base\n\n---@class Reg\nlocal Reg = {}\n\n---@overload fun(self: Reg, id: number, kind: 'special'): Special?\n---@param id number\n---@param kind? string\n---@return Base?\nfunction Reg:get(id, kind) return nil end\n\n---@param s Special\nlocal function use(s) return s end\n\nlocal function f()\n    local a = Reg:get(1, 'special')\n    if a then use(a) end\n    local b = Reg:get(1, 'other')\n    if b then use(b) end\nend\nreturn f\n";
+    let mut config = LintConfig { strict: true, ..LintConfig::default() };
+    config.make_strict(false);
+    let f = checked_as("a.lua", src, &config, FileSide::Shared);
+    assert_eq!(codes_of(&f, "param-type-mismatch"), ["b"], "{f:?}");
+}
+
+#[test]
 fn table_built_in_steps_fits_a_class() {
     // A local table given to a class parameter is checked with the fields
     // its function writes by name after the constructor, before the call.
