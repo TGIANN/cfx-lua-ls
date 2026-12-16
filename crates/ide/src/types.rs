@@ -2261,7 +2261,13 @@ impl<'a> FileTypes<'a> {
         // a block around the call, so it runs before the call on every path.
         let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
         // `do ... end` runs straight through; a `repeat` body runs before its `until`.
+        // A `goto` between the constructor and the write may skip it.
+        let body = stat.ancestors().find(|a| a.kind() == FUNC_BODY).unwrap_or_else(|| inf.root.clone());
+        let gotos: Vec<TextRange> = body.descendants().filter(|n| n.kind() == GOTO_STAT).map(|n| n.text_range()).collect();
         let around = |n: &SyntaxNode| {
+            if gotos.iter().any(|g| g.start() >= table.text_range().end() && g.end() <= n.text_range().start()) {
+                return false;
+            }
             let mut block = n.parent();
             while let Some(b) = block {
                 if e.ancestors().any(|a| a == b) {
