@@ -264,6 +264,11 @@ pub fn resolved(item: &LibItem) -> &LibItem {
 }
 
 pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
+    return_list(item).into_iter().map(|r| r.ty).collect()
+}
+
+/// The `---@return` entries of a library function, names kept (`any ...`).
+pub fn return_list(item: &LibItem) -> Vec<crate::luacats::FunRet> {
     let item = resolved(item);
     let Some(r) = item.doc else { return Vec::new() };
     let (tags, _) = crate::luacats::parse_block(&file_text(item.file)[r], TextSize::from(0));
@@ -273,7 +278,6 @@ pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
             _ => None,
         })
         .flatten()
-        .map(|r| r.ty)
         .collect()
 }
 

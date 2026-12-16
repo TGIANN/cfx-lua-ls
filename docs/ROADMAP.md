@@ -1778,6 +1778,12 @@ These describe finished checks and what they leave out on purpose.
   branch counted. Whole server: 1 false `param-type-mismatch` gone
   (2026-12-16).
 
+- Values past the listed returns of a library function are what its
+  `---@return T ...` repeats (`local a, b = s:match('(x)(y)')`: `b` is
+  `any`, as in LuaLS); before, they were `nil`. Whole server: 9 false
+  `param-type-mismatch` gone (`nil` to `string`); the `no-unknown` hints
+  that came with them are LuaLS's too (2026-12-16).
+
 - A `:` call of a `function C:m()` of the same file with `---@overload
   fun(self: C, ...)` lines returns what the overloads the arguments fit
   return (`self` is the receiver), as a call of another file's method

@@ -6328,6 +6328,19 @@ impl<'a> Infer<'a> {
             }
             return Some(if own.iter().all(is_open) { unknown() } else { T::Union(vec![unknown(), name("nil")]) });
         }
+        // A function of the library (`string.match(s, p)`, `s:match(p)` on a
+        // string): what its `---@return T ...` repeats.
+        let lib_path = if call.kind() == METHOD_CALL_EXPR {
+            let ms = members_of(&non_nil(self.expr_type(&callee)));
+            (!ms.is_empty() && ms.iter().all(|t| is(t, "string") || matches!(t, T::Str(..)))).then(|| crate::api::method_name(call).map(|m| format!("string.{}", m.text()))).flatten()
+        } else {
+            let global = matches!(callee.kind(), NAME_EXPR | INDEX_EXPR)
+                && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
+            global.then(|| self.text[callee.text_range()].split_whitespace().collect())
+        };
+        if let Some(item) = lib_path.and_then(|p| crate::library::library().get(&p).iter().find(|i| i.function).cloned()) {
+            return tail(&crate::library::return_list(&item));
+        }
         match non_nil(self.expr_type(&callee)) {
             T::Fun(f) => tail(&f.rets),
             // A value nothing types, or a bare `function` (not the library's,
@@ -13349,6 +13362,15 @@ mod tests {
         let ft = super::FileTypes::from_root(p.syntax(), &n, text);
         assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 8), None);
         assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 0), Some(false));
+    }
+
+    #[test]
+    fn library_return_tail_types_later_values() {
+        // `---@return any ...` of the library: every value past the listed
+        // ones, as LuaLS (not nil: `local a, b = s:match('(x)(y)')`).
+        assert_eq!(ty("local s = 'xy'\nlocal a, <?b?> = s:match('(x)(y)')\n"), "any");
+        assert_eq!(ty("local a, <?b?> = string.match('xy', '(x)(y)')\n"), "any");
+        assert_eq!(ty("local a, b, <?c?> = string.find('xy', '(x)')\n"), "any|nil");
     }
 
     #[test]
