@@ -1596,6 +1596,18 @@ These describe finished checks and what they leave out on purpose.
   local functions called there from a work list (a chain of 4,000 calls
   overflowed a 64 KiB stack). Whole server: no line changes, `check` 32 s
   to 27 s.
+- Every signature typed in a `.tlua` file (2026-12-16): the strict profile
+  asks a function that returns a value for its return type
+  (`missing-return-type`, error; its fix writes the inferred type, refused
+  when that is unknown, `any` or a bare `table`), and `_` and a bare `...`
+  for theirs (`implicit-any`). A function typed by its context (`fun(...)`
+  parameter, `---@type`) or by a tag is not asked; `return log(x)` of a
+  function that returns nothing is an early exit. Another file's function
+  whose body returns no value gives `nil` (it gave unknown).
+  `incomplete-signature-doc` leaves a file under the profile to these two.
+  `migrate --tlua` writes `e --[[@as T]]` as `e as T`; an operand keeps the
+  comment. Whole server: only `.tlua` lines lost once the five `.tlua`
+  resources were typed, `no-unknown` lost on reads of typed exports.
 
 ## Design decisions
 
