@@ -3280,15 +3280,16 @@ impl<'a> FileTypes<'a> {
             if inf.declared_class(&c).is_none() {
                 continue;
             }
-            let d = if st.kind() == LOCAL_STAT { inf.decl_at(tok.text_range()) } else { inf.ref_at(tok.text_range()).map(|r| r.target).and_then(|t| if let Target::Decl(d) = t { Some(d) } else { None }) };
-            match d {
-                Some(d) => {
+            let target = if st.kind() == LOCAL_STAT { inf.decl_at(tok.text_range()).map(Target::Decl) } else { inf.ref_at(tok.text_range()).map(|r| r.target) };
+            match target {
+                // A `local`, not a parameter or loop variable given a table.
+                Some(Target::Decl(d)) if inf.names.decls[d].kind == DeclKind::Local => {
                     out.locals.entry(d).or_insert(c);
                 }
-                None if st.kind() == ASSIGN_STAT => {
+                Some(Target::Global) => {
                     out.globals.entry(tok.text().to_string()).or_insert(c);
                 }
-                None => {}
+                _ => {}
             }
         }
         out

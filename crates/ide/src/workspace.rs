@@ -3711,7 +3711,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-class-table-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua' }\n");
-        let text = "interface Oven21 {\n    private nextId: integer\n    bake: fun(self: Oven21): integer\n}\nlocal OvenState = nil\nOvenState = { nextId = 1 } as Oven21\nfunction OvenState:bake(): integer\n    self.nextId = self.nextId + 1\n    return OvenState.nextId\nend\nOvenG21 = nil\nOvenG21 = { nextId = 1 } as Oven21\nfunction OvenG21:bake(): integer\n    return self.nextId + OvenG21.nextId\nend\nlocal function peek(o: Oven21): integer\n    return o.nextId\nend\nprint(peek)\n";
+        let text = "interface Oven21 {\n    private nextId: integer\n    bake: fun(self: Oven21): integer\n}\nlocal OvenState = nil\nOvenState = { nextId = 1 } as Oven21\nfunction OvenState:bake(): integer\n    self.nextId = self.nextId + 1\n    return OvenState.nextId\nend\nOvenG21 = nil\nOvenG21 = { nextId = 1 } as Oven21\nfunction OvenG21:bake(): integer\n    return self.nextId + OvenG21.nextId\nend\nlocal OvenL = { nextId = 1 } as Oven21\nfunction OvenL:bake(): integer\n    return self.nextId\nend\nlocal function swap(o: { nextId: integer }): integer\n    o = { nextId = 2 } as Oven21\n    return o.nextId\nend\nprint(swap)\nlocal function peek(o: Oven21): integer\n    return o.nextId\nend\nprint(peek)\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
@@ -3720,10 +3720,11 @@ mod tests {
         let mut config = LintConfig { strict: true, ..LintConfig::default() };
         config.make_strict(false);
         let config = config.for_file(&p, text);
-        // Only the read outside the class table's own code.
-        let peek = (text.find("o.nextId").unwrap() + 2) as u32;
+        // Only the reads outside the class tables' own code: a parameter given
+        // a cast table is no class table.
+        let outside: Vec<(&str, u32)> = text.match_indices("o.nextId").map(|(i, _)| ("invisible", (i + 2) as u32)).collect();
         let found: Vec<(&str, u32)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, u32::from(l.range.start()))).collect();
-        assert_eq!(found, [("invisible", peek)]);
+        assert_eq!(found, outside);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
