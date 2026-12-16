@@ -2710,6 +2710,14 @@ fn tlua_callback_return_type_is_checked() {
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["hasMore"], "{f:?}");
 }
 
+/// A map's value read by a name (`t.a`) is checked as `t["a"]` is.
+#[test]
+fn map_value_read_by_name_is_checked() {
+    let src = "---@type table<string, number>\nlocal t = {}\nlocal a = t.a\n---@type string\nlocal b = t.b\n---@type string\nlocal c = t['c']\nprint(a, b, c)\n";
+    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["b", "c"], "{f:?}");
+}
+
 /// A field written with a cast (`M.list = {} as T`) takes only `T` later,
 /// as one with a `---@type` above it does.
 #[test]

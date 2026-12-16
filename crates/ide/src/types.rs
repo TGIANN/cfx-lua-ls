@@ -3986,6 +3986,15 @@ impl<'a> FileTypes<'a> {
                 let Some(field) = crate::lint::field_name(e) else {
                     return table_like(&non_nil(inf.expr_type(&object))) && self.doc_typed_value(&object);
                 };
+                // `t.a` of a `table<string, V>` or `{ [string]: V }` a doc gives, as `t['a']`.
+                let string_map = match non_nil(inf.expr_type(&object)) {
+                    T::Generic(n, args) => n == "table" && args.first().is_some_and(|k| is(k, "string")),
+                    T::Table(fields) => fields.iter().any(|f| matches!(&f.key, Key::Index(k) if is(k, "string"))),
+                    _ => false,
+                };
+                if string_map && self.doc_typed_value(&object) {
+                    return true;
+                }
                 // `Player(src).state.job` with `declare state player.job: T`.
                 if let Some(bag) = crate::api::state_family(inf.text, &object)
                     && inf.decl_states.contains_key(&(bag.to_string(), field.text().to_string()))
