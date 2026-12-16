@@ -1820,18 +1820,21 @@ These describe finished checks and what they leave out on purpose.
   not followed). Whole server: 789 `no-unknown` hints gone (`local t = {}`
   filled later), nothing new (2026-12-16).
 
-- A list written in the loop (`for _, g in ipairs({ 'male', 'female' })`)
-  gives its strings their literal types (`'female'|'male'`), so a read with
-  the value takes only those fields (`M[g]` with `M = { active = false, male
-  = {}, female = {} }` is a table, not `boolean|table`). LuaLS gives
+- A list written in the loop (`for _, g in ipairs({ 'day', 'night' })`)
+  gives its strings their literal types (`'day'|'night'`), so a read with
+  the value takes only those fields (`M[g]` with `M = { enabled = false, day
+  = {}, night = {} }` is a table, not `boolean|table`). LuaLS gives
   `string`; such a list cannot change, so the literal is exact. A list a
   local holds may be added to and still gives `string` (2026-12-16).
 
 - A global the file sets once to a constructor, with no `---@type` or
   `---@class` over it (`KIND = { A = 1 }`), is looped and read as a local
   constructor (`pairs(KIND)`, `NAMES[i]`); the global's own type is
-  unchanged. Whole server: 28 `no-unknown` hints gone, nothing new
-  (2026-12-16).
+  unchanged. Only when no other file of its state writes it or a field of
+  it (`Items.water = 5` elsewhere: the loop stays unknown, not the
+  constructor's values alone), which only a workspace query knows; hover
+  and inlay hints without one leave it out. Whole server: 28 `no-unknown`
+  hints gone, nothing new (2026-12-16).
 
 - Values past the listed returns of a library function are what its
   `---@return T ...` repeats (`local a, b = s:match('(x)(y)')`: `b` is
