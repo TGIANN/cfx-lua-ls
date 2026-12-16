@@ -1754,6 +1754,11 @@ These describe finished checks and what they leave out on purpose.
   `S.mode` no longer report each other). Whole server: no change
   (2026-12-16).
 
+- `function p() end` on a parameter typed only by the `fun(...)` its
+  function is passed as is silent in `.lua`, as `p = function() end` is
+  (LuaLS); a `---@param` or a `.tlua` type still reports it. Whole server: no
+  change (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A

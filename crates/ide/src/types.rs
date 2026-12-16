@@ -5235,6 +5235,14 @@ impl<'a> FileTypes<'a> {
         match parts.as_slice() {
             [one] => {
                 let Some(Target::Decl(d)) = inf.ref_at(one.text_range()).map(|r| r.target) else { return None };
+                // As `p = function() end`: in `.lua` a parameter typed only by
+                // the `fun(...)` its function is passed as takes any value.
+                if inf.names.decls[d].kind == DeclKind::Param
+                    && !inf.tlua.get()
+                    && inf.root.covering_element(inf.names.decls[d].range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
+                {
+                    return None;
+                }
                 let want = self.declared_local(d)?;
                 (!fits(&want)).then(|| (one.text_range(), "cast-local-type", format!("This variable is defined as type `{}`. Cannot convert its type to `function`.", crate::luacats::view(&want))))
             }

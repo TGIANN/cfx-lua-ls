@@ -3584,3 +3584,12 @@ fn a_typed_field_write_declares_itself() {
     let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["S.mode"], "{f:?}");
 }
+
+/// `function p() end` on a parameter typed only by the `fun(...)` its
+/// function is passed as is silent in `.lua`, as `p = function() end` is.
+#[test]
+fn function_statement_on_a_callback_parameter() {
+    let src = "---@param f fun(name: string)\nlocal function on(f) f('x') end\non(function(name) function name() end end)\n---@param s string\nlocal function g(s) function s() end end\nprint(g)\n";
+    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "cast-local-type"), ["s"], "{f:?}");
+}
