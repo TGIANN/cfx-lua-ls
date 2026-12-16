@@ -1070,6 +1070,13 @@ Everything left, in order; each line is done only with the check it names.
   is not typed in other files; LuaLS types it. Left out on purpose: such a
   global is usually written with other values elsewhere.
 - The big-file bench still has a quadratic part.
+- A global another file sets to a constructor is not looped or read by its
+  values (`for _, f in ipairs(FILES)` in a file that does not set `FILES`);
+  LuaLS types it from every file's writes. Left out on purpose: the
+  workspace gives such a global no type, because giving it the constructor's
+  shape would report the fields other files add (`undefined-field`,
+  `inject-field`); its positional values are not kept in a file's API
+  either. 68 `no-unknown` hints on a test server's own scripts.
 
 ## Done notes (moved out of the open gaps, 2026-12-13)
 
@@ -1786,6 +1793,27 @@ These describe finished checks and what they leave out on purpose.
 
 - `string.strsplit` returns strings (`---@return string ...`); before, its
   library entry said only `...`. Whole server: 21 `no-unknown` hints gone
+  (2026-12-16).
+
+- A table constructor read with a key the code computes gives the values its
+  keys hold, as LuaLS: a `string` key the values of its named and `['x'] =`
+  fields, literal keys (`k: 'a'|'b'`) only theirs, an `any` key (an
+  undocumented parameter) every value. A key of unknown type (`local k` with
+  no value) and a number key on named fields stay unknown, as in LuaLS.
+  Before, only a literal or number key was read. Whole server: 73
+  `no-unknown` hints gone, nothing new (2026-12-16).
+
+- A list written in the loop (`for _, g in ipairs({ 'male', 'female' })`)
+  gives its strings their literal types (`'female'|'male'`), so a read with
+  the value takes only those fields (`M[g]` with `M = { active = false, male
+  = {}, female = {} }` is a table, not `boolean|table`). LuaLS gives
+  `string`; such a list cannot change, so the literal is exact. A list a
+  local holds may be added to and still gives `string` (2026-12-16).
+
+- A global the file sets once to a constructor, with no `---@type` or
+  `---@class` over it (`KIND = { A = 1 }`), is looped and read as a local
+  constructor (`pairs(KIND)`, `NAMES[i]`); the global's own type is
+  unchanged. Whole server: 28 `no-unknown` hints gone, nothing new
   (2026-12-16).
 
 - Values past the listed returns of a library function are what its
