@@ -1572,6 +1572,20 @@ These describe finished checks and what they leave out on purpose.
   which TypeScript lets through by widening it. A field the constructor
   lacks is not checked (a cast may start a table filled later), nor `nil`,
   functions or unknown values. Whole server: no line changes.
+- `migrate --tlua` writes a `---@class` table (`local T = {}`, `T = {}`,
+  ox_lib's `Class('T')` through the plugin hook `class_constructor`) as an
+  `interface` the table is cast to (`migrate_classes`, a second pass per
+  resource): the values written on it (typed by a cast, a function's
+  signature, a typed local or a literal), its `---@field`s, then the
+  functions written on it in every file of the resource (through `import {
+  T }` for an export), a parent's member not declared again. A class whose
+  writes it cannot all type stays, printed with why (an untyped parameter, a
+  function without its return type, `T[k] =`, a write from a `.lua` file,
+  the same function twice, a table built with fields, a class inside a
+  block). On the phone's files before their hand conversion it gives the
+  committed interfaces, member order included; the differences are the hand
+  edits (two member descriptions, the device store's `constructor`, three
+  API tables inside functions converted by hand) (2026-12-16).
 - `migrate --tlua` (2026-12-16): a fun with several returns inside another
   type is written in parentheses (`(fun(): A, B)|false`, `table<K, (fun():
   A, B)>`), an interface member keeps the type text of its tag, a described

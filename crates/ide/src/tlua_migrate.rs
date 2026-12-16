@@ -10,7 +10,8 @@
 //! description is written inline too, its description going to the doc text
 //! (`` ---`x`: the amount ``, `---Returns ...`), a tag the code already types
 //! inline is dropped (the inline type wins), and a free-standing `---@class`
-//! with its `---@field`s becomes an `interface`.
+//! with its `---@field`s becomes an `interface`; `migrate_classes` then
+//! writes each class on a table as an interface the table is cast to.
 
 use crate::luacats::{self, DocTag, DocType, Tag};
 use cfx_lua_syntax::SyntaxKind::*;
@@ -281,39 +282,47 @@ fn interface_of(text: &str, g: &luacats::DocGroup) -> Option<(TextRange, String)
     let ext = if ext.is_empty() { String::new() } else { format!(" extends {}", ext.join(", ")) };
     let mut out = format!("{indent}interface {name}{gens}{ext} {{{nl}");
     for t in fields {
-        let Tag::Field { visibility, key, optional, ty, desc } = &t.tag else { return None };
-        let vis = match visibility {
-            None | Some(luacats::Visibility::Public) => "",
-            Some(luacats::Visibility::Private) => "private ",
-            Some(luacats::Visibility::Protected) => "protected ",
-            Some(luacats::Visibility::Package) => return None,
-        };
-        let key = match key {
-            // A keyword names a member right before its `:` (`until?: number`).
-            luacats::Key::Name(n) if n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => n.clone(),
-            luacats::Key::Index(k) => format!("[{}]", type_text("", k)?),
-            luacats::Key::Name(_) => return None,
-        };
-        // The type as the tag writes it (after the key and its `?`), else as
-        // shown.
-        let line = &text[t.range];
-        let after = line.find("@field").map(|i| &line[i + "@field".len()..]).and_then(|s| {
-            let i = match &key {
-                k if k.starts_with('[') => s.find(']')? + 1,
-                k => s.find(k.as_str())? + k.len(),
-            };
-            Some(s[i..].trim_start_matches('?'))
-        });
-        let ty = after.and_then(|a| split_type(a, ty)).and_then(|(t, _)| type_text(t, ty)).or_else(|| type_text("", ty))?;
-        let d = desc_text(desc);
-        if !d.is_empty() {
-            out.push_str(&format!("{indent}    ---{d}{nl}"));
-        }
-        let q = if *optional { "?" } else { "" };
-        out.push_str(&format!("{indent}    {vis}{key}{q}: {ty}{nl}"));
+        out.push_str(&member_of(text, t, indent, nl)?);
     }
     out.push_str(&format!("{indent}}}{nl}"));
     Some((range, out))
+}
+
+/// A `---@field` tag as an interface member line (with its description as a
+/// `---` line above), the type as the tag writes it.
+fn member_of(text: &str, t: &DocTag, indent: &str, nl: &str) -> Option<String> {
+    let Tag::Field { visibility, key, optional, ty, desc } = &t.tag else { return None };
+    let mut out = String::new();
+    let vis = match visibility {
+        None | Some(luacats::Visibility::Public) => "",
+        Some(luacats::Visibility::Private) => "private ",
+        Some(luacats::Visibility::Protected) => "protected ",
+        Some(luacats::Visibility::Package) => return None,
+    };
+    let key = match key {
+        // A keyword names a member right before its `:` (`until?: number`).
+        luacats::Key::Name(n) if n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => n.clone(),
+        luacats::Key::Index(k) => format!("[{}]", type_text("", k)?),
+        luacats::Key::Name(_) => return None,
+    };
+    // The type as the tag writes it (after the key and its `?`), else as
+    // shown.
+    let line = &text[t.range];
+    let after = line.find("@field").map(|i| &line[i + "@field".len()..]).and_then(|s| {
+        let i = match &key {
+            k if k.starts_with('[') => s.find(']')? + 1,
+            k => s.find(k.as_str())? + k.len(),
+        };
+        Some(s[i..].trim_start_matches('?'))
+    });
+    let ty = after.and_then(|a| split_type(a, ty)).and_then(|(t, _)| type_text(t, ty)).or_else(|| type_text("", ty))?;
+    let d = desc_text(desc);
+    if !d.is_empty() {
+        out.push_str(&format!("{indent}    ---{d}{nl}"));
+    }
+    let q = if *optional { "?" } else { "" };
+    out.push_str(&format!("{indent}    {vis}{key}{q}: {ty}{nl}"));
+    Some(out)
 }
 
 fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip> {
@@ -690,6 +699,509 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
     Ok(Migration { text: out, converted, kept })
 }
 
+/// One file of a resource for `migrate_classes`.
+pub struct ClassSource<'a> {
+    /// Its module key (`client/shop` for `client/shop.tlua`,
+    /// `tlua_modules::key_of`).
+    pub key: &'a str,
+    pub text: &'a str,
+    /// A `.tlua` file (a `.lua` one is read for its writes only).
+    pub tlua: bool,
+}
+
+/// What `migrate_classes` did to one `.tlua` file.
+pub struct ClassMigration {
+    pub text: String,
+    /// The tags of the classes written as interfaces.
+    pub converted: usize,
+    /// Each class left a `---@class`, with why.
+    pub kept: Vec<(String, &'static str)>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum ClassOwner {
+    Global(String),
+    /// A local of the class's file, by declaration.
+    Local(usize),
+}
+
+/// A `---@class C` block right above `[export] local T = {}` / `T = {}` (or a
+/// plugin's `Class('C')`) at the top of a `.tlua` file.
+struct ClassTable {
+    file: usize,
+    name: String,
+    /// `extends` as written, and the parents' names.
+    parents: Vec<String>,
+    parent_names: Vec<String>,
+    owner: ClassOwner,
+    /// From the `---@class` line to the end of the statement.
+    range: TextRange,
+    stat: TextRange,
+    value_end: TextSize,
+    /// The member lines of its `---@field`s, by name.
+    fields: Vec<(String, String)>,
+    tags: usize,
+    indent: String,
+    nl: &'static str,
+}
+
+/// What a class table is given in one file: the values written on it
+/// (`T.x = v`), the functions (`function T.f()`, `function T:m()`), the fields
+/// of a member written into (`T.a.b = v`), and what keeps the class.
+#[derive(Default)]
+struct Writes {
+    values: Vec<(String, Result<String, &'static str>)>,
+    functions: Vec<(String, Result<String, &'static str>)>,
+    nested: Vec<String>,
+    keep: Option<&'static str>,
+}
+
+struct Unit<'a> {
+    src: &'a ClassSource<'a>,
+    parse: crate::Parse,
+    names: crate::Names,
+}
+
+/// `---@class` tables of `.tlua` files written as `interface`s they are cast
+/// to (`local T = {} as T`), as TypeScript writes a class's shape: the values
+/// written on the table, its `---@field`s, then the functions written on it in
+/// every file of the resource (`files`, `.lua` ones included: a write from one
+/// keeps the class, it cannot be checked against the interface). A parent's
+/// member is not declared again. A class whose writes it cannot all type
+/// stays, with why. Index-aligned with `files`: `None` for a file it leaves
+/// as it is.
+pub fn migrate_classes(files: &[ClassSource]) -> Vec<Result<Option<ClassMigration>, Skip>> {
+    let units: Vec<Option<Unit>> = files
+        .iter()
+        .map(|src| {
+            let parse = if src.tlua { cfx_lua_syntax::parse_tlua(src.text) } else { cfx_lua_syntax::parse(src.text) };
+            if !parse.errors().is_empty() {
+                return None;
+            }
+            let names = crate::names(&parse, src.text);
+            Some(Unit { src, parse, names })
+        })
+        .collect();
+    let mut tables: Vec<ClassTable> = Vec::new();
+    let mut kept: Vec<Vec<(String, &'static str)>> = vec![Vec::new(); files.len()];
+    for (i, u) in units.iter().enumerate() {
+        let Some(u) = u.as_ref().filter(|u| u.src.tlua) else { continue };
+        for g in luacats::doc_groups(u.src.text) {
+            match class_table(u, i, &g) {
+                Some(Ok(t)) => tables.push(t),
+                Some(Err((name, why))) => kept[i].push((name, why)),
+                None => {}
+            }
+        }
+    }
+    // What each table is given, over the files in key order.
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by(|a, b| files[*a].key.cmp(files[*b].key));
+    let writes: Vec<Writes> = tables.iter().map(|t| table_writes(&units, &order, t)).collect();
+    // The member names of every class the files declare: the tables', the
+    // interfaces'.
+    let mut members: std::collections::HashMap<String, (Vec<String>, Vec<String>)> = std::collections::HashMap::new();
+    for u in units.iter().flatten().filter(|u| u.src.tlua) {
+        for c in crate::tlua::interfaces(&u.parse.syntax()) {
+            let parents = c.parents.clone();
+            members.entry(c.name).or_insert((c.fields.into_iter().map(|f| f.name).collect(), parents));
+        }
+    }
+    for (t, w) in tables.iter().zip(&writes) {
+        let mut names: Vec<String> = t.fields.iter().map(|(n, _)| n.clone()).collect();
+        names.extend(w.values.iter().chain(&w.functions).map(|(n, _)| n.clone()));
+        members.insert(t.name.clone(), (names, t.parent_names.clone()));
+    }
+    let inherited = |t: &ClassTable| -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        let mut stack = t.parent_names.clone();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(c) = stack.pop() {
+            if !seen.insert(c.clone()) || seen.len() > 16 {
+                continue;
+            }
+            if let Some((names, parents)) = members.get(&c) {
+                out.extend(names.iter().cloned());
+                stack.extend(parents.iter().cloned());
+            }
+        }
+        out
+    };
+    let mut edits: Vec<Vec<(TextRange, String)>> = vec![Vec::new(); files.len()];
+    let mut converted = vec![0; files.len()];
+    for (t, w) in tables.iter().zip(&writes) {
+        match interface_text(t, w, &inherited(t), &units) {
+            Ok(s) => {
+                edits[t.file].push((t.range, s));
+                converted[t.file] += t.tags;
+            }
+            Err(why) => kept[t.file].push((t.name.clone(), why)),
+        }
+    }
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, src)| {
+            if edits[i].is_empty() && kept[i].is_empty() {
+                return Ok(None);
+            }
+            let mut out = src.text.to_string();
+            let mut e = std::mem::take(&mut edits[i]);
+            e.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
+            for (r, s) in e {
+                out.replace_range(usize::from(r.start())..usize::from(r.end()), &s);
+            }
+            if converted[i] > 0 {
+                let original = units[i].as_ref().map(|u| cfx_lua_syntax::erase(&u.parse)).unwrap_or_default();
+                check(&original, &out)?;
+            }
+            Ok(Some(ClassMigration { text: out, converted: converted[i], kept: std::mem::take(&mut kept[i]) }))
+        })
+        .collect()
+}
+
+/// The class table a doc block sits on, or why it stays (`None`: not a
+/// class on a statement).
+fn class_table(u: &Unit, file: usize, g: &luacats::DocGroup) -> Option<Result<ClassTable, (String, &'static str)>> {
+    let text = u.src.text;
+    let at = g.tags.iter().position(|t| matches!(t.tag, Tag::Class { .. }))?;
+    let Tag::Class { name, generics, parents, partial, .. } = &g.tags[at].tag else { return None };
+    // The statement right under the block.
+    let rest = &text[usize::from(g.end)..];
+    let skip = rest.len() - rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest).len();
+    let line = &rest[skip..];
+    let start = g.end + TextSize::from((skip + line.len() - line.trim_start_matches([' ', '\t']).len()) as u32);
+    let root = u.parse.syntax();
+    // The statement the block is attached to (its leading comments are in
+    // it), its code starting on the next line.
+    let stat = root.token_at_offset(g.tags[at].range.start()).right_biased()?.parent().filter(|p| !matches!(p.kind(), BLOCK | SOURCE_FILE))?;
+    let code = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia())?;
+    if code.text_range().start() != start {
+        return None;
+    }
+    let keep = |why: &'static str| Some(Err((name.clone(), why)));
+    if !matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT) {
+        return keep("a class on another statement");
+    }
+    if stat.parent().and_then(|b| b.parent()).is_none_or(|f| f.kind() != SOURCE_FILE) {
+        return keep("a class inside a block");
+    }
+    if *partial || !generics.is_empty() || g.tags.iter().filter(|t| matches!(t.tag, Tag::Class { .. })).count() > 1 {
+        return keep("a partial or generic class");
+    }
+    let fields = &g.tags[at + 1..];
+    if g.tags[..at].iter().chain(fields).any(|t| !matches!(t.tag, Tag::Field { .. })) {
+        return keep("other tags in its block");
+    }
+    let first = line_of(text, g.tags[at].range);
+    let last = fields.last().map_or(first, |t| line_of(text, t.range));
+    if text[TextRange::new(first.start(), last.end())].lines().count() != fields.len() + 1 || fields.iter().any(|t| text[t.range].contains('\n')) {
+        return keep("text lines in its block");
+    }
+    let whole = &text[first];
+    let indent = whole[..whole.len() - whole.trim_start_matches([' ', '\t']).len()].to_string();
+    let nl = if whole.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines = Vec::new();
+    for t in fields {
+        let Tag::Field { key: luacats::Key::Name(n), .. } = &t.tag else { return keep("an index field") };
+        let Some(l) = member_of(text, t, &indent, nl) else { return keep("a field with no member form") };
+        lines.push((n.clone(), l));
+    }
+    let ext: Option<Vec<String>> = parents.iter().map(|p| type_text("", p)).collect();
+    let Some(ext) = ext else { return keep("a parent with no member form") };
+    let parent_names = parents.iter().filter_map(|p| if let DocType::Name(n) = p { Some(n.clone()) } else { None }).collect();
+    // One name, one value: `{}` or a plugin's class constructor.
+    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+    let [value] = values.as_slice() else { return keep("a statement it cannot read") };
+    let empty = value.kind() == TABLE_EXPR && value.children().next().is_none();
+    if value.kind() == TABLE_EXPR && !empty {
+        return keep("a table built with fields");
+    }
+    if !empty && !(value.kind() == CALL_EXPR && crate::api::class_table_value(value)) {
+        return keep("a value that is not a table");
+    }
+    let owner = if stat.kind() == LOCAL_STAT {
+        let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
+        let [n] = names.as_slice() else { return keep("a statement it cannot read") };
+        let tok = n.first_token()?;
+        if n.children().any(|c| c.kind() == TYPE_ANNOT) {
+            return keep("a typed local");
+        }
+        ClassOwner::Local(u.names.decls.iter().position(|d| d.range == tok.text_range())?)
+    } else {
+        let targets: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let [t] = targets.as_slice() else { return keep("a statement it cannot read") };
+        let tok = t.first_token().filter(|_| t.kind() == NAME_EXPR)?;
+        if crate::api::name_target(&u.names, tok.text_range()) != Some(crate::Target::Global) {
+            return keep("a statement it cannot read");
+        }
+        ClassOwner::Global(tok.text().to_string())
+    };
+    Some(Ok(ClassTable {
+        file,
+        name: name.clone(),
+        parents: ext,
+        parent_names,
+        owner,
+        range: TextRange::new(first.start(), stat.text_range().end()),
+        stat: TextRange::new(start, stat.text_range().end()),
+        value_end: value.text_range().end(),
+        fields: lines,
+        tags: fields.len() + 1,
+        indent,
+        nl,
+    }))
+}
+
+/// What the files give a class table: its own file and the files importing
+/// it (a local) or every file (a global).
+fn table_writes(units: &[Option<Unit>], order: &[usize], t: &ClassTable) -> Writes {
+    let mut w = Writes::default();
+    let Some(own) = units[t.file].as_ref() else { return w };
+    for &i in order {
+        let Some(u) = units[i].as_ref() else { continue };
+        // The declarations (or the global) standing for the table here.
+        let mut decls: Vec<usize> = Vec::new();
+        let mut spaces: Vec<usize> = Vec::new();
+        match &t.owner {
+            ClassOwner::Global(_) => {}
+            ClassOwner::Local(d) if i == t.file => decls.push(*d),
+            ClassOwner::Local(d) => {
+                if !u.src.tlua {
+                    continue;
+                }
+                let var = &own.names.decls[*d].name;
+                for imp in crate::tlua_modules::imports(&u.parse, &u.names) {
+                    if crate::tlua_modules::resolve(u.src.key, &imp.path).as_deref() != Some(own.src.key) {
+                        continue;
+                    }
+                    if imp.all {
+                        spaces.extend(imp.items.iter().filter_map(|it| it.decl));
+                    }
+                    decls.extend(imp.items.iter().filter(|it| it.name == *var).filter_map(|it| it.decl));
+                }
+                if decls.is_empty() && spaces.is_empty() {
+                    continue;
+                }
+            }
+        }
+        let is_table = |tok: &cfx_lua_syntax::SyntaxToken| match (&t.owner, crate::api::name_target(&u.names, tok.text_range())) {
+            (ClassOwner::Global(g), Some(crate::Target::Global)) => tok.text() == g,
+            (_, Some(crate::Target::Decl(d))) => decls.contains(&d),
+            _ => false,
+        };
+        let var = match &t.owner {
+            ClassOwner::Global(g) => g.clone(),
+            ClassOwner::Local(d) => own.names.decls[*d].name.clone(),
+        };
+        let root = u.parse.syntax();
+        for tok in root.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME) {
+            let Some(parent) = tok.parent() else { continue };
+            // `import * as m`: `function m.T.f()` / `m.T.x = v`.
+            if let Some(crate::Target::Decl(d)) = crate::api::name_target(&u.names, tok.text_range())
+                && spaces.contains(&d)
+            {
+                let path: String = parent.ancestors().take_while(|a| matches!(a.kind(), NAME_EXPR | INDEX_EXPR | FUNC_NAME)).last().map(|a| a.text().to_string()).unwrap_or_default();
+                let path: String = path.split_whitespace().collect();
+                let written = parent.ancestors().any(|a| a.kind() == FUNC_NAME || a.parent().is_some_and(|p| p.kind() == VAR_LIST));
+                if written && (path.starts_with(&format!("{}.{var}.", tok.text())) || path.starts_with(&format!("{}.{var}:", tok.text())) || path.starts_with(&format!("{}.{var}[", tok.text()))) {
+                    w.keep.get_or_insert("a write through import * as");
+                }
+                continue;
+            }
+            if !is_table(&tok) {
+                continue;
+            }
+            let kind = if parent.kind() == FUNC_NAME {
+                let parts: Vec<_> = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                if parts.first() != Some(&tok) {
+                    continue;
+                }
+                if parts.len() != 2 {
+                    w.keep.get_or_insert("a write into a member it lacks");
+                    continue;
+                }
+                let colon = parent.children_with_tokens().any(|e| e.kind() == COLON);
+                let Some(body) = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)) else { continue };
+                let self_class = colon.then_some(t.name.as_str());
+                Some((parts[1].text().to_string(), true, fun_text(&body, self_class)))
+            } else if parent.kind() == NAME_EXPR {
+                let Some(index) = parent.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&parent)) else { continue };
+                // The outermost index of the path, when it is written to.
+                let top = index.ancestors().take_while(|a| a.kind() == INDEX_EXPR).last().unwrap_or_else(|| index.clone());
+                let Some(list) = top.parent().filter(|p| p.kind() == VAR_LIST) else { continue };
+                let Some(key) = crate::lint::field_name(&index) else {
+                    w.keep.get_or_insert("a write by index");
+                    continue;
+                };
+                if top != index {
+                    w.nested.push(key.text().to_string());
+                    continue;
+                }
+                let at = list.children().position(|c| c == top);
+                let value = list.parent().and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| at.and_then(|i| l.children().nth(i)));
+                let ty = match value {
+                    Some(v) => value_type(u, &v),
+                    None => Err("a value it cannot type"),
+                };
+                Some((key.text().to_string(), false, ty))
+            } else {
+                None
+            };
+            let Some((name, function, ty)) = kind else { continue };
+            if !u.src.tlua {
+                w.keep.get_or_insert("a write from a .lua file");
+                continue;
+            }
+            if function {
+                // `self.x = v` in a method: a value of the instance.
+                w.functions.push((name, ty));
+            } else {
+                w.values.push((name, ty));
+            }
+        }
+    }
+    w
+}
+
+/// The interface a class table's block becomes, with the statement cast to
+/// it, or why it stays.
+fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::HashSet<String>, units: &[Option<Unit>]) -> Result<String, &'static str> {
+    if let Some(why) = w.keep {
+        return Err(why);
+    }
+    let text = units[t.file].as_ref().map(|u| u.src.text).ok_or("a file it cannot read")?;
+    let (indent, nl) = (&t.indent, t.nl);
+    let field = |n: &str| t.fields.iter().any(|(f, _)| f == n);
+    let mut seen: Vec<&str> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    // Values: one member each, typed by its first write.
+    for (n, ty) in &w.values {
+        if field(n) || inherited.contains(n) || seen.contains(&n.as_str()) {
+            continue;
+        }
+        let ty = w.values.iter().filter(|(m, _)| m == n).find_map(|(_, t)| t.as_ref().ok()).ok_or_else(|| ty.clone().err().unwrap_or("a value it cannot type"))?;
+        seen.push(n);
+        lines.push(format!("{indent}    {n}: {ty}{nl}"));
+    }
+    let mut out_fields: Vec<String> = t.fields.iter().map(|(_, l)| l.clone()).collect();
+    let mut functions: Vec<String> = Vec::new();
+    for (n, ty) in &w.functions {
+        if seen.contains(&n.as_str()) {
+            return Err("a function written twice");
+        }
+        seen.push(n);
+        let ty = ty.clone()?;
+        if field(n) || inherited.contains(n) {
+            continue;
+        }
+        functions.push(format!("{indent}    {n}: {ty}{nl}"));
+    }
+    for n in &w.nested {
+        if !(field(n) || inherited.contains(n) || seen.contains(&n.as_str())) {
+            return Err("a write into a member it lacks");
+        }
+    }
+    lines.append(&mut out_fields);
+    lines.append(&mut functions);
+    let ext = if t.parents.is_empty() { String::new() } else { format!(" extends {}", t.parents.join(", ")) };
+    let head = format!("{indent}interface {}{ext} {{", t.name);
+    let block = if lines.is_empty() { format!("{head}}}{nl}") } else { format!("{head}{nl}{}{indent}}}{nl}", lines.concat()) };
+    let stat = format!("{}{} as {}{}", &text[TextRange::new(t.stat.start(), t.value_end)], "", t.name, &text[TextRange::new(t.value_end, t.stat.end())]);
+    Ok(format!("{block}{stat}"))
+}
+
+/// A function's signature as a member type (`fun<T>(a: A): R`, in
+/// parentheses with several returns; `self: C` first for a method), when
+/// every parameter is typed and a function returning a value says what.
+fn fun_text(body: &SyntaxNode, self_class: Option<&str>) -> Result<String, &'static str> {
+    let gens = body.children().find(|c| c.kind() == GENERIC_PARAMS).map(|g| g.text().to_string()).unwrap_or_default();
+    let mut params: Vec<String> = self_class.map(|c| format!("self: {c}")).into_iter().collect();
+    for p in body.children().find(|c| c.kind() == PARAM_LIST).into_iter().flat_map(|l| l.children().filter(|c| c.kind() == PARAM).collect::<Vec<_>>()) {
+        if !p.children().any(|c| c.kind() == TYPE_ANNOT) {
+            return Err("an untyped parameter");
+        }
+        params.push(p.text().to_string().trim().to_string());
+    }
+    let ret = body.children().find(|c| c.kind() == TYPE_ANNOT).map(|a| a.text().to_string().trim().trim_start_matches(':').trim().to_string());
+    let returns = body
+        .descendants()
+        .filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body))
+        .any(|r| r.children().any(|c| c.kind() == EXPR_LIST && c.children().next().is_some()));
+    if ret.is_none() && returns {
+        return Err("a function without its return type");
+    }
+    let sig = format!("fun{gens}({}){}", params.join(", "), ret.as_ref().map(|r| format!(": {r}")).unwrap_or_default());
+    if sig.contains('\n') {
+        return Err("a signature over several lines");
+    }
+    let several = ret.is_some_and(|r| {
+        let mut depth = 0;
+        r.chars().any(|c| {
+            match c {
+                '(' | '{' | '[' | '<' => depth += 1,
+                ')' | '}' | ']' | '>' => depth -= 1,
+                ',' if depth == 0 => return true,
+                _ => {}
+            }
+            false
+        })
+    });
+    Ok(if several { format!("({sig})") } else { sig })
+}
+
+/// The type a value written on a class table gives its member, from what the
+/// code writes: a cast, a function's signature (written there or a local
+/// function named), a typed local, a literal (`integer`, `number`, `string`,
+/// `boolean`).
+fn value_type(u: &Unit, v: &SyntaxNode) -> Result<String, &'static str> {
+    const NO: &str = "a value it cannot type";
+    match v.kind() {
+        CAST_EXPR => {
+            let t = v.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).map(|t| t.text().to_string()).ok_or(NO)?;
+            if t.trim() == "const" { Err(NO) } else { Ok(t.trim().to_string()) }
+        }
+        FUNCTION_EXPR => fun_text(&v.children().find(|c| c.kind() == FUNC_BODY).ok_or(NO)?, None),
+        LITERAL_EXPR => {
+            let tok = v.first_token().ok_or(NO)?;
+            Ok(match tok.kind() {
+                STRING | LONG_STRING => "string",
+                TRUE_KW | FALSE_KW => "boolean",
+                NUMBER => {
+                    let n = tok.text().to_ascii_lowercase();
+                    let hex = n.starts_with("0x");
+                    if n.contains('.') || (!hex && n.contains('e')) || (hex && n.contains('p')) { "number" } else { "integer" }
+                }
+                _ => return Err(NO),
+            }
+            .to_string())
+        }
+        NAME_EXPR => {
+            let tok = v.first_token().ok_or(NO)?;
+            let Some(crate::Target::Decl(d)) = crate::api::name_target(&u.names, tok.text_range()) else { return Err(NO) };
+            let decl = &u.names.decls[d];
+            let root = u.parse.syntax();
+            let stat = root.covering_element(decl.owner).into_node().ok_or(NO)?;
+            let stat = stat.ancestors().find(|a| a.text_range() == decl.owner).ok_or(NO)?;
+            match stat.kind() {
+                LOCAL_FUNCTION_STAT => fun_text(&stat.children().find(|c| c.kind() == FUNC_BODY).ok_or(NO)?, None),
+                LOCAL_STAT => {
+                    let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
+                    let i = names.iter().position(|n| n.text_range().contains_range(decl.range)).ok_or(NO)?;
+                    if let Some(a) = names[i].children().find(|c| c.kind() == TYPE_ANNOT) {
+                        return Ok(a.text().to_string().trim().trim_start_matches(':').trim().to_string());
+                    }
+                    let init = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i)).ok_or(NO)?;
+                    // Its value read as above, one step.
+                    if init.kind() == NAME_EXPR { Err(NO) } else { value_type(u, &init) }
+                }
+                _ => Err(NO),
+            }
+        }
+        _ => Err(NO),
+    }
+}
+
 /// `migrate` without the final check: for probing a rejected file.
 pub fn migrate_unchecked(text: &str) -> String {
     migrate_with(text, false, false).map(|m| m.text).unwrap_or_default()
@@ -893,5 +1405,72 @@ mod tests {
         let r = migrate("---@param a integer\r\nlocal function f(a) end\r\n").unwrap();
         assert_eq!(r.text, "---@tlua nostrict\r\nlocal function f(a: integer) end\r\n");
         assert_eq!(migrate("local = 1").err(), Some(Skip::SyntaxErrors));
+    }
+
+    /// A file's result: (text, tags converted, classes kept with why).
+    type Classes = Option<(String, usize, Vec<(String, &'static str)>)>;
+
+    fn classes(files: &[(&str, &str)]) -> Vec<Classes> {
+        let sources: Vec<ClassSource> = files.iter().map(|(k, t)| ClassSource { key: k.trim_end_matches(".tlua").trim_end_matches(".lua"), text: t, tlua: k.ends_with(".tlua") }).collect();
+        migrate_classes(&sources).into_iter().map(|r| r.unwrap_or_else(|e| panic!("{e:?}")).map(|m| (m.text, m.converted, m.kept))).collect()
+    }
+
+    /// A class on a table becomes an interface the table is cast to: the
+    /// values written on the table (in order), its `---@field`s, then the
+    /// functions written on it in every file of the resource.
+    #[test]
+    fn tlua_class_table_becomes_an_interface() {
+        let shop = "---Shop of items.\n---@class Shop\n---@field id integer the shop id\nlocal Shop = {}\n\nShop.MAX = 20\nShop.list = {} as string[]\nShop.rate = 0.5\n\nfunction Shop.open(n: integer): boolean\n    return n > 0\nend\n\nfunction Shop:buy(name: string): boolean, string?\n    return true\nend\n";
+        let got = classes(&[("shop.tlua", shop)]);
+        assert_eq!(
+            got[0].as_ref().map(|(t, c, k)| (t.as_str(), *c, k.len())),
+            Some((
+                "---Shop of items.\ninterface Shop {\n    MAX: integer\n    list: string[]\n    rate: number\n    ---the shop id\n    id: integer\n    open: fun(n: integer): boolean\n    buy: (fun(self: Shop, name: string): boolean, string?)\n}\nlocal Shop = {} as Shop\n\nShop.MAX = 20\nShop.list = {} as string[]\nShop.rate = 0.5\n\nfunction Shop.open(n: integer): boolean\n    return n > 0\nend\n\nfunction Shop:buy(name: string): boolean, string?\n    return true\nend\n",
+                2,
+                0
+            ))
+        );
+    }
+
+    /// A global class table and an exported one gather the functions other
+    /// files write on them (by name for a global, through `import { T }` for
+    /// an export); an ox_lib `Class('C', Parent)` child does not declare
+    /// again what its parent has.
+    #[test]
+    fn tlua_class_table_written_in_other_files() {
+        let base = "---@class Mgr : OxClass\nMgr = Class('Mgr')\nlocal function size(): integer return 1 end\nMgr.size = size\nfunction Mgr:constructor(n: integer) end\n---@class Kid : Mgr\nlocal Kid = Class('Kid', Mgr)\nfunction Kid:constructor(n: integer) end\nfunction Kid:extra(): string return 'x' end\n---@class Box\nexport local Box = {}\n";
+        let more = "import { Box } from './base'\nfunction Mgr:track(key: string) end\nfunction Box.make(n: number): number return n end\n";
+        let got = classes(&[("base.tlua", base), ("more.tlua", more)]);
+        assert_eq!(
+            got[0].as_ref().map(|(t, c, _)| (t.as_str(), *c)),
+            Some((
+                "interface Mgr extends OxClass {\n    size: fun(): integer\n    constructor: fun(self: Mgr, n: integer)\n    track: fun(self: Mgr, key: string)\n}\nMgr = Class('Mgr') as Mgr\nlocal function size(): integer return 1 end\nMgr.size = size\nfunction Mgr:constructor(n: integer) end\ninterface Kid extends Mgr {\n    extra: fun(self: Kid): string\n}\nlocal Kid = Class('Kid', Mgr) as Kid\nfunction Kid:constructor(n: integer) end\nfunction Kid:extra(): string return 'x' end\ninterface Box {\n    make: fun(n: number): number\n}\nexport local Box = {} as Box\n",
+                3
+            ))
+        );
+        assert!(got[1].is_none());
+    }
+
+    /// A class the conversion cannot finish stays a `---@class`, counted with
+    /// why: a function with an untyped parameter or no return type, a value
+    /// it cannot type, a write it cannot read (`T[k] =`, `T.a.b =` of a field
+    /// it lacks), the same function twice, a write from a `.lua` file, a
+    /// table built with fields.
+    #[test]
+    fn tlua_class_table_kept_paths() {
+        for (src, why) in [
+            ("---@class A\nlocal A = {}\nfunction A.f(x) end\n", "an untyped parameter"),
+            ("---@class A\nlocal A = {}\nfunction A.f(): integer return 1 end\nfunction A.g() return 1 end\n", "a function without its return type"),
+            ("---@class A\nlocal A = {}\nA.x = tostring(1)\n", "a value it cannot type"),
+            ("---@class A\nlocal A = {}\nA[1] = true\n", "a write by index"),
+            ("---@class A\nlocal A = {}\nA.a.b = 1\n", "a write into a member it lacks"),
+            ("---@class A\nlocal A = {}\nfunction A.f() end\nfunction A.f() end\n", "a function written twice"),
+            ("---@class A\nlocal A = { n = 1 }\n", "a table built with fields"),
+        ] {
+            let got = classes(&[("a.tlua", src)]);
+            assert_eq!(got[0].as_ref().map(|(t, c, k)| (t.as_str(), *c, k.clone())), Some((src, 0, vec![("A".to_string(), why)])), "{src}");
+        }
+        let got = classes(&[("a.tlua", "---@class G\nG = {}\n"), ("b.lua", "function G.f() end\n")]);
+        assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("G".to_string(), "a write from a .lua file")])));
     }
 }

@@ -628,8 +628,22 @@ afterwards):
   `name?:`, `[K]:`, `private` / `protected`, a field's description as a `---`
   line above its member; a keyword is a member name there). This closes it:
   an interface is exact, so a field another file writes that it lacks is
-  `inject-field`. A class on a table (`---@class X` above `local X = {}`, an
-  ox_lib `Class("X")`), a `(partial)` one and one with a `package` field stay.
+  `inject-field`. A `(partial)` class and one with a `package` field stay.
+- A class on a table (`---@class X` above `local X = {}` or `X = {}` at the
+  top of the file, an ox_lib `Class("X")` / `Class("X", Parent)`) becomes an
+  `interface X` the table is cast to (`local X = {} as X`), as TypeScript
+  writes a class's shape. Its members, in this order: the values written on
+  the table (`X.MAX = 20` is `MAX: integer`; a cast, a function's
+  signature, a typed local or a literal gives the type), its `---@field`s,
+  then the functions written on it (`function X:m(a: A): R` is `m: fun(self:
+  X, a: A): R`) in every file of the resource: by name for a global, through
+  `import { X }` for an export. A member a parent in the same files already
+  has is not declared again. A class whose writes it cannot all type stays a
+  `---@class` and is printed with why: an untyped parameter, a function
+  that returns a value without its return type, a value it cannot type,
+  `X[k] =`, `X.a.b =` for a member it lacks, the same function written
+  twice, a write from a `.lua` file or through `import * as`, a table built
+  with fields, a class inside a block.
 - A fun with several returns inside another type is written in parentheses
   (`table<K, (fun(): A, B)>`); an interface member keeps its tag's type text.
 - A one-line `---@alias X T text` becomes `type X = T` with `---text.` above.
