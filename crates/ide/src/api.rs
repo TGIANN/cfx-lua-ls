@@ -276,7 +276,9 @@ pub struct FileApi {
     /// `local self = {}`): what is set on them belongs to the class.
     pub class_binds: Vec<(Owner, String)>,
     /// The owners of `class_binds` a `.tlua` `{ ... } as T` binds, not a
-    /// `---@class`: a write on them defines no field (an interface is closed).
+    /// `---@class`: a write on them defines no field (an interface is closed),
+    /// and the file is not one of the class's (`Workspace::classes`): those
+    /// declare it.
     pub cast_binds: Vec<Owner>,
     /// `---@alias` and `---@enum` names of the file.
     pub doc_names: Vec<String>,
@@ -583,7 +585,7 @@ fn cast_table_class(e: &SyntaxNode) -> Option<String> {
         return None;
     }
     match e.children().find(|c| c.kind() == AS_TYPE)?.first_child().and_then(|t| crate::tlua::doc_type(&t))? {
-        DocType::Name(n) if n != "const" => Some(n),
+        DocType::Name(n) if n != "const" && !crate::workspace::query::builtin_type(&n) => Some(n),
         _ => None,
     }
 }
@@ -1269,7 +1271,10 @@ impl Builder<'_> {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
                         }
+                        // Under a `---@class` the comment binds it (an open class).
+                        let own = crate::luacats::own(&tags).is_some_and(|o| matches!(o, crate::luacats::Own::Class(_)));
                         if path.is_empty()
+                            && !own
                             && t.kind() == NAME_EXPR
                             && let Some(c) = values.first().and_then(cast_table_class)
                             && match &owner {

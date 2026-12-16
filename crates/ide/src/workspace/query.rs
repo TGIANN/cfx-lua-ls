@@ -70,7 +70,7 @@ enum Val {
 }
 
 /// Type names that are not classes worth following.
-fn builtin_type(n: &str) -> bool {
+pub(crate) fn builtin_type(n: &str) -> bool {
     matches!(
         n,
         "nil" | "any" | "unknown" | "boolean" | "true" | "false" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata" | "lightuserdata" | "self"
@@ -932,7 +932,7 @@ impl<'a> Q<'a> {
         }
         if let Some((k, api)) = self.overlay
             && !out.contains(&k)
-            && (api.classes.iter().any(|c| c.name == name) || api.class_binds.iter().any(|(_, c)| c == name))
+            && (api.classes.iter().any(|c| c.name == name) || api.class_binds.iter().any(|(o, c)| c == name && !api.cast_binds.contains(o)))
         {
             out.push(k);
         }

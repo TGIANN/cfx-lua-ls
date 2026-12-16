@@ -191,8 +191,10 @@ The first `{ ... } as T` written to a `local` or a global (not a parameter)
 makes it `T`'s class table in other files too, as a `---@class` above it
 does: a value reached through it (an import, a global another file sets, a
 table another resource gets from an export) has `T`'s members. Unlike a
-`---@class` table, a write on it defines no field anywhere; a `---@class` of
-the same name keeps its own table open, as in LuaLS.
+`---@class` table, a write of a field `T` lacks is `inject-field` in every
+file, and the file does not become one of `T`'s files (its own findings stay
+with the file that declares `T`); a `---@class` of the same name keeps its own
+table open, as in LuaLS.
 
 A global state table takes an interface the same way, and that is the form
 to prefer over typing its fields one by one (decided 2026-12-14):

@@ -1248,7 +1248,7 @@ impl Workspace {
         if old.map_or(items != items::Facts::default() || facts.has_items(), |o| o.items != items || !o.facts.same_items(&facts)) {
             self.item_index = Default::default();
         }
-        for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
+        for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().filter(|(o, _)| !api.cast_binds.contains(o)).map(|(_, c)| c)) {
             let files = self.classes.entry(n.clone()).or_default();
             if !files.contains(&k) {
                 files.push(k.clone());
@@ -1377,7 +1377,7 @@ impl Workspace {
                 }
             }
         }
-        for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
+        for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().filter(|(o, _)| !api.cast_binds.contains(o)).map(|(_, c)| c)) {
             if let Some(files) = self.classes.get_mut(n) {
                 files.retain(|f| f != k);
                 if files.is_empty() {
@@ -4151,6 +4151,39 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A class table another file casts to an interface leaves the findings
+    /// of the interface's own file as they are. A field written on it is
+    /// `inject-field` there; a read of it elsewhere is left alone, as for any
+    /// field some file writes.
+    #[test]
+    fn cast_table_of_another_file_keeps_the_interface_closed() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-cast-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        let a = "interface I35 { private p: integer, n: integer }\nlocal function f(x: I35)\n    print(x.p, x.nn)\nend\nprint(f)\n";
+        write(&root, "app/a.tlua", a);
+        let b = "local v = { n = 1 } as I35\nG35 = { n = 2 } as I35\nG35.extra = 1\nprint(v)\n";
+        write(&root, "app/b.tlua", b);
+        let c = "print(G35.extra)\n";
+        write(&root, "app/c.tlua", c);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<(String, String)> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+                .into_iter()
+                .filter(|l| matches!(l.code, "invisible" | "undefined-field" | "inject-field"))
+                .map(|l| (l.code.to_string(), text[l.range].to_string()))
+                .collect()
+        };
+        let pair = |c: &str, s: &str| (c.to_string(), s.to_string());
+        assert_eq!(found("a.tlua", a), [pair("invisible", "p"), pair("undefined-field", "nn")]);
+        assert_eq!(found("b.tlua", b), [pair("inject-field", "extra")]);
+        assert!(found("c.tlua", c).is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A write on the table a `---@class` binds stays a definition when an
     /// `interface` of the same name adds members to the class (the class is
     /// open, as in LuaLS); on an interface's own class table it is an injection.
@@ -4158,10 +4191,12 @@ mod tests {
     fn interface_merged_with_a_class_stays_open() {
         let root = std::env::temp_dir().join(format!("cfx-ws-iface-merge-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua' }\n");
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua' }\n");
         write(&root, "app/a.lua", "---@class Panel34\nPanel34G = {}\n");
+        // A `---@class` above a cast table: the comment's open class.
+        write(&root, "app/d.tlua", "---@class Desk34\nDesk34G = {} as Desk34\nlocal t = {} as table\nprint(t)\n");
         write(&root, "app/b.tlua", "interface Panel34 { tools: integer }\ninterface Shut34 { n: integer }\nShut34G = { n = 1 } as Shut34\n");
-        let text = "Panel34G.isAdmin = 1\nShut34G.extra = 1\n";
+        let text = "Panel34G.isAdmin = 1\nShut34G.extra = 1\nDesk34G.open = 1\n";
         write(&root, "app/c.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.tlua");
