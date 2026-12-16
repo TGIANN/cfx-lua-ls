@@ -1807,11 +1807,15 @@ These describe finished checks and what they leave out on purpose.
   key, `pairs` / `ipairs` over it) also takes what the file writes into the
   table later (`t.x = v`, `t[k] = v`, `t[#t + 1] = v`, `function t.f()`), as
   LuaLS merges them; a `nil` write removes and adds nothing (`t[k] = c and v
-  or nil` adds `v`). Before, only the constructor's own fields counted, so
-  `cache[k]` after `cache.extra = 'x'` was `integer` alone. Only a table a
-  plain name holds (`M.LIST[k] = v` is not followed). Whole server: 776
-  `no-unknown` hints gone (`local t = {}` filled later), nothing new
-  (2026-12-16).
+  or nil` adds `v`). What the table already holds adds nothing: a write
+  keyed by the key of a loop over it (`for k in pairs(t) do t[k] = v end`)
+  adds no key, and a value read from it (`t[new] = t[old]`, `local e = t[k]
+  or {}` then `t[k] = e`: only the `{}`) no value, so the reads do not wait
+  on themselves. A global's writes are matched by its name. Before, only the
+  constructor's own fields counted, so `cache[k]` after `cache.extra = 'x'`
+  was `integer` alone. Only a table a plain name holds (`M.LIST[k] = v` is
+  not followed). Whole server: 789 `no-unknown` hints gone (`local t = {}`
+  filled later), nothing new (2026-12-16).
 
 - A list written in the loop (`for _, g in ipairs({ 'male', 'female' })`)
   gives its strings their literal types (`'female'|'male'`), so a read with
@@ -1851,8 +1855,8 @@ These describe finished checks and what they leave out on purpose.
   of a `do` block in one, or of a `repeat` body whose `until` holds the call
   (it runs before the call on every path). A write after the call, in a
   branch (`if c then e.id = 5 end`), after a `goto` of that function whose
-  label comes after the write (it may skip it), or in another function does
-  not count. Whole server: 2 false `param-type-mismatch` gone, nothing new
+  label (the one of its name in a block around the `goto`) comes after the
+  write (it may skip it), or in another function does not count. Whole server: 2 false `param-type-mismatch` gone, nothing new
   (2026-12-16).
 
 - A documented function of another file with no `---@return`, whose
