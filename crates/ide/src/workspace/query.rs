@@ -443,6 +443,23 @@ impl<'a> Q<'a> {
         out
     }
 
+    /// The files that `import * as m` the module `file`, with `m`'s
+    /// declaration in each.
+    fn namespace_importers(&self, file: &str) -> Vec<(&'a str, u32)> {
+        let Some(id) = self.entry(file).and_then(|e| e.resource) else { return Vec::new() };
+        let root = &self.ws.resources[id].root;
+        let mut out = Vec::new();
+        for (f, rel) in self.resource_files(id) {
+            let Some(api) = self.api(f) else { continue };
+            for (d, path) in &api.imported_all {
+                if crate::tlua_modules::resolve(rel, path).is_some_and(|k| super::key(&root.join(format!("{k}.tlua"))) == file) {
+                    out.push((f, *d));
+                }
+            }
+        }
+        out
+    }
+
     pub(crate) fn api(&self, file: &str) -> Option<&'a api::FileApi> {
         if let Some((k, a)) = self.overlay
             && k == file
@@ -1751,6 +1768,13 @@ impl<'a> Q<'a> {
                     for (f, local) in self.importers(k, *d) {
                         if let Some(a) = self.api(f) {
                             wrote(a, &Owner::Local(local));
+                        }
+                    }
+                    // `function m.T.f()` through `import * as m`.
+                    let var = self.api(k).and_then(|a| a.exported_locals.iter().find(|(_, x)| x == d)).map(|(n, _)| n.clone());
+                    for (f, m) in var.as_ref().map(|_| self.namespace_importers(k)).unwrap_or_default() {
+                        if let (Some(a), Some(var)) = (self.api(f), &var) {
+                            given.extend(a.defs_of(&Owner::Local(m)).iter().filter(|x| x.path.len() == 2 && x.path[0] == *var).map(|x| x.path[1].clone()));
                         }
                     }
                 }

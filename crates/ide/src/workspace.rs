@@ -4218,6 +4218,18 @@ mod tests {
             found,
             [(m("M44", "g"), "{} as M44"), (m("M44", "g"), "{ f = function(): integer return 1 end } as M44"), (m("C44", "stop"), "Class('C44') as C44")]
         );
+        // A method written through `import * as m` (`function m.E44.g()`)
+        // implements it too.
+        let e = "interface E44 { f: fun(): integer, g: fun(): integer }\nexport local E44 = {} as E44\nfunction E44.f(): integer return 1 end\n";
+        std::fs::write(root.join("app/e.tlua"), e).unwrap();
+        std::fs::write(root.join("app/n.tlua"), "import * as m from './e'\nfunction m.E44.g(): integer return 2 end\n").unwrap();
+        std::fs::write(root.join("app/fxmanifest.lua"), "dependency 'lib'\nshared_script '@lib/class.lua'\nserver_scripts { 'a.lua', 'b.lua', 'e.lua', 'n.lua' }\n").unwrap();
+        let ws2 = Workspace::scan(std::slice::from_ref(&root));
+        let epath = root.join("app/e.tlua");
+        let ep = crate::parse_file(&epath, e);
+        let en = crate::names(&ep, e);
+        let got: Vec<String> = lint_file(&ws2, &epath, &ep, e, &en, &LintConfig::default()).into_iter().filter(|l| l.code == "missing-fields").map(|l| l.message).collect();
+        assert!(got.is_empty(), "{got:?}");
         // `---@tlua nostrict`: checked as the `.lua` file was, no shape check.
         let loose = format!("---@tlua nostrict\n{a}");
         let p = crate::parse_file(&path, &loose);
