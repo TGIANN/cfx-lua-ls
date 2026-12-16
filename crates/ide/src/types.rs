@@ -838,6 +838,16 @@ pub struct FileTypes<'a> {
     class_writes: std::cell::OnceCell<ClassWrites>,
     /// `closed_keys` by local.
     closed: RefCell<HashMap<usize, Option<Vec<String>>>>,
+    /// `cast_tables`, computed once.
+    cast_tables: std::cell::OnceCell<CastTables>,
+}
+
+/// `.tlua` class tables: the class the first `{ ... } as T` written to a
+/// local (by declaration) or a global (by name) is cast to.
+#[derive(Default)]
+struct CastTables {
+    locals: HashMap<usize, String>,
+    globals: HashMap<String, String>,
 }
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
@@ -927,11 +937,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default() }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default() }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default() }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default() }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -3236,40 +3246,52 @@ impl<'a> FileTypes<'a> {
             return Some(c);
         }
         let inf = &self.inf;
-        let stat = match inf.ref_at(tok.text_range())?.target {
-            Target::Decl(d) => match inf.names.decls[d].kind {
-                DeclKind::SelfParam => {
-                    let colon = crate::util::token_at(&inf.root, inf.names.decls[d].range.start())?;
-                    let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
-                    let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
-                    let [object, _] = parts.as_slice() else { return None };
-                    return self.code_class(object, globals);
-                }
-                DeclKind::Local => {
-                    let st = inf.decl_stat(d)?;
-                    // The first name of the statement holds the first value.
-                    let first = st.children().find(|c| c.kind() == LOCAL_NAME)?;
-                    if !first.text_range().contains_range(inf.names.decls[d].range) {
-                        return None;
-                    }
-                    st
-                }
-                _ => return None,
-            },
-            // The global's first write as a statement of its own (`T = { ... } as T`).
-            Target::Global => inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT).find(|s| {
-                s.children()
-                    .find(|c| c.kind() == VAR_LIST)
-                    .and_then(|v| v.first_child())
-                    .is_some_and(|t| t.kind() == NAME_EXPR && t.text() == tok.text())
-            })?,
-        };
-        let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.first_child().filter(|v| v.kind() == CAST_EXPR)?;
-        value.first_child().filter(|e| e.kind() == TABLE_EXPR)?;
-        match crate::tlua::doc_type(&value.children().find(|c| c.kind() == AS_TYPE)?.first_child()?)? {
-            T::Name(c) if inf.declared_class(&c).is_some() => Some(c),
-            _ => None,
+        let tables = self.cast_tables.get_or_init(|| self.cast_tables_inner());
+        match inf.ref_at(tok.text_range())?.target {
+            Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam => {
+                let colon = crate::util::token_at(&inf.root, inf.names.decls[d].range.start())?;
+                let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
+                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                let [object, _] = parts.as_slice() else { return None };
+                self.code_class(object, globals)
+            }
+            Target::Decl(d) => tables.locals.get(&d).cloned(),
+            Target::Global => tables.globals.get(tok.text()).cloned(),
         }
+    }
+
+    fn cast_tables_inner(&self) -> CastTables {
+        let inf = &self.inf;
+        let mut out = CastTables::default();
+        for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
+            // The first target, which takes the first value.
+            let Some(target) = (match st.kind() {
+                LOCAL_STAT => st.children().find(|c| c.kind() == LOCAL_NAME),
+                _ => st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == NAME_EXPR),
+            }) else {
+                continue;
+            };
+            let Some(tok) = target.first_token() else { continue };
+            let Some(value) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR) else { continue };
+            if value.first_child().is_none_or(|e| e.kind() != TABLE_EXPR) {
+                continue;
+            }
+            let Some(T::Name(c)) = value.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).and_then(|t| crate::tlua::doc_type(&t)) else { continue };
+            if inf.declared_class(&c).is_none() {
+                continue;
+            }
+            let d = if st.kind() == LOCAL_STAT { inf.decl_at(tok.text_range()) } else { inf.ref_at(tok.text_range()).map(|r| r.target).and_then(|t| if let Target::Decl(d) = t { Some(d) } else { None }) };
+            match d {
+                Some(d) => {
+                    out.locals.entry(d).or_insert(c);
+                }
+                None if st.kind() == ASSIGN_STAT => {
+                    out.globals.entry(tok.text().to_string()).or_insert(c);
+                }
+                None => {}
+            }
+        }
+        out
     }
 
     /// A class of this file with its parents (all of this file) and their

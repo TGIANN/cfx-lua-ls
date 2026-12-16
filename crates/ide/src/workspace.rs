@@ -3711,7 +3711,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-class-table-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua' }\n");
-        let text = "interface Oven21 {\n    private nextId: integer\n    bake: fun(self: Oven21): integer\n}\nlocal OvenState = { nextId = 1 } as Oven21\nfunction OvenState:bake(): integer\n    self.nextId = self.nextId + 1\n    return OvenState.nextId\nend\nlocal function peek(o: Oven21): integer\n    return o.nextId\nend\nprint(peek)\n";
+        let text = "interface Oven21 {\n    private nextId: integer\n    bake: fun(self: Oven21): integer\n}\nlocal OvenState = nil\nOvenState = { nextId = 1 } as Oven21\nfunction OvenState:bake(): integer\n    self.nextId = self.nextId + 1\n    return OvenState.nextId\nend\nOvenG21 = nil\nOvenG21 = { nextId = 1 } as Oven21\nfunction OvenG21:bake(): integer\n    return self.nextId + OvenG21.nextId\nend\nlocal function peek(o: Oven21): integer\n    return o.nextId\nend\nprint(peek)\n";
         write(&root, "app/a.tlua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");
