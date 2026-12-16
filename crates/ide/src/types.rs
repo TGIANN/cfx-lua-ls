@@ -844,6 +844,10 @@ pub struct FileTypes<'a> {
     /// above `C = {}`, `.tlua` `C = {} as C`), by name: whose code
     /// `function C:m()` is, for `private` / `protected` (`with_class_tables`).
     ext_class_tables: HashMap<String, String>,
+    /// Locals importing another file's class table, by declaration.
+    ext_class_locals: HashMap<usize, String>,
+    /// (class, field) another file writes on the class's own table.
+    ext_table_fields: std::collections::HashSet<(String, String)>,
 }
 
 /// `.tlua` class tables: the class the first `{ ... } as T` written to a
@@ -941,11 +945,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new() }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default() }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new() }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default() }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1088,8 +1092,10 @@ impl<'a> FileTypes<'a> {
     }
 
     /// See `FileTypes::ext_class_tables`.
-    pub(crate) fn with_class_tables(mut self, ext: &[(String, String)]) -> FileTypes<'a> {
+    pub(crate) fn with_class_tables(mut self, ext: &[(String, String)], locals: &[(u32, String)], fields: &[(String, String)]) -> FileTypes<'a> {
         self.ext_class_tables.extend(ext.iter().cloned());
+        self.ext_class_locals.extend(locals.iter().map(|(d, c)| (*d as usize, c.clone())));
+        self.ext_table_fields.extend(fields.iter().cloned());
         self
     }
 
@@ -2900,7 +2906,10 @@ impl<'a> FileTypes<'a> {
             return out;
         }
         let globals = self.global_classes();
-        let table_fields = if named { self.class_table_fields(&globals) } else { HashMap::new() };
+        let table_fields = self.class_table_fields(&globals);
+        // A field the class's own table is given (constructor, `C.f = v`,
+        // `self.f = v` in its methods, here or in another file).
+        let own_table = |c: &str, f: &str| table_fields.get(c).is_some_and(|s| s.contains(f)) || self.ext_table_fields.contains(&(c.to_string(), f.to_string()));
         let mut item = None;
         for n in inf.root.descendants() {
             let (object, field) = match n.kind() {
@@ -2918,12 +2927,7 @@ impl<'a> FileTypes<'a> {
                 return out;
             }
             let T::Name(class) = non_nil(inf.expr_type(&object)) else { continue };
-            // The class in the chain declaring the field.
-            let owner = self.field_owner(&class, field.text()).or_else(|| {
-                let (chain, _) = self.class_chain(&class)?;
-                chain.into_iter().find(|c| table_fields.get(c).is_some_and(|f| f.contains(field.text()))).map(|c| (c, None))
-            });
-            let Some((owner, vis)) = owner else { continue };
+            let Some((owner, vis)) = self.field_owner(&class, field.text(), &own_table) else { continue };
             use crate::luacats::Visibility as V;
             // `doc.privateName` before `doc.protectedName`, as LuaLS reads them.
             let by_name = |names: &[String]| names.iter().any(|g| if lua { crate::luapat::find(field.text(), g) } else { crate::manifest::glob_exact(g, field.text()) });
@@ -3200,8 +3204,10 @@ impl<'a> FileTypes<'a> {
     }
 
     /// The class of the chain from `class` that declares `field`, with the
-    /// field's visibility.
-    fn field_owner(&self, class: &str, field: &str) -> Option<(String, Option<crate::luacats::Visibility>)> {
+    /// field's visibility: a `---@field`, or a field its own table is given
+    /// (`own_table`), which hides a parent's `---@field` as LuaLS's
+    /// definitions do.
+    fn field_owner(&self, class: &str, field: &str, own_table: &dyn Fn(&str, &str) -> bool) -> Option<(String, Option<crate::luacats::Visibility>)> {
         let mut stack = vec![class.to_string()];
         let mut seen = std::collections::HashSet::new();
         while let Some(c) = stack.pop() {
@@ -3211,6 +3217,9 @@ impl<'a> FileTypes<'a> {
             let def = self.inf.declared_class(&c)?;
             if let Some(f) = def.fields.iter().find(|f| f.name == field) {
                 return Some((c, f.visibility));
+            }
+            if own_table(&c, field) {
+                return Some((c, None));
             }
             stack.extend(def.parents.iter().cloned());
         }
@@ -3250,7 +3259,7 @@ impl<'a> FileTypes<'a> {
     /// `.tlua`, the one a table constructor is cast to (`local T = { ... } as
     /// T`, the class table an interface's methods are written on, as on a
     /// table under `---@class T`), or a global another file of the resource
-    /// makes one. `self` in a method takes its object's.
+    /// makes one, or a local importing one. `self` in a method takes its object's.
     fn code_class(&self, tok: &SyntaxToken, globals: &HashMap<String, String>) -> Option<String> {
         if let Some(c) = self.token_class(tok, globals) {
             return Some(c);
@@ -3265,7 +3274,7 @@ impl<'a> FileTypes<'a> {
                 let [object, _] = parts.as_slice() else { return None };
                 self.code_class(object, globals)
             }
-            Target::Decl(d) => tables.locals.get(&d).cloned(),
+            Target::Decl(d) => tables.locals.get(&d).or_else(|| self.ext_class_locals.get(&d)).cloned(),
             Target::Global => tables.globals.get(tok.text()).or_else(|| self.ext_class_tables.get(tok.text())).cloned(),
         }
     }
@@ -3283,7 +3292,7 @@ impl<'a> FileTypes<'a> {
             };
             let Some(tok) = target.first_token() else { continue };
             let Some(value) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR) else { continue };
-            if value.first_child().is_none_or(|e| e.kind() != TABLE_EXPR) {
+            if value.first_child().is_none_or(|e| !crate::api::class_table_value(&e)) {
                 continue;
             }
             let Some(T::Name(c)) = value.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).and_then(|t| crate::tlua::doc_type(&t)) else { continue };

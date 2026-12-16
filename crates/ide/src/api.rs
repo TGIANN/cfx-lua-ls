@@ -280,6 +280,11 @@ pub struct FileApi {
     /// and the file is not one of the class's (`Workspace::classes`): those
     /// declare it.
     pub cast_binds: Vec<Owner>,
+    /// `C = Class('C') as C` (a plugin's class constructor cast to its
+    /// interface), by owner: the class table its methods are written on, for
+    /// `invisible` (whose code `function C:m()` is). Its other rules come from
+    /// the cast type the local or global takes.
+    pub made_classes: Vec<(Owner, String)>,
     /// `---@alias` and `---@enum` names of the file.
     pub doc_names: Vec<String>,
     /// What each `---@alias` and `---@enum` of the file stands for.
@@ -578,12 +583,37 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
     t.filter(strong_type)
 }
 
+/// The value a class table is made of: a table constructor, or a call a
+/// plugin says makes one (ox_lib's `Class('C')`).
+pub(crate) fn class_table_value(e: &SyntaxNode) -> bool {
+    match e.kind() {
+        TABLE_EXPR => true,
+        CALL_EXPR => e.first_child().is_some_and(|c| {
+            let callee: String = c.text().to_string().split_whitespace().collect();
+            crate::plugins::ALL.iter().any(|p| p.class_constructor(&callee))
+        }),
+        _ => false,
+    }
+}
+
 /// `{ ... } as T`: `T`, the class the table is (the class table an
 /// interface's methods sit on), as `crate::types` reads it in the file.
 fn cast_table_class(e: &SyntaxNode) -> Option<String> {
     if e.kind() != CAST_EXPR || e.first_child().is_none_or(|c| c.kind() != TABLE_EXPR) {
         return None;
     }
+    cast_name(e)
+}
+
+/// `Class('C') as T` (a call a plugin says makes a class table): `T`.
+fn made_class(e: &SyntaxNode) -> Option<String> {
+    if e.kind() != CAST_EXPR || e.first_child().is_none_or(|c| c.kind() != CALL_EXPR || !class_table_value(&c)) {
+        return None;
+    }
+    cast_name(e)
+}
+
+fn cast_name(e: &SyntaxNode) -> Option<String> {
     match e.children().find(|c| c.kind() == AS_TYPE)?.first_child().and_then(|t| crate::tlua::doc_type(&t))? {
         DocType::Name(n) if n != "const" => Some(n),
         _ => None,
@@ -1157,6 +1187,11 @@ impl Builder<'_> {
                     {
                         self.bind_cast_table(Owner::Local(d), &value, c);
                     }
+                    if i == 0
+                        && let Some(c) = made_class(v)
+                    {
+                        self.api.made_classes.push((Owner::Local(d), c));
+                    }
                     if let (Some(c), Ref::Table(i)) = (self.bound.get(&d), &value) {
                         self.api.class_binds.push((Owner::Table(*i), c.clone()));
                     }
@@ -1295,6 +1330,13 @@ impl Builder<'_> {
                             }
                         {
                             self.bind_cast_table(owner.clone(), &value, c);
+                        }
+                        if path.is_empty()
+                            && !own
+                            && let Owner::Global(_) = &owner
+                            && let Some(c) = values.first().and_then(made_class)
+                        {
+                            self.api.made_classes.push((owner.clone(), c));
                         }
                         if path.is_empty()
                             && let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags)

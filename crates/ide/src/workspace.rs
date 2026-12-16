@@ -4257,6 +4257,56 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `invisible` on the shapes class tables take: an ox_lib `Class('C') as
+    /// C` (its methods read a private member, a child's `self:super()` a
+    /// protected one, a child's read of the parent's private member is not
+    /// its code), an exported one written in the file importing it, and a
+    /// library's class table the resource extends.
+    #[test]
+    fn private_field_on_class_tables_of_every_shape() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-invisible-shapes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "lib/fxmanifest.lua", "shared_scripts { 'class.lua', 'base.lua' }\n");
+        write(
+            &root,
+            "lib/class.lua",
+            "---@class OxClass\n---@field protected super? fun(self: OxClass, ...: any)\nlocal mixins = {}\n---@return OxClass\nfunction Class(name, parent) return mixins end\n",
+        );
+        write(&root, "lib/base.lua", "---@class Base50\n---@field private q integer\nBase50 = { q = 1 }\n");
+        write(&root, "app/fxmanifest.lua", "dependency 'lib'\nshared_scripts { '@lib/class.lua', '@lib/base.lua' }\nserver_scripts { 'e.lua', 'f.lua' }\n");
+        let e = "interface Pr49 extends OxClass { private k: integer, run: fun(self: Pr49): integer, more: fun(self: Pr49): integer }\nexport local Pr49 = Class('Pr49') as Pr49\nfunction Pr49:run(): integer return self.k end\ninterface Ch49 extends Pr49 { go: fun(self: Ch49): integer }\nlocal Ch49 = Class('Ch49', Pr49) as Ch49\nfunction Ch49:go(): integer self:super() return self.k end\nfunction Base50:extra() return self.q end\n";
+        write(&root, "app/e.tlua", e);
+        let f = "import { Pr49 } from './e'\nfunction Pr49:more(): integer return self.k end\nlocal function z(p: Pr49): integer return p.k end\nprint(z)\n";
+        write(&root, "app/f.tlua", f);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(found("e.tlua", e), ["k"]);
+        assert_eq!(found("f.tlua", f), ["k"]);
+        // A field a subclass's table writes is the subclass's own, as in
+        // LuaLS (its definition hides the parent's private one): in the file
+        // and where another file of the resource reads it.
+        let g = "---@class Sub53 : Base50\nSub53 = {}\nSub53.q = 2\nprint(Sub53.q)\n---@type Base50\nlocal b\nprint(b.q)\n";
+        let h = "print(Sub53.q)\n---@type Sub53\nlocal s\nprint(s.q)\n";
+        std::fs::write(root.join("app/g.lua"), g).unwrap();
+        std::fs::write(root.join("app/h.lua"), h).unwrap();
+        std::fs::write(root.join("app/fxmanifest.lua"), "dependency 'lib'\nshared_scripts { '@lib/class.lua', '@lib/base.lua' }\nserver_scripts { 'e.lua', 'f.lua', 'g.lua', 'h.lua' }\n").unwrap();
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(found("g.lua", g), ["q"]);
+        assert_eq!(found("h.lua", h), Vec::<String>::new());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
     /// `inject-field` there and defines nothing: a read of it elsewhere is

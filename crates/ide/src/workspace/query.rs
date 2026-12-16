@@ -1694,15 +1694,7 @@ impl<'a> Q<'a> {
                 continue;
             }
             let Some(value) = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR) else { continue };
-            let Some(inner) = value.first_child() else { continue };
-            let made = inner.kind() == CALL_EXPR
-                && inner.first_child().is_some_and(|c| {
-                    let callee: String = text[c.text_range()].split_whitespace().collect();
-                    crate::plugins::ALL.iter().any(|p| p.class_constructor(&callee))
-                });
-            if inner.kind() != TABLE_EXPR && !made {
-                continue;
-            }
+            let Some(inner) = value.first_child().filter(api::class_table_value) else { continue };
             let Some(DocType::Name(class)) = value.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).and_then(|t| crate::tlua::doc_type(&t)) else { continue };
             let owner = if stat.kind() == LOCAL_STAT {
                 let Some(t) = stat.children().find(|c| c.kind() == LOCAL_NAME).and_then(|c| c.first_token()) else { continue };
@@ -3186,19 +3178,24 @@ impl Workspace {
                     push("inject-field", range, message, None);
                 }
             }
-            // The class tables other files of the resource make: a method
-            // written on one is its class's code here too.
-            let class_tables: Vec<(String, String)> = self
-                .files
-                .iter()
-                .filter(|(f, e)| e.resource == cx.res && cx.res.is_some() && f.as_str() != k.as_str())
-                .filter_map(|(f, _)| q.api(f))
-                .flat_map(|a| a.class_binds.iter().filter_map(|(o, c)| match o {
-                    Owner::Global(g) => Some((g.clone(), c.clone())),
-                    _ => None,
-                }))
-                .collect();
-            let invisible_types = file_types().with_class_tables(&class_tables);
+            // The class tables other files of the resource (and the resources
+            // it names) make, globals and the locals this file imports: a
+            // method written on one is its class's code here too.
+            let mut class_tables: Vec<(String, String)> = Vec::new();
+            let mut class_locals: Vec<(u32, String)> = Vec::new();
+            let mut table_fields: Vec<(String, String)> = Vec::new();
+            for (f, _) in self.files.iter().filter(|(f, e)| ours(e) && cx.res.is_some() && f.as_str() != k.as_str()) {
+                let Some(a) = q.api(f) else { continue };
+                for (o, c) in a.class_binds.iter().chain(&a.made_classes) {
+                    table_fields.extend(a.defs_of(o).iter().filter(|d| d.path.len() == 1).map(|d| (c.clone(), d.path[0].clone())));
+                    match o {
+                        Owner::Global(g) => class_tables.push((g.clone(), c.clone())),
+                        Owner::Local(d) => class_locals.extend(q.importers(f, *d).into_iter().filter(|(file, _)| *file == k.as_str()).map(|(_, l)| (l, c.clone()))),
+                        Owner::Table(_) => {}
+                    }
+                }
+            }
+            let invisible_types = file_types().with_class_tables(&class_tables, &class_locals, &table_fields);
             for (range, _, message) in invisible_types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
                 push("invisible", range, message, None);
             }

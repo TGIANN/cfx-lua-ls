@@ -1667,9 +1667,15 @@ These describe finished checks and what they leave out on purpose.
   method written on a class table another file of the resource makes
   (`---@class C` above `C = {}`, `C = {} as C`) is the class's code there
   too (`with_class_tables`, used only by `invisible`, so the class stays
-  closed for field definitions as c219460 decided). Whole server: one new
-  line, ox_lib writing `OxClass`'s `---@field private __index` on a
-  subclass's table, which LuaLS reports too.
+  closed for field definitions as c219460 decided), and so is one on an
+  ox_lib `Class('C') as C` table (`FileApi::made_classes`), a local
+  importing a class table, and a library's class table the resource
+  extends. A field a class's own table is given (constructor, `C.f = v`,
+  `self.f = v`, in any file of the resource) is that class's own and hides
+  a parent's `---@field private`, as LuaLS's definitions do: ox_lib's
+  `RemoteClassConsumer.__index = index` and a subclass's `Sub.secret = {}`
+  are not reported, a `---@type Base` value's `.secret` is (checked against
+  LuaLS 3.19.2 `--check`, same two lines). Whole server: no line changes.
 
 ## Design decisions
 
