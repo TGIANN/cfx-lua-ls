@@ -134,6 +134,8 @@ struct FileEntry {
     module_src: Option<std::sync::Arc<str>>,
     /// That module's import paths, as written.
     module_deps: Vec<String>,
+    /// A `---@meta` file: definitions only, never run.
+    meta: bool,
 }
 
 #[derive(Debug)]
@@ -654,6 +656,7 @@ struct Summary {
     module: Vec<crate::tlua_modules::ModuleExport>,
     module_src: Option<std::sync::Arc<str>>,
     module_deps: Vec<String>,
+    meta: bool,
 }
 
 /// The resources `LoadResourceFile('res', ...)` calls name, lowercased; empty when
@@ -696,6 +699,7 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
             module: Vec::new(),
             module_src: None,
             module_deps: Vec::new(),
+            meta: false,
         };
     }
     let parse = crate::parse_dialect(text, tlua);
@@ -733,6 +737,7 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
         module,
         module_src,
         module_deps,
+        meta: crate::lint::is_meta(text),
     }
 }
 
@@ -1226,7 +1231,7 @@ impl Workspace {
     }
 
     fn insert(&mut self, path: &Path, s: Summary) {
-        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load, module, module_src, module_deps } = s;
+        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load, module, module_src, module_deps, meta } = s;
         self.load_order = Default::default();
         self.modules_typed = Default::default();
         let k = key(path);
@@ -1316,7 +1321,7 @@ impl Workspace {
             side = r.manifest.side(&rel);
         }
         self.files
-            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load, runs_from, module, module_src, module_deps });
+            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load, runs_from, module, module_src, module_deps, meta });
     }
 
     /// A deleted file; `true` when other files' diagnostics may change. A deleted
@@ -2233,7 +2238,7 @@ impl Workspace {
 
     /// The file defining a global, relative to the resource, when only files no
     /// script list loads define it for a file the manifest does load (a dynamic
-    /// manifest or an import that defines it gives `None`).
+    /// manifest, an import or a `---@meta` file that defines it gives `None`).
     pub fn unloaded_definer(&self, path: &Path, name: &str) -> Option<String> {
         let k = key(path);
         let entry = self.files.get(&k)?;
@@ -2253,6 +2258,10 @@ impl Workspace {
             }
             if *f == k || !e.globals.contains(name) {
                 continue;
+            }
+            // A `---@meta` file declares what something else sets.
+            if e.meta {
+                return None;
             }
             match e.side {
                 FileSide::Unknown => unloaded = unloaded.or_else(|| Some(e.rel.clone())),
@@ -4980,6 +4989,12 @@ Fields.number('z')
         let hits: Vec<&str> = lints.iter().filter(|l| l.code == "fivem/unloaded-global").map(|l| &text[l.range]).collect();
         assert_eq!(hits, ["IsReady"]);
         assert!(lints.iter().any(|l| l.message.contains("lib/helpers.lua")));
+        // A `---@meta` file is definitions only: what it declares is set by
+        // other means, so it is never a file the manifest forgot.
+        write(&root, "app/meta/sign.lua", "---@meta\n---@type string\nSign = ''\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        assert_eq!(ws.unloaded_definer(&server, "Sign"), None);
+        std::fs::remove_file(root.join("app/meta/sign.lua")).unwrap();
         // The unloaded file itself is not checked against the manifest.
         assert_eq!(ws.unloaded_definer(&root.join("app/lib/helpers.lua"), "Both"), None);
         // Code read from another resource does not load the resource's own files...

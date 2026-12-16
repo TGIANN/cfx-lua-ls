@@ -341,7 +341,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/unloaded-global",
-        "A global defined only in a file of the resource that no script list of fxmanifest.lua loads (`files` alone does not run a file): it is nil where it is read. Silent when a loaded file of the resource runs its own code at run time (`require`, `load` of a file it reads from its own folder). Add the file to `shared_scripts`, `client_scripts` or `server_scripts`.",
+        "A global defined only in a file of the resource that no script list of fxmanifest.lua loads (`files` alone does not run a file): it is nil where it is read. Silent when a `---@meta` file (definitions only) defines it, or when a loaded file of the resource runs its own code at run time (`require`, `load` of a file it reads from its own folder). Add the file to `shared_scripts`, `client_scripts` or `server_scripts`.",
     ),
     (
         "fivem/unchecked-net-arg",
