@@ -43,14 +43,18 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
 }
 
 /// A loop can be left: a `break` of its own (not of a loop inside it, nor in
-/// a function in it), or a `goto` in it (it may jump out).
+/// a function in it), or a `goto` in it to a label outside it.
 fn leaves(lp: &SyntaxNode) -> bool {
+    let name = |n: &SyntaxNode| n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
+    // The function a node runs in, or the loop when it comes first.
+    let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY || a == lp);
+    let inner: Vec<String> = lp.descendants().filter(|l| l.kind() == LABEL_STAT && home(l).is_some_and(|a| a == *lp)).filter_map(|l| name(&l)).collect();
     lp.descendants().any(|n| match n.kind() {
         BREAK_STAT => n
             .ancestors()
             .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY))
             .is_some_and(|a| a == *lp),
-        GOTO_STAT => n.ancestors().find(|a| a.kind() == FUNC_BODY || a == lp).is_some_and(|a| a == *lp),
+        GOTO_STAT => home(&n).is_some_and(|a| a == *lp) && name(&n).is_none_or(|g| !inner.contains(&g)),
         _ => false,
     })
 }

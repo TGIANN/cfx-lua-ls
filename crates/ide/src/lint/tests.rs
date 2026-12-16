@@ -2720,7 +2720,7 @@ fn tlua_missing_return_type_given_elsewhere() {
     assert!(fixed.contains("local function m(x: number): number?\n") && fixed.contains("local function r(...: number)\n"), "{fixed}");
     // The end of the body is reached only when nothing returns before it: a
     // loop may run no time, a `while true` may break.
-    let ends = "local function two(): (integer, string)\n    return 1, 'a'\nend\nlocal function p(x: boolean)\n    if x then return two() end\nend\nlocal function q(t: number[])\n    for _, v in ipairs(t) do\n        return v\n    end\nend\nlocal function w(ready: boolean)\n    while true do\n        if ready then break end\n        return 1\n    end\nend\nlocal function e(x: boolean)\n    if x then return 1 end\n    error('no')\nend\nlocal function r(t: number[])\n    repeat\n        return t[1]\n    until true\nend\nlocal function rb(t: number[])\n    repeat\n        if #t == 0 then break end\n        return t[1]\n    until true\nend\nlocal function g(t: number[])\n    while true do\n        if #t == 0 then goto out end\n        return t[1]\n    end\n    ::out::\nend\nprint(p, q, w, e, r, rb, g)\n";
+    let ends = "local function two(): (integer, string)\n    return 1, 'a'\nend\nlocal function p(x: boolean)\n    if x then return two() end\nend\nlocal function q(t: number[])\n    for _, v in ipairs(t) do\n        return v\n    end\nend\nlocal function w(ready: boolean)\n    while true do\n        if ready then break end\n        return 1\n    end\nend\nlocal function e(x: boolean)\n    if x then return 1 end\n    error('no')\nend\nlocal function r(t: number[])\n    repeat\n        return t[1]\n    until true\nend\nlocal function rb(t: number[])\n    repeat\n        if #t == 0 then break end\n        return t[1]\n    until true\nend\nlocal function g(t: number[])\n    while true do\n        if #t == 0 then goto out end\n        return t[1]\n    end\n    ::out::\nend\nlocal function c(t: number[])\n    while true do\n        if #t == 0 then goto continue end\n        do return t[1] end\n        ::continue::\n    end\nend\nprint(p, q, w, e, r, rb, g, c)\n";
     let p = crate::parse_file(std::path::Path::new("a.tlua"), ends);
     let n = names(&p, ends);
     let config = base.for_file(&p, ends);
@@ -2735,6 +2735,7 @@ fn tlua_missing_return_type_given_elsewhere() {
         "local function r(t: number[]): number\n",
         "local function rb(t: number[]): number?\n",
         "local function g(t: number[]): number?\n",
+        "local function c(t: number[]): number\n",
     ] {
         assert!(fixed.contains(line), "{line}\n{fixed}");
     }
