@@ -7889,6 +7889,13 @@ impl<'a> Infer<'a> {
             Some(t)
         };
         match s.kind() {
+            // `do ... end` runs straight through: its statements in turn (not when a
+            // `goto` may skip some of them).
+            DO_STAT if !s.descendants().any(|n| matches!(n.kind(), GOTO_STAT | LABEL_STAT)) => {
+                let block = s.children().find(|c| c.kind() == BLOCK)?;
+                let effects: Vec<Effect> = block.children().filter_map(|st| self.stat_effect(&st, d)).collect();
+                (!effects.is_empty()).then_some(Effect::Then(effects))
+            }
             FUNCTION_STAT if !writes.is_empty() => Some(Effect::Set(name("function"))),
             ASSIGN_STAT => {
                 // The last write of the statement is what stays.
@@ -7983,13 +7990,7 @@ impl<'a> Infer<'a> {
                         // end`): filled when the branch's statements, run from nil, leave
                         // no nil.
                         let mut t = name("nil");
-                        // A `do ... end` block runs straight through: its statements in turn.
-                        let mut stats: Vec<SyntaxNode> = then.children().collect();
-                        while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
-                            let inner: Vec<SyntaxNode> = stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
-                            stats.splice(i..=i, inner);
-                        }
-                        for st in stats {
+                        for st in then.children() {
                             match self.stat_effect(&st, d) {
                                 Some(Effect::Set(x)) => t = x,
                                 Some(e) => t = self.apply_effect(t, e),
@@ -13560,6 +13561,9 @@ local <?w?> = v
 ")), "string");
         // A `do ... end` block runs straight through.
         assert_eq!(ty(&format!("{head}if not v then do v = 'x' end end
+local <?w?> = v
+")), "string");
+        assert_eq!(ty(&format!("{head}if not v then v = key(); do if not v then return end end end
 local <?w?> = v
 ")), "string");
         // One of the branch's own statements wrote it first.
