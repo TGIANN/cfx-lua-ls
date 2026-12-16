@@ -3672,6 +3672,28 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A function whose body only raises (`error`) never returns: no nil
+    /// for `x or Fail20()`.
+    #[test]
+    fn another_files_function_that_only_raises_gives_no_nil() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-raise-fn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'fail.lua', 'b.lua' }\n");
+        write(&root, "app/fail.tlua", "function Fail20(why: string)\n    error(why)\nend\n");
+        let text = "local function get(t: { v: { a: number }? }): number\n    local v: { a: number } = Fail20('no v')\n    return v.a + (t.v and 1 or 0)\nend\nprint(get)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| format!("{} {}", l.code, &text[l.range])).collect();
+        assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A function another file writes on a global table, read as a value
     /// (`local f = Ed.find`, `{ find = Ed.find }`): its signature.
     #[test]

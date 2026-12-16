@@ -1608,6 +1608,16 @@ These describe finished checks and what they leave out on purpose.
   `migrate --tlua` writes `e --[[@as T]]` as `e as T`; an operand keeps the
   comment. Whole server: only `.tlua` lines lost once the five `.tlua`
   resources were typed, `no-unknown` lost on reads of typed exports.
+  Review round: `---@vararg T` types `...`; a method its class types (a
+  `fun` field, a parent's method with declared returns) and a local
+  function passed by name to a `fun(...)` parameter are not asked (the
+  latter shares `context_funs` with the parameters); the fix marks every
+  value nil-able when the body's end can be reached and refuses `return
+  ...`; another file's function that only raises gives no nil.
+  `migrate --tlua` moves a `---@type` after a field or `local` inline. Open:
+  a local function passed by name to a library function (`table.sort(xs,
+  less)`) takes no context, for its parameters or its return; a function
+  expression there does (`library_callback_type` reads only those).
 
 ## Design decisions
 

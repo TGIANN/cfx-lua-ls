@@ -671,8 +671,13 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     let block = body.children().find(|c| c.kind() == BLOCK)?;
     let own_returns = || block.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body));
     // A body that returns no value gives nil; an empty one declares the
-    // function (a stub filled in later) and says nothing.
-    if block.children().any(|s| s.kind() != EMPTY_STAT) && own_returns().all(|r| r.children().find(|c| c.kind() == EXPR_LIST).is_none_or(|l| l.children().next().is_none())) {
+    // function (a stub filled in later) and one that only raises never
+    // returns: they say nothing.
+    let raises_only = || own_returns().next().is_none() && crate::util::returns_always(&block);
+    if block.children().any(|s| s.kind() != EMPTY_STAT)
+        && own_returns().all(|r| r.children().find(|c| c.kind() == EXPR_LIST).is_none_or(|l| l.children().next().is_none()))
+        && !raises_only()
+    {
         return Some(DocType::Name("nil".to_string()));
     }
     if block.children().last().is_none_or(|l| l.kind() != RETURN_STAT) {
