@@ -3649,6 +3649,29 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Another file's function whose body returns no value gives nil:
+    /// `return Log(...)` is an early exit, not a value to type; a function
+    /// whose returns that file does not tell stays unknown.
+    #[test]
+    fn another_files_function_without_returns_gives_nil() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-void-fn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'log.lua', 'b.lua' }\n");
+        write(&root, "app/log.tlua", "function Log19(...: any)\n    print(...)\nend\nfunction Get19(n: number)\n    return n\nend\n");
+        let text = "local function f(x: number)\n    if x > 1 then return Log19('x') end\n    print(x)\nend\nlocal function g(x: number)\n    if x > 1 then return Get19(x) end\n    print(x)\nend\nprint(f, g)\n";
+        write(&root, "app/b.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/b.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "missing-return-type").map(|l| &text[l.range]).collect();
+        assert_eq!(found, ["g"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A function another file writes on a global table, read as a value
     /// (`local f = Ed.find`, `{ find = Ed.find }`): its signature.
     #[test]
