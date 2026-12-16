@@ -1083,11 +1083,6 @@ Everything left, in order; each line is done only with the check it names.
   union instead. A class table's field is checked (2026-12-16).
 - In a `.lua` file a function assigned to a `---@type string` local is not
   reported (2026-12-16).
-- `invisible` reads only the classes of the file it checks: a private
-  member of a class or interface another file declares is not reported
-  where it is read (`.lua` and `.tlua`); LuaLS reports it. Closing it needs
-  the class's own code known across files (a method written on the class
-  table in another file is the class's code) (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.
@@ -1668,6 +1663,13 @@ These describe finished checks and what they leave out on purpose.
   `Class('C') as C` counts as a class table through the plugin hook
   `class_constructor`. Whole server: no line changes (the phone's classes
   are complete); a renamed phone-lib method is reported.
+  `invisible` reads every class, not only the file's own, as LuaLS does: a
+  method written on a class table another file of the resource makes
+  (`---@class C` above `C = {}`, `C = {} as C`) is the class's code there
+  too (`with_class_tables`, used only by `invisible`, so the class stays
+  closed for field definitions as c219460 decided). Whole server: one new
+  line, ox_lib writing `OxClass`'s `---@field private __index` on a
+  subclass's table, which LuaLS reports too.
 
 ## Design decisions
 

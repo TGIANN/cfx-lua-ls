@@ -3180,11 +3180,21 @@ impl Workspace {
                     push("inject-field", range, message, None);
                 }
             }
-            let invisible_types = file_types();
-            for (range, owner, message) in invisible_types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
-                if q.class_files(&owner, cx.res).iter().all(|f| *f == k.as_str()) {
-                    push("invisible", range, message, None);
-                }
+            // The class tables other files of the resource make: a method
+            // written on one is its class's code here too.
+            let class_tables: Vec<(String, String)> = self
+                .files
+                .iter()
+                .filter(|(f, e)| e.resource == cx.res && cx.res.is_some() && f.as_str() != k.as_str())
+                .filter_map(|(f, _)| q.api(f))
+                .flat_map(|a| a.class_binds.iter().filter_map(|(o, c)| match o {
+                    Owner::Global(g) => Some((g.clone(), c.clone())),
+                    _ => None,
+                }))
+                .collect();
+            let invisible_types = file_types().with_class_tables(&class_tables);
+            for (range, _, message) in invisible_types.invisible_fields(&config.private_names, &config.protected_names, config.lua_name_patterns) {
+                push("invisible", range, message, None);
             }
             if let Some(at) = [&types, &inject_types, &invisible_types].iter().filter_map(|t| t.skipped_at()).min_by_key(|r| r.start()) {
                 push("flow-budget", at, crate::lint::FLOW_BUDGET_NOTE.to_string(), None);

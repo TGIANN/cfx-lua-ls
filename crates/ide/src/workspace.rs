@@ -4221,6 +4221,37 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `private` / `protected` across files: a method written on the class
+    /// table (`function T:m()`) is the class's own code in any file of the
+    /// resource; any other read of the field is `invisible`, in the file
+    /// declaring the class and in another (`.tlua` interface, `.lua` class).
+    #[test]
+    fn private_field_read_in_another_file() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-invisible-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua' }\n");
+        let a = "interface Acc45 { private n: integer, protected m: integer, get: fun(self: Acc45): integer, peek: fun(self: Acc45): integer }\nAcc45 = { n = 0, m = 0 } as Acc45\nfunction Acc45:get(): integer return self.n end\nlocal function f(x: Acc45) print(x.n) end\nprint(f)\n";
+        write(&root, "app/a.tlua", a);
+        let b = "function Acc45:peek(): integer return self.n + self.m end\nlocal function g(x: Acc45) print(x.n, x.m, x:get()) end\nprint(g)\n";
+        write(&root, "app/b.tlua", b);
+        let c = "---@class Pv46\n---@field private s integer\nPv46 = { s = 1 }\nfunction Pv46:own() return self.s end\n";
+        write(&root, "app/c.lua", c);
+        let d = "function Pv46:more() return self.s end\n---@param p Pv46\nlocal function h(p) return p.s end\nprint(h)\n";
+        write(&root, "app/d.lua", d);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(found("a.tlua", a), ["n"]);
+        assert_eq!(found("b.tlua", b), ["n", "m"]);
+        assert_eq!(found("c.lua", c), Vec::<String>::new());
+        assert_eq!(found("d.lua", d), ["s"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
     /// `inject-field` there and defines nothing: a read of it elsewhere is

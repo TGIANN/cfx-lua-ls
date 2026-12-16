@@ -840,6 +840,10 @@ pub struct FileTypes<'a> {
     closed: RefCell<HashMap<usize, Option<Vec<String>>>>,
     /// `cast_tables`, computed once.
     cast_tables: std::cell::OnceCell<CastTables>,
+    /// Globals other files of the resource make class tables (`---@class C`
+    /// above `C = {}`, `.tlua` `C = {} as C`), by name: whose code
+    /// `function C:m()` is, for `private` / `protected` (`with_class_tables`).
+    ext_class_tables: HashMap<String, String>,
 }
 
 /// `.tlua` class tables: the class the first `{ ... } as T` written to a
@@ -937,11 +941,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default() }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new() }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default() }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new() }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1081,6 +1085,12 @@ impl<'a> FileTypes<'a> {
         keys.push(inf.text[n.text_range()].to_string());
         keys.reverse();
         Some(keys.join("."))
+    }
+
+    /// See `FileTypes::ext_class_tables`.
+    pub(crate) fn with_class_tables(mut self, ext: &[(String, String)]) -> FileTypes<'a> {
+        self.ext_class_tables.extend(ext.iter().cloned());
+        self
     }
 
     /// See `Infer::import_classes`.
@@ -2878,7 +2888,6 @@ impl<'a> FileTypes<'a> {
     /// for the fields without a visibility of their own, `---@field`s or
     /// fields of the class's own table (its constructor, `C.f = v`,
     /// `function C:f()`, `self.f = v` in its methods).
-    /// The caller checks no other file declares that class.
     /// `lua`: the names are Lua patterns found anywhere in the field name
     /// (`Lua.doc.regengine` `lua`), else whole-name globs.
     pub(crate) fn invisible_fields(&self, private: &[String], protected: &[String], lua: bool) -> Vec<(TextRange, String, String)> {
@@ -2886,7 +2895,7 @@ impl<'a> FileTypes<'a> {
         let mut out = Vec::new();
         let named = !private.is_empty() || !protected.is_empty();
         if !named
-            && !inf.classes.values().any(|c| c.fields.iter().any(|f| matches!(f.visibility, Some(crate::luacats::Visibility::Private | crate::luacats::Visibility::Protected))))
+            && !inf.classes.values().chain(inf.ext_classes.values()).any(|c| c.fields.iter().any(|f| matches!(f.visibility, Some(crate::luacats::Visibility::Private | crate::luacats::Visibility::Protected))))
         {
             return out;
         }
@@ -3199,7 +3208,7 @@ impl<'a> FileTypes<'a> {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
             }
-            let def = self.inf.classes.get(&c)?;
+            let def = self.inf.declared_class(&c)?;
             if let Some(f) = def.fields.iter().find(|f| f.name == field) {
                 return Some((c, f.visibility));
             }
@@ -3240,7 +3249,8 @@ impl<'a> FileTypes<'a> {
     /// `protected`: the class its variable holds (`token_class`), or, in
     /// `.tlua`, the one a table constructor is cast to (`local T = { ... } as
     /// T`, the class table an interface's methods are written on, as on a
-    /// table under `---@class T`). `self` in a method takes its object's.
+    /// table under `---@class T`), or a global another file of the resource
+    /// makes one. `self` in a method takes its object's.
     fn code_class(&self, tok: &SyntaxToken, globals: &HashMap<String, String>) -> Option<String> {
         if let Some(c) = self.token_class(tok, globals) {
             return Some(c);
@@ -3256,7 +3266,7 @@ impl<'a> FileTypes<'a> {
                 self.code_class(object, globals)
             }
             Target::Decl(d) => tables.locals.get(&d).cloned(),
-            Target::Global => tables.globals.get(tok.text()).cloned(),
+            Target::Global => tables.globals.get(tok.text()).or_else(|| self.ext_class_tables.get(tok.text())).cloned(),
         }
     }
 

@@ -109,7 +109,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "invisible",
-        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it; in `.tlua` a `local` or global first written `{ ... } as T`), or a `---@field protected` one outside the class and its subclasses. Only classes of this file; `Lua.doc.privateName` / `protectedName` patterns are not read.",
+        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it; in `.tlua` a `local` or global first written `{ ... } as T`; a method on a class table another file of the resource makes), or a `---@field protected` one outside the class and its subclasses. The class may be declared in any file, as in LuaLS; `Lua.doc.privateName` / `protectedName` patterns are not read.",
     ),
     (
         "await-in-sync",
