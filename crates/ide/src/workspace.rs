@@ -4319,6 +4319,36 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A class table on a path (`lib.ped = lib.class('Ped')` under `---@class
+    /// Ped : OxClass`): its own code reads the parent's protected members
+    /// (`lib.ped.__name`), as LuaLS's `getDefinedClass` on the path; a value
+    /// only typed as the class does not.
+    #[test]
+    fn protected_field_on_path_class_tables() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-invisible-paths-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'class.lua', 'cls.lua' }\nclient_scripts { 'foo.lua' }\n");
+        write(
+            &root,
+            "app/class.lua",
+            "---@class OxClass\n---@field protected __name string\n---@field protected super? fun(self: OxClass, ...: any)\nlocal mixins = {}\nlib = {}\n---@return OxClass\nfunction lib.class(name, parent) return mixins end\n",
+        );
+        let cls = "---@class Ped : OxClass\nlib.ped = lib.class('Ped')\nlib.ped.type = lib.ped.__name\n";
+        write(&root, "app/cls.lua", cls);
+        let foo = "---@type Ped\nlocal x\nprint(x.__name)\n";
+        write(&root, "app/foo.lua", foo);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found = |file: &str, text: &str| -> Vec<String> {
+            let path = root.join("app").join(file);
+            let p = crate::parse_file(&path, text);
+            let n = crate::names(&p, text);
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        };
+        assert_eq!(found("cls.lua", cls), Vec::<String>::new());
+        assert_eq!(found("foo.lua", foo), ["__name"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A class table another file casts to an interface leaves the findings
     /// of the interface's own file as they are. A field written on it is
     /// `inject-field` there and defines nothing: a read of it elsewhere is

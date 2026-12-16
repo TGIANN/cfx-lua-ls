@@ -2946,11 +2946,13 @@ impl<'a> FileTypes<'a> {
             }
             // Whose code this is: the object's own class, else the class of the
             // variable the enclosing function is stored on.
-            let mine = object
-                .first_token()
-                .filter(|_| object.kind() == NAME_EXPR)
-                .and_then(|t| self.code_class(&t, &globals))
-                .or_else(|| self.env_class(&n, &globals));
+            let mine = match object.kind() {
+                NAME_EXPR => object.first_token().and_then(|t| self.code_class(&t, &globals)),
+                // `lib.ped.__name` with `---@class Ped` on `lib.ped = ...`.
+                INDEX_EXPR => self.name_path(&object).and_then(|p| self.inf.path_class(&p)),
+                _ => None,
+            }
+            .or_else(|| self.env_class(&n, &globals));
             let visible = match &mine {
                 None => false,
                 Some(m) if *m == owner => true,
