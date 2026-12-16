@@ -1636,10 +1636,7 @@ impl Builder<'_> {
                 _ => {}
             }
         }
-        let body = self
-            .root
-            .token_at_offset(body_start)
-            .right_biased()
+        let body = crate::util::token_at(&self.root, body_start)
             .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY && a.text_range().start() == body_start))
             .map(|b| b.text_range());
         let nil_ok: Vec<bool> = match body {
@@ -1666,7 +1663,7 @@ impl Builder<'_> {
         let refs = &self.names.refs;
         let from = refs.partition_point(|r| r.range.start() < body.start());
         refs[from..].iter().take_while(|r| r.range.start() < body.end()).filter(|r| r.target == Target::Decl(d as usize)).any(|r| {
-            let Some(n) = self.root.token_at_offset(r.range.start()).right_biased().and_then(|t| t.parent()) else { return false };
+            let Some(n) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
             if n.kind() != NAME_EXPR {
                 return false;
             }
@@ -1689,7 +1686,7 @@ impl Builder<'_> {
     /// The parameters of the function whose body starts there, with their
     /// declaration index.
     fn param_decls(&self, body_start: TextSize) -> Vec<(String, Option<u32>)> {
-        let Some(tok) = self.root.token_at_offset(body_start).right_biased() else { return Vec::new() };
+        let Some(tok) = crate::util::token_at(&self.root, body_start) else { return Vec::new() };
         let Some(body) = tok.parent_ancestors().find(|a| a.kind() == FUNC_BODY && a.text_range().start() == body_start) else {
             return Vec::new();
         };

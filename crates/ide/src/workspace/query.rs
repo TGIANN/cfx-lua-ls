@@ -3800,10 +3800,7 @@ impl Workspace {
         let Some((root, fields)) = target else { return false };
         if let (Ref::Local(d), true) = (&root, fields.is_empty()) {
             let decl = &names.decls[*d as usize];
-            let stat = parse
-                .syntax()
-                .token_at_offset(decl.range.start())
-                .right_biased()
+            let stat = crate::util::token_at(&parse.syntax(), decl.range.start())
                 .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT | LOCAL_STAT)));
             return stat.is_some_and(|s| api::leading_doc(text, s.text_range()).lines().any(|l| l.trim() == "@nodiscard"));
         }

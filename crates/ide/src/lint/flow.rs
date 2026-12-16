@@ -609,9 +609,7 @@ pub(super) fn unused_functions(l: &mut Linter) {
         }
         let Some(targets) = by_decl.get(&d) else { continue };
         // The innermost function around the reference.
-        let around = root
-            .token_at_offset(r.range.start())
-            .right_biased()
+        let around = crate::util::token_at(&root, r.range.start())
             .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
             .and_then(|b| by_body.get(&b.text_range()).copied());
         for &t in targets {

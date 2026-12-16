@@ -570,7 +570,7 @@ fn global_escapes_in(path: &Path, text: &str, g: &str) -> bool {
 
 /// Whether the name read at `range` hands its value on.
 fn ref_escapes(root: &SyntaxNode, range: TextRange) -> bool {
-    let Some(e) = root.token_at_offset(range.start()).right_biased().and_then(|t| t.parent()) else {
+    let Some(e) = crate::util::token_at(root, range.start()).and_then(|t| t.parent()) else {
         return false;
     };
     if e.kind() != NAME_EXPR {
@@ -596,13 +596,7 @@ fn local_value(scan: &Scan, e: &SyntaxNode) -> Option<(SyntaxNode, usize)> {
     if decl.kind != crate::DeclKind::Local {
         return None;
     }
-    let stat = scan
-        .parse
-        .syntax()
-        .token_at_offset(decl.range.start())
-        .right_biased()?
-        .parent_ancestors()
-        .find(|a| a.kind() == LOCAL_STAT)?;
+    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
     let i =
         stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(decl.range))?;
     let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
@@ -623,13 +617,7 @@ fn for_list(scan: &Scan, e: &SyntaxNode) -> Option<SyntaxNode> {
     if decl.kind != crate::DeclKind::ForVar {
         return None;
     }
-    let stat = scan
-        .parse
-        .syntax()
-        .token_at_offset(decl.range.start())
-        .right_biased()?
-        .parent_ancestors()
-        .find(|a| a.kind() == GENERIC_FOR_STAT)?;
+    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?.parent_ancestors().find(|a| a.kind() == GENERIC_FOR_STAT)?;
     let vars: Vec<_> =
         crate::util::tokens(&stat).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
     if vars.get(1).map(|v| v.text_range()) != Some(decl.range) {

@@ -444,7 +444,7 @@ fn params(l: &mut Linter, g: &DocGroup) {
 /// The statement or table field starting right after `end` (a doc group's last
 /// line), and where its code starts.
 fn bound_item(l: &Linter, end: TextSize) -> Option<(SyntaxNode, TextSize)> {
-    let mut tok = l.root.token_at_offset(end).right_biased()?;
+    let mut tok = crate::util::token_at(&l.root, end)?;
     while tok.kind().is_trivia() {
         tok = cfx_lua_syntax::next_token(&tok)?;
     }

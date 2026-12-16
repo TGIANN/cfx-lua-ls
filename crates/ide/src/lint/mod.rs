@@ -712,7 +712,7 @@ impl<'a> Linter<'a> {
 /// or a block comment is text, not docs.
 pub(crate) fn code_doc_groups(root: &SyntaxNode, text: &str) -> Vec<crate::luacats::DocGroup> {
     let mut groups = crate::luacats::doc_groups(text);
-    groups.retain(|g| g.tags.iter().all(|t| root.token_at_offset(t.range.start()).any(|tok| tok.kind() == COMMENT)));
+    groups.retain(|g| g.tags.iter().all(|t| crate::util::token_at(root, t.range.start()).is_some_and(|tok| tok.kind() == COMMENT)));
     groups
 }
 

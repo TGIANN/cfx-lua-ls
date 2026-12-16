@@ -26,6 +26,28 @@ fn client_ox() -> Context<'static> {
 }
 
 #[test]
+fn documented_functions_of_a_long_file_stay_linear() {
+    // Each doc group finds its comment and the code under it by offset: a
+    // scan of every statement of the file each time made a file of
+    // documented functions quadratic (3,000 took 2 s in release). Four times
+    // the functions must cost about four times as much, not sixteen.
+    let time = |n: usize| {
+        let text: String = (0..n).map(|i| format!("---@param x number\n---@return number\nlocal function f{i}(x)\n    return x\nend\n")).collect();
+        (0..2)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                codes(&text);
+                start.elapsed()
+            })
+            .min()
+            .unwrap()
+    };
+    let (small, large) = (time(400), time(1_600));
+    let ratio = large.as_secs_f64() / small.as_secs_f64();
+    assert!(ratio < 7.0, "4x functions took {ratio:.1}x the time ({small:?} -> {large:?})");
+}
+
+#[test]
 fn meta_file_declarations_keep_their_parameters() {
     // LuaLS: in a `---@meta` file an empty function only declares a signature.
     let f = codes("---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n");

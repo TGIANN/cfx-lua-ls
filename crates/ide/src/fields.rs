@@ -56,7 +56,7 @@ impl Fields<'_> {
         if depth > 8 {
             return None;
         }
-        let colon = self.root.token_at_offset(self.names.decls[d].range.start()).right_biased()?;
+        let colon = crate::util::token_at(&self.root, self.names.decls[d].range.start())?;
         let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
         let parts: Vec<SyntaxToken> = crate::util::tokens(&fname).filter(|t| t.kind() == NAME).collect();
         let (_, init) = parts.split_last()?;
@@ -156,7 +156,7 @@ impl Fields<'_> {
         if decl.kind != DeclKind::Local {
             return false;
         }
-        let Some(st) = self.root.token_at_offset(decl.range.start()).right_biased().and_then(|t| t.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)) else {
+        let Some(st) = crate::util::token_at(&self.root, decl.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)) else {
             return false;
         };
         if crate::util::tokens(&st).any(|t| t.kind() == IN_KW) {
@@ -180,7 +180,7 @@ impl Fields<'_> {
         // The `function t:m()` names.
         let methods: Vec<String> = selfs
             .iter()
-            .filter_map(|&s| self.root.token_at_offset(self.names.decls[s].range.start()).right_biased())
+            .filter_map(|&s| crate::util::token_at(&self.root, self.names.decls[s].range.start()))
             .filter_map(|colon| colon.parent())
             .filter_map(|fname| crate::util::tokens(&fname).filter(|t| t.kind() == NAME).last())
             .map(|t| t.text().to_string())
@@ -190,7 +190,7 @@ impl Fields<'_> {
             return false;
         }
         self.names.refs.iter().filter(|r| mine(r.target)).all(|r| {
-            let Some(tok) = self.root.token_at_offset(r.range.start()).right_biased() else { return false };
+            let Some(tok) = crate::util::token_at(&self.root, r.range.start()) else { return false };
             let Some(parent) = tok.parent() else { return false };
             match parent.kind() {
                 FUNC_NAME => crate::util::tokens(&parent).find(|t| t.kind() == NAME).is_some_and(|t| t == tok),
@@ -383,7 +383,7 @@ pub fn rename(parse: &Parse, names: &Names, text: &str, offset: TextSize, new_na
 /// The statement whose own function has the parameter at `at` (not one
 /// around a function passed as an argument).
 fn function_stat(parse: &Parse, at: TextSize) -> Option<SyntaxNode> {
-    let tok = parse.syntax().token_at_offset(at).right_biased()?;
+    let tok = crate::util::token_at(&parse.syntax(), at)?;
     let list = tok.parent_ancestors().find(|a| a.kind() == PARAM_LIST)?;
     let holder = list.parent()?.parent()?;
     let stat = match holder.kind() {

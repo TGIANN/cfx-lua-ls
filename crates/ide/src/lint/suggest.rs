@@ -45,7 +45,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
         // `---@field f any` in the file's own `---@class C` of the value read.
         "undefined-field" => {
             let field = &text[lint.range];
-            let tok = root.token_at_offset(lint.range.start()).right_biased();
+            let tok = crate::util::token_at(&root, lint.range.start());
             let holder = tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | METHOD_CALL_EXPR)));
             if let Some(holder) = holder
                 && let Some(object) = holder.first_child()
@@ -92,7 +92,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
 /// type.
 pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
     let root = parse.syntax();
-    let tok = root.token_at_offset(offset).right_biased()?;
+    let tok = crate::util::token_at(&root, offset)?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
     let body = stat.descendants().find(|n| n.kind() == FUNC_BODY)?;
     // `local f = function(a)` / `M.f = function(a)`: the value is the function.
@@ -133,7 +133,7 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
 /// (`local shop: Shop = {...}`; a global's table cast, `Shop = {...} as Shop`).
 pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
     let root = parse.syntax();
-    let tok = root.token_at_offset(offset).right_biased()?;
+    let tok = crate::util::token_at(&root, offset)?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;
     // One name and one value, the value a constructor; the offset on the name.
     let (targets, values): (Vec<SyntaxNode>, Vec<SyntaxNode>) = match stat.kind() {
@@ -253,7 +253,7 @@ fn add_interface_member(parse: &Parse, names: &Names, text: &str, class: &str, r
     let root = parse.syntax();
     let body = interface_body(&root, class)?;
     let field = &text[range];
-    let tok = root.token_at_offset(range.start()).right_biased()?;
+    let tok = crate::util::token_at(&root, range.start())?;
     let func = tok.parent_ancestors().find(|a| a.kind() == FUNCTION_STAT).filter(|f| f.children().any(|c| c.kind() == FUNC_NAME && c.text_range().contains_range(range)));
     let ty = match func {
         Some(f) => {
@@ -290,7 +290,7 @@ pub fn add_missing_members(parse: &Parse, text: &str, offset: TextSize) -> Optio
         return None;
     }
     let root = parse.syntax();
-    let tok = root.token_at_offset(offset).right_biased()?;
+    let tok = crate::util::token_at(&root, offset)?;
     let (table, ty) = tok.parent_ancestors().find_map(|a| match a.kind() {
         CAST_EXPR => {
             let table = a.first_child().filter(|c| c.kind() == TABLE_EXPR)?;
@@ -423,7 +423,7 @@ fn backticked(message: &str, n: usize) -> Option<&str> {
 
 /// The innermost statement (a child of a block) at `offset`.
 fn statement_at(root: &SyntaxNode, offset: TextSize) -> Option<SyntaxNode> {
-    let tok = root.token_at_offset(offset).right_biased()?;
+    let tok = crate::util::token_at(root, offset)?;
     tok.parent_ancestors().find(|a| a.parent().is_some_and(|p| p.kind() == BLOCK))
 }
 
@@ -470,7 +470,7 @@ fn class_block_end(text: &str, name: &str) -> Option<TextSize> {
 
 /// The value written to the field at `range`: `obj.f = v`, `{ f = v }`.
 fn value_of_field(root: &SyntaxNode, range: TextRange) -> Option<SyntaxNode> {
-    let tok = root.token_at_offset(range.start()).right_biased()?;
+    let tok = crate::util::token_at(root, range.start())?;
     let holder = tok.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | FIELD_NAMED))?;
     if holder.kind() == FIELD_NAMED {
         return holder.children().last().filter(|v| v.text_range().start() > range.end());

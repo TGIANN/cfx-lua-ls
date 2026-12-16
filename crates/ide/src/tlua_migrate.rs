@@ -97,7 +97,7 @@ fn cast_keeps_checks(value: &SyntaxNode, ty: &DocType) -> bool {
 /// The `k = v` field of a table constructor that starts right after a doc
 /// group ending at `end`.
 fn field_after(root: &SyntaxNode, end: TextSize) -> Option<SyntaxNode> {
-    let mut tok = root.token_at_offset(end).right_biased()?;
+    let mut tok = crate::util::token_at(root, end)?;
     while tok.kind().is_trivia() {
         tok = tok.next_token()?;
     }
@@ -338,7 +338,7 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
     let (mut converted, mut kept) = (0, 0);
     for g in luacats::doc_groups(text) {
         let Some(first) = g.tags.first() else { continue };
-        let holder = root.token_at_offset(first.range.start()).right_biased().and_then(|t| t.parent());
+        let holder = crate::util::token_at(&root, first.range.start()).and_then(|t| t.parent());
         let stat = holder.clone().filter(|p| !matches!(p.kind(), BLOCK | SOURCE_FILE));
         // Between statements (a block's, or attached to a statement), not
         // inside an expression, where no statement can stand.
@@ -878,7 +878,7 @@ fn class_table(u: &Unit, file: usize, g: &luacats::DocGroup) -> Option<Result<Cl
     let root = u.parse.syntax();
     // The statement the block is attached to (its leading comments are in
     // it), its code starting on the next line.
-    let stat = root.token_at_offset(g.tags[at].range.start()).right_biased()?.parent().filter(|p| !matches!(p.kind(), BLOCK | SOURCE_FILE))?;
+    let stat = crate::util::token_at(&root, g.tags[at].range.start())?.parent().filter(|p| !matches!(p.kind(), BLOCK | SOURCE_FILE))?;
     let code = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia())?;
     if code.text_range().start() != start {
         return None;
