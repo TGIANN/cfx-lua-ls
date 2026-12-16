@@ -636,7 +636,8 @@ afterwards):
   the table (`X.MAX = 20` is `MAX: integer`; a cast, a function's
   signature, a typed local or a literal gives the type), its `---@field`s,
   then the functions written on it (`function X:m(a: A): R` is `m: fun(self:
-  X, a: A): R`) in every file of the resource: by name for a global, through
+  X, a: A): R`; a `self.x = v` in a method is a value too) in every file of
+  the resource: by name for a global, through
   `import { X }` for an export. A member a parent in the same files already
   has is not declared again. A class whose writes it cannot all type stays a
   `---@class` and is printed with why: an untyped parameter, a function

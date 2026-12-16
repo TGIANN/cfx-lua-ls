@@ -1021,9 +1021,26 @@ fn table_writes(units: &[Option<Unit>], order: &[usize], t: &ClassTable) -> Writ
                     w.keep.get_or_insert("a write into a member it lacks");
                     continue;
                 }
-                let colon = parent.children_with_tokens().any(|e| e.kind() == COLON);
+                let colon = parent.children_with_tokens().find(|e| e.kind() == COLON);
                 let Some(body) = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)) else { continue };
-                let self_class = colon.then_some(t.name.as_str());
+                let self_class = colon.is_some().then_some(t.name.as_str());
+                // `self.x = v` in a method: a value of the instance.
+                if let Some(colon) = &colon
+                    && u.src.tlua
+                    && let Some(me) = u.names.decls.iter().position(|d| d.kind == crate::DeclKind::SelfParam && d.range.start() == colon.text_range().start())
+                {
+                    for target in body.descendants().filter(|n| n.kind() == INDEX_EXPR && n.parent().is_some_and(|p| p.kind() == VAR_LIST)) {
+                        let Some(object) = target.first_child().filter(|o| o.kind() == NAME_EXPR) else { continue };
+                        if object.first_token().is_none_or(|s| crate::api::name_target(&u.names, s.text_range()) != Some(crate::Target::Decl(me))) {
+                            continue;
+                        }
+                        let Some(key) = crate::lint::field_name(&target) else { continue };
+                        let list = target.parent().expect("a target's list");
+                        let at = list.children().position(|c| c == target);
+                        let value = list.parent().and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| at.and_then(|i| l.children().nth(i)));
+                        w.values.push((key.text().to_string(), value.map_or(Err("a value it cannot type"), |v| value_type(u, &v))));
+                    }
+                }
                 Some((parts[1].text().to_string(), true, fun_text(&body, self_class)))
             } else if parent.kind() == NAME_EXPR {
                 let Some(index) = parent.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&parent)) else { continue };
@@ -1054,7 +1071,6 @@ fn table_writes(units: &[Option<Unit>], order: &[usize], t: &ClassTable) -> Writ
                 continue;
             }
             if function {
-                // `self.x = v` in a method: a value of the instance.
                 w.functions.push((name, ty));
             } else {
                 w.values.push((name, ty));
@@ -1470,6 +1486,16 @@ mod tests {
             let got = classes(&[("a.tlua", src)]);
             assert_eq!(got[0].as_ref().map(|(t, c, k)| (t.as_str(), *c, k.clone())), Some((src, 0, vec![("A".to_string(), why)])), "{src}");
         }
+        // `self.x = v` in a method: a member of the instance, typed as a
+        // value written on the table; one it cannot type keeps the class.
+        let got = classes(&[("a.tlua", "---@class A\n---@field n integer\nlocal A = {}\nfunction A:init()\n    self.n = 1\n    self.count = 0\nend\n")]);
+        assert_eq!(
+            got[0].as_ref().map(|(t, c, _)| (t.as_str(), *c)),
+            Some(("interface A {\n    count: integer\n    n: integer\n    init: fun(self: A)\n}\nlocal A = {} as A\nfunction A:init()\n    self.n = 1\n    self.count = 0\nend\n", 2))
+        );
+        let src = "---@class A\nlocal A = {}\nfunction A:init()\n    self.items = {}\nend\n";
+        let got = classes(&[("a.tlua", src)]);
+        assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "a value it cannot type")])));
         let got = classes(&[("a.tlua", "---@class G\nG = {}\n"), ("b.lua", "function G.f() end\n")]);
         assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("G".to_string(), "a write from a .lua file")])));
     }
