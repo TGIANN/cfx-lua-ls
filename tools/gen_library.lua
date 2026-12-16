@@ -106,6 +106,7 @@ end
 --   `string[]` is a mismatch).
 -- * AddEventHandler: the parameters of the events FiveM itself sends.
 -- * io.readdir: CfxLua's directory reader (server only).
+-- * string.strsplit gives strings (the addon says only `...`).
 local EDITS = {
     ['lua54/table.lua'] = {
         { '---@overload fun(list: table, value: any)\n---@param list table\n---@param pos integer\n---@param value any\n',
@@ -155,6 +156,8 @@ local EDITS = {
 function io.readdir(path) end
 
 ]] },
+        { '---@param pieces? number\n---@return ...\nfunction string.strsplit',
+          '---@param pieces? number\n---@return string ... pieces, the last one holding the rest when `pieces` is given\nfunction string.strsplit' },
     },
 }
 
