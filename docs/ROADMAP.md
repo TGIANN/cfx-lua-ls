@@ -1803,6 +1803,16 @@ These describe finished checks and what they leave out on purpose.
   Before, only a literal or number key was read. Whole server: 73
   `no-unknown` hints gone, nothing new (2026-12-16).
 
+- A read that stands for any of a constructor's values (a computed or number
+  key, `pairs` / `ipairs` over it) also takes what the file writes into the
+  table later (`t.x = v`, `t[k] = v`, `t[#t + 1] = v`, `function t.f()`), as
+  LuaLS merges them; a `nil` write removes and adds nothing (`t[k] = c and v
+  or nil` adds `v`). Before, only the constructor's own fields counted, so
+  `cache[k]` after `cache.extra = 'x'` was `integer` alone. Only a table a
+  plain name holds (`M.LIST[k] = v` is not followed). Whole server: 776
+  `no-unknown` hints gone (`local t = {}` filled later), nothing new
+  (2026-12-16).
+
 - A list written in the loop (`for _, g in ipairs({ 'male', 'female' })`)
   gives its strings their literal types (`'female'|'male'`), so a read with
   the value takes only those fields (`M[g]` with `M = { active = false, male
@@ -1840,8 +1850,9 @@ These describe finished checks and what they leave out on purpose.
   constructor too, when the write is a statement of a block around the call,
   of a `do` block in one, or of a `repeat` body whose `until` holds the call
   (it runs before the call on every path). A write after the call, in a
-  branch (`if c then e.id = 5 end`), after a `goto` that may skip it, or in
-  another function does not count. Whole server: 2 false `param-type-mismatch` gone, nothing new
+  branch (`if c then e.id = 5 end`), after a `goto` of that function whose
+  label comes after the write (it may skip it), or in another function does
+  not count. Whole server: 2 false `param-type-mismatch` gone, nothing new
   (2026-12-16).
 
 - A documented function of another file with no `---@return`, whose
