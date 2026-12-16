@@ -738,8 +738,9 @@ struct ClassTable {
     range: TextRange,
     stat: TextRange,
     value_end: TextSize,
-    /// The member lines of its `---@field`s, by name.
-    fields: Vec<(String, String)>,
+    /// The member lines of its `---@field`s, by name, and whether each is a
+    /// required function.
+    fields: Vec<(String, String, bool)>,
     tags: usize,
     indent: String,
     nl: &'static str,
@@ -808,7 +809,7 @@ pub fn migrate_classes(files: &[ClassSource]) -> Vec<Result<Option<ClassMigratio
         }
     }
     for (t, w) in tables.iter().zip(&writes) {
-        let mut names: Vec<String> = t.fields.iter().map(|(n, _)| n.clone()).collect();
+        let mut names: Vec<String> = t.fields.iter().map(|(n, ..)| n.clone()).collect();
         names.extend(w.values.iter().chain(&w.functions).map(|(n, _)| n.clone()));
         members.insert(t.name.clone(), (names, t.parent_names.clone()));
     }
@@ -829,8 +830,11 @@ pub fn migrate_classes(files: &[ClassSource]) -> Vec<Result<Option<ClassMigratio
     };
     let mut edits: Vec<Vec<(TextRange, String)>> = vec![Vec::new(); files.len()];
     let mut converted = vec![0; files.len()];
+    // A file it cannot read may write on any table.
+    let unread = units.iter().any(Option::is_none);
     for (t, w) in tables.iter().zip(&writes) {
-        match interface_text(t, w, &inherited(t), &units) {
+        let text = if unread { Err("a file of the resource it cannot read") } else { interface_text(t, w, &inherited(t), &units) };
+        match text {
             Ok(s) => {
                 edits[t.file].push((t.range, s));
                 converted[t.file] += t.tags;
@@ -903,9 +907,9 @@ fn class_table(u: &Unit, file: usize, g: &luacats::DocGroup) -> Option<Result<Cl
     let nl = if whole.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines = Vec::new();
     for t in fields {
-        let Tag::Field { key: luacats::Key::Name(n), .. } = &t.tag else { return keep("an index field") };
+        let Tag::Field { key: luacats::Key::Name(n), optional, ty, .. } = &t.tag else { return keep("an index field") };
         let Some(l) = member_of(text, t, &indent, nl) else { return keep("a field with no member form") };
-        lines.push((n.clone(), l));
+        lines.push((n.clone(), l, !optional && matches!(ty, DocType::Fun(_))));
     }
     let ext: Option<Vec<String>> = parents.iter().map(|p| type_text("", p)).collect();
     let Some(ext) = ext else { return keep("a parent with no member form") };
@@ -1088,19 +1092,41 @@ fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::Hash
     }
     let text = units[t.file].as_ref().map(|u| u.src.text).ok_or("a file it cannot read")?;
     let (indent, nl) = (&t.indent, t.nl);
-    let field = |n: &str| t.fields.iter().any(|(f, _)| f == n);
+    let field = |n: &str| t.fields.iter().any(|(f, ..)| f == n);
     let mut seen: Vec<&str> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
-    // Values: one member each, typed by its first write.
-    for (n, ty) in &w.values {
+    // Values: one member each, typed by every write of it (`integer` and
+    // `number` give `number`, a `nil` makes it optional).
+    for (n, _) in &w.values {
         if field(n) || inherited.contains(n) || seen.contains(&n.as_str()) {
             continue;
         }
-        let ty = w.values.iter().filter(|(m, _)| m == n).find_map(|(_, t)| t.as_ref().ok()).ok_or_else(|| ty.clone().err().unwrap_or("a value it cannot type"))?;
+        let mut types: Vec<&str> = Vec::new();
+        for (_, ty) in w.values.iter().filter(|(m, _)| m == n) {
+            let ty = ty.as_deref().map_err(|e| *e)?;
+            if !types.contains(&ty) {
+                types.push(ty);
+            }
+        }
+        let optional = types.contains(&"nil");
+        types.retain(|t| *t != "nil");
+        let ty = match types.as_slice() {
+            [t] => *t,
+            [a, b] if [*a, *b].contains(&"integer") && [*a, *b].contains(&"number") => "number",
+            [] => return Err("a value it cannot type"),
+            _ => return Err("values of different types"),
+        };
         seen.push(n);
-        lines.push(format!("{indent}    {n}: {ty}{nl}"));
+        let q = if optional { "?" } else { "" };
+        lines.push(format!("{indent}    {n}{q}: {ty}{nl}"));
     }
-    let mut out_fields: Vec<String> = t.fields.iter().map(|(_, l)| l.clone()).collect();
+    // A required function field nothing writes on the table is set on its
+    // instances: the class table would lack it.
+    let written = |n: &str| w.values.iter().chain(&w.functions).any(|(m, _)| m == n);
+    if t.fields.iter().any(|(n, _, f)| *f && !written(n)) {
+        return Err("a function field set on instances");
+    }
+    let mut out_fields: Vec<String> = t.fields.iter().map(|(_, l, _)| l.clone()).collect();
     let mut functions: Vec<String> = Vec::new();
     for (n, ty) in &w.functions {
         if seen.contains(&n.as_str()) {
@@ -1183,6 +1209,8 @@ fn value_type(u: &Unit, v: &SyntaxNode) -> Result<String, &'static str> {
             Ok(match tok.kind() {
                 STRING | LONG_STRING => "string",
                 TRUE_KW | FALSE_KW => "boolean",
+                // Only with a write of another type (an optional member).
+                NIL_KW => "nil",
                 NUMBER => {
                     let n = tok.text().to_ascii_lowercase();
                     let hex = n.starts_with("0x");
@@ -1496,6 +1524,22 @@ mod tests {
         let src = "---@class A\nlocal A = {}\nfunction A:init()\n    self.items = {}\nend\n";
         let got = classes(&[("a.tlua", src)]);
         assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "a value it cannot type")])));
+        // Every write of a value types it: `integer` and `number` give
+        // `number`, a `nil` makes it optional, other types differing keep it.
+        let got = classes(&[("a.tlua", "---@class A\nlocal A = {}\nA.rate = 0\nA.target = 1 as integer\nfunction A:set(p: number)\n    self.rate = 0.5\n    self.target = nil\nend\n")]);
+        assert_eq!(
+            got[0].as_ref().map(|(t, _, _)| t.lines().take(5).collect::<Vec<_>>().join("\n")),
+            Some("interface A {\n    rate: number\n    target?: integer\n    set: fun(self: A, p: number)\n}".to_string())
+        );
+        let src = "---@class A\nlocal A = {}\nA.x = 1\nA.x = 'one'\n";
+        assert_eq!(classes(&[("a.tlua", src)])[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "values of different types")])));
+        // A `fun` field nothing writes on the table is set on instances: it
+        // would be a missing member of the class table.
+        let src = "---@class A\n---@field onDone fun()\nlocal A = {}\n";
+        assert_eq!(classes(&[("a.tlua", src)])[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "a function field set on instances")])));
+        // A file of the resource it cannot read may write on the table.
+        let got = classes(&[("a.tlua", "---@class G\nG = {}\n"), ("b.tlua", "function G:f( end\n")]);
+        assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("G".to_string(), "a file of the resource it cannot read")])));
         let got = classes(&[("a.tlua", "---@class G\nG = {}\n"), ("b.lua", "function G.f() end\n")]);
         assert_eq!(got[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("G".to_string(), "a write from a .lua file")])));
     }

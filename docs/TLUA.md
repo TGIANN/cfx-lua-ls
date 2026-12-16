@@ -644,7 +644,11 @@ afterwards):
   that returns a value without its return type, a value it cannot type,
   `X[k] =`, `X.a.b =` for a member it lacks, the same function written
   twice, a write from a `.lua` file or through `import * as`, a table built
-  with fields, a class inside a block.
+  with fields, a class inside a block, values of different types (every
+  write types the member: `integer` with `number` is `number`, a `nil`
+  makes it optional), a required `fun` field nothing writes on the table
+  (set on instances, the class table would lack it), a file of the
+  resource it cannot read.
 - A fun with several returns inside another type is written in parentheses
   (`table<K, (fun(): A, B)>`); an interface member keeps its tag's type text.
 - A one-line `---@alias X T text` becomes `type X = T` with `---text.` above.
