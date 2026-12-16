@@ -1724,7 +1724,8 @@ These describe finished checks and what they leave out on purpose.
   global reads its own value: one bridge file of several loaded at run time
   would otherwise see the other bridges' classes (strict `undefined-field`).
   Whole server, strict: 17 `no-unknown` lines go (literal globals such as
-  `FINGER_COUNT = 10` read in other files), none come (2026-12-16).
+  `FINGER_COUNT = 10` read in other files), none come; the whole-server
+  check takes about 1 s more of 33 (2026-12-16).
 
 ## Design decisions
 

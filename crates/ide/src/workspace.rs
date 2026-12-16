@@ -4341,9 +4341,9 @@ mod tests {
         write(
             &root,
             "app/a.lua",
-            "---@return SocialApi\nlocal function mk() return { count = 1 } end\nG5 = mk()\nMixed = mk()\nSocial3 = exports.lib:Social()\nLib = exports.lib\nSocial = Lib:Social()\n",
+            "---@return SocialApi\nlocal function mk() return { count = 1 } end\nG5 = mk()\nMixed = mk()\nSocial3 = exports.lib:Social()\nLib = exports.lib\nSocial = Lib:Social()\nOpen = mk()\nUnknown = mk()\n",
         );
-        write(&root, "app/c.lua", "Mixed = 5\n");
+        write(&root, "app/c.lua", "Mixed = 5\nOpen = {}\nUnknown = Lib:Other()\n");
         let b = "print(G5.nope, Social3.nope, Social.nope, Mixed.nope, G5.count)\n";
         write(&root, "app/b.lua", b);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -4358,7 +4358,9 @@ mod tests {
         // `Mixed` is `SocialApi|integer`: no field on either.
         assert_eq!(got, ["G5", "Social3", "Social", "Mixed"]);
         let overlay = crate::api::file_api(&p, b, &n);
-        let globals = ws.ext_globals(&path, None, &overlay, &["G5".to_string(), "Mixed".to_string(), "Lib".to_string()]);
+        // `Open` and `Unknown` have one write that gives no class (a table,
+        // an unknown export): untyped.
+        let globals = ws.ext_globals(&path, None, &overlay, &["G5".to_string(), "Mixed".to_string(), "Lib".to_string(), "Open".to_string(), "Unknown".to_string()]);
         let view: Vec<(String, String)> = globals.iter().map(|(g, t)| (g.clone(), crate::luacats::view(t))).collect();
         assert_eq!(view, [("G5".to_string(), "SocialApi".to_string()), ("Mixed".to_string(), "SocialApi|integer".to_string())]);
         // A file that writes the global itself reads its own value (one
