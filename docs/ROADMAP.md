@@ -1714,7 +1714,9 @@ These describe finished checks and what they leave out on purpose.
   through `Lib = exports.lib`) or a literal or library call's own type, is
   that type (a union for several) where it is read (`given_global_type`).
   LuaLS types the local function's call, not an export's. A documented
-  parameter given to a global stays left out, and a file that writes the
+  parameter given to a global stays left out, of a basic type too (the
+  summary marks literal writes, `FileApi::literal_defs`: `G = 5` and
+  `G = n` with `---@param n integer` gave the same `Ref::Doc`), and a file that writes the
   global reads its own value: one bridge file of several loaded at run time
   would otherwise see the other bridges' classes (strict `undefined-field`).
   Whole server, strict: 17 `no-unknown` lines go (literal globals such as

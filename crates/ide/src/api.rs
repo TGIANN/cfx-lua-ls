@@ -213,6 +213,10 @@ impl Declared {
 pub struct FileApi {
     /// Sorted by owner (stable): a query finds an owner's defs by binary search.
     pub defs: Vec<Def>,
+    /// The offsets of the defs whose value is written as a literal (`G = 5`,
+    /// `G = 'x'`): a literal and a parameter of a basic type give the same
+    /// `Ref::Doc`.
+    pub literal_defs: Vec<u32>,
     pub funcs: Vec<FuncDef>,
     pub tables: u32,
     /// The value the chunk returns (a module for `require`).
@@ -1313,6 +1317,9 @@ impl Builder<'_> {
                 for (i, t) in targets.iter().enumerate() {
                     let Some((owner, path, offset)) = self.place(t) else { continue };
                     let mut value = values.get(i).map(|v| self.cast_value(v)).unwrap_or(Ref::Unknown);
+                    if values.get(i).is_some_and(|v| v.kind() == LITERAL_EXPR) {
+                        self.api.literal_defs.push(offset);
+                    }
                     if i == 0 {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);

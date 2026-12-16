@@ -2338,8 +2338,9 @@ impl Workspace {
                 }
                 let mut given = Vec::new();
                 match (&d.value, written_type(d)) {
-                    // A literal (`G = 5`) or a library call (`tostring(x)`).
-                    (Ref::Doc(DocType::Name(n)), Some(t)) if matches!(n.as_str(), "integer" | "number" | "string" | "boolean") => given.push(t),
+                    // A literal (`G = 5`), not a parameter of that type; or a
+                    // library call (`tostring(x)`).
+                    (Ref::Doc(_), Some(t)) if q.api(&dcx.file).is_some_and(|a| a.literal_defs.contains(&d.offset)) => given.push(t),
                     (Ref::Call(_), Some(t)) => given.push(t),
                     // A call's value only: a documented parameter given to a
                     // global is left out on purpose (`global_from_a_typed_local`).
@@ -7892,7 +7893,8 @@ print(t.id, t.name, t.count, t._tag)
 
     /// A global given a local declared with its own `---@type` is that type in
     /// the other files, even when the local or the global is written again
-    /// (LuaLS); a global given a documented parameter is not.
+    /// (LuaLS); a global given a documented parameter is not, of a class or
+    /// of a basic type.
     #[test]
     fn global_from_a_typed_local() {
         let root = std::env::temp_dir().join(format!("cfx-typed-local-{}", std::process::id()));
@@ -7901,9 +7903,9 @@ print(t.id, t.name, t.count, t._tag)
         write(
             &root,
             "app/a.lua",
-            "---@class State\n---@field n integer\n---@type State\nlocal L = { n = 1 }\nGA = L\n---@type State\nlocal M = { n = 1 }\nM = { n = 2 }\nGM = M\nGT = L\nGT = {}\n---@param p State\nlocal function set(p) GP = p end\nset(L)\n",
+            "---@class State\n---@field n integer\n---@type State\nlocal L = { n = 1 }\nGA = L\n---@type State\nlocal M = { n = 1 }\nM = { n = 2 }\nGM = M\nGT = L\nGT = {}\n---@param p State\nlocal function set(p) GP = p end\nset(L)\n---@param n integer\nlocal function setn(n) GN = n end\nsetn(1)\n",
         );
-        let text = "GA.k = 1\nGM.k = 1\nGT.k = 1\nGP.k = 1\n";
+        let text = "GA.k = 1\nGM.k = 1\nGT.k = 1\nGP.k = 1\nlocal gn = GN\nprint(gn)\n";
         write(&root, "app/b.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let file = root.join("app/b.lua");
@@ -7915,6 +7917,11 @@ print(t.id, t.name, t.count, t._tag)
             .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
             .collect();
         assert_eq!(lines, [1, 2, 3]);
+        // A documented `integer` parameter given to `GN` leaves it unknown too.
+        let mut strict = crate::lint::LintConfig { strict: true, ..crate::lint::LintConfig::default() };
+        strict.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
+        let unknown: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &strict).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
+        assert_eq!(unknown, ["gn"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
