@@ -52,6 +52,7 @@ type Pair = (Option<bool>, Option<bool>, bool);
 type Pairs = Option<Vec<Pair>>;
 
 /// What an earlier statement does to a local, seen from a later read.
+#[derive(Clone)]
 enum Effect {
     /// Sets it (or declares it): the walk stops here with this type.
     Set(T),
@@ -552,7 +553,14 @@ struct Infer<'a> {
     /// The type of each expression node asked (its type depends on where it
     /// is, so the node is the key).
     exprs: RefCell<HashMap<(TextRange, cfx_lua_syntax::SyntaxKind), Option<T>>>,
+    /// `scan_back` by statement and local.
+    scans: RefCell<HashMap<(TextRange, usize), Scan>>,
 }
+
+/// The statements of a block from one back to the block's start, for one
+/// local: the value the nearest of them sets (and whether that is its
+/// declaration), None when none does, and what the ones after it do.
+type Scan = (Option<(T, bool)>, Vec<Effect>);
 
 /// A parameter of an inferred signature: its name, type and whether a call
 /// leaves it out (`name?`).
@@ -6172,6 +6180,7 @@ impl<'a> Infer<'a> {
             bodies: RefCell::default(),
             pairs: RefCell::default(),
             exprs: RefCell::default(),
+            scans: RefCell::default(),
         }
     }
 
@@ -6531,35 +6540,19 @@ impl<'a> Infer<'a> {
                     for c in [self.cast_of(&node, d), self.detached_cast(&node, d)].into_iter().flatten() {
                         effects.push(c);
                     }
-                    let mut prev = node.prev_sibling();
-                    while let Some(s) = prev {
-                        let (b, total) = (self.flow_budget.get(), self.flow_total.get());
-                        if b == 0 || total == 0 {
-                            self.exhausted.set(true);
-                            break 'walk self.decl_type(d);
-                        }
-                        self.flow_budget.set(b - 1);
-                        self.flow_total.set(total - 1);
-                        // A `do ... end` block runs straight through: its statements, last first.
-                        let mut stats = vec![s.clone()];
-                        while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
-                            let inner: Vec<SyntaxNode> = stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
-                            stats.splice(i..=i, inner.into_iter().rev());
-                        }
-                        for st in &stats {
-                            match self.stat_effect(st, d) {
-                                Some(Effect::Set(t)) => {
-                                    from_decl = self.decl_stat(d).as_ref() == Some(st);
-                                    break 'walk t;
-                                }
-                                Some(x) => effects.push(x),
-                                None => {}
+                    if let Some(last) = node.prev_sibling() {
+                        let (set, more) = match self.scan_back(last, d) {
+                            Ok(scan) => scan,
+                            Err(partial) => {
+                                effects.extend(partial);
+                                break 'walk self.decl_type(d);
                             }
-                            for c in [self.cast_of(st, d), self.detached_cast(st, d)].into_iter().flatten() {
-                                effects.push(c);
-                            }
+                        };
+                        effects.extend(more);
+                        if let Some((t, declared)) = set {
+                            from_decl = declared;
+                            break 'walk t;
                         }
-                        prev = s.prev_sibling();
                     }
                     let Some(owner) = parent.parent() else { break self.decl_type(d) };
                     match owner.kind() {
@@ -12079,6 +12072,54 @@ impl<'a> Infer<'a> {
     fn method_info(&self, object: &SyntaxNode, m: &str) -> Option<Callee> {
         let body = self.method_body(object, m)?;
         Some(self.body_info(&body))
+    }
+
+    /// `Scan` of the statements from `last` back to its block's start for
+    /// local `d`. Kept per statement: the reads down a long run of statements
+    /// each stop where the scan of the read before it ended, instead of
+    /// walking back to the top again. Not kept when a read inside it ran out
+    /// of flow budget: that answer is cut short and dropped with its item,
+    /// the next item reads again with a budget of its own.
+    /// Err: the flow budget ran out, with what the statements scanned so far do.
+    fn scan_back(&self, last: SyntaxNode, d: usize) -> Result<Scan, Vec<Effect>> {
+        let key = (last.text_range(), d);
+        let mut effects = Vec::new();
+        let mut prev = Some(last);
+        let scan = 'scan: loop {
+            let Some(s) = prev else { break (None, effects) };
+            if let Some((set, more)) = self.scans.borrow().get(&(s.text_range(), d)) {
+                effects.extend(more.iter().cloned());
+                break (set.clone(), effects);
+            }
+            let (b, total) = (self.flow_budget.get(), self.flow_total.get());
+            if b == 0 || total == 0 {
+                self.exhausted.set(true);
+                return Err(effects);
+            }
+            self.flow_budget.set(b - 1);
+            self.flow_total.set(total - 1);
+            // A `do ... end` block runs straight through: its statements, last first.
+            let mut stats = vec![s.clone()];
+            while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
+                let inner: Vec<SyntaxNode> = stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
+                stats.splice(i..=i, inner.into_iter().rev());
+            }
+            for st in &stats {
+                match self.stat_effect(st, d) {
+                    Some(Effect::Set(t)) => break 'scan (Some((t, self.decl_stat(d).as_ref() == Some(st))), effects),
+                    Some(x) => effects.push(x),
+                    None => {}
+                }
+                for c in [self.cast_of(st, d), self.detached_cast(st, d)].into_iter().flatten() {
+                    effects.push(c);
+                }
+            }
+            prev = s.prev_sibling();
+        };
+        if !self.exhausted.get() {
+            self.scans.borrow_mut().insert(key, scan.clone());
+        }
+        Ok(scan)
     }
 
     /// The body of `function O.m()` / `function O:m()` of this file, for `O:m()`.
