@@ -1771,6 +1771,13 @@ These describe finished checks and what they leave out on purpose.
   `if G then` and `type(G) == 'x'` narrowed it, as LuaLS does all of them.
   Whole server: 4 false `param-type-mismatch` gone (2026-12-16).
 
+- A local filled again in the branch that saw it nil is set after an `if`
+  with `elseif` / `else` branches too, when only that branch writes it (`if
+  h == nil then h = pick(); if not h then return end elseif h > 3 then ...
+  end`): the other branches saw it set. Before, only an `if` with no other
+  branch counted. Whole server: 1 false `param-type-mismatch` gone
+  (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A

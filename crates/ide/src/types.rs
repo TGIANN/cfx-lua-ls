@@ -7885,7 +7885,10 @@ impl<'a> Infer<'a> {
                 {
                     return Some(Effect::Either(Box::new(f), vec![v]));
                 }
-                if (simple || plain_else) && self.checks(&cond, d) == Some(false) {
+                // Every write in the branch that saw nil: the other branches saw it
+                // set and leave it so (`if x == nil then x = f() elseif x > 3 then ... end`).
+                let fills_then = !writes.is_empty() && writes.iter().all(|w| then.text_range().contains_range(w.range));
+                if (simple || plain_else || fills_then) && self.checks(&cond, d) == Some(false) {
                     let last = then.children().last();
                     let leaves = last.as_ref().is_some_and(|l| {
                         matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
@@ -7895,7 +7898,7 @@ impl<'a> Infer<'a> {
                     if leaves {
                         return Some(self.guard(&cond, d));
                     }
-                    if simple && !writes.is_empty() {
+                    if fills_then {
                         // `if not x then x = f(); if not x then return end end`: what
                         // the branch's own statements after its last write say.
                         let last = writes.last().and_then(|w| crate::util::token_at(&self.root, w.range.start())?.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT));
@@ -13396,6 +13399,17 @@ local <?w?> = v
         assert_eq!(ty(&format!("{head}if not v then v = key(); if not v then return end end
 local <?w?> = v
 ")), "string");
+        // The other branches saw it set and do not write it.
+        assert_eq!(ty(&format!("{head}if v == nil then v = key(); if not v then return end elseif v == 'b' then return end
+local <?w?> = v
+")), "string");
+        assert_eq!(ty(&format!("{head}if not v then v = 'x' elseif #v > 2 then print(1) else print(2) end
+local <?w?> = v
+")), "string");
+        // A branch that writes it too is not this case.
+        assert_eq!(ty(&format!("{head}if not v then v = 'x' elseif #v > 2 then v = key() end
+local <?w?> = v
+")), "string|nil");
         // Each test of an `or` keeps its own members.
         assert_eq!(ty("---@class Foo
 ---@param x Foo|string|integer|nil
