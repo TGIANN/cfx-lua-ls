@@ -3672,6 +3672,29 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// `.tlua`'s class table (`local T = { ... } as T`): its methods are the
+    /// interface's own code, as those of a table under `---@class T` are.
+    #[test]
+    fn tlua_private_member_is_visible_in_the_class_tables_methods() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-class-table-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua' }\n");
+        let text = "interface Oven21 {\n    private nextId: integer\n    bake: fun(self: Oven21): integer\n}\nlocal OvenState = { nextId = 1 } as Oven21\nfunction OvenState:bake(): integer\n    self.nextId = self.nextId + 1\n    return OvenState.nextId\nend\nlocal function peek(o: Oven21): integer\n    return o.nextId\nend\nprint(peek)\n";
+        write(&root, "app/a.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/a.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let mut config = LintConfig { strict: true, ..LintConfig::default() };
+        config.make_strict(false);
+        let config = config.for_file(&p, text);
+        // Only the read outside the class table's own code.
+        let peek = (text.find("o.nextId").unwrap() + 2) as u32;
+        let found: Vec<(&str, u32)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, u32::from(l.range.start()))).collect();
+        assert_eq!(found, [("invisible", peek)]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A function whose body only raises (`error`) never returns: no nil
     /// for `x or Fail20()`.
     #[test]

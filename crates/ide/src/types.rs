@@ -2926,7 +2926,7 @@ impl<'a> FileTypes<'a> {
             let mine = object
                 .first_token()
                 .filter(|_| object.kind() == NAME_EXPR)
-                .and_then(|t| self.token_class(&t, &globals))
+                .and_then(|t| self.code_class(&t, &globals))
                 .or_else(|| self.env_class(&n, &globals));
             let visible = match &mine {
                 None => false,
@@ -3212,7 +3212,7 @@ impl<'a> FileTypes<'a> {
                     let prefix: Vec<&str> = parts[..parts.len() - 1].iter().map(|t| t.text()).collect();
                     return self.inf.path_class(&prefix.join("."));
                 }
-                (parts.len() == 2).then(|| self.token_class(&parts[0], globals)).flatten()
+                (parts.len() == 2).then(|| self.code_class(&parts[0], globals)).flatten()
             }
             FUNCTION_EXPR => {
                 let list = holder.parent().filter(|p| p.kind() == EXPR_LIST)?;
@@ -3220,8 +3220,54 @@ impl<'a> FileTypes<'a> {
                 let i = list.children().position(|c| c == holder)?;
                 let target = stat.children().find(|c| c.kind() == VAR_LIST)?.children().nth(i)?;
                 let object = target.first_child().filter(|o| target.kind() == INDEX_EXPR && o.kind() == NAME_EXPR)?;
-                self.token_class(&object.first_token()?, globals)
+                self.code_class(&object.first_token()?, globals)
             }
+            _ => None,
+        }
+    }
+
+    /// The class whose own code a name stands for, for `private` and
+    /// `protected`: the class its variable holds (`token_class`), or, in
+    /// `.tlua`, the one a table constructor is cast to (`local T = { ... } as
+    /// T`, the class table an interface's methods are written on, as on a
+    /// table under `---@class T`). `self` in a method takes its object's.
+    fn code_class(&self, tok: &SyntaxToken, globals: &HashMap<String, String>) -> Option<String> {
+        if let Some(c) = self.token_class(tok, globals) {
+            return Some(c);
+        }
+        let inf = &self.inf;
+        let stat = match inf.ref_at(tok.text_range())?.target {
+            Target::Decl(d) => match inf.names.decls[d].kind {
+                DeclKind::SelfParam => {
+                    let colon = crate::util::token_at(&inf.root, inf.names.decls[d].range.start())?;
+                    let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
+                    let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                    let [object, _] = parts.as_slice() else { return None };
+                    return self.code_class(object, globals);
+                }
+                DeclKind::Local => {
+                    let st = inf.decl_stat(d)?;
+                    // The first name of the statement holds the first value.
+                    let first = st.children().find(|c| c.kind() == LOCAL_NAME)?;
+                    if !first.text_range().contains_range(inf.names.decls[d].range) {
+                        return None;
+                    }
+                    st
+                }
+                _ => return None,
+            },
+            // The global's first write as a statement of its own (`T = { ... } as T`).
+            Target::Global => inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT).find(|s| {
+                s.children()
+                    .find(|c| c.kind() == VAR_LIST)
+                    .and_then(|v| v.first_child())
+                    .is_some_and(|t| t.kind() == NAME_EXPR && t.text() == tok.text())
+            })?,
+        };
+        let value = stat.children().find(|c| c.kind() == EXPR_LIST)?.first_child().filter(|v| v.kind() == CAST_EXPR)?;
+        value.first_child().filter(|e| e.kind() == TABLE_EXPR)?;
+        match crate::tlua::doc_type(&value.children().find(|c| c.kind() == AS_TYPE)?.first_child()?)? {
+            T::Name(c) if inf.declared_class(&c).is_some() => Some(c),
             _ => None,
         }
     }
