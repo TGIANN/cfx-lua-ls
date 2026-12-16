@@ -2278,21 +2278,24 @@ impl<'a> FileTypes<'a> {
         let home = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
         // `do ... end` runs straight through; a `repeat` body runs before its `until`.
         // A `goto` of this function between the constructor and the write
-        // may skip it when its label comes after the write (a label it cannot
-        // find counts as one).
+        // may skip it when its label (the one of its name in a block around
+        // it) comes after the write; a label it cannot find counts as one.
         let own = stat.ancestors().find(|a| a.kind() == FUNC_BODY);
         let body = own.clone().unwrap_or_else(|| inf.root.clone());
         let mine = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY) == own;
         let label = |n: &SyntaxNode| n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
-        let labels: Vec<(Option<String>, TextSize)> = body.descendants().filter(|n| n.kind() == LABEL_STAT && mine(n)).map(|n| (label(&n), n.text_range().start())).collect();
+        let labels: Vec<(Option<String>, TextSize, TextRange)> = body
+            .descendants()
+            .filter(|n| n.kind() == LABEL_STAT && mine(n))
+            .filter_map(|n| Some((label(&n), n.text_range().start(), n.parent()?.text_range())))
+            .collect();
         let gotos: Vec<(TextRange, Option<String>)> = body.descendants().filter(|n| n.kind() == GOTO_STAT && mine(n)).map(|n| (n.text_range(), label(&n))).collect();
         let around = |n: &SyntaxNode| {
             let at = n.text_range().start();
-            let skips = |to: &Option<String>| {
-                let mut targets = labels.iter().filter(|(l, _)| to.is_some() && l == to).peekable();
-                targets.peek().is_none() || targets.any(|(_, p)| *p > at)
+            let skips = |g: &TextRange, to: &Option<String>| {
+                labels.iter().find(|(l, _, block)| to.is_some() && l == to && block.contains_range(*g)).is_none_or(|(_, p, _)| *p > at)
             };
-            if gotos.iter().any(|(g, to)| g.start() >= table.text_range().end() && g.end() <= at && skips(to)) {
+            if gotos.iter().any(|(g, to)| g.start() >= table.text_range().end() && g.end() <= at && skips(g, to)) {
                 return false;
             }
             let mut block = n.parent();
