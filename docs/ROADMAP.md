@@ -1585,6 +1585,17 @@ These describe finished checks and what they leave out on purpose.
 - A doc-typed `table<string, V>` or `{ [string]: V }` read by a name (`t.a`)
   is checked as `t['a']` is (2026-12-16; LuaLS checks both). Whole server:
   no line changes.
+- Review fixes (2026-12-16): `migrate` skips an escrowed or manifest
+  `.tlua` file as it does a `.lua` one; a `---@class` and an `interface` of
+  one name in a file merge as an interface; a class turning into an
+  interface changes its file's shape, so importers are checked again; a
+  class-to-interface fit that the depth limit cut is not kept for the pair
+  (a cut inside `type_op` or a nil check under the fit was tried and not
+  reproduced); `function M.a.b()` is no write of field `a` on `M`, so
+  `typeof M` does not make `a` that function; the reads at load walk the
+  local functions called there from a work list (a chain of 4,000 calls
+  overflowed a 64 KiB stack). Whole server: no line changes, `check` 32 s
+  to 27 s.
 
 ## Design decisions
 
