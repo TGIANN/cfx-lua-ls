@@ -1108,13 +1108,15 @@ fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::Hash
                 types.push(ty);
             }
         }
-        let optional = types.contains(&"nil") || types.iter().any(|t| t.ends_with('?'));
+        // `T?` with `T` or `nil` is one optional `T` (not a `fun` returning
+        // `T?`).
+        let maybe = |t: &str| (!t.starts_with("fun")).then(|| t.strip_suffix('?')).flatten().map(str::to_string);
+        let optional = types.contains(&"nil") || types.iter().any(|t| maybe(t).is_some());
         types.retain(|t| *t != "nil");
-        // `T?` with `T` or `nil` is one optional `T`.
-        let bare: Vec<&str> = types.iter().map(|t| t.strip_suffix('?').unwrap_or(t)).collect();
+        let bare: Vec<String> = types.iter().map(|t| maybe(t).unwrap_or_else(|| t.to_string())).collect();
         let mut types: Vec<&str> = Vec::new();
-        for t in bare {
-            if !types.contains(&t) {
+        for t in &bare {
+            if !types.contains(&t.as_str()) {
                 types.push(t);
             }
         }
@@ -1556,10 +1558,14 @@ mod tests {
             Some("interface A {\n    rate: number\n    target?: integer\n    set: fun(self: A, p: number)\n}".to_string())
         );
         // A parameter's type types it; `T?` and `nil` give one optional `T`.
-        let got = classes(&[("a.tlua", "---@class A\nlocal A = {}\nA.count = 0\nA.name = nil\nfunction A:set(n: integer, s?: string)\n    self.count = n\n    self.name = s\nend\n")]);
+        // A function returning `T?` is not an optional member.
+        let got = classes(&[(
+            "a.tlua",
+            "---@class A\nlocal A = {}\nA.count = 0\nA.name = nil\nlocal function find(): string? return nil end\nA.find = find\nfunction A:set(n: integer, s?: string)\n    self.count = n\n    self.name = s\nend\n",
+        )]);
         assert_eq!(
-            got[0].as_ref().map(|(t, _, _)| t.lines().take(4).collect::<Vec<_>>().join("\n")),
-            Some("interface A {\n    count: integer\n    name?: string\n    set: fun(self: A, n: integer, s?: string)".to_string())
+            got[0].as_ref().map(|(t, _, _)| t.lines().take(5).collect::<Vec<_>>().join("\n")),
+            Some("interface A {\n    count: integer\n    name?: string\n    find: fun(): string?\n    set: fun(self: A, n: integer, s?: string)".to_string())
         );
         let src = "---@class A\nlocal A = {}\nA.x = 1\nA.x = 'one'\n";
         assert_eq!(classes(&[("a.tlua", src)])[0].as_ref().map(|(_, c, k)| (*c, k.clone())), Some((0, vec![("A".to_string(), "values of different types")])));
