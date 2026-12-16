@@ -70,7 +70,7 @@ enum Val {
 }
 
 /// Type names that are not classes worth following.
-pub(crate) fn builtin_type(n: &str) -> bool {
+fn builtin_type(n: &str) -> bool {
     matches!(
         n,
         "nil" | "any" | "unknown" | "boolean" | "true" | "false" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata" | "lightuserdata" | "self"

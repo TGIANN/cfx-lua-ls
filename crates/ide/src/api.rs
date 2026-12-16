@@ -585,7 +585,7 @@ fn cast_table_class(e: &SyntaxNode) -> Option<String> {
         return None;
     }
     match e.children().find(|c| c.kind() == AS_TYPE)?.first_child().and_then(|t| crate::tlua::doc_type(&t))? {
-        DocType::Name(n) if n != "const" && !crate::workspace::query::builtin_type(&n) => Some(n),
+        DocType::Name(n) if n != "const" => Some(n),
         _ => None,
     }
 }

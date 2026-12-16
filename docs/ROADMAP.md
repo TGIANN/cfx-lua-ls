@@ -1655,8 +1655,8 @@ These describe finished checks and what they leave out on purpose.
   (found converting the phone's namespace tables to interfaces).
   A cast table bound in another file does not make that file one of the
   interface's (its own `invisible` / `undefined-field` stay with the
-  declaring file), a `---@class` line above a cast keeps the comment's open
-  class, and a cast to a built-in type (`{} as table`) binds nothing.
+  declaring file), and a `---@class` line above a cast keeps the comment's
+  open class.
   `local C = Class('C') as C` (any cast but a table or a `require`)
   declares the local a `C` in the summary, as `local C: C` does, so
   `G = C:new()` reaches other files; `obj:m(cb)` on a member typed
