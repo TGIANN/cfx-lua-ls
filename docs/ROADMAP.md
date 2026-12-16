@@ -1835,8 +1835,8 @@ These describe finished checks and what they leave out on purpose.
   unchanged. Only when no other file of its state writes it or a field of
   it (`Items.water = 5` elsewhere: the loop stays unknown, not the
   constructor's values alone), which only a workspace query knows; hover
-  and inlay hints without one leave it out. Whole server: 28 `no-unknown`
-  hints gone before that condition, fewer after it (2026-12-16).
+  and inlay hints without one leave it out. Whole server: 24 `no-unknown`
+  hints gone, nothing new (2026-12-17).
 
 - Values past the listed returns of a library function are what its
   `---@return T ...` repeats (`local a, b = s:match('(x)(y)')`: `b` is
