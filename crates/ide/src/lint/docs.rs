@@ -161,7 +161,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "missing-return-type",
-        "`.tlua` strict profile only: a function that returns a value and declares no return type (`): T`, `---@return`, `---@type fun(...)` or `---@overload` on it) and is not passed or put where a `fun(...)` type is expected (a callback, `local f: fun(): number = function`, a field of a typed table). TypeScript infers such a return; `.tlua` asks for it, so a function's signature is written once and checked in every caller. The quick fix (and `check --fix`) writes the inferred list when every value of it is known and not `any`.",
+        "`.tlua` strict profile only: a function that returns a value and declares no return type (`): T`, `---@return`, `---@type fun(...)` or `---@overload` on it) and is not passed or put where a `fun(...)` type is expected (a callback, a local function passed by name, `local f: fun(): number = function`, a field of a typed table), nor a method its class types (a `fun` field, a parent's method that declares its returns). TypeScript infers such a return; `.tlua` asks for it, so a function's signature is written once and checked in every caller. The quick fix (and `check --fix`) writes the inferred list when every value of it is known and not `any`, each nil-able when the end of the body can be reached; none for `return ...`.",
     ),
     ("import-not-found", "A `.tlua` `import` whose path names no `.tlua` file of the resource (relative to the importing file: `./x`, `../shared/x`), or a name the module does not export."),
     ("readonly-import", "A `.tlua` imported name assigned: an import is read-only, as in TypeScript; the module may export a function that sets it."),

@@ -42,6 +42,44 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
     false
 }
 
+/// The end of `block` cannot be reached: every path returns, raises
+/// (`error`, `os.exit`) or loops forever.
+pub(crate) fn returns_always(block: &SyntaxNode) -> bool {
+    block.children().any(|s| match s.kind() {
+        RETURN_STAT => true,
+        CALL_STAT => s.first_child().and_then(|c| c.first_child()).is_some_and(|callee| {
+            let t = callee.text().to_string();
+            t == "error" || t == "os.exit"
+        }),
+        IF_STAT => {
+            let blocks: Vec<SyntaxNode> = std::iter::once(s.clone())
+                .chain(s.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)))
+                .filter_map(|c| c.children().find(|b| b.kind() == BLOCK))
+                .collect();
+            s.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(returns_always)
+        }
+        WHILE_STAT => {
+            let cond = s.children().find(|c| c.kind() != BLOCK);
+            cond.is_some_and(|c| c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW)))
+                || s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
+        }
+        DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
+            s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
+        }
+        _ => false,
+    })
+}
+
+/// A `return` directly in a loop or `do` body (LuaLS counts it for the
+/// enclosing function: its parser marks the innermost `if` branch or function).
+fn returns_inside(block: &SyntaxNode) -> bool {
+    block.children().any(|s| match s.kind() {
+        RETURN_STAT => true,
+        DO_STAT | WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_inside(&b)),
+        _ => false,
+    })
+}
+
 /// The `---@type` comment after a statement or a table field on its own line
 /// (`local x ---@type T`, `a = {}, ---@type T`): the parser leaves a comment
 /// that does not start its line outside the node, after the field's `,` or

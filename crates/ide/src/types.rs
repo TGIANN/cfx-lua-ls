@@ -3303,7 +3303,8 @@ impl<'a> FileTypes<'a> {
         }
         let Some(holder) = body.parent() else { return false };
         match holder.kind() {
-            FUNCTION_EXPR => inf.expected_type(&holder).and_then(one_fun).is_none(),
+            FUNCTION_EXPR | LOCAL_FUNCTION_STAT => inf.context_funs(&holder).is_empty(),
+            FUNCTION_STAT => !inf.inherited_return(&holder, body),
             _ => true,
         }
     }
@@ -3318,6 +3319,13 @@ impl<'a> FileTypes<'a> {
         if rets.is_empty() || self.inf.exhausted.get() {
             return None;
         }
+        let own_returns = || body.descendants().filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body));
+        // `return ...` passes on any number of values: `): ...` by hand.
+        if own_returns().any(|r| r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.last_child()).is_some_and(|v| v.kind() == VARARG_EXPR)) {
+            return None;
+        }
+        // The end of the body returns nothing: every value may be nil.
+        let falls = body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| !crate::util::returns_always(&b));
         let mut out = Vec::new();
         for t in &rets {
             let t = widen_deep(t);
@@ -3332,7 +3340,7 @@ impl<'a> FileTypes<'a> {
             if parts.iter().any(|p| is(p, "table")) {
                 return None;
             }
-            let nil = parts.iter().any(|p| is(p, "nil"));
+            let nil = falls || parts.iter().any(|p| is(p, "nil"));
             if parts.iter().any(|p| is(p, "number")) {
                 parts.retain(|p| !is(p, "integer"));
             }
@@ -7792,10 +7800,13 @@ impl<'a> Infer<'a> {
         // argument), the first function there with this parameter. It wins
         // over the type a table's class gives the field.
         for tag in crate::docbind::function_tags(&self.root, self.text, &body) {
-            if let Tag::Param { name: n, ty: Some(t), optional, .. } = tag
-                && n == pname
-            {
-                return Some(if optional { T::Optional(Box::new(t)) } else { t });
+            match tag {
+                Tag::Param { name: n, ty: Some(t), optional, .. } if n == pname => {
+                    return Some(if optional { T::Optional(Box::new(t)) } else { t });
+                }
+                // `---@vararg T` for `...`.
+                Tag::Vararg(t) if pname == "..." => return Some(t),
+                _ => {}
             }
         }
         if let Some(stat) = &stat {
@@ -7839,6 +7850,29 @@ impl<'a> Infer<'a> {
         None
     }
 
+    /// The `fun(...)` types a function is passed or put as: a function
+    /// expression's expected type; for a local function, the ones where it
+    /// is passed by name (`work(cb)`).
+    pub(crate) fn context_funs(&self, holder: &SyntaxNode) -> Vec<FunType> {
+        match holder.kind() {
+            FUNCTION_EXPR => self.expected_type(holder).and_then(one_fun).map(|f| *f).into_iter().collect(),
+            LOCAL_FUNCTION_STAT => {
+                let Some(d) = holder.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).and_then(|t| self.decl_at(t.text_range())) else {
+                    return Vec::new();
+                };
+                self.names
+                    .refs
+                    .iter()
+                    .filter(|r| r.target == Target::Decl(d))
+                    .filter_map(|r| self.root.covering_element(r.range).ancestors().find(|a| a.kind() == NAME_EXPR))
+                    .filter(|e| e.parent().is_some_and(|p| p.kind() == ARG_LIST))
+                    .filter_map(|e| self.expected_type(&e).and_then(one_fun).map(|f| *f))
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// The type a parameter takes from where its function is passed or put
     /// (`f(function(x) end)` with `f` taking a `fun(x: integer)`).
     fn context_param_type(&self, tok: &SyntaxToken) -> Option<T> {
@@ -7848,29 +7882,10 @@ impl<'a> Infer<'a> {
             .children()
             .find(|c| c.kind() == PARAM_LIST)
             .and_then(|l| l.children().filter(|p| p.kind() == PARAM).position(|p| p.first_token().as_ref() == Some(tok)));
-        // A function passed where a `fun(...)` is expected.
-        if holder.kind() == FUNCTION_EXPR
-            && let Some(i) = index
-            && let Some(f) = self.expected_type(&holder).and_then(one_fun)
-            && let Some(t) = context_param(&f, i)
+        if let Some(i) = index
+            && let Some(t) = self.context_funs(&holder).iter().find_map(|f| context_param(f, i))
         {
             return Some(t);
-        }
-        // A local function passed by name where a `fun(...)` is expected
-        // (`work(cb)`).
-        if holder.kind() == LOCAL_FUNCTION_STAT
-            && let Some(i) = index
-            && let Some(d) = holder.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).and_then(|t| self.decl_at(t.text_range()))
-        {
-            for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-                let Some(e) = self.root.covering_element(r.range).ancestors().find(|a| a.kind() == NAME_EXPR) else { continue };
-                if e.parent().is_some_and(|p| p.kind() == ARG_LIST)
-                    && let Some(f) = self.expected_type(&e).and_then(one_fun)
-                    && let Some(t) = context_param(&f, i)
-                {
-                    return Some(t);
-                }
-            }
         }
         None
     }
@@ -8389,9 +8404,10 @@ impl<'a> Infer<'a> {
         Some((kept, gens))
     }
 
-    /// Parameter `i` of the same method on the class of `function B:f()` or a
-    /// parent of it (`function A:f(x)` with `---@param x number`), when typed.
-    fn inherited_param(&self, stat: &SyntaxNode, body: &SyntaxNode, i: usize) -> Option<T> {
+    /// The classes `function B:f()` takes its method from, nearest first: the
+    /// class of `B` (its declared type, else its name: `---@type A` on `a`
+    /// and `function a:f(x)`) and the parents; with the method's name.
+    fn method_classes(&self, stat: &SyntaxNode) -> Option<(Vec<String>, String)> {
         let fname = stat.children().find(|c| c.kind() == FUNC_NAME)?;
         let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
         let [object, method] = parts.as_slice() else { return None };
@@ -8402,7 +8418,6 @@ impl<'a> Infer<'a> {
             },
             _ => object.text().to_string(),
         };
-        // The class itself too: `---@type A` on `a` and `function a:f(x)`.
         self.class_def(&class)?;
         let mut todo = vec![class];
         let mut seen: Vec<String> = Vec::new();
@@ -8410,7 +8425,34 @@ impl<'a> Infer<'a> {
             if seen.contains(&p) || seen.len() > 16 {
                 continue;
             }
-            if let Some(other) = self.file_functions().get(&format!("{p}.{}", method.text())).filter(|b| *b != body)
+            if let Some(def) = self.class_def(&p) {
+                todo.extend(def.parents.iter().cloned());
+            }
+            seen.push(p);
+        }
+        Some((seen, method.text().to_string()))
+    }
+
+    /// `function B:f()` whose returns its class gives: the same method of a
+    /// parent that declares them (`): T`, `---@return`), or a declared field
+    /// of the class or a parent typed as a `fun` with returns.
+    pub(crate) fn inherited_return(&self, stat: &SyntaxNode, body: &SyntaxNode) -> bool {
+        let Some((classes, method)) = self.method_classes(stat) else { return false };
+        classes.iter().any(|p| {
+            self.file_functions().get(&format!("{p}.{method}")).filter(|b| *b != body).is_some_and(|other| {
+                other.children().any(|c| c.kind() == TYPE_ANNOT)
+                    || crate::docbind::function_tags(&self.root, self.text, other).iter().any(|t| matches!(t, Tag::Return { .. }))
+            }) || self.class_def(p).is_some_and(|d| d.fields.iter().any(|f| f.name == method && matches!(non_nil(f.ty.clone()), T::Fun(g) if !g.rets.is_empty())))
+        })
+    }
+
+    /// Parameter `i` of the same method on the class of `function B:f()` or a
+    /// parent of it (`function A:f(x)` with `---@param x number`), when typed.
+    fn inherited_param(&self, stat: &SyntaxNode, body: &SyntaxNode, i: usize) -> Option<T> {
+        let (classes, method) = self.method_classes(stat)?;
+        let colon = stat.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|n| n.children_with_tokens().any(|e| e.kind() == COLON));
+        for p in &classes {
+            if let Some(other) = self.file_functions().get(&format!("{p}.{method}")).filter(|b| *b != body)
                 && let Some(tok) = other
                     .children()
                     .find(|c| c.kind() == PARAM_LIST)
@@ -8426,8 +8468,7 @@ impl<'a> Infer<'a> {
             }
             // A field of the class typed as a `fun` (`---@field f fun(self: A, x: string)`,
             // `---@type fun(...)` above `A.f = nil`).
-            if let Some(T::Fun(f)) = self.member_of_type(&name(&p), &Key::Name(method.text().to_string())).map(non_nil) {
-                let colon = fname.children_with_tokens().any(|e| e.kind() == COLON);
+            if let Some(T::Fun(f)) = self.member_of_type(&name(p), &Key::Name(method.clone())).map(non_nil) {
                 let skip = usize::from(colon && f.params.first().is_some_and(|q| q.name == "self"));
                 if let Some(t) = f.params.get(i + skip).and_then(|q| q.ty.clone())
                     && !is(&t, "any")
@@ -8435,10 +8476,6 @@ impl<'a> Infer<'a> {
                     return Some(t);
                 }
             }
-            if let Some(def) = self.class_def(&p) {
-                todo.extend(def.parents.iter().cloned());
-            }
-            seen.push(p);
         }
         None
     }

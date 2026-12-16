@@ -2701,6 +2701,25 @@ fn tlua_missing_return_type() {
     }
 }
 
+/// What else gives a signature its types: `---@vararg`, the class field or
+/// parent method a method fills, the `fun(...)` a local function is passed
+/// as by name. The fix counts the end of the body (nil) and leaves `...`.
+#[test]
+fn tlua_missing_return_type_given_elsewhere() {
+    let base = LintConfig::default();
+    let src = "---@vararg number\nlocal function v(...)\n    print(...)\nend\n---@class Base\n---@field size fun(self: Base): number\nlocal Base = {}\nfunction Base:size()\n    return 1\nend\n---@class Shape\nlocal Shape = {}\n---@return string\nfunction Shape:name() return 'shape' end\n---@class Box : Shape\nlocal Box = {}\nfunction Box:name() return 'box' end\nlocal function work(cb: fun(p: string, q: string): boolean)\n    print(cb)\nend\nlocal function less(p: string, q: string)\n    return p < q\nend\nwork(less)\nlocal function m(x: number)\n    if x > 1 then return x end\nend\nlocal function r(...: number)\n    return ...\nend\nprint(v, Base, Box, m, r)\n";
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
+    assert_eq!(codes_of(&f, "missing-return-type"), ["m", "r"], "{f:?}");
+    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
+    let n = names(&p, src);
+    let config = base.for_file(&p, src);
+    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
+    let fixes: Vec<Lint> = lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").collect();
+    let fixed = apply_fixes(src, &fixes).0;
+    assert!(fixed.contains("local function m(x: number): number?\n") && fixed.contains("local function r(...: number)\n"), "{fixed}");
+}
+
 fn codes_of(f: &[(&'static str, String, Severity)], code: &str) -> Vec<String> {
     f.iter().filter(|(c, _, _)| *c == code).map(|(_, t, _)| t.clone()).collect()
 }

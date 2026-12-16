@@ -129,6 +129,8 @@ pub(crate) fn function_tags(root: &SyntaxNode, text: &str, body: &SyntaxNode) ->
         .map(|t| t.tag)
         .filter(|t| match t {
             Tag::Param { name, .. } => param_binder(&funcs, name) == Some(body),
+            // `---@vararg T` binds as `---@param ... T` does.
+            Tag::Vararg(_) => param_binder(&funcs, "...") == Some(body),
             Tag::Return { .. } | Tag::Generic { .. } => first,
             _ => false,
         })

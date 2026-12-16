@@ -221,7 +221,7 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
     let unbounded = rets.last().is_some_and(vararg);
     let max = if unbounded { usize::MAX } else { rets.len() };
     let min = rets.iter().rposition(required).map_or(0, |i| i + 1);
-    if min > 0 && !returns_always(&block) {
+    if min > 0 && !crate::util::returns_always(&block) {
         let stats: Vec<SyntaxNode> = block.children().filter(|s| s.kind() != EMPTY_STAT).collect();
         let at = match stats.last().and_then(crate::util::trimmed) {
             Some(r) => r.end(),
@@ -335,7 +335,7 @@ fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
         for clause in std::iter::once(s.clone()).chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE)) {
             let (Some(cond), Some(block)) = (clause.children().find(|c| c.kind() != BLOCK), clause.children().find(|c| c.kind() == BLOCK)) else { return None };
             let (d, cases) = l.types().literal_cases(&cond)?;
-            if tested.is_some_and(|t| t != d) || !returns_always(&block) {
+            if tested.is_some_and(|t| t != d) || !crate::util::returns_always(&block) {
                 return None;
             }
             tested = Some(d);
@@ -344,42 +344,6 @@ fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
     }
     let members = l.types().literal_members(tested?)?;
     Some(members.into_iter().filter(|m| !handled.contains(m)).collect())
-}
-
-fn returns_always(block: &SyntaxNode) -> bool {
-    block.children().any(|s| match s.kind() {
-        RETURN_STAT => true,
-        CALL_STAT => s.first_child().and_then(|c| c.first_child()).is_some_and(|callee| {
-            let t = callee.text().to_string();
-            t == "error" || t == "os.exit"
-        }),
-        IF_STAT => {
-            let blocks: Vec<SyntaxNode> = std::iter::once(s.clone())
-                .chain(s.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)))
-                .filter_map(|c| c.children().find(|b| b.kind() == BLOCK))
-                .collect();
-            s.children().any(|c| c.kind() == ELSE_CLAUSE) && blocks.iter().all(returns_always)
-        }
-        WHILE_STAT => {
-            let cond = s.children().find(|c| c.kind() != BLOCK);
-            cond.is_some_and(|c| c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW)))
-                || s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
-        }
-        DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
-            s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
-        }
-        _ => false,
-    })
-}
-
-/// A `return` directly in a loop or `do` body (LuaLS counts it for the
-/// enclosing function: its parser marks the innermost `if` branch or function).
-fn returns_inside(block: &SyntaxNode) -> bool {
-    block.children().any(|s| match s.kind() {
-        RETURN_STAT => true,
-        DO_STAT | WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_inside(&b)),
-        _ => false,
-    })
 }
 
 /// The type inside `---@field [T]`.
