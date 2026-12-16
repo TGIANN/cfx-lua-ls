@@ -7900,6 +7900,10 @@ impl<'a> Infer<'a> {
         if s.kind() == IMPORT_STAT && r.contains_range(declares) {
             return Some(Effect::Set(self.decl_type(d)));
         }
+        // `local function f`: the function; nothing before it can set `f`.
+        if s.kind() == LOCAL_FUNCTION_STAT && r.contains_range(declares) {
+            return Some(Effect::Set(self.decl_type(d)));
+        }
         if s.kind() == LOCAL_STAT && r.contains_range(declares) {
             // `local x` with no value and no type: nothing is known yet.
             if s.children().all(|c| c.kind() != EXPR_LIST) && !stat_tags(self.text, s).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {

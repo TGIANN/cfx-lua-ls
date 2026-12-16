@@ -48,6 +48,26 @@ fn documented_functions_of_a_long_file_stay_linear() {
 }
 
 #[test]
+fn calls_of_local_functions_stay_linear() {
+    // A read of a local function looks back for what set it: the walk stops
+    // at its `local function` statement, not at the top of the file.
+    let time = |n: usize| {
+        let text: String = (0..n).map(|i| format!("local function f{i}(x)\n    return x\nend\nlocal v{i} = f{i}({i})\n")).collect();
+        (0..2)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                codes(&text);
+                start.elapsed()
+            })
+            .min()
+            .unwrap()
+    };
+    let (small, large) = (time(300), time(1_200));
+    let ratio = large.as_secs_f64() / small.as_secs_f64();
+    assert!(ratio < 7.0, "4x functions took {ratio:.1}x the time ({small:?} -> {large:?})");
+}
+
+#[test]
 fn meta_file_declarations_keep_their_parameters() {
     // LuaLS: in a `---@meta` file an empty function only declares a signature.
     let f = codes("---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n");
