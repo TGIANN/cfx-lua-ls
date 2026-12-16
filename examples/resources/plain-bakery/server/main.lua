@@ -55,9 +55,14 @@ local sum = Grams(1) + Grams(2)
 ---@diagnostic disable-next-line: deprecated
 local old = FlourOf('plain')
 
--- Declared in meta/sign.lua, set by another resource.
-if BakerySign ~= '' then
-    RingBell(2)
+---The sign over the door, from another resource when it runs; its type
+---comes from meta/sign.lua.
+---@return Sign?
+local function doorSign()
+    if GetResourceState('signs') ~= 'started' then
+        return nil
+    end
+    return exports.signs:getSign('bakery')
 end
 
-print(priceOf, pack, weigh, first, sum.value, old, Total(1, 2), PayMethod.card, SmallOven)
+print(doorSign, priceOf, pack, weigh, first, sum.value, old, Total(1, 2), PayMethod.card, SmallOven)

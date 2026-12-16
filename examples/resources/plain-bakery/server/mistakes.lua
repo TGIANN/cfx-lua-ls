@@ -119,8 +119,8 @@ local function count3(...)
     return select('#', ...)
 end
 
--- FiveM: what runs on the wrong side, or breaks on Lua 5.5 (GTA V
--- Enhanced). Inside a function nothing calls, so the file still loads.
+-- FiveM: what fails on the wrong side. Inside a function nothing calls, so
+-- the file still loads (the Lua 5.5 mistakes are in lua55-mistakes.lua).
 local function fivem()
     -- A client-only native in a server file.
     ---@diagnostic expect-error: fivem/wrong-side-native
@@ -134,14 +134,6 @@ local function fivem()
     -- Exports take `self` first: `:` passes it, `.` does not.
     ---@diagnostic expect-error: fivem/export-dot-call
     print(exports['plain-bakery'].loafCount(1))
-    -- `global` is a keyword in Lua 5.5.
-    ---@diagnostic expect-error: fivem/lua55-global-name
-    local global = 1
-    -- Lua 5.5 makes a `for` loop's variable read-only.
-    for i = 1, 2 do
-        ---@diagnostic expect-error: fivem/lua55-for-variable, fivem/lua55-global-name
-        i = i + global
-    end
 end
 
 -- `source` is the player only until the handler first waits.

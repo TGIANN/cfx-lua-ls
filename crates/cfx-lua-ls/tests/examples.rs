@@ -1,7 +1,8 @@
 //! The example resources in `examples/resources` are documentation and a test
 //! bed at once: `typed-bakery` (.tlua) and `plain-bakery` (.lua with LuaCATS).
 //! This test holds them to that:
-//! - `check --strict --level hint` finds nothing: the clean files are clean,
+//! - `check --strict --level hint --all-files` finds nothing: the clean files
+//!   are clean (files no manifest loads too),
 //!   and every `---@diagnostic expect-error` in the mistakes files fires;
 //! - the committed `.lua` files are what `build` writes from the `.tlua` ones,
 //!   and `build` refuses the module mistakes;
@@ -68,7 +69,7 @@ fn built(p: &Path) -> bool {
 
 #[test]
 fn examples_check_clean() {
-    let out = run(&["check", examples().to_str().unwrap(), "--strict", "--level", "hint"]);
+    let out = run(&["check", examples().to_str().unwrap(), "--strict", "--level", "hint", "--all-files"]);
     assert!(out.contains(", 0 diagnostics in "), "{out}");
 }
 
