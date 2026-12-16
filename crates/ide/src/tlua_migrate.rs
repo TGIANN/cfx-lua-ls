@@ -83,9 +83,14 @@ fn assigned_value(stat: &SyntaxNode) -> Option<SyntaxNode> {
 
 /// A cast checks what the tag does: the tag also asks a table constructor
 /// for every required field of its type, so one keeps the tag unless the
-/// type is a map or a list (which has none).
+/// type is a map or a list (which has none) and no entry is a table (whose
+/// fields it would ask for).
 fn cast_keeps_checks(value: &SyntaxNode, ty: &DocType) -> bool {
-    value.kind() != TABLE_EXPR || matches!(ty, DocType::Array(_)) || matches!(ty, DocType::Generic(n, _) if n == "table")
+    if value.kind() != TABLE_EXPR {
+        return true;
+    }
+    let map_or_list = matches!(ty, DocType::Array(_)) || matches!(ty, DocType::Generic(n, _) if n == "table");
+    map_or_list && !value.children().filter_map(|f| f.children().last()).any(|v| v.kind() == TABLE_EXPR)
 }
 
 /// The `k = v` field of a table constructor that starts right after a doc
@@ -762,6 +767,10 @@ mod tests {
         // A constructor with fields keeps the tag: it asks for every field, a cast does not.
         let full = "---@type Config\nConfig = { a = 1 }\nlocal s = {\n    ---@type Item\n    item = { name = 'x' },\n}\n";
         assert_eq!(t(full), full);
+        // So does a map or list whose entries are tables.
+        let nested = "---@type table<string, Meta>\nM.meta = { a = { size = 1 } }\n";
+        assert_eq!(t(nested), nested);
+        assert_eq!(t("---@type string[]\nM.list = { 'a' }\n"), "M.list = { 'a' } as string[]\n");
     }
 
     #[test]
