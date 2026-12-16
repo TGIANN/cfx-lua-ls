@@ -1092,9 +1092,6 @@ Everything left, in order; each line is done only with the check it names.
   the class's `---@field f fun(a, b?)` is wider (`function T.f(a)`), in one
   file and across files alike. Not compared with LuaLS yet: if LuaLS
   reports it too, drop this line (2026-12-16).
-- `migrate --tlua`'s trailing `---@type` pass counts a tag it leaves (a cast
-  already there, a table a cast would loosen) as kept, which it is; those
-  skip paths have no test yet (2026-12-16).
 - `gen_library.lua` output drifts from the checked-in library for
   `event.lua`, `luaglm.lua` and `table.lua`; regenerating needs a review of
   the diff first. The big-file bench still has a quadratic part.

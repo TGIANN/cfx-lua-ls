@@ -855,6 +855,23 @@ mod tests {
         );
     }
 
+    /// A trailing `---@type` the pass cannot move stays on its line and is
+    /// counted as kept: a value cast already, a table a cast would loosen
+    /// (the tag asks for every required field, a cast does not), a `local`
+    /// with its own annotation, a tag of two types.
+    #[test]
+    fn tlua_trailing_type_tag_kept_paths() {
+        for src in [
+            "local s = {\n    id = 1 as integer, ---@type integer\n}\nprint(s)\n",
+            "local s = {\n    item = { name = 'x' }, ---@type Item\n}\nprint(s)\n",
+            "local n: integer = 0 ---@type integer\nprint(n)\n",
+            "local n = 0 ---@type integer, string\nprint(n)\n",
+        ] {
+            let r = migrate_tlua(src).unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!((r.text.as_str(), r.converted, r.kept), (src, 0, 1), "{src}");
+        }
+    }
+
     /// `e --[[@as T]]` casts the outermost expression ending at the comment,
     /// as `e as T` does: written inline where no parentheses are needed; an
     /// operand keeps its comment (parentheses would change the built tokens).
