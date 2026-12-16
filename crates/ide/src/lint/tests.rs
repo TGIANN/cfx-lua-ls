@@ -3566,3 +3566,12 @@ fn table_built_in_steps_is_closed() {
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "undefined-field"), ["nope"], "{f:?}");
 }
+
+/// What `function M:m()` writes on `self` by name is a key of `M`; a
+/// computed write on `self`, or `self` passed on, leaves `M` open.
+#[test]
+fn self_writes_in_methods_are_keys() {
+    let src = "local M = {}\nfunction M:start() self.running = true end\nlocal N = { a = 1 }\nfunction N:start() self.on = true end\nlocal k = 'z'\nlocal O = { a = 1 }\nfunction O:set() self[k] = 1 end\nlocal P = { a = 1 }\nfunction P:go() return self end\nprint(M.running, N.on, N.off, O.z, P.z)\n";
+    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
+    assert_eq!(codes_of(&f, "undefined-field"), ["off"], "{f:?}");
+}

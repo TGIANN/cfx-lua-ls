@@ -4334,7 +4334,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-ws-typeof-closed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "server_scripts { 'a.tlua' }\n");
-        let a = "local M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\ntype MT = typeof M\nlocal function use(p: MT, q: typeof M): integer return p.nope1 + q.nope2 + p.x + p.f() end\nlocal k = 'dyn'\nlocal C = { a = 1 }\nC[k] = 2\ntype CT = typeof C\nlocal S = { a = 1 }\nsetmetatable(S, { __index = function() return 1 end })\ntype ST = typeof S\nlocal W = { a = 1 }\nrawset(W, k, 1)\nlocal function open(c: CT, s: ST, w: typeof W): integer return c.dyn + s.other + w.dyn + c.a end\nprint(use, open)\n";
+        let a = "local M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\ntype MT = typeof M\nlocal function use(p: MT, q: typeof M): integer return p.nope1 + q.nope2 + p.x + p.f() end\nlocal k = 'dyn'\nlocal C = { a = 1 }\nC[k] = 2\ntype CT = typeof C\nlocal S = { a = 1 }\nsetmetatable(S, { __index = function() return 1 end })\ntype ST = typeof S\nlocal W = { a = 1 }\nrawset(W, k, 1)\nlocal function mixin(t: table): nil print(t) end\nlocal X = { a = 1 }\nmixin(X)\nlocal function open(c: CT, s: ST, w: typeof W, x: typeof X): integer return c.dyn + s.other + w.dyn + c.a + x.base end\nprint(use, open)\n";
         write(&root, "app/a.tlua", a);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/a.tlua");

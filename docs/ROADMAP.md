@@ -1739,6 +1739,16 @@ These describe finished checks and what they leave out on purpose.
   A change to the embedded library goes there, not into
   `crates/ide/library` (2026-12-16).
 
+- A table is closed (`undefined-field` on a key it never gets, `typeof`
+  with no `[string]: any` part) only when no code may give it other keys:
+  what `function M:m()` writes on `self` by name is a key of `M`; a
+  computed write on `self`, `self` passed on or returned, and `M` given to a
+  call that is not one of `KEY_SAFE_CALLS` (`pairs`, `print`, ...: a mixin,
+  `setmetatable`, `rawset`) leave it open. Before, the closed-table check
+  missed `self` writes (`M.running` after `self.running = true` was
+  reported) and `typeof` stayed closed for a table given to a mixin. Whole
+  server: no change (2026-12-16).
+
 ## Design decisions
 
 - **A field read's mismatch message names `boolean`** (2026-12-15). A

@@ -19,6 +19,9 @@ use std::collections::HashMap;
 
 mod hover;
 
+/// Calls that read a table without giving it keys (`pairs(M)`, `print(M)`).
+const KEY_SAFE_CALLS: &[&str] = &["pairs", "ipairs", "next", "print", "type", "tostring"];
+
 const MAX_DEPTH: usize = 40;
 const FLOW_BUDGET: usize = 20_000;
 /// The statements the flow walk may look at in a whole file, all reads and
@@ -3963,9 +3966,10 @@ impl<'a> FileTypes<'a> {
             }
             let tok = crate::util::token_at(&inf.root, r.range.start())?;
             let user = tok.parent()?;
-            // `function Cfg.f()` / `function Cfg:m()`.
+            // `function Cfg.f()` / `function Cfg:m()`, and what `m` writes on `self`.
             if user.kind() == FUNC_NAME {
                 keys.push(user.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).nth(1)?.text().to_string());
+                keys.extend(inf.self_keys(&user)?);
                 continue;
             }
             let at = user.parent()?;
@@ -3985,7 +3989,7 @@ impl<'a> FileTypes<'a> {
                 }
                 METHOD_CALL_EXPR if at.first_child().as_ref() == Some(&user) => {}
                 UNARY_EXPR if at.first_token().is_some_and(|t| t.kind() == HASH) => {}
-                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| matches!(&*inf.builtin(&c), "pairs" | "ipairs" | "next" | "print" | "type" | "tostring")) => {}
+                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*inf.builtin(&c))) => {}
                 _ => return None,
             }
         }
@@ -7460,18 +7464,46 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// Whether code gives local table `d` keys no name shows: a computed
-    /// write (`M[k] = v`), `rawset(M, ...)` or `setmetatable(M, ...)`.
+    /// Whether code may give local table `d` keys no name shows: a computed
+    /// write (`M[k] = v`, `self[k] = v` in `function M:m()`), or `M` given to
+    /// a call other than `KEY_SAFE_CALLS` (`setmetatable`, `rawset`, a mixin).
     fn keys_unnamed(&self, d: usize) -> bool {
         self.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
             let Some(user) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+            if user.kind() == FUNC_NAME {
+                return self.self_keys(&user).is_none();
+            }
             let Some(at) = user.parent() else { return false };
             match at.kind() {
                 INDEX_EXPR => at.first_child().as_ref() == Some(&user) && at.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&at).is_none(),
-                ARG_LIST => at.first_child().as_ref() == Some(&user) && at.parent().and_then(|c| c.first_child()).is_some_and(|c| matches!(&*self.builtin(&c), "setmetatable" | "rawset")),
+                ARG_LIST => !at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*self.builtin(&c))),
                 _ => false,
             }
         })
+    }
+
+    /// The keys `function M:m()` (`fname`) writes on `self` by name; None
+    /// when it may give it others (`self[k] = v`, `self` passed on, returned
+    /// or stored). Empty for `function M.f()`.
+    fn self_keys(&self, fname: &SyntaxNode) -> Option<Vec<String>> {
+        let Some(colon) = fname.children_with_tokens().find(|e| e.kind() == COLON) else { return Some(Vec::new()) };
+        let Some(me) = self.names.decls.iter().position(|d| d.kind == DeclKind::SelfParam && d.range == colon.text_range()) else { return Some(Vec::new()) };
+        let mut keys = Vec::new();
+        for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(me)) {
+            let user = crate::util::token_at(&self.root, r.range.start())?.parent()?;
+            let at = user.parent()?;
+            match at.kind() {
+                INDEX_EXPR if at.first_child().as_ref() == Some(&user) => {
+                    if at.parent().is_some_and(|p| p.kind() == VAR_LIST) {
+                        keys.push(crate::lint::field_name(&at)?.text().to_string());
+                    }
+                }
+                METHOD_CALL_EXPR if at.first_child().as_ref() == Some(&user) => {}
+                ARG_LIST if at.parent().and_then(|c| c.first_child()).is_some_and(|c| KEY_SAFE_CALLS.contains(&&*self.builtin(&c))) => {}
+                _ => return None,
+            }
+        }
+        Some(keys)
     }
 
     /// `fields` (a local table's constructor), then each field the file writes
