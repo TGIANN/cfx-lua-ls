@@ -596,6 +596,9 @@ afterwards):
   description), `---every id seen.` for a `---@type` on a local.
 - A tag the code already types inline is dropped (the inline type wins, as it
   does in checking).
+- `---@type T` after a table field or a one-name `local` on its line
+  (`records = {}, ---@type T desc`) becomes `records = {} as T, -- desc` /
+  `local x: T = v -- desc`, under the rules of the tag above it.
 - `e --[[@as T]]` becomes `e as T` (`as const` too): the comment casts the
   outermost expression that ends right before it, which is what `as` casts.
   An operand of a larger expression (`a --[[@as T]] + 1`) keeps its comment:

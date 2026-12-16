@@ -590,6 +590,51 @@ fn migrate_with(text: &str, checked: bool, tlua: bool) -> Result<Migration, Skip
             }
         }
     }
+    // `.tlua`: `---@type T` after a table field or a one-name `local` on its
+    // line (`k = v, ---@type T`): `v as T` / `local x: T`, as the tag above
+    // it gives; its description stays a comment on the line.
+    if tlua {
+        let one_local = |n: &SyntaxNode| n.kind() == LOCAL_STAT && n.children().filter(|c| c.kind() == LOCAL_NAME).count() == 1;
+        for node in root.descendants().filter(|n| n.kind() == FIELD_NAMED || one_local(n)) {
+            let Some(comment) = crate::util::trailing_type_comment(&node) else { continue };
+            let (tags, errors) = luacats::parse_block(comment.text(), comment.text_range().start());
+            let typed = match tags.as_slice() {
+                [tag] if errors.is_empty() => match &tag.tag {
+                    Tag::Type { tys } if tys.len() == 1 => split_type(after_word(text, tag, "@type").unwrap_or(""), &tys[0])
+                        .and_then(|(t, d)| Some((type_text(t, &tys[0])?, desc_text(d).to_string(), &tys[0]))),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let insert = typed.as_ref().and_then(|(t, _, ty)| {
+                if node.kind() == FIELD_NAMED {
+                    let value = node.children().last().filter(|v| v.kind() != CAST_EXPR && cast_keeps_checks(v, ty))?;
+                    Some((value.text_range().end(), format!(" as {t}")))
+                } else {
+                    let name = node.children().find(|c| c.kind() == LOCAL_NAME).filter(|n| crate::tlua::annotation(n).is_none())?;
+                    Some((name.text_range().end(), format!(": {t}")))
+                }
+            });
+            let (Some((_, d, _)), Some(insert)) = (typed, insert) else {
+                kept += 1;
+                continue;
+            };
+            if inserts.iter().any(|(at, _)| *at == insert.0) {
+                kept += 1;
+                continue;
+            }
+            inserts.push(insert);
+            // The comment with the blanks before it.
+            let mut start = comment.text_range().start();
+            let mut prev = cfx_lua_syntax::prev_token(&comment);
+            while let Some(blank) = prev.filter(|p| p.kind() == WHITESPACE) {
+                start = blank.text_range().start();
+                prev = cfx_lua_syntax::prev_token(&blank);
+            }
+            replace.push((TextRange::new(start, comment.text_range().end()), if d.is_empty() { String::new() } else { format!(" -- {d}") }));
+            converted += 1;
+        }
+    }
     // `e --[[@as T]]`: `e as T`. The comment casts the outermost expression
     // that ends right before it, as `as` (looser than any operator) does; an
     // operand of a larger expression would need parentheses, which change the
@@ -798,6 +843,16 @@ mod tests {
         let nested = "---@type table<string, Meta>\nM.meta = { a = { size = 1 } }\n";
         assert_eq!(t(nested), nested);
         assert_eq!(t("---@type string[]\nM.list = { 'a' }\n"), "M.list = { 'a' } as string[]\n");
+    }
+
+    /// `---@type T` after a field or a `local` on its line goes inline as the
+    /// tag above it does; its description stays a comment on the line.
+    #[test]
+    fn tlua_trailing_type_tag_goes_inline() {
+        assert_eq!(
+            t("local s = {\n    id = nil, ---@type integer|nil the record\n    list = {}, ---@type table<integer, string>\n    item = { name = 'x' }, ---@type Item\n    last = 0 ---@type number\n}\nlocal n = 0 ---@type integer count\nprint(s, n)\n"),
+            "local s = {\n    id = nil as integer|nil, -- the record\n    list = {} as table<integer, string>,\n    item = { name = 'x' }, ---@type Item\n    last = 0 as number\n}\nlocal n: integer = 0 -- count\nprint(s, n)\n"
+        );
     }
 
     /// `e --[[@as T]]` casts the outermost expression ending at the comment,
