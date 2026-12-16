@@ -1808,10 +1808,13 @@ These describe finished checks and what they leave out on purpose.
   table later (`t.x = v`, `t[k] = v`, `t[#t + 1] = v`, `function t.f()`), as
   LuaLS merges them; a `nil` write removes and adds nothing (`t[k] = c and v
   or nil` adds `v`). What the table already holds adds nothing: a write
-  keyed by the key of a loop over it (`for k in pairs(t) do t[k] = v end`)
-  adds no key, and a value read from it (`t[new] = t[old]`, `local e = t[k]
-  or {}` then `t[k] = e`: only the `{}`) no value, so the reads do not wait
-  on themselves. A global's writes are matched by its name. Before, only the
+  keyed by the key of a `pairs` / `next` loop over it (`for k in pairs(t) do
+  t[k] = v end`) adds no key, and a value read from it (`t[new] = t[old]`,
+  `local e = t[k] or {}` then `t[k] = e`: only the `{}`; not when the local
+  is set again, `+=` included) no value, so the reads do not wait on
+  themselves. Open: a read of the table typed while its writes are being
+  collected (inside one of their values, `local x = t[a]` before `t[b] =
+  f(x)`) sees none of them; the patterns above are taken apart before that. A global's writes are matched by its name. Before, only the
   constructor's own fields counted, so `cache[k]` after `cache.extra = 'x'`
   was `integer` alone. Only a table a plain name holds (`M.LIST[k] = v` is
   not followed). Whole server: 789 `no-unknown` hints gone (`local t = {}`
