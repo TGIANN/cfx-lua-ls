@@ -1087,6 +1087,11 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
+- A field read follows only the test of the branch it sits in, not the
+  writes of an `if` before it: after `if type(t.s) == 'table' then t.s =
+  true end`, `t.s` still holds the table type (a local, `s`, does not).
+  Strict mode then reports a field set back to `true` as `boolean|Snd`.
+
 - A function's returns, an expression's or a local's type worked out while
   one of them was still being typed keep the unknown they met: `local mode =
   Load()` with `Load` reading `mode` through `current()` leaves `current()`
