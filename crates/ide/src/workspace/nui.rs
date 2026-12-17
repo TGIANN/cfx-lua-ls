@@ -356,17 +356,29 @@ fn own_def(text: &str, name: &str, package: Option<&str>) -> bool {
 }
 
 /// `name` in this file is the page's own function: defined here, or taken
-/// (imported, re-exported) from a file of the page where it is. A local
-/// source this does not read counts as own.
+/// (imported, re-exported, through an `export * from` barrel of a file it
+/// imports from) from a file of the page where it is. A source this does not
+/// read (the package, another npm package, a path alias) is not: a call it
+/// cannot place is counted.
 fn own_binding(texts: &[(PathBuf, String)], file: &Path, text: &str, name: &str, package: Option<&str>, depth: usize) -> bool {
     if own_def(text, name, package) {
         return true;
     }
-    let Some(src) = bound_from(text, name).filter(|s| local(s)) else { return false };
-    match resolve(texts, file, src) {
-        Some((next, t)) => depth < 8 && own_binding(texts, next, t, name, package, depth + 1),
-        None => true,
+    let from = |src: &str| resolve(texts, file, src).is_some_and(|(next, t)| depth < 8 && own_binding(texts, next, t, name, package, depth + 1));
+    match bound_from(text, name) {
+        Some(src) => from(src),
+        // A barrel's `export *` binds nothing in the file itself.
+        None => depth > 0 && star_exports(text).any(from),
     }
+}
+
+/// The sources of the file's `export * from 'x'` lines.
+fn star_exports(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(|l| {
+        let rest = l.trim_start().strip_prefix("export")?.trim_start().strip_prefix('*')?.trim_start().strip_prefix("from")?.trim_start();
+        let q = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+        rest[1..].split(q).next()
+    })
 }
 
 /// Where the file takes `name` from: a named import (`import { name }`,

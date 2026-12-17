@@ -6459,6 +6459,26 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
         write(&root, "app/web/src/mock/emit.ts", "export default function sendNui(action: string): void {\n  window.dispatchEvent(new MessageEvent('message', { data: { action } }));\n}\n");
         write(&root, "app/web/src/Ping.tsx", "import sendNui from '@/mock/emit';\nsendNui('ping');\n");
         assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
+        // Through a barrel (`export * from`): the mock's.
+        write(&root, "app/web/src/lib/send.ts", "export * from '../mock/transport';\n");
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from './lib/send';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
+        // A path alias it cannot follow: counted, as a call it cannot place.
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from '@mock/transport';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        // A barrel of the package's: the package's.
+        write(&root, "app/web/src/lib/send.ts", "export * from 'fivem-nui-react';\n");
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from './lib/send';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        // A subpath of the package, or a page file whose own barrel lines
+        // bind nothing in it: the package's.
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'fivem-nui-react/dist';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'fivem-nui-react';\nexport * from '@mock/transport';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        // Another npm package: not the page's own mock.
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'other-nui';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
