@@ -695,9 +695,9 @@ struct Infer<'a> {
     /// a later read (`global_guarded`); per field of a global (`G.f`) the
     /// same for the field (`G.f = v`, `if not G.f`).
     global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
-    /// The yields (`global_marks`' `YIELDS`) with the start of the function
-    /// each runs in (none in the main chunk).
-    yields: std::cell::OnceCell<Vec<(TextSize, Option<TextSize>)>>,
+    /// The yields (`global_marks`' `YIELDS`) by the start of the function
+    /// they run in (none in the main chunk), in order.
+    yields: std::cell::OnceCell<HashMap<Option<TextSize>, Vec<TextSize>>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
@@ -11813,12 +11813,15 @@ impl<'a> Infer<'a> {
         let mut parts: Vec<Cow<[TextSize]>> = [Some(g), g.split_once('.').map(|(h, _)| h)].into_iter().flatten().filter_map(|k| marks.get(k)).map(|o| Cow::Borrowed(o.0.as_slice())).collect();
         if let Some(e) = runtime {
             let yields = self.yields.get_or_init(|| {
-                marks.get(YIELDS).map_or(Vec::new(), |o| o.0.iter().map(|p| (*p, crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n)))).collect())
+                let mut m: HashMap<Option<TextSize>, Vec<TextSize>> = HashMap::new();
+                for p in marks.get(YIELDS).map_or(&[][..], |o| &o.0) {
+                    let home = crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n));
+                    m.entry(home).or_default().push(*p);
+                }
+                m
             });
-            let home = home_of(e);
-            let own: Vec<TextSize> = yields.iter().filter(|(_, h)| *h == home).map(|(p, _)| *p).collect();
-            if !own.is_empty() {
-                parts.push(Cow::Owned(own));
+            if let Some(own) = yields.get(&home_of(e)) {
+                parts.push(Cow::Borrowed(own));
             }
         }
         match parts.len() {
@@ -15101,6 +15104,7 @@ print(<?x?>)
         assert_eq!(f("if type(G) == 'number' then G += 1 print(<?G?>) end"), "integer?");
         assert_eq!(f("if G then local function h() print(<?G?>) end h() end"), "integer?");
         assert_eq!(f("if not G then G = nil return end\nprint(<?G?>)"), "integer");
+        assert_eq!(f("if not G then return else G = nil end\nprint(<?G?>)"), "integer?");
         // A write of a value of the declared type.
         assert_eq!(f("G = 1\nOk()\nprint(<?G?>)"), "integer");
         // A value of no known type: as before (`flow_value`).
