@@ -1090,7 +1090,8 @@ Everything left, in order; each line is done only with the check it names.
 - A field read follows only the test of the branch it sits in, not the
   writes of an `if` before it: after `if type(t.s) == 'table' then t.s =
   true end`, `t.s` still holds the table type (a local, `s`, does not).
-  Strict mode then reports a field set back to `true` as `boolean|Snd`.
+  Strict mode then gives a false positive on correct code: a field set back
+  to `true` is still `boolean|Snd` where a `boolean` is expected.
 
 - A function's returns, an expression's or a local's type worked out while
   one of them was still being typed keep the unknown they met: `local mode =
