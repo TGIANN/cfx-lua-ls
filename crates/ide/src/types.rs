@@ -4529,8 +4529,9 @@ impl<'a> FileTypes<'a> {
 
     /// A name or field read whose type a doc gives and the flow walk follows:
     /// a `---@param` parameter, a `---@type` local, a `---@field` of a class
-    /// (`(x)` too). Not an upvalue written somewhere: the code between its
-    /// writes and this read is not followed.
+    /// (`(x)` too). An upvalue written somewhere counts only where the read
+    /// keeps its declared type: the code between its writes and this read is
+    /// not followed.
     pub(crate) fn doc_typed_value(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match e.kind() {
@@ -4545,11 +4546,13 @@ impl<'a> FileTypes<'a> {
                     Target::Global => return inf.declared_global(&inf.text[e.text_range()]),
                 };
                 let decl = &inf.names.decls[d];
-                if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) || self.declared_local(d).is_none() {
-                    return self.settled_name(d);
-                }
+                let declared = matches!(decl.kind, DeclKind::Local | DeclKind::Param).then(|| self.declared_local(d)).flatten();
+                let Some(want) = declared else { return self.settled_name(d) };
                 let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-                !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d))
+                // An upvalue another function writes: its declared type holds
+                // at every read, but a narrowing at the read is not followed
+                // (the code between its writes and the read is not walked).
+                !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d)) || inf.expr_type(e) == want
             }
             INDEX_EXPR => {
                 let Some(object) = e.first_child() else { return false };

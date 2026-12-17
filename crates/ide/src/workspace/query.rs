@@ -6079,6 +6079,35 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn nui_payload_weighs_written_upvalues_by_their_declared_type() {
+        // A `---@type` local another function writes holds its declared type
+        // wherever it is read: weighed by it, unless the read narrows it.
+        let root = std::env::temp_dir().join(format!("cfx-nui-upvalue-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { n: boolean };\n  more: { m: number };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "---@type integer\nlocal total = 0\n---@type integer?\nlocal last = nil\nRegisterCommand('a', function() total = 5 last = 1 end)\nRegisterCommand('b', function()\n    SendNUIMessage({ action = 'init', data = { n = total } })\n    if last then SendNUIMessage({ action = 'more', data = { m = last } }) end\nend)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m"], "{found:?}");
+    }
+
+    #[test]
     fn nui_payload_checked_inside_nested_tables() {
         // A payload's tables inside tables are held to the page's type too:
         // a field of the wrong type, a required one left out, one the type

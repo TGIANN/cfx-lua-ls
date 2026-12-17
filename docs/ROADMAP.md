@@ -1160,6 +1160,12 @@ Everything left, in order; each line is done only with the check it names.
   / `or` and a failing test). Test `global_guards_and_writes_narrow`. Whole
   server: nothing new or lost; a typed nullable global sent to a NUI page
   after a guard is no longer `G?` in strict mode.
+- [x] A `---@type` local or `---@param` another function writes counts as
+  doc-typed where the read keeps its declared type (`doc_typed_value`): the
+  declared type holds at every read; a narrowing at the read is still not
+  followed. Test `nui_payload_weighs_written_upvalues_by_their_declared_type`.
+  Whole server: one payload hint gone (a `---@param string` the page reads
+  as `string`), nothing new.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm
   median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
   hover, signature help and definition each worked out the open file's
