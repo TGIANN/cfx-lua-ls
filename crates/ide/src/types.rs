@@ -4577,6 +4577,10 @@ impl<'a> FileTypes<'a> {
                 if global_field_path(inf.text, inf.names, e).or_else(|| self.import_field_path(e)).is_some_and(|p| inf.declared_fields.contains(&p)) {
                     return true;
                 }
+                // A global's field a system types (`Plugin::global_field`).
+                if inf.system_field(&object, field.text()).is_some() {
+                    return true;
+                }
                 // A constructor field no code writes again, holding a value of a
                 // fixed type (`---@class A` `local a = { n = 1 }`, then `a.n`).
                 if self.settled_field(&object, field.text()) {
@@ -6757,6 +6761,16 @@ impl<'a> Infer<'a> {
             }
         }
         name("function")
+    }
+
+    /// The type a system's plugin gives `global.field` (`cache.serverId`):
+    /// a value its code sets under a computed key, as its documentation gives it.
+    fn system_field(&self, object: &SyntaxNode, field: &str) -> Option<T> {
+        if object.kind() != NAME_EXPR || !object.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global) {
+            return None;
+        }
+        let path = format!("{}.{field}", &self.text[object.text_range()]);
+        crate::plugins::ALL.iter().find_map(|p| p.global_field(&path))
     }
 
     /// The value written by the assignment whose target is `target`.
@@ -10617,10 +10631,8 @@ impl<'a> Infer<'a> {
                 }
                 // A field a system's code sets under a computed key.
                 if has_unknown(&t)
-                    && object.kind() == NAME_EXPR
-                    && object.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
                     && let Key::Name(field) = &key
-                    && let Some(f) = crate::plugins::ALL.iter().find_map(|p| p.global_field(&format!("{}.{field}", &self.text[object.text_range()])))
+                    && let Some(f) = self.system_field(&object, field)
                 {
                     return f;
                 }

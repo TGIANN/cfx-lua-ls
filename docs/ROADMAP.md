@@ -1144,6 +1144,12 @@ Everything left, in order; each line is done only with the check it names.
   `a_typed_global_keeps_the_fields_other_files_write`. Whole server: two
   hints gone, nothing else changed, both
   `number` sent where the page wants `number`.
+- [x] A global's field a library plugin types (ox_lib's `cache.serverId`,
+  `cache.vehicle`) counts as doc-typed in every check that asks
+  `doc_typed_value`, as a `---@type` would (`Infer::system_field`, shared
+  with the field's type). Test `nui_payload_weighs_fields_a_library_types`.
+  Whole server: two payload hints gone, both a `cache` field the page reads
+  as its type; nothing new.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm
   median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
   hover, signature help and definition each worked out the open file's

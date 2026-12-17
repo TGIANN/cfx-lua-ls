@@ -6050,6 +6050,35 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn nui_payload_weighs_fields_a_library_types() {
+        // A global's field a library plugin types (ox_lib's `cache.serverId`)
+        // is weighed like a documented one.
+        let root = std::env::temp_dir().join(format!("cfx-nui-libfield-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script '@ox_lib/init.lua'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "SendNUIMessage({ action = 'init', data = { id = cache.serverId, veh = cache.vehicle } })\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type id"], "{found:?}");
+    }
+
+    #[test]
     fn nui_payload_checked_inside_nested_tables() {
         // A payload's tables inside tables are held to the page's type too:
         // a field of the wrong type, a required one left out, one the type
