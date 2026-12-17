@@ -1112,7 +1112,7 @@ Everything left, in order; each line is done only with the check it names.
   names of six cyclic files, plain and strict, and compares each with the
   name asked alone; it fails on the code before, and without the widening
   level (the case of `5615d78`). Whole server: one strict `no-unknown` gone
-  (a counter read in a command handler, now `integer`).
+  (a counter read in a command handler, now inferred).
 - [x] A request function the page defines itself is its own files' only
   (2026-12-17). A mock's `const sendNui = ...` left the package's `sendNui`
   out for the whole page, so a file importing it from the package called no
