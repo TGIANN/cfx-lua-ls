@@ -1162,11 +1162,14 @@ Everything left, in order; each line is done only with the check it names.
   and the shared `global_branches`, the field's marks in `global_marks`; a
   write to the global ends them). A field a system types is set by the
   runtime, which runs only when the script yields: a `Wait`,
-  `Citizen.Wait` or `Citizen.Await` between, or in a loop around the read,
-  ends the narrowing (a yield inside a called function is not seen). Such a
-  field is doc-typed for the payload checks when its read starts from the
-  plugin's type, narrowed or not, and the script writes neither it nor the
-  global before the read. Whole server: one
+  `Citizen.Wait` or `Citizen.Await` in the read's own function between, or
+  in a loop around the read, ends the narrowing (one in a function made
+  there runs in its own thread; one inside a called function is not seen).
+  What the leaving branch of a guard does (a write, a `Wait`) never reaches
+  the read; a branch's narrowing stops at a function made in it, and ends at
+  a compound write (`G += 1`) as a guard does. Such a field is doc-typed for
+  the payload checks when its read starts from the plugin's type, narrowed or
+  not, and the file writes neither it nor the global. Whole server: one
   `param-type-mismatch` gone (a handle read after its guard). Tests
   `global_field_guards_narrow`, `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads

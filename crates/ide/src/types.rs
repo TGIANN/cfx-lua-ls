@@ -603,6 +603,16 @@ pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 /// The signatures other files give a method of a class: `(class, method)`.
 pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str, bool) -> Option<Vec<FunType>> + 'a;
 
+/// Whether a position of `changes` (in order) falls in `r`.
+fn changed_in(changes: &[TextSize], r: TextRange) -> bool {
+    changes.get(changes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end())
+}
+
+/// The start of the function `n` runs in (none in the main chunk).
+fn home_of(n: &SyntaxNode) -> Option<TextSize> {
+    n.ancestors().find(|a| a.kind() == FUNC_BODY).map(|f| f.text_range().start())
+}
+
 /// The `global_marks` key of the calls that yield to the runtime.
 const YIELDS: &str = "\0yield";
 /// Where a file writes a global and where an `if` condition reads it, in order.
@@ -685,6 +695,9 @@ struct Infer<'a> {
     /// a later read (`global_guarded`); per field of a global (`G.f`) the
     /// same for the field (`G.f = v`, `if not G.f`).
     global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
+    /// The yields (`global_marks`' `YIELDS`) with the start of the function
+    /// each runs in (none in the main chunk).
+    yields: std::cell::OnceCell<Vec<(TextSize, Option<TextSize>)>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
@@ -4617,10 +4630,11 @@ impl<'a> FileTypes<'a> {
                 // A global's field a system types (`Plugin::global_field`), where
                 // the read starts from that type (narrowed or not): the script
                 // has no table of its own there and writes neither the global
-                // nor the field before the read.
+                // nor the field anywhere in the file (a handler's write may run
+                // before any read, so where it stands says nothing).
                 if inf.system_field(&object, field.text()).is_some()
                     && has_unknown(&inf.index_type(&object, &Key::Name(field.text().to_string())))
-                    && inf.global_changes(&format!("{}.{}", &inf.text[object.text_range()], field.text()), false).first().is_none_or(|w| *w >= e.text_range().start())
+                    && inf.global_changes(&format!("{}.{}", &inf.text[object.text_range()], field.text()), None).is_empty()
                 {
                     return true;
                 }
@@ -6605,7 +6619,7 @@ impl<'a> Infer<'a> {
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(),
+            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), yields: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
@@ -11683,14 +11697,8 @@ impl<'a> Infer<'a> {
         let is_g = |n: &SyntaxNode| {
             n.kind() == NAME_EXPR && &self.text[n.text_range()] == g && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
         };
-        let written = |r: TextRange| {
-            let from = self.names.refs.partition_point(|x| x.range.start() < r.start());
-            self.names.refs[from..]
-                .iter()
-                .take_while(|x| x.range.start() < r.end())
-                .any(|x| x.target == Target::Global && x.access == Access::Write && &self.text[x.range] == g)
-        };
-        let t = self.global_branches(e, t, &is_g, &written);
+        let changes = self.global_changes(g, None);
+        let t = self.global_branches(e, t, &is_g, &|r| changed_in(&changes, r));
         self.global_guarded(e, g, t, &is_g, false)
     }
 
@@ -11698,9 +11706,13 @@ impl<'a> Infer<'a> {
     /// `if` branches and right sides of `and` around it whose condition
     /// reads it (`is_g`): what the condition holding leaves. Not past a write
     /// between the condition and the read, nor out of a loop that writes it
-    /// (`written`, over a range).
+    /// (`written`, over a range), nor out of the function the read is in (it
+    /// may run later).
     fn global_branches(&self, e: &SyntaxNode, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, written: &dyn Fn(TextRange) -> bool) -> T {
         for n in e.ancestors() {
+            if n.kind() == FUNC_BODY {
+                break;
+            }
             if matches!(n.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT) && written(n.text_range()) {
                 break;
             }
@@ -11743,9 +11755,8 @@ impl<'a> Infer<'a> {
                 })
         };
         let key = format!("{g}.{field}");
-        let changes = self.global_changes(&key, runtime);
-        let written = |r: TextRange| changes.get(changes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end());
-        let t = self.global_branches(e, t, &is_f, &written);
+        let changes = self.global_changes(&key, runtime.then_some(e));
+        let t = self.global_branches(e, t, &is_f, &|r| changed_in(&changes, r));
         self.global_guarded(e, &key, t, &is_f, runtime)
     }
 
@@ -11793,23 +11804,30 @@ impl<'a> Infer<'a> {
     }
 
     /// Where `g` may change, in order: its writes, the writes of the global
-    /// a field `g` is on, and for a field the runtime sets (`runtime`) the
-    /// yields.
-    fn global_changes(&self, g: &str, runtime: bool) -> std::borrow::Cow<'_, [TextSize]> {
+    /// a field `g` is on, and for a field the runtime sets read at `runtime`
+    /// the yields in the read's own function (a function made there runs
+    /// later, in its own thread).
+    fn global_changes(&self, g: &str, runtime: Option<&SyntaxNode>) -> std::borrow::Cow<'_, [TextSize]> {
+        use std::borrow::Cow;
         let marks = self.global_marks();
-        let mut parts: Vec<&[TextSize]> = Vec::new();
-        for k in [Some(g), g.split_once('.').map(|(h, _)| h), runtime.then_some(YIELDS)].into_iter().flatten() {
-            if let Some(o) = marks.get(k) {
-                parts.push(&o.0);
+        let mut parts: Vec<Cow<[TextSize]>> = [Some(g), g.split_once('.').map(|(h, _)| h)].into_iter().flatten().filter_map(|k| marks.get(k)).map(|o| Cow::Borrowed(o.0.as_slice())).collect();
+        if let Some(e) = runtime {
+            let yields = self.yields.get_or_init(|| {
+                marks.get(YIELDS).map_or(Vec::new(), |o| o.0.iter().map(|p| (*p, crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n)))).collect())
+            });
+            let home = home_of(e);
+            let own: Vec<TextSize> = yields.iter().filter(|(_, h)| *h == home).map(|(p, _)| *p).collect();
+            if !own.is_empty() {
+                parts.push(Cow::Owned(own));
             }
         }
-        match parts.as_slice() {
-            [] => std::borrow::Cow::Borrowed(&[]),
-            [one] => std::borrow::Cow::Borrowed(one),
+        match parts.len() {
+            0 => Cow::Borrowed(&[]),
+            1 => parts.pop().unwrap_or(Cow::Borrowed(&[])),
             _ => {
-                let mut w = parts.concat();
+                let mut w: Vec<TextSize> = parts.iter().flat_map(|p| p.iter().copied()).collect();
                 w.sort_unstable();
-                std::borrow::Cow::Owned(w)
+                Cow::Owned(w)
             }
         }
     }
@@ -11823,15 +11841,12 @@ impl<'a> Infer<'a> {
     /// may be a field of a global (`cache.vehicle`), with `is_g` its reads;
     /// one the runtime sets (`runtime`) also changes where the script yields.
     fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, runtime: bool) -> T {
-        let writes = self.global_changes(g, runtime);
+        let writes = self.global_changes(g, runtime.then_some(e));
         let tests: &[TextSize] = self.global_marks().get(g).map_or(&[], |o| &o.1);
         if writes.is_empty() && tests.is_empty() {
             return t;
         }
-        let writes_in = |n: &SyntaxNode| {
-            let r = n.text_range();
-            writes.get(writes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end())
-        };
+        let writes_in = |n: &SyntaxNode| changed_in(&writes, n.text_range());
         for n in e.ancestors() {
             match n.kind() {
                 FUNC_BODY => break,
@@ -11853,15 +11868,22 @@ impl<'a> Infer<'a> {
                     continue;
                 }
                 last = Some(st.clone());
-                if writes_in(&st) {
-                    return if st.kind() == ASSIGN_STAT { self.global_written(&st, g, t) } else { t };
-                }
                 if st.kind() == IF_STAT
                     && !st.children().any(|c| c.kind() == ELSEIF_CLAUSE)
-                    && st.children().find(|c| c.kind() == BLOCK).is_some_and(|b| crate::lint::block_exits(&b))
+                    && let Some(exit) = st.children().find(|c| c.kind() == BLOCK).filter(crate::lint::block_exits)
                     && let Some(cond) = st.first_child()
                 {
+                    // What the branch that leaves does (a write, a `Wait`) never
+                    // reaches the read.
+                    let (r, x) = (st.text_range(), exit.text_range());
+                    if writes[writes.partition_point(|w| *w < r.start())..writes.partition_point(|w| *w < r.end())].iter().any(|w| !x.contains(*w)) {
+                        return t;
+                    }
                     t = self.global_test(t, &cond, is_g, false);
+                    continue;
+                }
+                if writes_in(&st) {
+                    return if st.kind() == ASSIGN_STAT { self.global_written(&st, g, t) } else { t };
                 }
             }
         }
@@ -15044,6 +15066,13 @@ print(<?x?>)
         assert_eq!(f("if not cache.vehicle then return end\nwhile true do print(cache.<?vehicle?>) Wait(500) end"), "integer|false");
         assert_eq!(f("if cache.vehicle then while true do print(cache.<?vehicle?>) Wait(500) end end"), "integer|false");
         assert_eq!(f("if not cache.vehicle then return end\nfor i = 1, 3 do print(i, cache.<?vehicle?>) end"), "integer");
+        // A wait in the branch that leaves, or in a function made between,
+        // does not reach the read.
+        assert_eq!(f("if not cache.vehicle then Wait(500) return end\nprint(cache.<?vehicle?>)"), "integer");
+        assert_eq!(f("if not cache.vehicle then return end\nCreateThread(function() Wait(100) end)\nprint(cache.<?vehicle?>)"), "integer");
+        assert_eq!(f("if not cache.vehicle then return end\nwhile Ok() do CreateThread(function() Wait(0) end) print(cache.<?vehicle?>) end"), "integer");
+        // A function made in the branch runs later.
+        assert_eq!(f("if cache.vehicle then SetTimeout(1000, function() print(cache.<?vehicle?>) end) end"), "integer|false");
     }
 
     #[test]
@@ -15066,6 +15095,12 @@ print(<?x?>)
         assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nG = nil\nend"), "integer?");
         assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nG += 1\nend"), "integer?");
         assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nend"), "integer");
+        // A branch its condition guards: not past a compound write, not in a
+        // function made there; a write in the branch that leaves never reaches.
+        assert_eq!(f("if G then print(<?G?>) end"), "integer");
+        assert_eq!(f("if type(G) == 'number' then G += 1 print(<?G?>) end"), "integer?");
+        assert_eq!(f("if G then local function h() print(<?G?>) end h() end"), "integer?");
+        assert_eq!(f("if not G then G = nil return end\nprint(<?G?>)"), "integer");
         // A write of a value of the declared type.
         assert_eq!(f("G = 1\nOk()\nprint(<?G?>)"), "integer");
         // A value of no known type: as before (`flow_value`).
