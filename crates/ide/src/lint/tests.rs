@@ -458,6 +458,19 @@ fn native_bool_results_follow_the_bridge() {
     assert_eq!(found, ["tied == 1"]);
 }
 
+/// The typed bridge passes each argument to one parameter: a vector given
+/// for coordinates is not spread over them (each becomes 0). A native the
+/// typed bridge leaves to the old one still spreads it.
+#[test]
+fn a_vector_is_not_spread_under_the_typed_bridge() {
+    use crate::manifest::{FileSide, NativeBridge};
+    let src = "local coords = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, coords, false, false, false, false)\nlocal ok = FindSpawnPointInDirection(coords, coords, 10.0)\nprint(ok)\n";
+    let with = |bridge| only(&run(src, &Context { bridge, side: FileSide::Client, ..Context::default() }), "param-type-mismatch");
+    assert_eq!(with(NativeBridge::Typed), ["coords"]);
+    assert!(with(NativeBridge::Old).is_empty());
+    assert!(with(NativeBridge::Both).is_empty());
+}
+
 #[test]
 fn native_argument_types() {
     let bad = |src: &str| only(&codes(src), "param-type-mismatch");

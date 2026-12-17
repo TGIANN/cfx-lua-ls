@@ -286,6 +286,16 @@ pub fn function_for(name: &str, game: Game, side: crate::manifest::FileSide) -> 
     items.clone().find(|i| fits(i, game, side)).or_else(|| items.clone().next())
 }
 
+/// Whether FiveM's typed bridge takes the native `item` called `name`: the
+/// positions of the values it gives as booleans (`NativeFacts::oal`).
+pub fn typed_native(name: &str, item: &LibItem) -> Option<&'static Vec<usize>> {
+    let facts = native_facts();
+    if item.origin != Origin::Native {
+        return None;
+    }
+    if item.game == Game::Rdr3 { facts.oal[2].get(name) } else { facts.oal_booleans(name, item.side) }
+}
+
 /// A native's returns where `bridge` changes them (`returns_in`).
 fn bridged(item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) -> Option<Vec<crate::luacats::DocType>> {
     let over = returns_in(name, item, || bridge);
@@ -335,9 +345,7 @@ pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::ma
     use crate::luacats::DocType;
     use crate::manifest::NativeBridge;
     let mut rets = returns(item);
-    let facts = native_facts();
-    if item.origin == Origin::Native
-        && let Some(at) = if item.game == Game::Rdr3 { facts.oal[2].get(name) } else { facts.oal_booleans(name, item.side) }
+    if let Some(at) = typed_native(name, item)
         && let bridge = bridge()
         && bridge != NativeBridge::Old
     {

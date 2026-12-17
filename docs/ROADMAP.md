@@ -1205,9 +1205,14 @@ Everything left, in order; each line is done only with the check it names.
   own hover and signature help show its `---@return` as the bridge gives it
   (`Library::signature_in`, `doc_in`); test
   `editor_features_follow_the_bridge`.
-  Not yet: under the typed bridge a vector no longer fills three float parameters
-  (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
-  not report. RedM's natives take facts of their own (`oal <name> rdr3`) from
+  Under the typed bridge each argument is one parameter of a native it
+  takes: a vector given for another type is a `param-type-mismatch`
+  (`SetEntityCoords(ped, coords)` passes 0s), a native it leaves to the old
+  bridge still spreads one (`library::typed_native`, the facts list every
+  native the typed bridge takes; test
+  `a_vector_is_not_spread_under_the_typed_bridge`; whole server: none).
+  The native's item is picked by the file's game and side, so a native of
+  one name on the client and the server is checked too. RedM's natives take facts of their own (`oal <name> rdr3`) from
   `natives_rdr3.lua`, the codegen definitions FiveM builds RedM's typed
   bridge from, and the CFX natives of RedM or of every game; 40 whose library
   function lists other values (the library's RedM signatures come from

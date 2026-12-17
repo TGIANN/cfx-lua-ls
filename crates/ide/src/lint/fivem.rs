@@ -225,14 +225,18 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
 /// (citizen-scripting-lua LuaScriptNatives.cpp) passes a string as its address
 /// (the typed parsers: `1`, `0.0`, `true`) and stops on a function. Tables pass
 /// their `__data`, nil and booleans pass as 0 / 1, so those are left alone; a
-/// vector fills several parameters, so the check stops at one.
+/// vector fills several parameters, so the check stops at one. Under the
+/// typed bridge (`use_experimental_fxv2_oal`) each argument is one parameter
+/// of a native it takes: a vector given for another type is a mismatch (it
+/// passes 0), and the check goes on past it.
 fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
     if path.contains('.') || own_global(l, path) {
         return;
     }
     let lib = library();
-    let items: Vec<_> = lib.get(path).iter().filter(|i| i.origin == Origin::Native && i.function && (i.game == Game::Any || i.game == l.ctx.game)).collect();
+    let items: Vec<_> = lib.get(path).iter().filter(|i| i.origin == Origin::Native && i.function && crate::library::fits(i, l.ctx.game, l.ctx.side)).collect();
     let [item] = items[..] else { return };
+    let typed = l.ctx.bridge == crate::manifest::NativeBridge::Typed && crate::library::typed_native(path, item).is_some();
     let doc = lib.doc(item);
     // The whole type of the `---@param` line (a hash is `integer | string`).
     let full = |name: &str| {
@@ -251,15 +255,11 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         // fills the coordinates from there; a vector's `.x` is not.
         let Some(kinds) = l.types().value_kinds(arg) else {
             let component = arg.kind() == INDEX_EXPR && matches!(l.src(arg.text_range()).rsplit('.').next().map(str::trim), Some("x" | "y" | "z" | "w"));
-            if component || ty.as_deref() != Some("number") {
+            if typed || component || ty.as_deref() != Some("number") {
                 continue;
             }
             return;
         };
-        if kinds.contains(&"vector") {
-            return;
-        }
-        let Some(want) = ty.as_deref().filter(|t| matches!(*t, "integer" | "number" | "boolean")) else { continue };
         // A name: only a local never written after its declaration (the flow
         // type of one changed in a closure is not sure).
         let fixed = arg.kind() != NAME_EXPR
@@ -267,6 +267,22 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
                 Target::Decl(d) => !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write),
                 Target::Global => false,
             });
+        if kinds.contains(&"vector") {
+            if !typed {
+                return;
+            }
+            let want = ty.as_deref().unwrap_or("any");
+            if fixed && kinds.iter().all(|k| *k == "vector") && !want.contains("vector") && want != "any" {
+                let name = name.trim_end_matches('?');
+                l.push(
+                    "param-type-mismatch",
+                    arg.text_range(),
+                    format!("Cannot assign a vector to parameter `{want}` (`{name}` of the native `{path}`): with `use_experimental_fxv2_oal` a vector is not spread over the parameters, write `v.x, v.y, v.z`."),
+                );
+            }
+            continue;
+        }
+        let Some(want) = ty.as_deref().filter(|t| matches!(*t, "integer" | "number" | "boolean")) else { continue };
         let set: Vec<&str> = kinds.into_iter().filter(|k| *k != "nil").collect();
         if fixed && !set.is_empty() && set.iter().all(|k| matches!(*k, "string" | "function")) {
             let got = set.join("|");

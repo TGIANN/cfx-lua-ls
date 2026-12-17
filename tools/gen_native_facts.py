@@ -26,10 +26,13 @@ printFunctionName), which defines every alias as a global next to the name:
                                          (kept as Entity)
     oal <Lua name> <side> <position>...  with `use_experimental_fxv2_oal` in
                                          `fxmanifest.lua`, the native goes through
-                                         FiveM's typed Lua bridge, and these
-                                         values it returns (0 its own result,
-                                         then each out pointer) are booleans,
-                                         not `false` or an integer
+                                         FiveM's typed Lua bridge (on `client`,
+                                         `server` or RedM's `rdr3` client): each
+                                         argument is one parameter (a vector is
+                                         not spread), and these values it
+                                         returns (0 its own result, then each
+                                         out pointer) are booleans, not `false`
+                                         or an integer
 """
 
 import json
@@ -254,11 +257,11 @@ def main():
             if name in rdr and rdr[name] != bools:
                 rdr_clash.add(name)
             rdr[name] = None if name in rdr_clash else bools
-    lines += [f"oal {n} {side} {' '.join(map(str, b))}" for (n, side), b in sorted(oal.items()) if b]
-    lines += [f"oal {n} rdr3 {' '.join(map(str, b))}" for n, b in sorted(rdr.items()) if b and n not in mismatched]
+    lines += [f"oal {n} {side} {' '.join(map(str, b))}".rstrip() for (n, side), b in sorted(oal.items()) if b is not None]
+    lines += [f"oal {n} rdr3 {' '.join(map(str, b))}".rstrip() for n, b in sorted(rdr.items()) if b is not None and n not in mismatched]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal ({len(oal_clash)} names two natives of a side disagree on, left out); RedM {sum(1 for n, b in rdr.items() if b and n not in mismatched)} oal ({len(rdr_clash)} disagreeing, {len(mismatched)} whose library function lists other values, left out)")
+    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b is not None)} oal ({len(oal_clash)} names two natives of a side disagree on, left out); RedM {sum(1 for n, b in rdr.items() if b is not None and n not in mismatched)} oal ({len(rdr_clash)} disagreeing, {len(mismatched)} whose library function lists other values, left out)")
 
 
 if __name__ == "__main__":
