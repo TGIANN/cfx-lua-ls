@@ -4561,15 +4561,28 @@ impl<'a> FileTypes<'a> {
                     return true;
                 }
                 // An upvalue another function writes: its declared type holds
-                // at every read. A narrowing at the read is followed when the
-                // read's own function writes it before the read (the flow walk
-                // stays in that function, as for a global); else the code
-                // between its writes and the read is not walked.
+                // at every read. A narrowing at the read is followed when a
+                // write in the read's own function always runs before it (a
+                // statement before the read in a block around it): the flow
+                // walk ends there, as for a global. A write on a branch or in
+                // a closure leaves the rest to code outside, which is not walked.
+                let at = e.text_range().start();
                 let from = inf.names.refs.partition_point(|r| r.range.start() < inner.start());
                 let written_here = inf.names.refs[from..]
                     .iter()
-                    .take_while(|r| r.range.start() < e.text_range().start())
-                    .any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
+                    .take_while(|r| r.range.start() < at)
+                    .filter(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
+                    .any(|r| {
+                        let Some(n) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+                        let stat = n.parent().filter(|p| p.kind() == VAR_LIST).and_then(|l| l.parent()).unwrap_or_else(|| n.parent().unwrap_or(n));
+                        matches!(stat.kind(), ASSIGN_STAT | COMPOUND_ASSIGN_STAT)
+                            && stat.text_range().end() <= at
+                            && stat.parent().is_some_and(|b| {
+                                b.kind() == BLOCK
+                                    && b.text_range().contains_range(e.text_range())
+                                    && b.ancestors().find(|a| a.kind() == FUNC_BODY).is_some_and(|f| f.text_range() == inner)
+                            })
+                    });
                 written_here || inf.expr_type(e) == want
             }
             INDEX_EXPR => {

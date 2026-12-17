@@ -6113,15 +6113,16 @@ SendNui('data2', { id = 1 })
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { n: boolean };\n  more: { m: number };\n}\n");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { n: boolean };\n  more: { m: number };\n  str: { s: string };\n}\n");
         write(
             &root,
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
         // Written before the read in the read's own function: the flow there is
-        // followed (`kind`), as for a global.
-        let text = "---@type integer\nlocal total = 0\n---@type integer?\nlocal last = nil\n---@type integer?\nlocal kind = nil\nRegisterCommand('a', function() total = 5 last = 1 end)\nRegisterCommand('b', function()\n    SendNUIMessage({ action = 'init', data = { n = total } })\n    if last then SendNUIMessage({ action = 'more', data = { m = last } }) end\n    kind = 2\n    SendNUIMessage({ action = 'more', data = { m = kind } })\nend)\n";
+        // followed (`kind`), as for a global. A write only on a branch does
+        // not settle it: the rest of the type comes from outside (`v`).
+        let text = "---@type integer\nlocal total = 0\n---@type integer?\nlocal last = nil\n---@type integer?\nlocal kind = nil\nRegisterCommand('a', function() total = 5 last = 1 end)\nRegisterCommand('b', function()\n    SendNUIMessage({ action = 'init', data = { n = total } })\n    if last then SendNUIMessage({ action = 'more', data = { m = last } }) end\n    kind = 2\n    SendNUIMessage({ action = 'more', data = { m = kind } })\nend)\n---@type integer|string\nlocal v = nil\nv = 0\nAddEventHandler('x', function(s) v = s end)\nRegisterCommand('c', function()\n    if GetGameTimer() > 0 then v = 1 end\n    SendNUIMessage({ action = 'str', data = { s = v } })\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -6133,7 +6134,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m"], "{found:?}");
+        assert_eq!(found, ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m", "fivem/nui-payload-unchecked s"], "{found:?}");
     }
 
     #[test]
