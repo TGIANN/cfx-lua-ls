@@ -11397,12 +11397,31 @@ impl<'a> Infer<'a> {
         })
     }
 
-    /// A `---@class` whose values are tables: not the runtime's vectors and
-    /// matrices, whose `type()` is `vector3`, `matrix` and the like.
+    /// A `---@class` whose values are tables: not one over a basic type
+    /// (`---@class Handle : integer`), the runtime's vectors and matrices
+    /// (`type()` gives `vector3`, `matrix`) or `io.open`'s userdata `file*`,
+    /// nor one that extends them.
     fn table_class(&self, c: &str) -> bool {
-        !BASIC.contains(&c)
-            && !matches!(c, "any" | "unknown" | "vector2" | "vector3" | "vector4" | "quat" | "matrix")
-            && self.class_def(c).is_some()
+        let mut todo = vec![c.to_string()];
+        let mut seen: Vec<String> = Vec::new();
+        while let Some(c) = todo.pop() {
+            if c == "table" || seen.contains(&c) {
+                continue;
+            }
+            if BASIC.contains(&c.as_str()) || matches!(c.as_str(), "any" | "unknown" | "vector2" | "vector3" | "vector4" | "quat" | "matrix" | "file*") {
+                return false;
+            }
+            // A parent this workspace does not declare says nothing.
+            let Some(def) = self.class_def(&c) else {
+                if seen.is_empty() {
+                    return false;
+                }
+                continue;
+            };
+            todo.extend(def.parents.iter().cloned());
+            seen.push(c);
+        }
+        true
     }
 
     /// The function a call runs, when its body is in the workspace.
@@ -14358,6 +14377,19 @@ local function f(x)
     if type(x) ~= 'table' then local <?w?> = x end
 end
 "), "string|vector3");
+        // `io.open`'s file is userdata; a class over a basic type is that type.
+        assert_eq!(ty("---@param f file*|string
+local function f(f)
+    if type(f) ~= 'table' then local <?w?> = f end
+end
+"), "string|file*");
+        assert_eq!(ty("---@class Handle : integer
+---@class Wrapped : Handle
+---@param h Wrapped|string
+local function f(h)
+    if type(h) ~= 'table' then local <?w?> = h end
+end
+"), "string|Wrapped");
         assert_eq!(ty("---@class Snd
 ---@param s? boolean|Snd
 local function f(s)
