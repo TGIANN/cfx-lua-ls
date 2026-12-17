@@ -4365,7 +4365,7 @@ impl Workspace {
                 let mut fields = Vec::new();
                 types.unchecked_against(&table, want, "", &mut fields);
                 out.extend(fields.into_iter().map(|(r, p, w, settled)| {
-                    let why = if settled { "a value of this kind is not weighed (literals, calls and documented locals are)" } else { "the value's type is not settled" };
+                    let why = if settled { "the value is not weighed (a local written again, an operator, a field no doc types)" } else { "the value's type is not settled" };
                     (if named { v.text_range() } else { r }, format!(", but `{p}` (`{w}`) is not checked: {why}."))
                 }));
             }
@@ -5766,7 +5766,7 @@ SendNui('data2', { id = 1 })
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
-        let text = "local function send(v)\n    local count = 1\n    SendNUIMessage({ action = 'load', data = { opts = { fast = v }, rows = { { id = count } }, name = 'a', extra = v } })\n    SendNUIMessage({ action = 'load', data = v })\n    SendNUIMessage({ action = 'load', data = { opts = { fast = true }, rows = {}, name = tostring(count), extra = 1 } })\nend\nsend(1)\n";
+        let text = "local function send(v)\n    local count = 1\n    count = count + 1\n    SendNUIMessage({ action = 'load', data = { opts = { fast = v }, rows = { { id = count } }, name = 'a', extra = v } })\n    SendNUIMessage({ action = 'load', data = v })\n    SendNUIMessage({ action = 'load', data = { opts = { fast = true }, rows = {}, name = tostring(count), extra = 1 } })\nend\nsend(1)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -5789,7 +5789,7 @@ SendNui('data2', { id = 1 })
             on,
             [
                 "fast | , but `opts.fast` (`boolean`) is not checked: the value's type is not settled.",
-                "id | , but `rows[1].id` (`number`) is not checked: a value of this kind is not weighed (literals, calls and documented locals are).",
+                "id | , but `rows[1].id` (`number`) is not checked: the value is not weighed (a local written again, an operator, a field no doc types).",
                 "v | , but the data is not checked: its type is not settled.",
             ],
             "{on:?}"

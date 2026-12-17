@@ -260,7 +260,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "fivem/nui-payload-unchecked",
-        "Off by default. Where `fivem/nui-message-type` cannot weigh the data sent with an NUI action: a field the page's type wants whose value's type is not settled (a parameter, a plain local, a call of unknown result), inside nested tables too, or the whole data. Turn it on to tell \"no mismatch\" from \"not checked\".",
+        "Off by default. Where `fivem/nui-message-type` cannot weigh the data sent with an NUI action: a field the page's type wants whose value's type is not settled or that is not weighed (a local written again, an operator, a field no doc types), inside nested tables too, or the whole data. Turn it on to tell \"no mismatch\" from \"not checked\".",
     ),
     ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never requests."),
     (

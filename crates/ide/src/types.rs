@@ -5066,14 +5066,19 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
-            if !matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) && !inf.fixed_doc_local(&value) {
+            // As an assignment weighs it: a parameter, local or field a doc
+            // types only when no member of its type fits.
+            let plain = matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value);
+            if !plain && !self.doc_typed_value(&value) {
                 continue;
             }
             let Some(want) = inf.member_of_type(&outer, &key) else { continue };
             if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) {
                 continue;
             }
-            if let Some((got, want)) = self.value_mismatch_in(&value, &want, field.kind() == FIELD_POS) {
+            let drop_nil = field.kind() == FIELD_POS;
+            let found = if plain { self.value_mismatch_in(&value, &want, drop_nil) } else { self.doc_value_mismatch(&value, &want, drop_nil) };
+            if let Some((got, want)) = found {
                 out.push((at, got, want));
             }
         }
@@ -5122,8 +5127,9 @@ impl<'a> FileTypes<'a> {
 
     /// The fields of a constructor sent as `outer` that `table_sent` does not
     /// weigh: the type wants something there, and the value is one whose type
-    /// is not settled (a parameter, a call of unknown result) or a kind
-    /// `field_mismatches_against` passes over (a plain local, an operator).
+    /// is not settled (a parameter no doc types, a call of unknown result) or
+    /// one `field_mismatches_against` passes over (a local written again, an
+    /// operator, a field no doc types).
     /// Tables inside are walked. (where, the field's path from `path`, the
     /// type wanted, whether the value's type is settled).
     pub(crate) fn unchecked_against(&self, table: &SyntaxNode, outer: &T, path: &str, out: &mut Vec<(TextRange, String, String, bool)>) {
@@ -5157,7 +5163,7 @@ impl<'a> FileTypes<'a> {
             if matches!(kept.kind(), LITERAL_EXPR | FUNCTION_EXPR) {
                 continue;
             }
-            let judged = matches!(kept.kind(), CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value);
+            let judged = matches!(kept.kind(), CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value) || self.doc_typed_value(&value);
             let settled = self.settled(&value);
             if !judged || !settled {
                 out.push((at, shown, crate::luacats::view(&want), settled));

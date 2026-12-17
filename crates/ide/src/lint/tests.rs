@@ -255,6 +255,14 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// A documented parameter no code writes is weighed in a constructor as a
+/// documented local is: its `---@param` type holds throughout.
+#[test]
+fn documented_parameters_are_weighed_in_constructors() {
+    let src = "---@param s string\n---@param n number\nlocal function f(s, n)\n    ---@type { a: number }\n    local t = { a = s }\n    ---@type { a: number }\n    local u = { a = n }\n    n = 'x'\n    ---@type { a: string }\n    local w = { a = n }\n    print(t, u, w)\nend\nf('a', 1)\n";
+    assert_eq!(only(&codes(src), "assign-type-mismatch"), ["a"]);
+}
+
 /// A look back that met an answer still being worked out (`mode` read
 /// inside the call that sets it) is not kept for later reads: the last
 /// `mode` is the string `Load` returns.
