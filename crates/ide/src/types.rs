@@ -361,6 +361,19 @@ impl FieldFlow<'_, '_> {
         if local_written {
             return None;
         }
+        // The local handed to a call (an argument, a method's receiver), here
+        // or in a function `s` makes: the call may set the field to anything
+        // its type allows, so the walk starts from the declared type there.
+        let handed = inf.names.refs[from..].iter().take_while(|x| x.range.start() < r.end()).any(|x| {
+            x.target == Target::Decl(self.d)
+                && r.contains_range(x.range)
+                && crate::util::token_at(&inf.root, x.range.start()).and_then(|t| t.parent()).is_some_and(|e| {
+                    e.kind() == NAME_EXPR && e.parent().is_some_and(|p| p.kind() == ARG_LIST || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(&e)))
+                })
+        });
+        if handed {
+            return Some(Some(Effect::Set(self.declared.clone())));
+        }
         if !inf.text[r].contains(self.field) {
             return Some(None);
         }

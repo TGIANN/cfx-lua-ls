@@ -331,6 +331,22 @@ fn a_look_back_through_an_unfinished_answer_is_not_reused() {
     assert_eq!(only(&codes(src), "assign-type-mismatch"), ["k"]);
 }
 
+/// A call given the table (an argument, a method's receiver) may set its
+/// fields: a write before it does not settle a read after it.
+#[test]
+fn a_field_handed_to_a_call_is_not_settled_by_writes_before() {
+    let text = "---@class Job\n---@field value integer|string\n---@param j Job\nlocal function fill(j) j.value = 'done' end\n---@param job Job\nlocal function run(job)\n    job.value = 0\n    fill(job)\n    if job.value == 'done' then return end\nend\nrun({ value = 1 })\n";
+    assert_eq!(only(&codes(text), "type/no-overlap"), Vec::<String>::new());
+    let method = "---@class Obj\n---@field x integer|string\nlocal Obj = {}\nfunction Obj:load() self.x = 'done' end\nfunction Obj:run()\n    self.x = 0\n    self:load()\n    if self.x == 'done' then return end\nend\n";
+    assert_eq!(only(&codes(method), "type/no-overlap"), Vec::<String>::new());
+    // A call given only a field of it: the write holds.
+    let field = text.replace("    fill(job)\n", "    print(job.value)\n");
+    assert_eq!(only(&codes(&field), "type/no-overlap"), ["job.value == 'done'"]);
+    // Writes after the call still count.
+    let after = text.replace("    fill(job)\n", "    fill(job)\n    job.value = 1\n");
+    assert_eq!(only(&codes(&after), "type/no-overlap"), ["job.value == 'done'"]);
+}
+
 /// A field read in a `repeat ... until` condition comes after the loop's
 /// body: the writes before the loop do not settle it.
 #[test]
