@@ -11641,25 +11641,106 @@ impl<'a> Infer<'a> {
             let mut tests = Vec::new();
             conjuncts(&cond, &mut tests);
             for test in &tests {
-                t = self.global_test(t, test, &is_g);
+                t = self.global_test(t, test, &is_g, true);
+            }
+        }
+        self.global_guarded(e, g, t, &is_g)
+    }
+
+    /// `t`, the type of the global `g` read at `e`, narrowed by the statements
+    /// before the read in its function, as TypeScript narrows a module
+    /// variable (a call between does not undo it): an `if` whose branch leaves
+    /// (`if not G then return end`) where its condition fails, or the last
+    /// write of a value the declared type holds (`G = 1`). Not across a
+    /// function made after them, nor in a loop that writes the global.
+    fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
+        let writes_in = |n: &SyntaxNode| {
+            let r = n.text_range();
+            let from = self.names.refs.partition_point(|x| x.range.start() < r.start());
+            self.names.refs[from..].iter().take_while(|x| x.range.start() < r.end()).any(|x| x.target == Target::Global && x.access == Access::Write && &self.text[x.range] == g)
+        };
+        for n in e.ancestors() {
+            match n.kind() {
+                FUNC_BODY => break,
+                WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT if writes_in(&n) => break,
+                _ => {}
+            }
+            if n.parent().is_none_or(|b| b.kind() != BLOCK) {
+                continue;
+            }
+            let mut cur = n.prev_sibling();
+            while let Some(st) = cur {
+                if writes_in(&st) {
+                    return if st.kind() == ASSIGN_STAT { self.global_written(&st, g, t) } else { t };
+                }
+                if st.kind() == IF_STAT
+                    && !st.children().any(|c| c.kind() == ELSEIF_CLAUSE)
+                    && st.children().find(|c| c.kind() == BLOCK).is_some_and(|b| crate::lint::block_exits(&b))
+                    && let Some(cond) = st.first_child()
+                {
+                    t = self.global_test(t, &cond, is_g, false);
+                }
+                cur = st.prev_sibling();
             }
         }
         t
     }
 
-    /// `t`, the type of a global, where `test` holds: `X` and `X ~= nil`
-    /// leave out `nil` (and `false` for `X`), `type(X) == 'number'` keeps the
-    /// members of that type (`~=` the others).
-    fn global_test(&self, t: T, test: &SyntaxNode, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
-        if is_g(test) {
-            return truthy(t);
-        }
-        if test.kind() != BINARY_EXPR {
+    /// `t`, the declared type of `g`, after `stat` writes it: the members a
+    /// value of a known type may be (`G = 1` in `integer?` leaves `integer`);
+    /// `t` for `nil`, a value of no known type, or a write with a doc of its own.
+    fn global_written(&self, stat: &SyntaxNode, g: &str, t: T) -> T {
+        if !stat_tags(self.text, stat).is_empty() {
             return t;
+        }
+        let vars: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let Some(i) = vars.iter().rposition(|v| v.kind() == NAME_EXPR && &self.text[v.text_range()] == g) else { return t };
+        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let Some(v) = values.get(i).filter(|v| i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) else { return t };
+        let vt = self.expr_type(v);
+        if has_unknown(&vt) || mentions_any(&vt) || is(&vt, "nil") {
+            return t;
+        }
+        let vals = members_of(&vt);
+        let kept: Vec<T> = self.open_aliases(members_of(&t)).into_iter().filter(|m| vals.iter().any(|v| self.cast(v, m, 0) != Some(false))).collect();
+        if kept.is_empty() { t } else { union(kept) }
+    }
+
+    /// `t`, the type of a global, where `test` holds (`holds`) or fails: `X`
+    /// and `X ~= nil` leave out `nil` (and `false` for `X`), `type(X) ==
+    /// 'number'` keeps the members of that type (`~=` the others); `not`,
+    /// `and` and `or` join them.
+    fn global_test(&self, t: T, test: &SyntaxNode, is_g: &dyn Fn(&SyntaxNode) -> bool, holds: bool) -> T {
+        if is_g(test) {
+            return if holds { truthy(t) } else { t };
+        }
+        match test.kind() {
+            PAREN_EXPR => return test.first_child().map_or(t.clone(), |inner| self.global_test(t, &inner, is_g, holds)),
+            UNARY_EXPR if test.first_token().is_some_and(|k| k.kind() == NOT_KW) => {
+                return test.first_child().map_or(t.clone(), |inner| self.global_test(t, &inner, is_g, !holds));
+            }
+            // Every side holds (`and`) or fails (`or`).
+            BINARY_EXPR if bin_op(test) == Some(if holds { AND_KW } else { OR_KW }) => {
+                let mut sides = Vec::new();
+                let mut stack = vec![test.clone()];
+                while let Some(c) = stack.pop() {
+                    match c.kind() {
+                        BINARY_EXPR if bin_op(&c) == bin_op(test) => stack.extend(c.children()),
+                        _ => sides.push(c),
+                    }
+                }
+                return sides.iter().fold(t, |t, side| self.global_test(t, side, is_g, holds));
+            }
+            BINARY_EXPR => {}
+            _ => return t,
         }
         let op = bin_op(test);
         let (Some(l), Some(r)) = (test.first_child(), test.children().nth(1)) else { return t };
-        if op == Some(NEQ) && ((is_g(&l) && self.text[r.text_range()].trim() == "nil") || (is_g(&r) && self.text[l.text_range()].trim() == "nil")) {
+        // `X ~= nil` holds, or `X == nil` fails.
+        if matches!(op, Some(EQ2 | NEQ))
+            && (op == Some(NEQ)) == holds
+            && ((is_g(&l) && self.text[r.text_range()].trim() == "nil") || (is_g(&r) && self.text[l.text_range()].trim() == "nil"))
+        {
             return non_nil(t);
         }
         let (call, lit) = if l.kind() == CALL_EXPR { (l, r) } else { (r, l) };
@@ -11678,7 +11759,7 @@ impl<'a> Infer<'a> {
                 || (want == "table" && matches!(m, T::Table(_) | T::Array(_) | T::Tuple(_)))
                 || (want == "function" && matches!(m, T::Fun(_)))
         };
-        let kept: Vec<T> = members_of(&t).into_iter().filter(|m| fits(m) == (op == Some(EQ2))).collect();
+        let kept: Vec<T> = members_of(&t).into_iter().filter(|m| fits(m) == ((op == Some(EQ2)) == holds)).collect();
         if kept.is_empty() { t } else { union(kept) }
     }
 
@@ -14758,6 +14839,30 @@ print(<?x?>)
         let long = format!("if G{} then print(<?G?>) end", " and Ok()".repeat(20_000));
         let deep = std::thread::Builder::new().stack_size(2 << 20).spawn(move || f(&long)).unwrap().join();
         assert_eq!(deep.ok().as_deref(), Some("integer"));
+    }
+
+    #[test]
+    fn global_guards_and_writes_narrow() {
+        let f = |body: &str| ty(&format!("---@type integer?\nG = nil\nlocal function f()\n{body}\nend\n"));
+        // A guard that leaves the function, as TypeScript narrows a module variable.
+        assert_eq!(f("if not G then return end\nOk()\nprint(<?G?>)"), "integer");
+        assert_eq!(f("if G == nil then error('x') end\nprint(<?G?>)"), "integer");
+        assert_eq!(f("if not G or Ok() then return end\nprint(<?G?>)"), "integer");
+        assert_eq!(f("if type(G) ~= 'number' then return end\nprint(<?G?>)"), "integer");
+        assert_eq!(f("do\nif not G then return end\nend\nprint(<?G?>)"), "integer?");
+        assert_eq!(f("if not G then return end\nif Ok() then\nprint(<?G?>)\nend"), "integer");
+        // A guard that goes on, or a write after it.
+        assert_eq!(f("if not G then Ok() end\nprint(<?G?>)"), "integer?");
+        assert_eq!(f("if not G then return end\nG = nil\nprint(<?G?>)"), "integer?");
+        assert_eq!(f("if not G then return end\nif Ok() then G = nil end\nprint(<?G?>)"), "integer?");
+        // Not in a function made after it, nor in a loop that writes it.
+        assert_eq!(f("if not G then return end\nlocal function h() print(<?G?>) end\nh()"), "integer?");
+        assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nG = nil\nend"), "integer?");
+        assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nend"), "integer");
+        // A write of a value of the declared type.
+        assert_eq!(f("G = 1\nOk()\nprint(<?G?>)"), "integer");
+        // A value of no known type: as before (`flow_value`).
+        assert_eq!(f("G = Ok()\nprint(<?G?>)"), "integer|unknown|nil");
     }
 
     #[test]

@@ -1150,6 +1150,16 @@ Everything left, in order; each line is done only with the check it names.
   with the field's type). Test `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads
   as its type; nothing new.
+- [x] A global is narrowed by the statements before its read in its
+  function, as TypeScript narrows a module variable (a call between does
+  not undo it): an `if` whose branch leaves where its condition fails
+  (`if not G then return end`, `G == nil`, `not G or X`, `type(G) ~= 'x'`),
+  and the last write of a value its declared type holds (`G = 1` in
+  `integer?`). Not in a function made after them, nor in a loop that writes
+  it (`global_guarded`, `global_written`; `global_test` takes `not` / `and`
+  / `or` and a failing test). Test `global_guards_and_writes_narrow`. Whole
+  server: nothing new or lost; a typed nullable global sent to a NUI page
+  after a guard is no longer `G?` in strict mode.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm
   median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
   hover, signature help and definition each worked out the open file's
