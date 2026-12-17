@@ -5941,6 +5941,69 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn nui_payload_nested_tables_weigh_their_fields() {
+        // A constructor inside a payload is weighed field by field, plain and
+        // strict: one whose field may hold more than the file shows is left
+        // unchecked, not weighed whole by what the file shows.
+        let root = std::env::temp_dir().join(format!("cfx-nui-nested-inferred-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { box: { n: number }; pair: { n: number } };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "local mode = 'x'\nRegisterCommand('m', function() mode = 5 end)\nlocal st = { n = 'a' }\nRegisterCommand('n', function() st.n = 1 end)\nSendNUIMessage({ action = 'init', data = { box = { n = mode }, pair = { n = st.n } } })\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut strict = crate::lint::LintConfig::default();
+        strict.make_strict(false);
+        for config in [crate::lint::LintConfig::default(), strict] {
+            let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &config)
+                .into_iter()
+                .filter(|l| l.code.starts_with("fivem/nui-"))
+                .map(|l| format!("{} {}", l.code, &text[l.range]))
+                .collect();
+            assert_eq!(found, ["fivem/nui-payload-unchecked n", "fivem/nui-payload-unchecked n"], "{found:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_typed_global_keeps_the_fields_other_files_write() {
+        // A global a `---@type` shape declares, with a field another file of
+        // the resource writes: reading that field is no `undefined-field`,
+        // plain or strict.
+        let root = std::env::temp_dir().join(format!("cfx-shape-global-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "shared_scripts { 'config.lua', 'extra.lua' }\nclient_script 'c.lua'\n");
+        write(&root, "app/config.lua", "---@type { a: number }\nCfg = { a = 1 }\n");
+        write(&root, "app/extra.lua", "Cfg.b = 2\n");
+        let text = "print(Cfg.a, Cfg.b)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let mut strict = crate::lint::LintConfig::default();
+        strict.make_strict(false);
+        for config in [crate::lint::LintConfig::default(), strict] {
+            let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &config)
+                .into_iter()
+                .filter(|l| l.code == "undefined-field")
+                .map(|l| text[l.range].to_string())
+                .collect();
+            assert_eq!(found, Vec::<String>::new());
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn file_overlay_follows_the_text() {
         // The editor file's summary is kept for the next request on the same
         // text and worked out again when the text changes.
