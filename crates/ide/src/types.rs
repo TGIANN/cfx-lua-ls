@@ -5103,6 +5103,10 @@ impl<'a> FileTypes<'a> {
                 }
                 _ => continue,
             };
+            // `{} --[[@as T]]`: typed by its writer, not by the field.
+            if inf.cast_after(&value).is_some() {
+                continue;
+            }
             let value = crate::util::type_kept(&value);
             if value.kind() != TABLE_EXPR {
                 continue;
