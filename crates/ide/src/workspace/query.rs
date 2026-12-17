@@ -6011,7 +6011,7 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
         assert_eq!(found, Vec::<String>::new(), "{found:?}");
         // One that hands the name on to the package's is a wrapper: its calls
         // reach the callback.
-        write(&root, "app/web/src/lib/nui.ts", "import { fetchNuiRetry as libFetchNuiRetry } from 'fivem-nui-react';\nexport function fetchNuiRetry(name: string): void {\n  void libFetchNuiRetry(name, undefined, { attempts: 10 });\n}\n");
+        write(&root, "app/web/src/lib/nui.ts", "import { fetchNuiRetry as retryFromPackage } from 'fivem-nui-react';\nexport function fetchNuiRetry(name: string): void {\n  void retryFromPackage(name);\n}\n");
         write(&root, "app/web/src/Boot.tsx", "import { fetchNuiRetry } from './lib/nui';\nfetchNuiRetry('close');\n");
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())

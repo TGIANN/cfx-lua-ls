@@ -275,7 +275,7 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     // function (a mock's `const sendNui = ...` that emits messages to the
     // page): its calls reach no callback. Not when that file takes the name
     // from the package too: a wrapper that hands it on (`function
-    // fetchNuiRetry(name) { libFetchNuiRetry(name, ...) }`).
+    // fetchNuiRetry(name) { retryFromPackage(name) }`).
     let mut own = page.clone();
     own.other_requests.retain(|(r, _)| {
         !texts.iter().any(|(_, t)| (t.contains(&format!("function {r}")) || t.contains(&format!("{r} ="))) && imported_from(t, r) != page.package.as_deref())

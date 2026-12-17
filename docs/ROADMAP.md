@@ -1080,13 +1080,17 @@ Everything left, in order; each line is done only with the check it names.
   pairs(self.Menus)` loops, which the old code also gives with a 100x flow
   budget: they were cut short by the budget before, now the reads fit in it.
   Editor gate on a test server: highest warm median 167 ms (see the open gap
-  below; the commit before these three gives the same at those positions).
+  below; at its slowest positions the code before these three commits takes
+  the same time, within run-to-run noise).
 
 ## Open gaps
 
 - `fivem/nui-message-type` checks a payload one level deep: a nested field of
-  the wrong type (`config = { isKmh = 'yes' }` for `config: { isKmh: boolean }`)
+  the wrong type (`opts = { fast = 'yes' }` for `opts: { fast: boolean }`)
   is not reported; a missing or mistyped top-level field is.
+- A request function the page defines itself (`sendNui` of a mock) is left
+  out for the whole page: a file that calls the package's function of that
+  name in the same page is not counted either.
 
 - The editor gate is over 100 ms: highest warm median 150-167 ms (2026-12-17),
   at `.` positions of a 4,000-line menu library, where completion, hover and
