@@ -11585,7 +11585,23 @@ impl<'a> Infer<'a> {
         let written = refs[start..].iter().take_while(|r| r.range.start() < to).any(|r| r.target == Target::Decl(d) && r.access == Access::Write);
         // Both in one function: a closure may run after `d` changed.
         let home = |n: &SyntaxNode| n.ancestors().find(|x| x.kind() == FUNC_BODY);
-        (!written && home(&value) == home(cond)).then_some(value)
+        (!written && home(&value) == home(cond)).then(|| Self::truth_of(value))
+    }
+
+    /// The part of `e` its truthiness comes from: `x or nil` and `x or false`
+    /// are truthy just when `x` is (`key and f(key) or nil`).
+    fn truth_of(mut e: SyntaxNode) -> SyntaxNode {
+        loop {
+            while e.kind() == PAREN_EXPR && let Some(inner) = e.first_child() {
+                e = inner;
+            }
+            let falsy = |n: &SyntaxNode| n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW));
+            let or = e.kind() == BINARY_EXPR && e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).is_some_and(|t| t.kind() == OR_KW);
+            match (or, e.first_child(), e.children().nth(1)) {
+                (true, Some(l), Some(r)) if falsy(&r) => e = l,
+                _ => return e,
+            }
+        }
     }
 
     /// The library function a local holds when its only value is the global

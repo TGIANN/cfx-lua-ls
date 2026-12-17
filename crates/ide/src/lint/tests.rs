@@ -255,6 +255,18 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// `local name = key and f(key) or nil`: `name` is truthy just when `key and
+/// f(key)` is, so a test of `name` narrows `key` as a test of `key and f(key)`.
+#[test]
+fn a_local_ending_in_or_nil_is_tested_as_its_left_side() {
+    let src = "---@param id string\n---@param key string|false|nil\nlocal function f(id, key)\n    local name = key and (id .. key) or nil\n    if not name then return end\n    ---@type string\n    local a = key\n    print(a)\nend\n---@param key string|false|nil\nlocal function g(key)\n    local on = (key and true) or false\n    if on then\n        ---@type string\n        local b = key\n        print(b)\n    end\nend\n---@param key string|false|nil\nlocal function h(key)\n    local name = key or nil\n    if name == nil then return end\n    ---@type string\n    local c = key\n    print(c)\nend\nf('a', 'b') g('b') h('b')\n";
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let found = run(src, &Context { config: &config, ..Context::default() });
+    // `h`: `key` false leaves `name` nil too, so `name == nil` does not tell
+    // `key` is not `false` (the alias is only for truthiness tests).
+    assert_eq!(only(&found, "assign-type-mismatch"), ["c"], "{found:?}");
+}
+
 /// After an `if` whose other branches leave, only the branches that fall
 /// through ran, each with its own condition held: `if name then ... else
 /// return end` leaves `name` set, as `if not name then return end` does.
