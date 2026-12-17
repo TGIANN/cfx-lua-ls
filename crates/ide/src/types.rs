@@ -10748,6 +10748,11 @@ impl<'a> Infer<'a> {
                         _ => node = owner,
                     }
                 }
+                // A loop's condition runs again after its body and after
+                // whatever else ran meanwhile (a polling loop waits for
+                // another thread or a callback to set the field): the writes
+                // before the loop do not settle it.
+                WHILE_STAT | REPEAT_STAT => return None,
                 _ => node = parent,
             }
         }

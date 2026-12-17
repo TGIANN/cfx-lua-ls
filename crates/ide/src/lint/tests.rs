@@ -331,6 +331,22 @@ fn a_look_back_through_an_unfinished_answer_is_not_reused() {
     assert_eq!(only(&codes(src), "assign-type-mismatch"), ["k"]);
 }
 
+/// A field read in a `repeat ... until` condition comes after the loop's
+/// body: the writes before the loop do not settle it.
+#[test]
+fn a_loop_condition_reads_the_fields_its_body_writes() {
+    let text = "---@class Job\n---@field value integer|string\n---@return string\nlocal function poll() return 'x' end\n---@param job Job\nlocal function run(job)\n    job.value = 0\n    repeat job.value = poll() until job.value == 'done'\nend\nrun({ value = 1 })\n";
+    assert_eq!(only(&codes(text), "type/no-overlap"), Vec::<String>::new());
+    let while_loop = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    while job.value ~= 'done' do job.value = poll() end\n");
+    assert_eq!(only(&codes(&while_loop), "type/no-overlap"), Vec::<String>::new());
+    // A polling loop: something else sets the field while it waits.
+    let polling = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    while job.value ~= 'done' do poll() end\n");
+    assert_eq!(only(&codes(&polling), "type/no-overlap"), Vec::<String>::new());
+    // After the loop, the walk still reads the statements before it.
+    let after = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    if job.value == 'done' then return end\n");
+    assert_eq!(only(&codes(&after), "type/no-overlap"), ["job.value == 'done'"]);
+}
+
 /// A constructor field no code writes again is read as LuaLS reads it: its
 /// value's type is checked where a typed local takes it; a field written
 /// again (`w.n = 's'`, `x[k] = v`) is not.
