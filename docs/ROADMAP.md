@@ -1190,7 +1190,8 @@ Everything left, in order; each line is done only with the check it names.
   natives of one name the call takes the one of the file's game and side
   (`library::function_for`: `GetCurrentPedWeapon` is a client `BOOL` and a
   server Hash, `IsPedOnMount` one of GTA V and one of RedM; before, the
-  first one loaded), and the facts are per side. Whole server: seven
+  first one loaded), and the facts are per side; a shared file still takes
+  the first of them (it runs on both sides, a union would fit). Whole server: seven
   `assign-type-mismatch` in ox_lib and three `no-overlap` in an OAL
   resource gone (booleans there); ox_lib's `imports/raycast` returns a
   `boolean|integer` hit, reported in strict only. Tests

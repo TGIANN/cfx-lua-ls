@@ -354,10 +354,7 @@ impl NativeFacts {
         match side {
             Side::Client => c,
             Side::Server => s,
-            Side::Shared => match (c, s) {
-                (Some(c), Some(s)) => (c == s).then_some(c),
-                (one, None) | (None, one) => one,
-            },
+            Side::Shared => c.filter(|c| s == Some(*c)),
         }
     }
 
