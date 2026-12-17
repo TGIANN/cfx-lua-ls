@@ -267,6 +267,16 @@ fn a_sibling_return_holds_what_the_fitting_returns_give() {
     assert_eq!(only(&found, "assign-type-mismatch"), ["j"], "{found:?}");
 }
 
+/// A returned local stays guarded past an `if` that only narrows it (`if m
+/// and m.ready then ... else return end`).
+#[test]
+fn a_guard_holds_past_an_if_that_only_narrows() {
+    let src = "Cache = {}\n---@param id string\n---@return table? v\n---@return string? err\nlocal function find(id)\n    local m = Cache[id]\n    if not m then return nil, 'x' end\n    if m and m.ready then print(1) else return nil, 'y' end\n    return m, nil\nend\nlocal function use()\n    local v, err = find('a')\n    if err then return end\n    print(v.x)\nend\nuse()\n";
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let found = run(src, &Context { config: &config, ..Context::default() });
+    assert_eq!(only(&found, "need-check-nil"), Vec::<&str>::new(), "{found:?}");
+}
+
 /// `local name = key and f(key) or nil`: `name` is truthy just when `key and
 /// f(key)` is, so a test of `name` narrows `key` as a test of `key and f(key)`.
 #[test]

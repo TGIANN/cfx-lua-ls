@@ -99,6 +99,16 @@ enum Effect {
     Within(T),
 }
 
+/// Whether the effect writes the local (rather than telling what a test
+/// found).
+fn writes_in(e: &Effect) -> bool {
+    match e {
+        Effect::Set(_) | Effect::Also(_) | Effect::Fill(_) | Effect::Either(..) | Effect::Cast(_) => true,
+        Effect::Then(es) | Effect::Any(es) => es.iter().any(writes_in),
+        _ => false,
+    }
+}
+
 /// Without nil and `false` (`boolean` is `true`).
 fn truthy(t: T) -> T {
     match non_nil(t) {
@@ -11562,8 +11572,9 @@ impl<'a> Infer<'a> {
             while let Some(s) = prev {
                 match self.stat_effect(&s, d) {
                     Some(e @ (Effect::Truthy | Effect::NonNil)) => return Some(e),
-                    Some(_) => return None,
-                    None => {}
+                    // A statement that only narrows it leaves the value as it was.
+                    Some(e) if writes_in(&e) => return None,
+                    _ => {}
                 }
                 prev = s.prev_sibling();
             }
