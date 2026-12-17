@@ -6384,6 +6384,16 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
             .map(|l| text[l.range].to_string())
             .collect();
         assert_eq!(found, ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"], "{found:?}");
+        // The mock's `sendNui` is its files' only: a file that takes the
+        // package's calls the callback with it.
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'fivem-nui-react';\nsendNui('ping');\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-callback-uncalled"))
+            .map(|l| text[l.range].to_string())
+            .collect();
+        assert_eq!(found, ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"], "{found:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

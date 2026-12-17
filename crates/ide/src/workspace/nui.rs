@@ -273,16 +273,19 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     }
     // A request name a file of the page defines itself is the page's own
     // function (a mock's `const sendNui = ...` that emits messages to the
-    // page): its calls reach no callback. Not when that file takes the name
-    // from the package too: a wrapper that hands it on (`function
+    // page): its calls, in that file and in the files that import the name
+    // from a file of the page, reach no callback; a file that takes it from
+    // the package still calls one. Not own when the defining file takes the
+    // name from the package too: a wrapper that hands it on (`function
     // fetchNuiRetry(name) { retryFromPackage(name) }`).
-    let mut own = page.clone();
-    own.other_requests.retain(|(r, _)| {
-        !texts.iter().any(|(_, t)| (t.contains(&format!("function {r}")) || t.contains(&format!("{r} ="))) && imported_from(t, r) != page.package.as_deref())
-    });
+    let package = page.package.as_deref();
+    let own_def = |t: &str, r: &str| (t.contains(&format!("function {r}")) || t.contains(&format!("{r} ="))) && imported_from(t, r) != package;
+    let owned: Vec<&str> = page.other_requests.iter().map(|(r, _)| r.as_str()).filter(|r| texts.iter().any(|(_, t)| own_def(t, r))).collect();
     let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
+        let mut own = page.clone();
+        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !(own_def(text, r) || imported_from(text, r).is_some_and(|src| Some(src) != package)));
         scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();

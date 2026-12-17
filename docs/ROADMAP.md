@@ -1113,12 +1113,15 @@ Everything left, in order; each line is done only with the check it names.
   name asked alone; it fails on the code before, and without the widening
   level (the case of `5615d78`). Whole server: one strict `no-unknown` gone
   (a counter read in a command handler, now `integer`).
+- [x] A request function the page defines itself is its own files' only
+  (2026-12-17). A mock's `const sendNui = ...` left the package's `sendNui`
+  out for the whole page, so a file importing it from the package called no
+  callback. Now the name is left out only in the file that defines it and
+  in the files that import it from a file of the page (`index_by`). Test
+  `nui_callbacks_reached_by_every_request_of_the_page`. Whole server:
+  nothing new or lost.
 
 ## Open gaps
-
-- A request function the page defines itself (`sendNui` of a mock) is left
-  out for the whole page: a file that calls the package's function of that
-  name in the same page is not counted either.
 
 - The editor gate is over 100 ms: highest warm median 150-167 ms (2026-12-17),
   at `.` positions of a 4,000-line menu library, where completion, hover and
