@@ -1069,7 +1069,9 @@ Everything left, in order; each line is done only with the check it names.
   past its own statement to the top of the file, and every read looked back
   over the whole run of statements before it (`scan_back` keeps that look
   back per statement and local, so the next read stops where the one before
-  ended; not kept when a read inside ran out of flow budget). Tests
+  ended; not kept when a read inside ran out of flow budget, or met an
+  answer still being worked out or a depth cap:
+  `a_look_back_through_an_unfinished_answer_is_not_reused`). Tests
   `documented_functions_of_a_long_file_stay_linear`,
   `calls_of_local_functions_stay_linear`,
   `a_table_filled_field_by_field_stays_linear` (4x the file in under 7x the
