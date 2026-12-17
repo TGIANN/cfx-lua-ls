@@ -248,18 +248,29 @@ fn sent_kind(v: &cfx_lua_syntax::SyntaxNode) -> Option<&'static str> {
     }
 }
 
-/// The engines a file's sent-value checks share: a plain one, and one with
-/// the classes each set of wanted types names. Each reads what the file's
-/// other checks read of the workspace: the signatures of other files'
-/// functions, the types they give globals and imports.
-#[derive(Default)]
+/// What a file's type engines read of the workspace (other files'
+/// functions, globals, imports, aliases, classes, methods, fields, SQL
+/// columns, declared events), each worked out once: the engine of the
+/// file's field checks and those of its sent-value checks are built alike
+/// (`Workspace::file_engine`). The sent-value checks share a plain engine
+/// and one for each set of wanted types.
+type EngineBase = (Vec<(String, DocType)>, Vec<crate::api::ClassDef>);
+
 pub(crate) struct SendTypes<'t> {
     plain: std::cell::OnceCell<crate::types::FileTypes<'t>>,
     by_wants: std::cell::RefCell<Vec<(Vec<crate::luacats::DocType>, crate::types::FileTypes<'t>)>>,
-    pub(crate) calls: &'t [(String, Vec<FunType>)],
-    pub(crate) globals: &'t [(String, DocType)],
-    pub(crate) imports: &'t [(crate::TextSize, DocType)],
-    pub(crate) import_classes: &'t [crate::TextSize],
+    /// The aliases and classes the file's names reach.
+    base: std::cell::OnceCell<EngineBase>,
+    pub(crate) declared: std::cell::OnceCell<api::Declared>,
+    overlay: &'t api::FileApi,
+    side: Option<FileSide>,
+    calls: &'t [(String, Vec<FunType>)],
+    globals: &'t [(String, DocType)],
+    imports: &'t [(crate::TextSize, DocType)],
+    import_classes: &'t [crate::TextSize],
+    sql: &'t crate::types::SqlColumn<'t>,
+    methods: &'t crate::types::ClassMethod<'t>,
+    fields: &'t crate::types::ClassField<'t>,
 }
 
 /// A table constructor sent where each of `wants` is taken: the fields it
@@ -2915,9 +2926,27 @@ impl Workspace {
             crate::assets::lints(self, parse, text, &mut |code, range, message| push(code, range, message, None));
         }
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
-        // The file's types, for a name sent with an event: built on first use.
-        let event_types = SendTypes { calls, globals, imports, import_classes, ..SendTypes::default() };
-        let declared = std::cell::OnceCell::new();
+        // The file's types: built on first use.
+        let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
+        let methods = std::cell::RefCell::new(HashMap::new());
+        let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, side, c, m, call, config.strict);
+        let fields = std::cell::RefCell::new(HashMap::new());
+        let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, side, c, f);
+        let event_types = SendTypes {
+            plain: Default::default(),
+            by_wants: Default::default(),
+            base: Default::default(),
+            declared: Default::default(),
+            overlay,
+            side,
+            calls,
+            globals,
+            imports,
+            import_classes,
+            sql: &sql_column,
+            methods: &class_method,
+            fields: &class_field,
+        };
         // Functions called here that send the NUI page a message, by callee text.
         let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
         let mut translations: Option<Option<usize>> = None;
@@ -3013,7 +3042,7 @@ impl Workspace {
                     if let Some((range, message)) = self.unknown_event_lint(text, names, &n, overlay, &mut handled_events) {
                         push("fivem/unknown-event", range, message, None);
                     }
-                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, &declared, config, path) {
+                    if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, &event_types.declared, config, path) {
                         push(code, range, message, None);
                     }
                     for (code, range, message) in self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
@@ -3215,41 +3244,14 @@ impl Workspace {
         let typed_calls = calls.iter().any(|(_, fs)| fs.iter().any(|f| !f.rets.is_empty()));
         // A declared event's handler takes its parameters' types (G3), and
         // the classes they name: in a file that names a declared event.
-        let declared = declared.get_or_init(|| self.declared(path, overlay));
+        let declared = event_types.declared.get_or_init(|| self.declared(path, overlay));
         let handles = declared.events.iter().any(|(n, ..)| text.contains(n.as_str()));
         if text.contains("---@") || parse.is_tlua() || typed_calls || !globals.is_empty() || handles {
             // undefined-field: a class only this file declares, or one only
             // other files of the resource or the resources it names declare
             // (their declarations merged); none of those while a file of the
             // resource cannot be read. inject-field: only the first kind.
-            let mut named = globals.to_vec();
-            named.extend(imports.iter().map(|(_, t)| (String::new(), t.clone())));
-            if handles {
-                named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
-            }
-            let mut aliases = self.visible_aliases(path);
-            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, side, text, &aliases, calls, &named) };
-            let far = self.far_aliases(&aliases, calls, &named, &ext);
-            aliases.extend(far);
-            let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let methods = std::cell::RefCell::new(HashMap::new());
-            let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, side, c, m, call, config.strict);
-            let fields = std::cell::RefCell::new(HashMap::new());
-            let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, side, c, f);
-            let file_types = || {
-                crate::types::FileTypes::from_root(parse.syntax(), names, text)
-                    .with_config(config)
-                    .with_aliases(&aliases)
-                    .with_classes(&ext)
-                    .with_calls(calls)
-                    .with_globals(globals)
-                    .with_imports(imports)
-                    .with_import_classes(import_classes)
-                    .with_declared(declared)
-                    .with_sql(&sql_column)
-                    .with_methods(&class_method)
-                    .with_class_fields(&class_field)
-            };
+            let file_types = || self.file_engine(&event_types, parse.syntax(), names, text, config, path, &[]);
             let types = file_types();
             let found = types.undefined_fields(&parse.syntax());
             let inject_types = file_types();
@@ -4328,13 +4330,12 @@ impl Workspace {
     /// `unchecked`: where the value is not weighed, with the end of a message
     /// saying so.
     #[allow(clippy::too_many_arguments)]
-    /// The engine a sent value is weighed with: the file's types with what
-    /// the workspace gives them (other files' functions, globals, imports,
-    /// aliases) and the classes those and `wants` name.
+    /// A type engine of the file: its types with what the workspace gives
+    /// them (see `SendTypes`), and the classes `wants` name.
     #[allow(clippy::too_many_arguments)]
-    fn send_engine<'t>(
+    fn file_engine<'t>(
         &self,
-        types: &SendTypes<'t>,
+        t: &SendTypes<'t>,
         root: cfx_lua_syntax::SyntaxNode,
         names: &'t crate::Names,
         text: &'t str,
@@ -4342,20 +4343,38 @@ impl Workspace {
         path: &std::path::Path,
         wants: &[(String, DocType)],
     ) -> crate::types::FileTypes<'t> {
-        let mut aliases = self.visible_aliases(path);
-        let mut seeds = aliases.clone();
-        seeds.extend(wants.iter().cloned());
-        let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, None, text, &seeds, types.calls, types.globals) };
-        let far = self.far_aliases(&aliases, types.calls, types.globals, &ext);
-        aliases.extend(far);
-        crate::types::FileTypes::from_root(root, names, text)
+        let declared = t.declared.get_or_init(|| self.declared(path, t.overlay));
+        let (aliases, ext) = t.base.get_or_init(|| {
+            // A declared event's handler takes its parameters' types (G3), and
+            // the classes they name: in a file that names a declared event.
+            let mut named = t.globals.to_vec();
+            named.extend(t.imports.iter().map(|(_, t)| (String::new(), t.clone())));
+            if declared.events.iter().any(|(n, ..)| text.contains(n.as_str())) {
+                named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), DocType::Fun(Box::new(f.clone())))));
+            }
+            let mut aliases = self.visible_aliases(path);
+            let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, t.side, text, &aliases, t.calls, &named) };
+            let far = self.far_aliases(&aliases, t.calls, &named, &ext);
+            aliases.extend(far);
+            (aliases, ext)
+        });
+        let mut types = crate::types::FileTypes::from_root(root, names, text)
             .with_config(config)
-            .with_aliases(&aliases)
-            .with_classes(&ext)
-            .with_calls(types.calls)
-            .with_globals(types.globals)
-            .with_imports(types.imports)
-            .with_import_classes(types.import_classes)
+            .with_aliases(aliases)
+            .with_classes(ext)
+            .with_calls(t.calls)
+            .with_globals(t.globals)
+            .with_imports(t.imports)
+            .with_import_classes(t.import_classes)
+            .with_declared(declared)
+            .with_sql(t.sql)
+            .with_methods(t.methods)
+            .with_class_fields(t.fields);
+        // The wanted classes, which the file need not name.
+        if !wants.is_empty() {
+            types = types.with_classes(&self.visible_classes(path, t.side, text, wants, &[], &[]));
+        }
+        types
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4379,7 +4398,7 @@ impl Workspace {
         let ctor = if v.kind() == TABLE_EXPR {
             Some(v.clone())
         } else {
-            types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).sent_constructor(v)
+            types.plain.get_or_init(|| self.file_engine(types, root.clone(), names, text, config, path, &[])).sent_constructor(v)
         };
         if let Some(table) = ctor.filter(|_| wants.iter().all(|w| doc_accepts(w, "table") != Some(false))) {
             if self.info(path).globals_unknown {
@@ -4392,8 +4411,7 @@ impl Workspace {
             let named = table != *v;
             // The wanted classes, which the sending file need not name.
             let wanted: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let types = self.send_engine(types, root.clone(), names, text, config, path, &wanted).with_sql(&sql_column);
+            let types = self.file_engine(types, root.clone(), names, text, config, path, &wanted);
             let wants: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
             if let Some(out) = unchecked
                 && let [want] = wants.as_slice()
@@ -4409,13 +4427,13 @@ impl Workspace {
         }
         if let Some(out) = unchecked
             && sent_kind(v).is_none()
-            && !types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).settled(v)
+            && !types.plain.get_or_init(|| self.file_engine(types, root.clone(), names, text, config, path, &[])).settled(v)
         {
             out.push((v.text_range(), ", but the data is not checked: its type is not settled.".to_string()));
         }
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
-            None => match types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).sent_kinds(v) {
+            None => match types.plain.get_or_init(|| self.file_engine(types, root.clone(), names, text, config, path, &[])).sent_kinds(v) {
                 Some((kinds, shown)) if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => (kinds, format!("`{shown}`")),
                 // Any other value (a call, an operator, a name the kinds do
                 // not settle): what the type engine finds it surely is, as
@@ -4428,7 +4446,7 @@ impl Workspace {
                     let key: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
                     if !types.by_wants.borrow().iter().any(|(k, _)| *k == key) {
                         let named: Vec<(String, crate::luacats::DocType)> = key.iter().map(|w| (String::new(), w.clone())).collect();
-                        let engine = self.send_engine(types, root, names, text, config, path, &named);
+                        let engine = self.file_engine(types, root, names, text, config, path, &named);
                         types.by_wants.borrow_mut().push((key.clone(), engine));
                     }
                     let engines = types.by_wants.borrow();
