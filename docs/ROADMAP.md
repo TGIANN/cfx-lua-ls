@@ -1177,10 +1177,14 @@ Everything left, in order; each line is done only with the check it names.
   as `string`), nothing new.
 - [x] A field of what a call returns is weighed as the call is: `f().x`,
   and `d.x` of a local set to a call that no code assigns again and whose
-  `x` no code writes (`FileTypes::call_field`). Test
+  `x` no code writes (`FileTypes::value_field`). Test
   `nui_payload_weighs_fields_of_a_call_result`. Whole server: three payload
   hints gone (fields of a documented `Editable` function's result), nothing
   new.
+- [x] The same for a local set to a doc-typed value (`local p =
+  config.bar`, then `p.time`): its fields are weighed as the value's are,
+  unless code assigns the local again or writes the field. Test
+  `nui_payload_weighs_typed_fields_of_a_table_global`.
 - [x] The NUI and event payload checks see the global fields a `---@type`
   declares in another file (`config.blacklist`): `SendTypes` carries the
   file's `declared_fields` into its engine, as the lint engine already had.

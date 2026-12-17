@@ -6177,20 +6177,21 @@ SendNui('data2', { id = 1 })
     #[test]
     fn nui_payload_weighs_typed_fields_of_a_table_global() {
         // A field a `---@type` declares on a global whose own type another
-        // file gives (`config = {}`, `config = exports.lib:getConfig()`).
+        // file gives (`config = {}`, `config = exports.lib:getConfig()`), and
+        // the field of a local set to it that no code assigns again (`b.time`).
         let root = std::env::temp_dir().join(format!("cfx-nui-cfgfield-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'data.lua' }\nclient_script 'c.lua'\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { list: Record<string, number>; plain: boolean };\n}\n");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { list: Record<string, number>; plain: boolean };\n  bar: { t: string; u: string };\n}\n");
         write(
             &root,
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
         write(&root, "app/config.lua", "config = {}\nconfig.debug = false\n");
-        write(&root, "app/data.lua", "---@type table<string, boolean>\nconfig.blacklist = {}\nconfig.other = {}\n");
-        let text = "RegisterCommand('a', function()\n    SendNUIMessage({ action = 'open', data = { list = config.blacklist, plain = config.other } })\nend)\n";
+        write(&root, "app/data.lua", "---@type table<string, boolean>\nconfig.blacklist = {}\nconfig.other = {}\n---@type { time: number, name: string }\nconfig.bar = { time = 1, name = 'a' }\n");
+        let text = "RegisterCommand('a', function()\n    SendNUIMessage({ action = 'open', data = { list = config.blacklist, plain = config.other } })\n    local b = config.bar\n    local w = config.bar\n    w.name = GetPlayerName(-1)\n    SendNUIMessage({ action = 'bar', data = { t = b.time, u = w.name } })\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -6202,7 +6203,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-type list", "fivem/nui-payload-unchecked plain"], "{found:?}");
+        assert_eq!(found, ["fivem/nui-message-type list", "fivem/nui-payload-unchecked plain", "fivem/nui-message-type t", "fivem/nui-payload-unchecked u"], "{found:?}");
     }
 
     #[test]
