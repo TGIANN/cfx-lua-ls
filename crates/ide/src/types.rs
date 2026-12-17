@@ -12952,7 +12952,7 @@ impl<'a> Infer<'a> {
                     }
                 }
             }
-            return crate::library::returns_in(&n, item, self.bridge.get());
+            return crate::library::returns_in(&n, item, || self.bridge.get());
         }
         vec![unknown()]
     }

@@ -2125,6 +2125,11 @@ impl Workspace {
         })
     }
 
+    /// The game whose natives the file at `path` (a path or its `key`) calls.
+    pub(crate) fn game_of(&self, path: &str) -> Game {
+        self.files.get(&key(Path::new(path))).and_then(|e| e.resource).map_or(Game::Gta5, |r| self.resources[r].manifest.game())
+    }
+
     /// `bridge` of the file at `path` (a path or its `key`).
     pub(crate) fn bridge_of(&self, path: &str) -> crate::manifest::NativeBridge {
         match self.files.get(&key(Path::new(path))).and_then(|e| Some((&self.resources[e.resource?], e.rel.as_str()))) {

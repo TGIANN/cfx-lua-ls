@@ -178,9 +178,7 @@ def main():
         # Two natives of one name: the typed bridge only when both agree.
         bools = oal_booleans(n)
         for name in [new] + [lua_name(a) for a in n.get("aliases") or [] if lua_name(a) not in names]:
-            if name in oal and oal[name] != bools:
-                bools = None
-            oal[name] = bools
+            oal[name] = None if name in oal and oal[name] != bools else bools
         apiset = n.get("apiset") or "client"
         for side in ("client", "server"):
             if apiset not in (side, "shared"):

@@ -268,16 +268,19 @@ pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
 }
 
 /// `returns` of the library function called `name` in a file whose natives
-/// reach Lua through `bridge`: FiveM's typed bridge gives the `BOOL`s of a
-/// native it takes as booleans (`NativeFacts::oal`), where the old one gives
-/// `false` or an integer.
-pub fn returns_in(name: &str, item: &LibItem, bridge: crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
+/// reach Lua through `bridge` (asked only for a native it concerns): FiveM's
+/// typed bridge gives the `BOOL`s of a native it takes as booleans
+/// (`NativeFacts::oal`, from the GTA V and CFX natives), where the old one
+/// gives `false` or an integer.
+pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
     use crate::luacats::DocType;
     use crate::manifest::NativeBridge;
     let mut rets = returns(item);
-    if bridge != NativeBridge::Old
-        && item.origin == Origin::Native
+    if item.origin == Origin::Native
+        && item.game != Game::Rdr3
         && let Some(at) = native_facts().oal.get(name)
+        && let bridge = bridge()
+        && bridge != NativeBridge::Old
     {
         let boolean = DocType::Name("boolean".to_string());
         let t = if bridge == NativeBridge::Typed { boolean } else { DocType::Union(vec![boolean, DocType::Name("integer".to_string())]) };

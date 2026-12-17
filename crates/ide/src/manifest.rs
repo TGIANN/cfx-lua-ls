@@ -65,8 +65,10 @@ pub struct Manifest {
     pub entries: Vec<Entry>,
     /// A script list holds something other than string literals.
     pub dynamic: bool,
-    /// `use_experimental_fxv2_oal`, whatever its value (FiveM counts the
-    /// entries); only an `fxmanifest.lua` turns it on (`parse_file`).
+    /// `use_experimental_fxv2_oal`, whatever its value: citizen-scripting-lua
+    /// `LuaScriptNatives.cpp` `Lua_LoadNative` tests
+    /// `GetNumResourceMetaData("use_experimental_fxv2_oal")`, the number of
+    /// entries; only an `fxmanifest.lua` turns it on (`parse_file`).
     pub oal: bool,
 }
 

@@ -838,7 +838,7 @@ impl<'a> Q<'a> {
                     && docs.is_empty()
                     && let Ref::Global(name) = &**callee
                     && let Some(item) = crate::library::library().get(name).iter().find(|i| i.function)
-                    && let Some(ty) = crate::library::returns_in(name, item, self.ws.bridge_of(&cx.file)).into_iter().next()
+                    && let Some(ty) = crate::library::returns_in(name, item, || self.ws.bridge_of(&cx.file)).into_iter().next()
                 {
                     self.resolve_doc(&ty, cx, out);
                 }
@@ -2426,7 +2426,7 @@ impl Workspace {
                     return Vec::new();
                 }
                 let mut given = Vec::new();
-                match (&d.value, written_type(d, q.ws.bridge_of(&dcx.file))) {
+                match (&d.value, written_type(d, q.ws.game_of(&dcx.file), &|| q.ws.bridge_of(&dcx.file))) {
                     // A literal (`G = 5`), not a parameter of that type; or a
                     // library call (`tostring(x)`).
                     (Ref::Doc(_), Some(t)) if q.api(&dcx.file).is_some_and(|a| a.literal_defs.contains(&d.offset)) => given.push(t),
@@ -5302,13 +5302,13 @@ fn cast_type(d: &Def) -> Option<DocType> {
 
 /// The type a write gives its field: a literal (`15.0`, `'Shop'`), a
 /// documented value, or what a library function returns (`vector3(...)`,
-/// `joaat(...)`).
-fn written_type(d: &Def, bridge: crate::manifest::NativeBridge) -> Option<DocType> {
+/// `joaat(...)`), for the writing file's game and native bridge.
+fn written_type(d: &Def, game: crate::library::Game, bridge: &dyn Fn() -> crate::manifest::NativeBridge) -> Option<DocType> {
     match &d.value {
         Ref::Doc(t) => Some(t.clone()),
         Ref::Call(callee) => {
             let Ref::Global(g) = callee.as_ref() else { return None };
-            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function).map(|i| crate::library::returns_in(g, i, bridge).into_iter().next());
+            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function && (i.game == game || i.game == crate::library::Game::Any)).map(|i| crate::library::returns_in(g, i, bridge).into_iter().next());
             let first = rets.next()??;
             rets.all(|r| r.as_ref() == Some(&first)).then_some(first)
         }
@@ -5320,12 +5320,13 @@ fn written_type(d: &Def, bridge: crate::manifest::NativeBridge) -> Option<DocTyp
 /// value (`M.SELECT = SELECT_POST` after `local SELECT_POST = "..."`): what
 /// every write of that local gives.
 fn written_type_in(q: &Q, d: &Def, file: &str) -> Option<DocType> {
-    let bridge = q.ws.bridge_of(file);
-    let Ref::Local(l) = &d.value else { return written_type(d, bridge) };
+    let game = q.ws.game_of(file);
+    let bridge = || q.ws.bridge_of(file);
+    let Ref::Local(l) = &d.value else { return written_type(d, game, &bridge) };
     let api = q.api(file)?;
     let mut types: Vec<DocType> = Vec::new();
     for x in api.defs.iter().filter(|x| x.owner == api::Owner::Local(*l) && x.path.is_empty()) {
-        let t = written_type(x, bridge)?;
+        let t = written_type(x, game, &bridge)?;
         if !types.contains(&t) {
             types.push(t);
         }

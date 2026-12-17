@@ -1197,7 +1197,8 @@ Everything left, in order; each line is done only with the check it names.
   workspace (as for the side) and show the old bridge's types; under the
   typed bridge a vector no longer fills three float parameters
   (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
-  not report.
+  not report; RedM's natives keep the old bridge's types under it (the facts
+  come from the GTA V and CFX data only).
 - [x] A global is narrowed by the statements before its read in its
   function, as TypeScript narrows a module variable (a call between does
   not undo it): an `if` whose branch leaves where its condition fails
