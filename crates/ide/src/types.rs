@@ -749,6 +749,8 @@ struct Infer<'a> {
     side: Cell<crate::manifest::FileSide>,
     /// How the file's native calls reach Lua (`with_bridge`).
     bridge: Cell<crate::manifest::NativeBridge>,
+    /// The game whose natives the file calls (`with_game`).
+    game: Cell<crate::library::Game>,
     /// Locals whose unseen writes are being worked out: a write reading the
     /// local itself (`n = n + 1`) takes what the flow gives.
     widening: RefCell<Vec<(usize, usize)>>,
@@ -1258,6 +1260,11 @@ impl<'a> FileTypes<'a> {
 
     pub(crate) fn with_bridge(self, bridge: crate::manifest::NativeBridge) -> FileTypes<'a> {
         self.inf.bridge.set(bridge);
+        self
+    }
+
+    pub(crate) fn with_game(self, game: crate::library::Game) -> FileTypes<'a> {
+        self.inf.game.set(game);
         self
     }
 
@@ -6653,6 +6660,7 @@ impl<'a> Infer<'a> {
             tlua: Cell::new(false),
             side: Cell::new(crate::manifest::FileSide::Unknown),
             bridge: Cell::new(crate::manifest::NativeBridge::Old),
+            game: Cell::new(crate::library::Game::Gta5),
             widening: RefCell::new(Vec::new()),
             level: Cell::new(0),
             low: Cell::new(usize::MAX),
@@ -12889,7 +12897,7 @@ impl<'a> Infer<'a> {
         });
         if global
             && let Some(n) = lib_name
-            && let Some(item) = crate::library::library().get(&n).iter().find(|i| i.function).map(crate::library::resolved)
+            && let Some(item) = crate::library::function_for(&n, self.game.get(), self.side.get()).map(crate::library::resolved)
         {
             // `---@generic K, V` (`next`): the arguments bind them, an unbound
             // one is nil.

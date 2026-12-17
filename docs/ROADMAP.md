@@ -1186,9 +1186,14 @@ Everything left, in order; each line is done only with the check it names.
   (a `files {}` module, ox_lib's `imports/`) or one loaded both ways takes
   `boolean|integer`, so neither `== 1` nor `== true` is reported
   (`NativeBridge`, `Workspace::bridge`, `library::returns_in`, used by the
-  call returns, the payload checks and another file's writes). Whole
-  server: seven `assign-type-mismatch` in ox_lib and three `no-overlap` in
-  an OAL resource gone (booleans there). Tests
+  call returns, the payload checks and another file's writes). Of several
+  natives of one name the call takes the one of the file's game and side
+  (`library::function_for`: `GetCurrentPedWeapon` is a client `BOOL` and a
+  server Hash, `IsPedOnMount` one of GTA V and one of RedM; before, the
+  first one loaded), and the facts are per side. Whole server: seven
+  `assign-type-mismatch` in ox_lib and three `no-overlap` in an OAL
+  resource gone (booleans there); ox_lib's `imports/raycast` returns a
+  `boolean|integer` hit, reported in strict only. Tests
   `native_bool_results_follow_the_bridge`,
   `native_bridge_follows_the_manifests_that_load_a_file`,
   `a_global_set_from_a_native_follows_the_writing_files_bridge`,
@@ -1198,7 +1203,9 @@ Everything left, in order; each line is done only with the check it names.
   typed bridge a vector no longer fills three float parameters
   (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
   not report; RedM's natives keep the old bridge's types under it (the facts
-  come from the GTA V and CFX data only).
+  come from the GTA V and CFX data only); a file the scan has not seen yet
+  (a new buffer) takes the old bridge until the next scan, as it takes no
+  side.
 - [x] A global is narrowed by the statements before its read in its
   function, as TypeScript narrows a module variable (a call between does
   not undo it): an `if` whose branch leaves where its condition fails

@@ -24,7 +24,7 @@ printFunctionName), which defines every alias as a global next to the name:
                                          player is a source (not kept) and the
                                          CFX natives write any entity `Object`
                                          (kept as Entity)
-    oal <Lua name> <position>...         with `use_experimental_fxv2_oal` in
+    oal <Lua name> <side> <position>...  with `use_experimental_fxv2_oal` in
                                          `fxmanifest.lua`, the native goes through
                                          FiveM's typed Lua bridge, and these
                                          values it returns (0 its own result,
@@ -162,7 +162,7 @@ def main():
                 if n.get("name"):
                     natives.append(n)
     names = {lua_name(n["name"]) for n in natives}
-    renamed, enhanced, server, handle, oal = {}, {}, set(), {}, {}
+    renamed, enhanced, server, handle, oal, oal_clash = {}, {}, set(), {}, {}, set()
     for n in natives:
         new = lua_name(n["name"])
         for alias in n.get("aliases") or []:
@@ -175,14 +175,18 @@ def main():
             enhanced[new] = n.get("apiset") or "shared"
         if "In FiveM for GTAV Enhanced, this native is also available on the server" in text:
             server.add(new)
-        # Two natives of one name: the typed bridge only when both agree.
         bools = oal_booleans(n)
-        for name in [new] + [lua_name(a) for a in n.get("aliases") or [] if lua_name(a) not in names]:
-            oal[name] = None if name in oal and oal[name] != bools else bools
         apiset = n.get("apiset") or "client"
         for side in ("client", "server"):
             if apiset not in (side, "shared"):
                 continue
+            # Two natives of one name on a side: the typed bridge only when
+            # both agree (`GetCurrentPedWeapon` is a client BOOL and a server
+            # Hash, two sides).
+            for name in [new] + [lua_name(a) for a in n.get("aliases") or [] if lua_name(a) not in names]:
+                if (name, side) in oal and oal[(name, side)] != bools:
+                    oal_clash.add((name, side))
+                oal[(name, side)] = None if (name, side) in oal_clash else bools
             kinds = handles(n, side)
             # Two natives of one name on a side: the kinds they agree on.
             if kinds:
@@ -195,10 +199,10 @@ def main():
     lines += [f"enhanced {n} {a}" for n, a in sorted(enhanced.items())]
     lines += [f"enhanced-server {n}" for n in sorted(server)]
     lines += [f"handle {n} {side} {' '.join(k)}" for (n, side), k in sorted(handle.items()) if any(x != "-" for x in k)]
-    lines += [f"oal {n} {' '.join(map(str, b))}" for n, b in sorted(oal.items()) if b]
+    lines += [f"oal {n} {side} {' '.join(map(str, b))}" for (n, side), b in sorted(oal.items()) if b]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal")
+    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal ({len(oal_clash)} names two natives of a side disagree on, left out)")
 
 
 if __name__ == "__main__":

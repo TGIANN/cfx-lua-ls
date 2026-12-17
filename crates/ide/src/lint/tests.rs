@@ -437,6 +437,14 @@ fn native_bool_results_follow_the_bridge() {
     assert_eq!(with(NativeBridge::Old), ["hit == true", "male == true", "intact == true"]);
     assert_eq!(with(NativeBridge::Typed), ["hit == 1", "male == 1", "intact == true"]);
     assert_eq!(with(NativeBridge::Both), ["intact == true"]);
+    // `GetCurrentPedWeapon`: a client BOOL, a server Hash of the same name.
+    let armed = "local armed = GetCurrentPedWeapon(1, true)\nif armed == true or armed == 1 then print(1) end\n";
+    let found = only(&run(armed, &Context { bridge: NativeBridge::Typed, side: crate::manifest::FileSide::Client, ..Context::default() }), "type/no-overlap");
+    assert_eq!(found, ["armed == 1"]);
+    // RedM: no facts of its natives, the old bridge's types.
+    let redm = "local mounted = IsPedOnMount(1)\nif mounted == true or mounted == 1 then print(1) end\n";
+    let found = only(&run(redm, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }), "type/no-overlap");
+    assert_eq!(found, ["mounted == true"]);
 }
 
 #[test]

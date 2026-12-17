@@ -267,6 +267,25 @@ pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
     return_list(item).into_iter().map(|r| r.ty).collect()
 }
 
+/// Whether a library item is there for a file of `game` and `side`.
+pub fn fits(item: &LibItem, game: Game, side: crate::manifest::FileSide) -> bool {
+    use crate::manifest::FileSide;
+    let game_fits = item.game == Game::Any || item.game == game;
+    let side_fits = matches!(
+        (item.side, side),
+        (Side::Shared, _) | (_, FileSide::Shared | FileSide::Unknown) | (Side::Client, FileSide::Client) | (Side::Server, FileSide::Server)
+    );
+    game_fits && side_fits
+}
+
+/// The library function of a name a file of `game` and `side` calls: of
+/// several (`GetCurrentPedWeapon` of the client and of the server,
+/// `IsPedOnMount` of GTA V and of RedM) the one there, else the first.
+pub fn function_for(name: &str, game: Game, side: crate::manifest::FileSide) -> Option<&'static LibItem> {
+    let items = library().get(name).iter().filter(|i| i.function);
+    items.clone().find(|i| fits(i, game, side)).or_else(|| items.clone().next())
+}
+
 /// `returns` of the library function called `name` in a file whose natives
 /// reach Lua through `bridge` (asked only for a native it concerns): FiveM's
 /// typed bridge gives the `BOOL`s of a native it takes as booleans
@@ -278,7 +297,7 @@ pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::ma
     let mut rets = returns(item);
     if item.origin == Origin::Native
         && item.game != Game::Rdr3
-        && let Some(at) = native_facts().oal.get(name)
+        && let Some(at) = native_facts().oal_booleans(name, item.side)
         && let bridge = bridge()
         && bridge != NativeBridge::Old
     {
@@ -322,13 +341,26 @@ pub struct NativeFacts {
     /// By side (client, server): the handle kind (`Ped`, `Vehicle`, `Entity`,
     /// `Player`, ...) of a native's return, then of each parameter.
     pub handles: [HashMap<String, Vec<Option<&'static str>>>; 2],
-    /// Natives FiveM's typed bridge takes (`use_experimental_fxv2_oal`): the
-    /// positions of the values it returns as booleans (0 its result, then
-    /// each out pointer).
-    pub oal: HashMap<String, Vec<usize>>,
+    /// Natives FiveM's typed bridge takes (`use_experimental_fxv2_oal`), on
+    /// the client and on the server: the positions of the values it returns
+    /// as booleans (0 its result, then each out pointer).
+    pub oal: [HashMap<String, Vec<usize>>; 2],
 }
 
 impl NativeFacts {
+    /// `oal` of a native on a side (`Shared`: where both agree).
+    pub fn oal_booleans(&self, name: &str, side: Side) -> Option<&Vec<usize>> {
+        let (c, s) = (self.oal[0].get(name), self.oal[1].get(name));
+        match side {
+            Side::Client => c,
+            Side::Server => s,
+            Side::Shared => match (c, s) {
+                (Some(c), Some(s)) => (c == s).then_some(c),
+                (one, None) | (None, one) => one,
+            },
+        }
+    }
+
     /// The handle kinds of a native on a side (`Shared`: where both agree).
     pub fn handle_kinds(&self, name: &str, side: Side) -> Option<Vec<Option<&'static str>>> {
         match side {
@@ -354,13 +386,13 @@ fn handle_kind(k: &str) -> Option<&'static str> {
 pub fn native_facts() -> &'static NativeFacts {
     static FACTS: OnceLock<NativeFacts> = OnceLock::new();
     FACTS.get_or_init(|| {
-        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default(), oal: HashMap::new() };
+        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default(), oal: Default::default() };
         for line in include_str!("../../data/native_facts.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = line.split_whitespace();
             if let Some(rest) = line.strip_prefix("oal ") {
                 let mut w = rest.split_whitespace();
-                if let Some(name) = w.next() {
-                    f.oal.insert(name.to_string(), w.filter_map(|p| p.parse().ok()).collect());
+                if let (Some(name), Some(side)) = (w.next(), w.next()) {
+                    f.oal[usize::from(side == "server")].insert(name.to_string(), w.filter_map(|p| p.parse().ok()).collect());
                 }
                 continue;
             }
