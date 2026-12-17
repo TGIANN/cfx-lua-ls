@@ -90,6 +90,28 @@ fn a_table_filled_field_by_field_stays_linear() {
 }
 
 #[test]
+fn reads_of_a_global_stay_linear() {
+    // A read of a global looks back for the guards and writes that narrow it:
+    // the look back starts from them, not from every statement above.
+    let time = |n: usize| {
+        let text: String = std::iter::once("---@type table<string, integer>\nConfig = {}\n".to_string())
+            .chain((0..n).map(|i| format!("print(Config.k{i}, Config[\"v{i}\"])\n")))
+            .collect();
+        (0..2)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                codes(&text);
+                start.elapsed()
+            })
+            .min()
+            .unwrap()
+    };
+    let (small, large) = (time(1_000), time(4_000));
+    let ratio = large.as_secs_f64() / small.as_secs_f64();
+    assert!(ratio < 7.0, "4x reads took {ratio:.1}x the time ({small:?} -> {large:?})");
+}
+
+#[test]
 fn meta_file_declarations_keep_their_parameters() {
     // LuaLS: in a `---@meta` file an empty function only declares a signature.
     let f = codes("---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n");

@@ -603,6 +603,9 @@ pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 /// The signatures other files give a method of a class: `(class, method)`.
 pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str, bool) -> Option<Vec<FunType>> + 'a;
 
+/// Where a file writes a global and where an `if` condition reads it, in order.
+type GlobalMarks = (Vec<TextSize>, Vec<TextSize>);
+
 /// The type other files write to a field of a class: `(class, field)`.
 pub(crate) type ClassField<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 
@@ -675,6 +678,10 @@ struct Infer<'a> {
     path_writes: std::cell::OnceCell<HashMap<String, Vec<SyntaxNode>>>,
     /// Where the file writes each global, in order.
     global_writes: std::cell::OnceCell<HashMap<String, Vec<TextRange>>>,
+    /// Per global, in order: where the file writes it (`G = v`, `G ..= v`)
+    /// and where an `if` condition reads it, the statements that may narrow
+    /// a later read (`global_guarded`).
+    global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
@@ -6575,7 +6582,7 @@ impl<'a> Infer<'a> {
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(),
+            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
@@ -11689,10 +11696,30 @@ impl<'a> Infer<'a> {
     /// write of a value the declared type holds (`G = 1`). Not across a
     /// function made after them, nor in a loop that writes the global.
     fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
+        let marks = self.global_marks.get_or_init(|| {
+            let mut m: HashMap<String, GlobalMarks> = HashMap::new();
+            for r in self.names.refs.iter().filter(|r| r.target == Target::Global) {
+                let at = r.range.start();
+                let slot = match r.access {
+                    Access::Write | Access::ReadWrite => 0,
+                    Access::Read
+                        if crate::util::token_at(&self.root, at).is_some_and(|tk| {
+                            tk.parent_ancestors().any(|a| a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at)))
+                        }) =>
+                    {
+                        1
+                    }
+                    _ => continue,
+                };
+                let e = m.entry(self.text[r.range].to_string()).or_default();
+                if slot == 0 { e.0.push(at) } else { e.1.push(at) }
+            }
+            m
+        });
+        let Some((writes, tests)) = marks.get(g) else { return t };
         let writes_in = |n: &SyntaxNode| {
             let r = n.text_range();
-            let from = self.names.refs.partition_point(|x| x.range.start() < r.start());
-            self.names.refs[from..].iter().take_while(|x| x.range.start() < r.end()).any(|x| x.target == Target::Global && x.access == Access::Write && &self.text[x.range] == g)
+            writes.get(writes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end())
         };
         for n in e.ancestors() {
             match n.kind() {
@@ -11700,11 +11727,21 @@ impl<'a> Infer<'a> {
                 WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT if writes_in(&n) => break,
                 _ => {}
             }
-            if n.parent().is_none_or(|b| b.kind() != BLOCK) {
-                continue;
-            }
-            let mut cur = n.prev_sibling();
-            while let Some(st) = cur {
+            let Some(block) = n.parent().filter(|b| b.kind() == BLOCK) else { continue };
+            // The statements before `n` that write `g` or test it, the last
+            // first: found from the marks, not by walking every statement.
+            let (from, to) = (block.text_range().start(), n.text_range().start());
+            let span = |v: &[TextSize]| v[v.partition_point(|p| *p < from)..v.partition_point(|p| *p < to)].to_vec();
+            let mut at = span(writes);
+            at.extend(span(tests));
+            at.sort_unstable_by(|a, b| b.cmp(a));
+            let mut last: Option<SyntaxNode> = None;
+            for p in at {
+                let Some(st) = crate::util::token_at(&self.root, p).and_then(|tk| tk.parent_ancestors().find(|a| a.parent().as_ref() == Some(&block))) else { continue };
+                if last.as_ref() == Some(&st) {
+                    continue;
+                }
+                last = Some(st.clone());
                 if writes_in(&st) {
                     return if st.kind() == ASSIGN_STAT { self.global_written(&st, g, t) } else { t };
                 }
@@ -11715,7 +11752,6 @@ impl<'a> Infer<'a> {
                 {
                     t = self.global_test(t, &cond, is_g, false);
                 }
-                cur = st.prev_sibling();
             }
         }
         t
@@ -14890,9 +14926,11 @@ print(<?x?>)
         assert_eq!(f("if not G then Ok() end\nprint(<?G?>)"), "integer?");
         assert_eq!(f("if not G then return end\nG = nil\nprint(<?G?>)"), "integer?");
         assert_eq!(f("if not G then return end\nif Ok() then G = nil end\nprint(<?G?>)"), "integer?");
+        assert_eq!(f("if not G then return end\nG += 1\nprint(<?G?>)"), "integer?");
         // Not in a function made after it, nor in a loop that writes it.
         assert_eq!(f("if not G then return end\nlocal function h() print(<?G?>) end\nh()"), "integer?");
         assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nG = nil\nend"), "integer?");
+        assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nG += 1\nend"), "integer?");
         assert_eq!(f("if not G then return end\nwhile Ok() do\nprint(<?G?>)\nend"), "integer");
         // A write of a value of the declared type.
         assert_eq!(f("G = 1\nOk()\nprint(<?G?>)"), "integer");
