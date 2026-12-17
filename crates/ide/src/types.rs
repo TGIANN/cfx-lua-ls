@@ -315,6 +315,142 @@ fn satisfies_type(e: &SyntaxNode) -> Option<T> {
 }
 
 /// The operator of a binary expression.
+/// Whether `e` is the literal `nil`.
+fn is_nil_literal(e: &SyntaxNode) -> bool {
+    e.kind() == LITERAL_EXPR && e.first_token().is_some_and(|t| t.kind() == NIL_KW)
+}
+
+/// One field of one local, followed through the statements before a read
+/// (`Infer::field_flow`).
+struct FieldFlow<'i, 'a> {
+    inf: &'i Infer<'a>,
+    d: usize,
+    field: &'i str,
+    same: &'i dyn Fn(&SyntaxNode) -> bool,
+    /// The field's declared type: a write narrows it to the members the value
+    /// may be; one that cannot be any leaves it (the write is the mismatch,
+    /// as LuaLS keeps the field's type).
+    declared: &'i T,
+}
+
+impl FieldFlow<'_, '_> {
+    /// What statement `s` does to the field: Some(None) nothing, None what
+    /// the walk cannot follow.
+    fn stat(&self, s: &SyntaxNode) -> Option<Option<Effect>> {
+        let inf = self.inf;
+        let home = s.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let r = s.text_range();
+        // The local written again (not in a function `s` makes).
+        let from = inf.names.refs.partition_point(|x| x.range.start() < r.start());
+        let local_written = inf.names.refs[from..].iter().take_while(|x| x.range.start() < r.end()).any(|x| {
+            x.target == Target::Decl(self.d)
+                && matches!(x.access, Access::Write | Access::ReadWrite)
+                && r.contains_range(x.range)
+                && crate::util::token_at(&inf.root, x.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home
+        });
+        if local_written {
+            return None;
+        }
+        if !inf.text[r].contains(self.field) {
+            return Some(None);
+        }
+        match s.kind() {
+            ASSIGN_STAT => {
+                let vars: Vec<SyntaxNode> = s.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let Some(i) = vars.iter().rposition(|v| (self.same)(v)) else { return Some(None) };
+                let values: Vec<SyntaxNode> = s.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                match values.get(i) {
+                    // The last value of a list fills the rest: a call's later returns.
+                    Some(v) if i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) => {
+                        // A table constructor, a value of no known type: the
+                        // declared type (as a typed local keeps it).
+                        if crate::util::type_kept(v).kind() == TABLE_EXPR {
+                            return Some(Some(Effect::Set(non_nil(self.declared.clone()))));
+                        }
+                        let t = inf.expr_type(v);
+                        if has_unknown(&t) || mentions_any(&t) {
+                            return Some(Some(Effect::Set(self.declared.clone())));
+                        }
+                        // The members of the declared type the value may be:
+                        // `true` in `boolean|Snd|nil` leaves `boolean`, a
+                        // `table` in `table<K, V>` leaves `table<K, V>`; none
+                        // (the write is the mismatch) leaves it all.
+                        let vals = members_of(&t);
+                        let kept: Vec<T> = inf.open_aliases(members_of(self.declared)).into_iter().filter(|m| vals.iter().any(|v| inf.cast(v, m, 0) != Some(false))).collect();
+                        Some(Some(Effect::Set(if kept.is_empty() { self.declared.clone() } else { union(kept) })))
+                    }
+                    Some(_) => None,
+                    None if values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) => None,
+                    None => Some(Some(Effect::Set(name("nil")))),
+                }
+            }
+            IF_STAT => self.branches(s),
+            _ => (!self.writes(s)).then_some(None),
+        }
+    }
+
+    /// Whether `node` writes the field, outside the functions it makes.
+    fn writes(&self, node: &SyntaxNode) -> bool {
+        let home = node.ancestors().find(|a| a.kind() == FUNC_BODY);
+        node.descendants()
+            .filter(|n| matches!(n.kind(), VAR_LIST | COMPOUND_ASSIGN_STAT))
+            .filter(|n| n.ancestors().find(|a| a.kind() == FUNC_BODY) == home)
+            .any(|n| n.children().any(|v| (self.same)(&v)))
+    }
+
+    /// An `if`: for each branch that falls through, the tests it passed and
+    /// what its statements do.
+    fn branches(&self, s: &SyntaxNode) -> Option<Option<Effect>> {
+        let inf = self.inf;
+        let leaves = |block: &SyntaxNode| {
+            block.children().last().is_some_and(|l| {
+                matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
+                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(inf.builtin(&c).as_ref(), "error" | "os.exit"))
+            })
+        };
+        let block_of = |c: &SyntaxNode| c.children().find(|b| b.kind() == BLOCK);
+        let mut arms: Vec<(SyntaxNode, SyntaxNode)> = vec![(s.first_child()?, block_of(s)?)];
+        for c in s.children().filter(|c| c.kind() == ELSEIF_CLAUSE) {
+            arms.push((c.first_child()?, block_of(&c)?));
+        }
+        let else_block = s.children().find(|c| c.kind() == ELSE_CLAUSE).and_then(|c| block_of(&c));
+        let test = |c: &SyntaxNode, truth: bool| inf.field_type_effect(c, self.same, truth);
+        let tests = arms.iter().any(|(c, _)| test(c, true).is_some() || test(c, false).is_some());
+        if !tests && !self.writes(s) {
+            return Some(None);
+        }
+        // What a branch's statements do, in order.
+        let inner = |block: &SyntaxNode| -> Option<Vec<Effect>> {
+            let mut out = Vec::new();
+            for st in block.children() {
+                out.extend(self.stat(&st)?);
+            }
+            Some(out)
+        };
+        let mut kept = Vec::new();
+        let mut before: Vec<Effect> = Vec::new();
+        for (cond, block) in &arms {
+            if !leaves(block) {
+                let mut steps = before.clone();
+                steps.extend(test(cond, true));
+                steps.extend(inner(block)?);
+                kept.push(Effect::Then(steps));
+            }
+            before.extend(test(cond, false));
+        }
+        match &else_block {
+            Some(block) if leaves(block) => {}
+            Some(block) => {
+                before.extend(inner(block)?);
+                kept.push(Effect::Then(before));
+            }
+            None => kept.push(Effect::Then(before)),
+        }
+        // Every branch leaves: nothing gets past the `if`.
+        Some(Some(if kept.is_empty() { Effect::Never } else { Effect::Any(kept) }))
+    }
+}
+
 /// See `FileTypes::weighed`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Weighed {
@@ -10398,7 +10534,7 @@ impl<'a> Infer<'a> {
                 {
                     return name("function");
                 }
-                match self.field_guard(e) {
+                match self.field_guard(e).or_else(|| self.field_flow(e, &t)) {
                     Some(f) if !has_unknown(&t) => self.apply_effect(t, f),
                     _ => t,
                 }
@@ -10456,6 +10592,93 @@ impl<'a> Infer<'a> {
         (!local_written && !field_written).then_some(f)
     }
 
+    /// What the statements before the field read `e` (`local.field`) in its
+    /// block and the blocks around it, up to its function or a loop, do to
+    /// the field its type declares (`declared`, a `---@field` or a shape's):
+    /// a write gives its value, when it may be one; an `if` whose test or
+    /// branches touch it gives, for each branch that falls through, what the
+    /// tests passed leave and what the branch writes. None when nothing
+    /// before says anything, or when the walk meets what it cannot follow
+    /// (the local written again, the field written in a loop or a `do`
+    /// block). A field no doc declares keeps its type (LuaLS's: the
+    /// constructor's, the `---@type` write's).
+    fn field_flow(&self, e: &SyntaxNode, declared: &T) -> Option<Effect> {
+        let object = e.first_child().filter(|o| o.kind() == NAME_EXPR)?;
+        let field = crate::lint::field_name(e)?;
+        let Target::Decl(d) = self.ref_at(object.first_token()?.text_range())?.target else { return None };
+        if !self.declares_field(&non_nil(self.expr_type(&object)), field.text()) {
+            return None;
+        }
+        // Only a field the function writes on the local before the read.
+        let home = e.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let written = self.name_field_writes().get(field.text())?.iter().any(|(o, w)| {
+            o.end() <= e.text_range().start() && self.ref_at(*o).is_some_and(|r| r.target == Target::Decl(d)) && w.ancestors().find(|a| a.kind() == FUNC_BODY) == home
+        });
+        if !written {
+            return None;
+        }
+        let same = |x: &SyntaxNode| {
+            x.kind() == INDEX_EXPR
+                && crate::lint::field_name(x).is_some_and(|f| f.text() == field.text())
+                && x.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+        };
+        let flow = FieldFlow { inf: self, d, field: field.text(), same: &same, declared };
+        // The latest first.
+        let mut steps: Vec<Effect> = Vec::new();
+        let mut node = e.clone();
+        'walk: while let Some(parent) = node.parent() {
+            match parent.kind() {
+                FUNC_BODY => break,
+                BLOCK => {
+                    let before: Vec<SyntaxNode> = parent.children().take_while(|s| *s != node).collect();
+                    for s in before.iter().rev() {
+                        match flow.stat(s)? {
+                            Some(Effect::Set(t)) => {
+                                steps.push(Effect::Set(t));
+                                break 'walk;
+                            }
+                            Some(f) => steps.push(f),
+                            None => {}
+                        }
+                    }
+                    let owner = parent.parent()?;
+                    match owner.kind() {
+                        WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNC_BODY => break,
+                        ELSEIF_CLAUSE | ELSE_CLAUSE => node = owner.parent()?,
+                        _ => node = owner,
+                    }
+                }
+                _ => node = parent,
+            }
+        }
+        steps.reverse();
+        (!steps.is_empty()).then_some(Effect::Then(steps))
+    }
+
+    /// Whether a doc gives type `t` a field `field`: a `---@field` of its
+    /// class or a parent, a key of its `{ a: T }` shape.
+    fn declares_field(&self, t: &T, field: &str) -> bool {
+        match self.expand_aliases(t, 0) {
+            T::Name(c) | T::Generic(c, _) => {
+                let mut stack = vec![c];
+                let mut seen = std::collections::HashSet::new();
+                while let Some(c) = stack.pop() {
+                    if !seen.insert(c.clone()) || seen.len() > 16 {
+                        continue;
+                    }
+                    let Some(def) = self.class_def(&c) else { continue };
+                    if def.fields.iter().any(|f| f.name == field) {
+                        return true;
+                    }
+                    stack.extend(def.parents.iter().cloned());
+                }
+                false
+            }
+            T::Table(fields) => fields.iter().any(|f| matches!(&f.key, Key::Name(n) if n == field)),
+            _ => false,
+        }
+    }
+
     /// [`Self::type_effect`] for a field: `type(t.v) == 'string'` where `same(t.v)`.
     fn field_type_effect(&self, cond: &SyntaxNode, same: &dyn Fn(&SyntaxNode) -> bool, truth: bool) -> Option<Effect> {
         // `if t.v then`: set and not false.
@@ -10472,6 +10695,8 @@ impl<'a> Infer<'a> {
                 match op {
                     AND_KW if truth => self.field_type_effect(&l, same, true).or_else(|| self.field_type_effect(&r, same, true)),
                     OR_KW if !truth => self.field_type_effect(&l, same, false).or_else(|| self.field_type_effect(&r, same, false)),
+                    // `t.v == nil`, `t.v ~= nil`.
+                    EQ2 | NEQ if (same(&l) && is_nil_literal(&r)) || (same(&r) && is_nil_literal(&l)) => Some(if (op == EQ2) == truth { Effect::Nil } else { Effect::NonNil }),
                     EQ2 | NEQ => {
                         let test = |call: &SyntaxNode, lit: &SyntaxNode| -> Option<String> {
                             if call.kind() != CALL_EXPR || self.builtin(&call.first_child()?) != "type" || lit.kind() != LITERAL_EXPR {
@@ -14453,6 +14678,58 @@ local function f(l)
     if type(l) ~= 'table' then local <?w?> = l end
 end
 "), "string");
+    }
+
+    #[test]
+    fn a_field_read_follows_the_ifs_before_it() {
+        let head = "---@class Snd
+---@field name string
+---@class Alert
+---@field sound boolean|Snd|nil
+---@field n integer
+---@param data Alert
+local function f(data)
+";
+        // Each branch that falls through writes it or leaves what its test
+        // leaves: a table set back to `true`, a nil filled.
+        assert_eq!(ty(&format!("{head}    if type(data.sound) == 'table' then data.sound = true end
+    if data.sound == nil then data.sound = true end
+    local <?w?> = data.sound
+end
+")), "boolean");
+        // A plain write before the read.
+        assert_eq!(ty(&format!("{head}    data.sound = false
+    local <?w?> = data.sound
+end
+")), "boolean");
+        // A branch that leaves (`return`) adds nothing.
+        assert_eq!(ty(&format!("{head}    if data.sound == nil then return end
+    if type(data.sound) == 'table' then data.sound = true end
+    local <?w?> = data.sound
+end
+")), "boolean");
+        // A write the walk cannot follow (in a loop) keeps the declared type.
+        assert_eq!(ty(&format!("{head}    for i = 1, 2 do data.sound = i end
+    local <?w?> = data.sound
+end
+")), "boolean|Snd|nil");
+        // The local itself written again: its new value is another table.
+        assert_eq!(ty(&format!("{head}    data.sound = true
+    data = {{}} --[[@as Alert]]
+    local <?w?> = data.sound
+end
+")), "boolean|Snd|nil");
+        // A value the field cannot hold leaves its declared type: the write
+        // is the mismatch.
+        assert_eq!(ty(&format!("{head}    data.n = 'x'
+    local <?w?> = data.n
+end
+")), "integer");
+        // Another field's write says nothing of this one.
+        assert_eq!(ty(&format!("{head}    if data.sound == nil then data.n = 1 end
+    local <?w?> = data.sound
+end
+")), "boolean|Snd|nil");
     }
 
     #[test]

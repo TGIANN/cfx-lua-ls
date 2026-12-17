@@ -1084,14 +1084,22 @@ Everything left, in order; each line is done only with the check it names.
   Editor gate on a test server: highest warm median 167 ms (see the open gap
   below; at its slowest positions the code before these three commits takes
   the same time, within run-to-run noise).
+- [x] A field read follows the statements before it (2026-12-17). After `if
+  type(t.s) == 'table' then t.s = true end`, `t.s` held the table type still,
+  and strict mode reported a field set back to `true` as `boolean|Snd` where
+  a `boolean` is expected. `Infer::field_flow` walks back from a read of a
+  field a doc declares (`---@field`, a shape's key) on a local, when the
+  function writes that field before the read: a write narrows the declared
+  type to the members the value may be (none: the declared type, the write
+  is the mismatch; LuaLS keeps the declared type), an `if` gives each branch
+  that falls through with the tests it passed (`t.s == nil` now tests the
+  field too). The walk stops at a loop, the function, the local written
+  again, or a write it cannot follow. A field no doc declares keeps LuaLS's
+  type (the parity cases `common 341`-`344`). Test
+  `a_field_read_follows_the_ifs_before_it`. Whole server: one strict false
+  positive gone, nothing new.
 
 ## Open gaps
-
-- A field read follows only the test of the branch it sits in, not the
-  writes of an `if` before it: after `if type(t.s) == 'table' then t.s =
-  true end`, `t.s` still holds the table type (a local, `s`, does not).
-  Strict mode then gives a false positive on correct code: a field set back
-  to `true` is still `boolean|Snd` where a `boolean` is expected.
 
 - A function's returns, an expression's or a local's type worked out while
   one of them was still being typed keep the unknown they met: `local mode =
