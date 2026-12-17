@@ -315,6 +315,19 @@ fn satisfies_type(e: &SyntaxNode) -> Option<T> {
 }
 
 /// The operator of a binary expression.
+/// See `FileTypes::weighed`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Weighed {
+    /// Its own type, which the expression fixes (a literal, a call).
+    Plain,
+    /// A type a doc gives it: reported when no member fits.
+    Doc,
+    /// Only inferred, where the inference holds: reported when no member fits.
+    Inferred,
+    /// Not weighed.
+    Not,
+}
+
 fn bin_op(e: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
     e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind())
 }
@@ -928,6 +941,10 @@ pub struct FileTypes<'a> {
     /// above `C = {}`, `.tlua` `C = {} as C`), by name: whose code
     /// `function C:m()` is, for `private` / `protected` (`with_class_tables`).
     ext_class_tables: HashMap<String, String>,
+    /// A value whose type is only inferred (no doc gives it) is weighed too,
+    /// where the inference holds (`inferred_sound`): for data sent to an NUI
+    /// page or a handler, whose types are the contract (`weighing_inferred`).
+    weigh_inferred: bool,
     /// Locals importing another file's class table, by declaration.
     ext_class_locals: HashMap<usize, String>,
     /// (class, field) another file writes on the class's own table.
@@ -1029,11 +1046,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default() }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default() }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1091,6 +1108,12 @@ impl<'a> FileTypes<'a> {
         self.inf.decl_events.extend(d.events.iter().map(|(n, f, _)| (n.clone(), f.clone())));
         self.inf.decl_nui.extend(d.nui_callbacks.iter().cloned());
         self.inf.decl_states.extend(d.states.iter().map(|(b, k, t)| ((b.clone(), k.clone()), t.clone())));
+        self
+    }
+
+    /// See `FileTypes::weigh_inferred`.
+    pub(crate) fn weighing_inferred(mut self) -> FileTypes<'a> {
+        self.weigh_inferred = true;
         self
     }
 
@@ -4473,11 +4496,16 @@ impl<'a> FileTypes<'a> {
     /// nil is checked (`cfx.strict`, `type.weakNilCheck` off), which takes
     /// every mismatch.
     pub(crate) fn doc_value_mismatch(&self, e: &SyntaxNode, want: &T, drop_nil: bool) -> Option<(String, String)> {
-        let inf = &self.inf;
         let found = self.value_mismatch_in(e, want, drop_nil)?;
-        if inf.strict_nil.get() {
+        if self.inf.strict_nil.get() {
             return Some(found);
         }
+        self.surely_misfits(e, want).then_some(found)
+    }
+
+    /// No member of what `e` holds, nil left out, can be a `want`.
+    fn surely_misfits(&self, e: &SyntaxNode, want: &T) -> bool {
+        let inf = &self.inf;
         let mut got = inf.expr_type(e);
         if e.kind() == INDEX_EXPR {
             got = truthy(got);
@@ -4488,7 +4516,66 @@ impl<'a> FileTypes<'a> {
         let wants_class = members_of(&inf.expand(want)).iter().any(class);
         let parts: Vec<T> = members_of(&got).into_iter().filter(|m| !is(m, "nil")).collect();
         let parts = inf.open_aliases(parts);
-        (!parts.is_empty() && parts.iter().all(|m| !(wants_class && class(m)) && inf.cast(m, want, 0) == Some(false))).then_some(found)
+        !parts.is_empty() && parts.iter().all(|m| !(wants_class && class(m)) && inf.cast(m, want, 0) == Some(false))
+    }
+
+    /// How a constructor's entry is weighed against the type its slot takes:
+    /// one answer for the mismatch check and for the list of entries left
+    /// unchecked, so an entry is in exactly one of them.
+    fn weighed(&self, value: &SyntaxNode) -> Weighed {
+        let inf = &self.inf;
+        if matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value) {
+            Weighed::Plain
+        } else if self.doc_typed_value(value) {
+            Weighed::Doc
+        } else if self.weigh_inferred && self.settled(value) && self.inferred_sound(value) {
+            Weighed::Inferred
+        } else {
+            Weighed::Not
+        }
+    }
+
+    /// Whether what the engine infers for `e` is all it can hold at run
+    /// time: built of literals, calls, operators, tables, doc-typed values
+    /// and locals holding a string, number or boolean that only the function
+    /// reading them writes. A comparison is a boolean whatever its sides; a
+    /// global, a field no doc types, a local another function writes or a
+    /// table local (any function may set its fields) may hold what this file
+    /// does not show.
+    fn inferred_sound(&self, e: &SyntaxNode) -> bool {
+        let inf = &self.inf;
+        let e = crate::util::type_kept(e);
+        match e.kind() {
+            LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR | TABLE_EXPR => true,
+            PAREN_EXPR => e.first_child().is_some_and(|i| self.inferred_sound(&i)),
+            BINARY_EXPR => matches!(bin_op(&e), Some(EQ2 | NEQ | LT | LTEQ | GT | GTEQ)) || e.children().all(|c| self.inferred_sound(&c)),
+            NAME_EXPR => {
+                if inf.fixed_doc_local(&e) || self.doc_typed_value(&e) {
+                    return true;
+                }
+                let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let decl = &inf.names.decls[d];
+                if decl.kind != DeclKind::Local {
+                    return false;
+                }
+                let scalar = |m: &T| matches!(m, T::Str(..) | T::Int(_) | T::Bool(_)) || ["string", "number", "integer", "boolean"].iter().any(|n| is(m, n));
+                if !members_of(&non_nil(inf.expr_type(&e))).iter().all(scalar) {
+                    return false;
+                }
+                let func = |at: TextRange| inf.root.covering_element(at).ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                let here = func(e.text_range());
+                func(decl.range) == here
+                    && inf.names.refs.iter().all(|r| r.target != Target::Decl(d) || !matches!(r.access, Access::Write | Access::ReadWrite) || func(r.range) == here)
+            }
+            _ => self.doc_typed_value(&e),
+        }
+    }
+
+    /// `e` only inferred, against `want`: reported when no member of its
+    /// type fits, in strict mode too.
+    fn inferred_value_mismatch(&self, e: &SyntaxNode, want: &T, drop_nil: bool) -> Option<(String, String)> {
+        let found = self.value_mismatch_in(e, want, drop_nil)?;
+        self.surely_misfits(e, want).then_some(found)
     }
 
     /// `drop_nil`: the slot takes nil whatever its type (`{ a, nil }`, `t[1] = v`).
@@ -5082,8 +5169,8 @@ impl<'a> FileTypes<'a> {
             };
             // As an assignment weighs it: a parameter, local or field a doc
             // types only when no member of its type fits.
-            let plain = matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value);
-            if !plain && !self.doc_typed_value(&value) {
+            let how = self.weighed(&value);
+            if how == Weighed::Not {
                 continue;
             }
             let Some(want) = inf.member_of_type(&outer, &key) else { continue };
@@ -5091,7 +5178,11 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             let drop_nil = field.kind() == FIELD_POS;
-            let found = if plain { self.value_mismatch_in(&value, &want, drop_nil) } else { self.doc_value_mismatch(&value, &want, drop_nil) };
+            let found = match how {
+                Weighed::Plain => self.value_mismatch_in(&value, &want, drop_nil),
+                Weighed::Doc => self.doc_value_mismatch(&value, &want, drop_nil),
+                Weighed::Inferred | Weighed::Not => self.inferred_value_mismatch(&value, &want, drop_nil),
+            };
             if let Some((got, want)) = found {
                 out.push((at, got, want));
             }
@@ -5177,7 +5268,7 @@ impl<'a> FileTypes<'a> {
             if matches!(kept.kind(), LITERAL_EXPR | FUNCTION_EXPR) {
                 continue;
             }
-            let judged = matches!(kept.kind(), CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value) || self.doc_typed_value(&value);
+            let judged = self.weighed(&value) != Weighed::Not;
             let settled = self.settled(&value);
             if !judged || !settled {
                 out.push((at, shown, crate::luacats::view(&want), settled));

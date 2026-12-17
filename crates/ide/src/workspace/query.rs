@@ -4411,7 +4411,7 @@ impl Workspace {
             let named = table != *v;
             // The wanted classes, which the sending file need not name.
             let wanted: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let types = self.file_engine(types, root.clone(), names, text, config, path, &wanted);
+            let types = self.file_engine(types, root.clone(), names, text, config, path, &wanted).weighing_inferred();
             let wants: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
             if let Some(out) = unchecked
                 && let [want] = wants.as_slice()
@@ -5819,7 +5819,7 @@ SendNui('data2', { id = 1 })
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
-        let text = "local function send(v)\n    local count = 1\n    count = count + 1\n    SendNUIMessage({ action = 'load', data = { opts = { fast = v }, rows = { { id = count } }, name = 'a', extra = v } })\n    SendNUIMessage({ action = 'load', data = v })\n    SendNUIMessage({ action = 'load', data = { opts = { fast = true }, rows = {}, name = tostring(count), extra = 1 } })\nend\nsend(1)\n";
+        let text = "local function send(v)\n    local count = 1\n    RegisterCommand('c', function() count = count + 1 end)\n    SendNUIMessage({ action = 'load', data = { opts = { fast = v }, rows = { { id = count } }, name = 'a', extra = v } })\n    SendNUIMessage({ action = 'load', data = v })\n    SendNUIMessage({ action = 'load', data = { opts = { fast = true }, rows = {}, name = tostring(count), extra = 1 } })\nend\nsend(1)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -5887,6 +5887,57 @@ SendNui('data2', { id = 1 })
             .collect();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(found, ["fivem/nui-message-type count |, but `string` is given where `number` fits."], "{found:?}");
+    }
+
+    #[test]
+    fn nui_payload_weighs_inferred_values() {
+        // A value whose type no doc gives but the code fixes (a comparison,
+        // arithmetic, a local only its function writes) is weighed in a
+        // payload too, reported only when no member of its type fits. One
+        // that may hold more than the file shows (a local another function
+        // writes, a field of a global or of a local table) stays unchecked.
+        let root = std::env::temp_dir().join(format!("cfx-nui-inferred-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'more.lua' }\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/types/nui.ts",
+            "export interface Row { id: number }\nexport interface NuiMessages {\n  init: { ok: boolean; total: number; label: string; count: string; mode: number; state: number; kmh: number; rows: Row[]; name: string; box: { n: number } };\n}\n",
+        );
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        write(&root, "app/config.lua", "config = {}\nconfig.kmh = 'fast'\n");
+        write(&root, "app/more.lua", "config.kmh = 5\n");
+        let text = "---@param a? number\nlocal function send(a)\n    local total = 0\n    total = total + 1\n    local name = 'x'\n    local rows = {}\n    rows[#rows + 1] = { id = 1 }\n    SendNUIMessage({ action = 'init', data = { ok = a ~= nil, total = a and total * 2 or 0, label = total, count = a and 'x' or 'y', mode = MODE, state = STATE.n, kmh = config.kmh, rows = rows, name = name, box = { n = 1 } } })\nend\nlocal mode = 'x'\nRegisterCommand('m', function() mode = 5 end)\nlocal st = { n = 'a' }\nRegisterCommand('n', function() st.n = 1 end)\nlocal st2 = { n = 'a' }\nRegisterCommand('o', function() st2.n = 1 end)\nSendNUIMessage({ action = 'init', data = { ok = true, total = 1, label = 'a', count = 'b', mode = mode, state = st.n, kmh = 1, rows = {}, name = 'c', box = st2 } })\nsend(1)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            found,
+            [
+                "fivem/nui-message-type label",
+                "fivem/nui-payload-unchecked mode",
+                "fivem/nui-payload-unchecked state",
+                "fivem/nui-payload-unchecked kmh",
+                "fivem/nui-payload-unchecked rows",
+                "fivem/nui-payload-unchecked mode",
+                "fivem/nui-payload-unchecked state",
+                "fivem/nui-payload-unchecked box",
+            ],
+            "{found:?}"
+        );
     }
 
     #[test]
