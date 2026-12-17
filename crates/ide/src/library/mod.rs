@@ -307,7 +307,9 @@ fn bridged(item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) ->
 /// takes that side's function (`function_for`); a shared file, or one no
 /// script list names, runs on both, so where a client and a server function
 /// of the name differ (`GetCurrentPedWeapon`: a `BOOL` and a Hash) each value
-/// is either's (`nil` past the shorter list).
+/// is either's. Past the shorter list a shared file's value is `nil` (it runs
+/// on that side too); one of unknown side runs on one of them, not known
+/// which, so the value there is `any`.
 pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, bridge: impl Fn() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
     use crate::luacats::DocType;
     use crate::manifest::FileSide;
@@ -316,11 +318,11 @@ pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, brid
         if let (Some(c), Some(s)) = (of(Side::Client), of(Side::Server)) {
             let (c, s) = (returns_in(name, resolved(c), &bridge), returns_in(name, resolved(s), &bridge));
             if c != s {
-                let nil = DocType::Name("nil".to_string());
+                let pad = DocType::Name(if side == FileSide::Shared { "nil" } else { "any" }.to_string());
                 return (0..c.len().max(s.len()))
                     .map(|i| {
                         let mut parts: Vec<DocType> = Vec::new();
-                        for t in [c.get(i).unwrap_or(&nil), s.get(i).unwrap_or(&nil)] {
+                        for t in [c.get(i).unwrap_or(&pad), s.get(i).unwrap_or(&pad)] {
                             let members = if let DocType::Union(ms) = t { ms.clone() } else { vec![t.clone()] };
                             for m in members {
                                 if !parts.contains(&m) {
@@ -328,7 +330,14 @@ pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, brid
                                 }
                             }
                         }
-                        if parts.len() == 1 { parts.remove(0) } else { DocType::Union(parts) }
+                        // `any` takes in whatever it is joined with.
+                        if side == FileSide::Unknown && parts.contains(&pad) {
+                            pad.clone()
+                        } else if parts.len() == 1 {
+                            parts.remove(0)
+                        } else {
+                            DocType::Union(parts)
+                        }
                     })
                     .collect();
             }

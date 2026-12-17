@@ -108,7 +108,12 @@ impl FileCtx<'_> {
     /// The file's types as its checks see them: its game, side and native
     /// bridge.
     pub(crate) fn types<'t>(&self, parse: &'t Parse, names: &'t Names, text: &'t str) -> crate::types::FileTypes<'t> {
-        crate::types::FileTypes::new(parse, names, text).with_game(self.game).with_side(self.side).with_bridge(self.bridge)
+        self.typed(crate::types::FileTypes::new(parse, names, text))
+    }
+
+    /// `types` from a `FileTypes` built otherwise (another root).
+    pub(crate) fn typed<'t>(&self, ft: crate::types::FileTypes<'t>) -> crate::types::FileTypes<'t> {
+        ft.with_game(self.game).with_side(self.side).with_bridge(self.bridge)
     }
 }
 

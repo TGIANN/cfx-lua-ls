@@ -3,6 +3,11 @@
 use super::*;
 use crate::{names, parse};
 
+/// The context of a file outside any resource, for the code-writing helpers.
+fn cx() -> crate::FileCtx<'static> {
+    crate::FileCtx::plain(crate::library::Game::Gta5, crate::manifest::FileSide::Unknown)
+}
+
 fn run(text: &str, ctx: &Context) -> Vec<(&'static str, String)> {
     let p = parse(text);
     let n = names(&p, text);
@@ -458,6 +463,40 @@ fn native_bool_results_follow_the_bridge() {
     assert_eq!(found, ["tied == 1"]);
 }
 
+/// A native whose client and server functions give different values
+/// (`GetCurrentPedWeapon`: client a `BOOL` and a Hash, server a Hash): a
+/// shared file runs on both, so the second value may be nil; a file of
+/// unknown side runs on one of them, which is not known, so it is not.
+#[test]
+fn a_native_of_both_sides_in_a_file_of_unknown_side() {
+    use crate::manifest::FileSide;
+    let src = "local ok, hash = GetCurrentPedWeapon(1, true)\nprint(ok, hash + 1)\n";
+    let config = crate::lint::LintConfig { strict: true, ..Default::default() };
+    let with = |side| only(&run(src, &Context { config: &config, side, ..Context::default() }), "need-check-nil");
+    assert_eq!(with(FileSide::Shared), ["hash"]);
+    assert!(with(FileSide::Unknown).is_empty());
+    assert!(with(FileSide::Client).is_empty());
+}
+
+/// What the code-writing helpers write (a function's doc, a class's
+/// fields) follows the file's native bridge as its checks do.
+#[test]
+fn written_types_follow_the_bridge() {
+    use crate::manifest::NativeBridge;
+    let src = "local function male()\n    return IsPedMale(1)\nend\nlocal shop = { open = IsPedMale(1) }\nprint(male(), shop)\n";
+    let p = parse(src);
+    let n = names(&p, src);
+    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
+    let written = |fix: Option<super::Fix>| fix.expect("a fix").edits.into_iter().map(|(_, t)| t).collect::<String>();
+    let typed = crate::FileCtx { bridge: NativeBridge::Typed, ..cx() };
+    let doc = written(super::generate_doc(&p, &n, src, at("local function"), &typed));
+    assert!(doc.contains("---@return boolean") && !doc.contains("integer"), "{doc}");
+    let class = written(super::generate_class(&p, &n, src, at("shop"), &typed));
+    assert!(class.contains("---@field open boolean"), "{class}");
+    let doc = written(super::generate_doc(&p, &n, src, at("local function"), &cx()));
+    assert!(doc.contains("integer"), "{doc}");
+}
+
 /// The typed bridge passes each argument to one parameter: a vector given
 /// for coordinates is not spread over them (each becomes 0). A native the
 /// typed bridge leaves to the old one still spreads it.
@@ -475,6 +514,12 @@ fn a_vector_is_not_spread_under_the_typed_bridge() {
     assert!(typed("local c = math.random() > 0.5 and vector3(1.0, 2.0, 3.0) or 1.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n").is_empty());
     // Coordinates given one by one.
     assert!(typed("local c = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, c.x, c.y, c.z, false, false, false, false)\n").is_empty());
+    // A native of one name on the client and the server is checked by the
+    // file's side (`GetCurrentPedWeapon`).
+    let wrong = "GetCurrentPedWeapon('ped', true)\n";
+    for side in [FileSide::Client, FileSide::Server] {
+        assert_eq!(only(&run(wrong, &Context { side, ..Context::default() }), "param-type-mismatch"), ["'ped'"]);
+    }
 }
 
 #[test]
@@ -1275,18 +1320,18 @@ local cfg <const> = { on = true }
     let p = parse(src);
     let n = names(&p, src);
     let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
-    let fix = super::generate_class(&p, &n, src, at("shopItem")).expect("a class for shopItem");
+    let fix = super::generate_class(&p, &n, src, at("shopItem"), &cx()).expect("a class for shopItem");
     assert_eq!(fix.title, "Generate class ShopItem");
     assert_eq!(fix.edits[0].1, "---@class ShopItem\n---@field name string\n---@field price integer\n---@field weight number\n---@field tags table\n---@field onBuy function\n---@field extra any\n");
     // Not on the value, a documented table, positional fields, several names.
-    assert!(super::generate_class(&p, &n, src, at("price")).is_none());
-    assert!(super::generate_class(&p, &n, src, at("done =")).is_none());
-    assert!(super::generate_class(&p, &n, src, at("mixed")).is_none());
-    assert!(super::generate_class(&p, &n, src, at("a, b")).is_none());
+    assert!(super::generate_class(&p, &n, src, at("price"), &cx()).is_none());
+    assert!(super::generate_class(&p, &n, src, at("done ="), &cx()).is_none());
+    assert!(super::generate_class(&p, &n, src, at("mixed"), &cx()).is_none());
+    assert!(super::generate_class(&p, &n, src, at("a, b"), &cx()).is_none());
     // A global, indented.
-    assert_eq!(super::generate_class(&p, &n, src, at("locale")).expect("locale").title, "Generate class Locale");
-    assert_eq!(super::generate_class(&p, &n, src, at("cfg")).expect("cfg").title, "Generate class Cfg");
-    let fix = super::generate_class(&p, &n, src, at("Settings")).expect("a class for Settings");
+    assert_eq!(super::generate_class(&p, &n, src, at("locale"), &cx()).expect("locale").title, "Generate class Locale");
+    assert_eq!(super::generate_class(&p, &n, src, at("cfg"), &cx()).expect("cfg").title, "Generate class Cfg");
+    let fix = super::generate_class(&p, &n, src, at("Settings"), &cx()).expect("a class for Settings");
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
 }
 
@@ -1328,11 +1373,11 @@ print(shop, a, b, c, d)
     let lint = |code: &'static str, range: TextRange, message: &str| crate::lint::Lint { range, code, message: message.into(), severity: Severity::Error, tag: None, fix: None };
     // The method, typed from its header; the field, from its value.
     let buy = TextRange::at(at("buy("), TextSize::from(3));
-    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", buy, "`Shop` has no field `buy`: declare it in `Shop`."));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", buy, "`Shop` has no field `buy`: declare it in `Shop`."), &cx());
     assert_eq!(fixes[0].title, "Add `buy` to interface `Shop`");
     assert!(apply(fixes[0].clone()).starts_with("interface Shop {\n    id: integer,\n    buy: fun(self: Shop, n: integer, note?: string): boolean,\n}\n"));
     let count = TextRange::at(at("count"), TextSize::from(5));
-    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", count, "`Shop` has no field `count`: declare it in `Shop`."));
+    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", count, "`Shop` has no field `count`: declare it in `Shop`."), &cx());
     assert!(apply(fixes[0].clone()).contains("    count: integer,\n}"), "{fixes:?}");
     // Casts and a typed local: the required members it lacks, in order.
     let fix = super::add_missing_members(&p, src, at("{} as Item")).expect("a");
@@ -1340,7 +1385,7 @@ print(shop, a, b, c, d)
     assert!(apply(fix).contains("local a = { name = '', price = 0 } as Item"));
     assert!(apply(super::add_missing_members(&p, src, at("{ name = 'x' } as")).expect("b")).contains("local b = { name = 'x', price = 0 } as Item"));
     let missing = TextRange::at(at("{\n    name = 'x'"), TextSize::from(1));
-    let fixes = super::suggestions(&p, &n, src, &lint("missing-fields", missing, "Missing required fields in type `Item`: `price`"));
+    let fixes = super::suggestions(&p, &n, src, &lint("missing-fields", missing, "Missing required fields in type `Item`: `price`"), &cx());
     assert!(apply(fixes[0].clone()).contains("local c: Item = {\n    name = 'x',\n    price = 0,\n}"), "{fixes:?}");
     // A parent's members too; a literal type's value.
     assert!(apply(super::add_missing_members(&p, src, at("{} as Car")).expect("d")).contains("local d = { wheels = 0, kind = 'a' } as Car"));
@@ -1376,20 +1421,20 @@ end
         }
         out
     };
-    let fix = super::generate_class(&p, &n, src, at("shopItem")).expect("an interface for shopItem");
+    let fix = super::generate_class(&p, &n, src, at("shopItem"), &cx()).expect("an interface for shopItem");
     assert_eq!(fix.title, "Generate interface ShopItem");
     assert!(apply(fix).starts_with("interface ShopItem {\n    name: string\n    price: integer\n}\nlocal shopItem: ShopItem = {"));
-    assert!(super::generate_class(&p, &n, src, at("typed")).is_none());
-    let fix = super::generate_class(&p, &n, src, at("Settings")).expect("Settings");
+    assert!(super::generate_class(&p, &n, src, at("typed"), &cx()).is_none());
+    let fix = super::generate_class(&p, &n, src, at("Settings"), &cx()).expect("Settings");
     assert!(apply(fix).contains("    interface Settings {\n        debug: boolean\n    }\n    Settings = { debug = false } as Settings\n"));
-    let fix = super::generate_doc(&p, &n, src, at("add(a")).expect("types for add");
+    let fix = super::generate_doc(&p, &n, src, at("add(a"), &cx()).expect("types for add");
     assert_eq!(fix.title, "Add types");
     assert!(apply(fix).contains("local function add(a: integer, b: integer): integer return"));
-    let fix = super::generate_doc(&p, &n, src, at("half(a")).expect("types for half");
+    let fix = super::generate_doc(&p, &n, src, at("half(a"), &cx()).expect("types for half");
     assert!(apply(fix).contains("local function half(a: number, b: string): number return"));
-    assert!(super::generate_doc(&p, &n, src, at("done(a")).is_none());
+    assert!(super::generate_doc(&p, &n, src, at("done(a"), &cx()).is_none());
     // What it writes is `.tlua` without errors.
-    let out = apply(super::generate_doc(&p, &n, src, at("add(a")).unwrap());
+    let out = apply(super::generate_doc(&p, &n, src, at("add(a"), &cx()).unwrap());
     assert!(crate::parse_dialect(&out, true).errors().is_empty());
 }
 
@@ -1690,12 +1735,12 @@ f('a')
     // None of them is a fix `check --fix` applies.
     assert_eq!(apply_fixes(src, &lints).0, src);
     let nil = lints.iter().find(|l| l.code == "need-check-nil").expect("need-check-nil");
-    let fixes = super::suggestions(&p, &n, src, nil);
+    let fixes = super::suggestions(&p, &n, src, nil, &cx());
     assert!(apply(src, &fixes[0]).contains("    local t = find()
     if not t then return end
     print(t.x)"), "{fixes:?}");
     let mismatch = lints.iter().find(|l| l.code == "param-type-mismatch").expect("param-type-mismatch");
-    let fixes = super::suggestions(&p, &n, src, mismatch);
+    let fixes = super::suggestions(&p, &n, src, mismatch, &cx());
     assert!(apply(src, &fixes[0]).contains("    local v = s
     ---@cast v number
     want(v)"), "{fixes:?}");
@@ -1718,7 +1763,7 @@ car.color = 'red'
         tag: None,
         fix: None,
     };
-    let fixes = super::suggestions(&p, &n, src, &l);
+    let fixes = super::suggestions(&p, &n, src, &l, &cx());
     assert!(apply(src, &fixes[0]).starts_with("---@class Car
 ---@field speed number
 ---@field color string
@@ -1741,9 +1786,9 @@ drive({ speed = 1 })
         let at = src.find(name).unwrap() as u32;
         Lint { range: TextRange::new(at.into(), (at + len).into()), code: "undefined-field", message: "Undefined field.".into(), severity: Severity::Warning, tag: None, fix: None }
     };
-    let fixes = super::suggestions(&p, &n, src, &field("colour", 6));
+    let fixes = super::suggestions(&p, &n, src, &field("colour", 6), &cx());
     assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field colour any\n"), "{fixes:?}");
-    let fixes = super::suggestions(&p, &n, src, &field("honk", 4));
+    let fixes = super::suggestions(&p, &n, src, &field("honk", 4), &cx());
     assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field honk function\n"), "{fixes:?}");
     // assign-type-mismatch: a cast of the local assigned.
     let src = "---@param s string|number
@@ -1759,7 +1804,7 @@ f(1)
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
     let lints = lint(&p, src, &n, &Context { config: &config, ..Context::default() });
     let mismatch = lints.iter().find(|l| l.code == "assign-type-mismatch").expect("assign-type-mismatch");
-    let fixes = super::suggestions(&p, &n, src, mismatch);
+    let fixes = super::suggestions(&p, &n, src, mismatch, &cx());
     assert!(apply(src, &fixes[0]).contains("    ---@cast s string\n    ---@type string\n    local v = s"), "{fixes:?} {mismatch:?}");
 }
 
@@ -1789,19 +1834,19 @@ print(done(1))
     let p = parse(src);
     let n = names(&p, src);
     let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
-    let fix = super::generate_doc(&p, &n, src, at("local function price")).expect("a doc for price");
+    let fix = super::generate_doc(&p, &n, src, at("local function price"), &cx()).expect("a doc for price");
     assert_eq!(fix.edits[0].1, "---@param car Car\n---@param tax number\n---@param label? string\n---@return number?\n");
     // Not inside the body, not on a documented function.
-    assert!(super::generate_doc(&p, &n, src, at("return car.speed")).is_none());
-    assert!(super::generate_doc(&p, &n, src, at("local function done")).is_none());
-    let fix = super::generate_doc(&p, &n, src, at("Log")).expect("a doc for Log");
+    assert!(super::generate_doc(&p, &n, src, at("return car.speed"), &cx()).is_none());
+    assert!(super::generate_doc(&p, &n, src, at("local function done"), &cx()).is_none());
+    let fix = super::generate_doc(&p, &n, src, at("Log"), &cx()).expect("a doc for Log");
     assert_eq!(fix.edits[0].1, "---@param ... any\n");
     assert_eq!(fix.edits[0].0, TextRange::empty(at("function Log")));
     // Indented, below a plain comment: at the code's line, with its indent.
     let src = "local function outer()\n    -- adds\n    local function add(a, b)\n        return a + b\n    end\n    return add(1, 2)\nend\n";
     let p = parse(src);
     let n = names(&p, src);
-    let fix = super::generate_doc(&p, &n, src, TextSize::from(src.find("add(a").unwrap() as u32)).expect("a doc for add");
+    let fix = super::generate_doc(&p, &n, src, TextSize::from(src.find("add(a").unwrap() as u32), &cx()).expect("a doc for add");
     assert_eq!(fix.edits[0].1, "    ---@param a integer\n    ---@param b integer\n    ---@return integer\n");
     assert_eq!(fix.edits[0].0, TextRange::empty(TextSize::from(src.find("    local function add").unwrap() as u32)));
 }

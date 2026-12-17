@@ -1205,9 +1205,11 @@ impl Server<'_> {
         }
         // Edits that change what the code means: offered, never preferred, and
         // left out of `check --fix`.
+        let path = format::file_path(uri);
+        let cx = self.ide_context(uri, path.as_deref());
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names()) {
             for l in &lints {
-                for fix in cfx_lua_ide::lint::suggestions(parse, names, &doc.text, l) {
+                for fix in cfx_lua_ide::lint::suggestions(parse, names, &doc.text, l, &cx) {
                     let edits = fix
                         .edits
                         .iter()
@@ -1227,8 +1229,8 @@ impl Server<'_> {
         // On the name of an undocumented table constructor: its class. On
         // `{...} as T` (`.tlua`): the members of `T` it lacks.
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
-            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start())
-                .or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start()))
+            && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start(), &cx)
+                .or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start(), &cx))
                 .or_else(|| cfx_lua_ide::lint::add_missing_members(parse, &doc.text, range.start()))
         {
             let edits = fix

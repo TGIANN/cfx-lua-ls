@@ -727,7 +727,7 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
     let facts = crate::plugin::PluginFacts::read(text, &parse.syntax());
     let items = items::Facts::read(text, &parse.syntax());
     let load = load_order::Facts::read(&parse.syntax(), text, &names);
-    let module = if parse.is_tlua() && text.contains("export") { module_exports(&parse, &names, text, &[], &[], None, &[]).0 } else { Vec::new() };
+    let module = if parse.is_tlua() && text.contains("export") { module_exports(&parse, &names, text, &ImportTypes::default(), None, &[], &crate::FileCtx::plain(Game::Gta5, FileSide::Unknown)).0 } else { Vec::new() };
     // `type X = typeof v`: other files see `X` as `v` is here (`Workspace::aliases_of`).
     let typeof_aliases = parse.is_tlua() && api.aliases.iter().any(|(_, t)| mentions_typeof(t));
     let module_deps: Vec<String> = if module.is_empty() && !typeof_aliases { Vec::new() } else { crate::tlua_modules::imports(&parse, &names).into_iter().map(|i| i.path).collect() };
@@ -813,13 +813,13 @@ fn module_exports(
     parse: &crate::Parse,
     names: &crate::names::Names,
     text: &str,
-    imports: &[(cfx_lua_syntax::TextSize, crate::luacats::DocType)],
-    import_classes: &[cfx_lua_syntax::TextSize],
+    imports: &ImportTypes,
     workspace: Option<ModuleContext<'_>>,
     aliases: &[(String, crate::luacats::DocType)],
+    cx: &crate::FileCtx,
 ) -> (Vec<crate::tlua_modules::ModuleExport>, Vec<(String, crate::luacats::DocType)>) {
     let exports = crate::tlua_modules::exports(parse, names);
-    let mut ft = crate::types::FileTypes::from_root(parse.syntax(), names, text).with_imports(imports).with_import_classes(import_classes);
+    let mut ft = cx.typed(crate::types::FileTypes::from_root(parse.syntax(), names, text)).with_imports(&imports.types).with_import_classes(&imports.classes);
     if let Some((defs, methods, fields, calls)) = workspace {
         ft = ft.with_classes(defs).with_methods(methods).with_class_fields(fields).with_calls(calls);
     }
@@ -1164,7 +1164,10 @@ impl Workspace {
         // Other files' functions it reads (`{ find = Ed.find }`), documented
         // returns only.
         let calls = self.ext_calls(&entry.path, None, &entry.api, src, &names, &parse, false);
-        let (exports, aliases) = module_exports(&parse, &names, src, &typed.types, &typed.classes, Some((&classes, &class_method, &class_field, &calls)), &entry.api.aliases);
+        // Typed in the module's own context, as its own checks type it.
+        let info = self.info(file);
+        let cx = crate::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: None };
+        let (exports, aliases) = module_exports(&parse, &names, src, &typed, Some((&classes, &class_method, &class_field, &calls)), &entry.api.aliases, &cx);
         let out = std::sync::Arc::new(TypedModule { exports, aliases });
         self.modules_typed.lock().unwrap().insert(k, out.clone());
         out

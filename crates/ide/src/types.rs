@@ -799,10 +799,10 @@ pub type InferredParam = (String, String, bool);
 /// the file shows: each parameter from the calls of it in the file (the
 /// union of what they pass, `any` when not known or wider than three
 /// types), its returns from its `return` statements. `self` is left out.
-pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: TextSize) -> Option<(Vec<InferredParam>, Vec<String>)> {
+pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: TextSize, cx: &crate::FileCtx) -> Option<(Vec<InferredParam>, Vec<String>)> {
     let root = parse.syntax();
     let body = root.descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == body_start)?;
-    let (params, rets) = FileTypes::from_root(root, names, text).inferred_signature(&body);
+    let (params, rets) = cx.typed(FileTypes::from_root(root, names, text)).inferred_signature(&body);
     if !rets.iter().any(|r| r == "any") || params.iter().all(|p| p.1 == "any") {
         return Some((params, rets));
     }
@@ -819,7 +819,7 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
         let names2 = crate::names(&parse2, &copy);
         let start2 = body_start + TextSize::from(doc.len() as u32);
         let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
-        let (_, rets2) = FileTypes::from_root(parse2.syntax(), &names2, &copy).inferred_signature(&body2);
+        let (_, rets2) = cx.typed(FileTypes::from_root(parse2.syntax(), &names2, &copy)).inferred_signature(&body2);
         (rets2.len() == rets.len()).then_some(rets2)
     };
     let rets = match again() {
@@ -832,10 +832,11 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
 /// The named fields of the table constructor at `table_start`, each with the
 /// type its value shows for a `---@field` line (`'a'` as `string`), `any`
 /// where it cannot be told or is too long to write.
-pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start: TextSize) -> Option<Vec<(String, String)>> {
+pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start: TextSize, cx: &crate::FileCtx) -> Option<Vec<(String, String)>> {
     let root = parse.syntax();
     let table = root.descendants().find(|n| n.kind() == TABLE_EXPR && n.text_range().start() == table_start)?;
-    let inf = Infer::new(root, names, text);
+    let ft = cx.typed(FileTypes::from_root(root, names, text));
+    let inf = &ft.inf;
     let mut out = Vec::new();
     for f in table.children() {
         if f.kind() != FIELD_NAMED {

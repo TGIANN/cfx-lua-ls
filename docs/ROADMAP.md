@@ -1190,9 +1190,11 @@ Everything left, in order; each line is done only with the check it names.
   natives of one name the call takes the one of the file's game and side
   (`library::function_for`: `GetCurrentPedWeapon` is a client `BOOL` and a
   server Hash, `IsPedOnMount` one of GTA V and one of RedM; before, the
-  first one loaded), and the facts are per side; a shared file, or one no
-  script list names, runs on both sides and gets each value of either
-  (`library::returns_for`). Whole server: seven
+  first one loaded), and the facts are per side; a shared file runs on
+  both sides and gets each value of either, `nil` past the shorter list;
+  one no script list names runs on one of them, not known which, so a
+  value only one side gives is `any` there (`library::returns_for`; test
+  `a_native_of_both_sides_in_a_file_of_unknown_side`). Whole server: seven
   `assign-type-mismatch` in ox_lib and three `no-overlap` in an OAL
   resource gone (booleans there); ox_lib's `imports/raycast` returns a
   `boolean|integer` hit, reported in strict only. Tests
@@ -1204,7 +1206,11 @@ Everything left, in order; each line is done only with the check it names.
   the file's game, side and bridge too (`FileCtx::types`), and a native's
   own hover and signature help show its `---@return` as the bridge gives it
   (`Library::signature_in`, `doc_in`); test
-  `editor_features_follow_the_bridge`.
+  `editor_features_follow_the_bridge`. What the code-writing helpers write
+  follows it as well: a function's generated doc, a generated class, the
+  `---@field` of an undefined field's fix, a `.tlua` file's meta globals and
+  a `.tlua` module's exports (`FileCtx::typed`; test
+  `written_types_follow_the_bridge`).
   Under the typed bridge each argument is one parameter of a native it
   takes: a vector given for another type is a `param-type-mismatch`
   (`SetEntityCoords(ped, coords)` passes 0s), a native it leaves to the old

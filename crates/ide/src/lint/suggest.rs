@@ -7,7 +7,7 @@ use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
 
 /// The suggestions for one lint of the file.
-pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec<Fix> {
+pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &crate::FileCtx) -> Vec<Fix> {
     let root = parse.syntax();
     let mut out = Vec::new();
     match lint.code {
@@ -22,7 +22,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
         // `.tlua`: the member in the file's own `interface C`.
         "inject-field" if parse.is_tlua() && backticked(&lint.message, 0).is_some_and(|c| interface_body(&root, c).is_some()) => {
             let class = backticked(&lint.message, 0).unwrap_or_default();
-            if let Some(fix) = add_interface_member(parse, names, text, class, lint.range) {
+            if let Some(fix) = add_interface_member(parse, names, text, class, lint.range, cx) {
                 out.push(fix);
             }
         }
@@ -38,7 +38,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
             if let Some(class) = backticked(&lint.message, 0)
                 && let Some(at) = class_block_end(text, class)
             {
-                let ty = written_type(parse, names, text, lint.range);
+                let ty = written_type(parse, names, text, lint.range, cx);
                 out.push(Fix { title: format!("Add `---@field {field} {ty}` to `{class}`"), edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}\n"))] });
             }
         }
@@ -49,7 +49,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
             let holder = tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | METHOD_CALL_EXPR)));
             if let Some(holder) = holder
                 && let Some(object) = holder.first_child()
-                && let Some(class) = crate::types::type_at(parse, names, text, object.text_range().end() - TextSize::from(1))
+                && let Some(class) = cx.types(parse, names, text).type_view_at(object.text_range().end() - TextSize::from(1), &crate::types::TypeSettings::default())
                 && class.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
                 && let Some(at) = class_block_end(text, &class)
             {
@@ -90,7 +90,7 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint) -> Vec
 /// In a `.tlua` file "Add types": the same types written inline, after each
 /// parameter with none and after the parameter list when it has no return
 /// type.
-pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: &crate::FileCtx) -> Option<Fix> {
     let root = parse.syntax();
     let tok = crate::util::token_at(&root, offset)?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
@@ -111,9 +111,9 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
         return None;
     }
     if parse.is_tlua() {
-        return inline_types(parse, names, text, &body);
+        return inline_types(parse, names, text, &body, cx);
     }
-    let lines = crate::doc_complete::doc_lines(parse, names, text, &body);
+    let lines = crate::doc_complete::doc_lines(parse, names, text, &body, cx);
     if lines.is_empty() {
         return None;
     }
@@ -131,7 +131,7 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize) 
 ///
 /// In a `.tlua` file an `interface` instead, and the local typed with it
 /// (`local shop: Shop = {...}`; a global's table cast, `Shop = {...} as Shop`).
-pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<Fix> {
+pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: &crate::FileCtx) -> Option<Fix> {
     let root = parse.syntax();
     let tok = crate::util::token_at(&root, offset)?;
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;
@@ -151,7 +151,7 @@ pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize
     if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---")) || doc_start(text, stat.text_range().start()) != stat.text_range().start() {
         return None;
     }
-    let fields = crate::types::constructor_fields(parse, names, text, table.text_range().start())?;
+    let fields = crate::types::constructor_fields(parse, names, text, table.text_range().start(), cx)?;
     let name = target.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
     let mut chars = name.text().chars();
     let class: String = chars.next()?.to_uppercase().chain(chars).collect();
@@ -177,7 +177,7 @@ pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize
 }
 
 /// The type of the value written to the field at `range`, for a declaration.
-fn written_type(parse: &Parse, names: &Names, text: &str, range: TextRange) -> String {
+fn written_type(parse: &Parse, names: &Names, text: &str, range: TextRange, cx: &crate::FileCtx) -> String {
     value_of_field(&parse.syntax(), range).map_or("any".to_string(), |v| match v.kind() {
         LITERAL_EXPR => match v.first_token().map(|t| t.kind()) {
             Some(STRING) => "string".into(),
@@ -187,7 +187,7 @@ fn written_type(parse: &Parse, names: &Names, text: &str, range: TextRange) -> S
         },
         TABLE_EXPR => "table".into(),
         FUNCTION_EXPR => "function".into(),
-        _ => crate::types::type_at(parse, names, text, v.text_range().start()).map_or("any".to_string(), |t| widened(&t)),
+        _ => cx.types(parse, names, text).type_view_at(v.text_range().start(), &crate::types::TypeSettings::default()).map_or("any".to_string(), |t| widened(&t)),
     })
 }
 
@@ -249,7 +249,7 @@ fn append_members(text: &str, table: &SyntaxNode, entries: &[SyntaxNode], member
 
 /// "Add `m` to `C`": a member for the method or field the lint names, typed
 /// from the method's header or the value written.
-fn add_interface_member(parse: &Parse, names: &Names, text: &str, class: &str, range: TextRange) -> Option<Fix> {
+fn add_interface_member(parse: &Parse, names: &Names, text: &str, class: &str, range: TextRange, cx: &crate::FileCtx) -> Option<Fix> {
     let root = parse.syntax();
     let body = interface_body(&root, class)?;
     let field = &text[range];
@@ -274,7 +274,7 @@ fn add_interface_member(parse: &Parse, names: &Names, text: &str, class: &str, r
             // `fun(): A, B` would read `B` as the next member.
             if rets.contains(',') { format!("({fun})") } else { fun }
         }
-        None => crate::tlua_migrate::inline_type(&written_type(parse, names, text, range)).unwrap_or_else(|| "any".to_string()),
+        None => crate::tlua_migrate::inline_type(&written_type(parse, names, text, range, cx)).unwrap_or_else(|| "any".to_string()),
     };
     let entries: Vec<SyntaxNode> = body.children().collect();
     let edits = append_members(text, &body, &entries, &[format!("{field}: {ty}")], "")?;
@@ -366,8 +366,8 @@ fn placeholder(ty: &crate::luacats::DocType, classes: &[crate::api::ClassDef]) -
 /// `generate_doc` in a `.tlua` file: the inferred types inline, where the
 /// header has none. `None` when nothing is left to write or a type has no
 /// inline form.
-fn inline_types(parse: &Parse, names: &Names, text: &str, body: &SyntaxNode) -> Option<Fix> {
-    let (ps, rets) = crate::types::inferred_signature(parse, names, text, body.text_range().start())?;
+fn inline_types(parse: &Parse, names: &Names, text: &str, body: &SyntaxNode, cx: &crate::FileCtx) -> Option<Fix> {
+    let (ps, rets) = crate::types::inferred_signature(parse, names, text, body.text_range().start(), cx)?;
     let list = body.children().find(|c| c.kind() == PARAM_LIST)?;
     let mut edits = Vec::new();
     for p in list.children().filter(|c| c.kind() == PARAM) {

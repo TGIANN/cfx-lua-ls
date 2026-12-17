@@ -140,6 +140,8 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
             body.push_str(&format!("\n---@alias {alias}{g} {}\n", view(&ty)));
         }
         let names = crate::names(&parse, &text);
+        let info = ws.info(path);
+        let types = crate::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: None }.types(&parse, &names, &text);
         body.push_str(&globals_text(&tree, &names, &text));
         // The other globals it sets, with the type they are given.
         let emitted = written_globals(&body);
@@ -147,7 +149,7 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
         rest.sort();
         for g in rest {
             let at = names.refs.iter().find(|r| r.target == crate::names::Target::Global && r.access == crate::names::Access::Write && text[r.range] == *g);
-            let ty = at.and_then(|r| crate::types::type_at(&parse, &names, &text, written_value(&tree, r.range).unwrap_or(r.range.start()))).filter(|t| t != "any" && t != "unknown");
+            let ty = at.and_then(|r| types.type_view_at(written_value(&tree, r.range).unwrap_or(r.range.start()), &crate::types::TypeSettings::default())).filter(|t| t != "any" && t != "unknown");
             let doc = ty.and_then(|t| crate::tlua_migrate::inline_type(&t).map(|_| t)).map(|t| format!("---@type {t}\n")).unwrap_or_default();
             body.push_str(&format!("\n{doc}{g} = nil\n"));
         }
