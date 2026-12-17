@@ -161,7 +161,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/event-argument-type", Some(Severity::Warning)),
     ("fivem/nui-message-unhandled", Some(Severity::Warning)),
     ("fivem/nui-message-type", Some(Severity::Warning)),
-    ("fivem/nui-payload-unchecked", None),
+    ("fivem/nui-payload-unchecked", Some(Severity::Hint)),
     ("fivem/nui-callback-uncalled", Some(Severity::Hint)),
     ("fivem/nui-callback-field", Some(Severity::Warning)),
     ("fivem/nui-callback-reply", Some(Severity::Warning)),

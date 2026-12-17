@@ -5748,7 +5748,7 @@ SendNui('data2', { id = 1 })
 
     #[test]
     fn nui_payload_fields_left_unchecked() {
-        // Off by default; turned on, each field of a payload the page types
+        // On by default (a hint): each field of a payload the page types
         // whose value the check cannot weigh (a parameter, a plain local, a
         // call of unknown result), inside nested tables too, and a whole
         // `data` of unknown type.
@@ -5779,10 +5779,10 @@ SendNui('data2', { id = 1 })
                 .map(|l| format!("{} | {}", &text[l.range], l.message.split(" here").nth(1).unwrap_or_default()))
                 .collect()
         };
-        let off = run(&crate::lint::LintConfig::default());
+        let on = run(&crate::lint::LintConfig::default());
         let mut config = crate::lint::LintConfig::default();
-        config.severity.insert("fivem/nui-payload-unchecked".into(), Some(crate::lint::Severity::Hint));
-        let on = run(&config);
+        config.severity.insert("fivem/nui-payload-unchecked".into(), None);
+        let off = run(&config);
         let _ = std::fs::remove_dir_all(&root);
         assert!(off.is_empty(), "{off:?}");
         assert_eq!(

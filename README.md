@@ -280,7 +280,7 @@ Every LuaLS diagnostic, plus 106 of its own, reported as you type:
 |---|---|
 | security | `fivem/unchecked-net-arg`, `security/sql-concatenation`, `qb/unchecked-player`, `esx/unchecked-player`, `tgiann/unchecked-player`, `fivem/net-event-same-side` |
 | FiveM API | `fivem/unknown-export`, `fivem/wrong-side-native`, `fivem/event-argument-count`, `fivem/event-argument-type`, `fivem/event-argument-field`, `fivem/unknown-event`, `fivem/unknown-state-key`, `fivem/manifest-missing-file` |
-| NUI | `fivem/nui-message-unhandled`, `fivem/nui-message-type`, `fivem/nui-payload-unchecked` (off by default), `fivem/nui-callback-uncalled`, `fivem/nui-callback-field`, `fivem/nui-callback-reply` |
+| NUI | `fivem/nui-message-unhandled`, `fivem/nui-message-type`, `fivem/nui-payload-unchecked`, `fivem/nui-callback-uncalled`, `fivem/nui-callback-field`, `fivem/nui-callback-reply` |
 | database | `fivem/unknown-column`, `fivem/sql-parameter-count`, `need-check-nil` on oxmysql rows (`cfx.strict`) |
 | natives | `fivem/renamed-native`, `fivem/enhanced-only-native`, `param-type-mismatch` on native arguments |
 | game assets and items | `fivem/unknown-anim-clip`, `fivem/unknown-model`, `fivem/unknown-anim-dict`, `fivem/unknown-weapon`, `fivem/unknown-item`, `fivem/unknown-key-mapping`, `fivem/unknown-radio-station`, `fivem/unknown-zone` |
