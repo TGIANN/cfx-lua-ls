@@ -667,7 +667,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     if let Some((ws, file)) = cx.ws
         && let Some(target) = api_target(text, names, &tok)
     {
-        let overlay = api::file_api_full(parse, text, names);
+        let overlay = ws.file_overlay(file, parse, text, names);
         if let Some(item) = api_lookup(ws, file, Some(&overlay), &target) {
             let prefix = match &target {
                 ApiTarget::Export { resource, .. } => format!("exports['{resource}']:"),
@@ -738,7 +738,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
             && let Some((ws, file)) = cx.ws
             && let Some(Symbol::Decl(i)) = names.symbol_at(range.start())
         {
-            let overlay = api::file_api_full(parse, text, names);
+            let overlay = ws.file_overlay(file, parse, text, names);
             types = ws.type_views(file, Some(&overlay), &Ref::Local(i as u32));
             if types.first().is_none_or(|t| t.starts_with('{')) {
                 row = ws.row_type(file, Some(&overlay), &Ref::Local(i as u32));
@@ -1119,7 +1119,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
                 };
                 if let Some(root) = root {
                     let fields: Vec<String> = parts.map(str::to_string).collect();
-                    let overlay = api::file_api_full(parse, text, names);
+                    let overlay = ws.file_overlay(file, parse, text, names);
                     for i in ws.api_members(file, Some(&overlay), &root, &fields) {
                         // After `:` only functions make sense.
                         if matches(&i.name) && (!colon || i.params.is_some()) {
@@ -1350,7 +1350,7 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
             METHOD_CALL_EXPR => api::method_name(&call).and_then(|m| api_target(text, names, &m)),
             _ => None,
         }?;
-        let overlay = api::file_api_full(parse, text, names);
+        let overlay = ws.file_overlay(file, parse, text, names);
         let item = api_lookup(ws, file, Some(&overlay), &target)?;
         let params = item.params.clone()?;
         signatures.push(Signature {
@@ -1374,7 +1374,7 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
 pub fn api_definition(parse: &Parse, names: &Names, text: &str, offset: TextSize, ws: &Workspace, file: &Path) -> Option<(std::path::PathBuf, u32)> {
     let tok = name_token(parse, offset)?;
     let target = api_target(text, names, &tok)?;
-    let overlay = api::file_api_full(parse, text, names);
+    let overlay = ws.file_overlay(file, parse, text, names);
     api_lookup(ws, file, Some(&overlay), &target)?.location
 }
 

@@ -418,6 +418,9 @@ struct Foreign {
     names: HashSet<String>,
 }
 
+/// A file, its text and the summary of that text (`Workspace::file_overlay`).
+type Overlay = (PathBuf, std::sync::Arc<str>, std::sync::Arc<FileApi>);
+
 #[derive(Debug, Default)]
 pub struct Workspace {
     folders: Vec<PathBuf>,
@@ -484,6 +487,9 @@ pub struct Workspace {
     /// The exports of modules that import others, typed with those imports
     /// (`Workspace::module_of`), by file key; reset when a file changes.
     modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<TypedModule>>>,
+    /// The last file summary a request on the editor's text worked out
+    /// (`file_overlay`), with the file and the text it is of.
+    overlay: std::sync::Mutex<Option<Overlay>>,
     /// The plugins in force (`crate::plugin`).
     plugins: std::sync::Arc<crate::plugin::Plugins>,
 }
@@ -1228,6 +1234,22 @@ impl Workspace {
             dir = d.parent();
         }
         None
+    }
+
+    /// The summary of a file's text as the editor holds it
+    /// (`api::file_api_full`), kept for the next request on the same text:
+    /// completion, hover, signature help and definition at one position each
+    /// read it.
+    pub(crate) fn file_overlay(&self, file: &Path, parse: &Parse, text: &str, names: &Names) -> std::sync::Arc<FileApi> {
+        if let Some((p, t, api)) = &*self.overlay.lock().unwrap()
+            && p == file
+            && **t == *text
+        {
+            return api.clone();
+        }
+        let api = std::sync::Arc::new(crate::api::file_api_full(parse, text, names));
+        *self.overlay.lock().unwrap() = Some((file.to_path_buf(), std::sync::Arc::from(text), api.clone()));
+        api
     }
 
     fn insert(&mut self, path: &Path, s: Summary) {

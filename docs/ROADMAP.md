@@ -1131,13 +1131,16 @@ Everything left, in order; each line is done only with the check it names.
   (`declared_global`, used by `doc_typed_value`). Test
   `nui_payload_weighs_declared_globals`. Whole server: two hints gone, both
   `number` sent where the page wants `number`.
+- [x] The editor gate is under 100 ms again (2026-12-17): highest warm
+  median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
+  hover, signature help and definition each worked out the open file's
+  summary (`api::file_api_full`, ~13 ms on a 4,000-line menu library) for
+  the same text; `Workspace::file_overlay` keeps the last one with the file
+  and the exact text it is of, so the requests at one position share it and
+  any change of the text works it out again. Test
+  `file_overlay_follows_the_text`.
 
 ## Open gaps
-
-- The editor gate is over 100 ms: highest warm median 150-167 ms (2026-12-17),
-  at `.` positions of a 4,000-line menu library, where completion, hover and
-  signature together take ~120-150 ms (hover alone 60-85 ms) on the current
-  code and on the code of 2026-12-16 alike; an earlier run gave 93.3 ms.
 
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a

@@ -5941,6 +5941,22 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn file_overlay_follows_the_text() {
+        // The editor file's summary is kept for the next request on the same
+        // text and worked out again when the text changes.
+        let ws = Workspace::default();
+        let path = std::path::Path::new("app/a.lua");
+        let (a, b) = ("Foo = {}\nfunction Foo.a() end\n", "Foo = {}\nfunction Foo.b() end\n");
+        let (pa, pb) = (crate::parse(a), crate::parse(b));
+        let (na, nb) = (crate::names(&pa, a), crate::names(&pb, b));
+        let first = ws.file_overlay(path, &pa, a, &na);
+        assert!(std::sync::Arc::ptr_eq(&first, &ws.file_overlay(path, &pa, a, &na)));
+        let other = ws.file_overlay(path, &pb, b, &nb);
+        assert_eq!(*other, crate::api::file_api_full(&pb, b, &nb));
+        assert_ne!(*first, *other);
+    }
+
+    #[test]
     fn nui_payload_weighs_declared_globals() {
         // A global a `---@type` declares, in its own file or another, is
         // weighed in a payload like a typed local: `t[k]` of a typed map too.
