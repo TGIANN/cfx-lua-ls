@@ -330,15 +330,14 @@ pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, brid
 /// `returns` of the library function called `name` in a file whose natives
 /// reach Lua through `bridge` (asked only for a native it concerns): FiveM's
 /// typed bridge gives the `BOOL`s of a native it takes as booleans
-/// (`NativeFacts::oal`, from the GTA V and CFX natives), where the old one
-/// gives `false` or an integer.
+/// (`NativeFacts::oal`), where the old one gives `false` or an integer.
 pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
     use crate::luacats::DocType;
     use crate::manifest::NativeBridge;
     let mut rets = returns(item);
+    let facts = native_facts();
     if item.origin == Origin::Native
-        && item.game != Game::Rdr3
-        && let Some(at) = native_facts().oal_booleans(name, item.side)
+        && let Some(at) = if item.game == Game::Rdr3 { facts.oal[2].get(name) } else { facts.oal_booleans(name, item.side) }
         && let bridge = bridge()
         && bridge != NativeBridge::Old
     {
@@ -383,9 +382,9 @@ pub struct NativeFacts {
     /// `Player`, ...) of a native's return, then of each parameter.
     pub handles: [HashMap<String, Vec<Option<&'static str>>>; 2],
     /// Natives FiveM's typed bridge takes (`use_experimental_fxv2_oal`), on
-    /// the client and on the server: the positions of the values it returns
-    /// as booleans (0 its result, then each out pointer).
-    pub oal: [HashMap<String, Vec<usize>>; 2],
+    /// the client, on the server and on RedM's client: the positions of the
+    /// values it returns as booleans (0 its result, then each out pointer).
+    pub oal: [HashMap<String, Vec<usize>>; 3],
 }
 
 impl NativeFacts {
@@ -430,7 +429,12 @@ pub fn native_facts() -> &'static NativeFacts {
             if let Some(rest) = line.strip_prefix("oal ") {
                 let mut w = rest.split_whitespace();
                 if let (Some(name), Some(side)) = (w.next(), w.next()) {
-                    f.oal[usize::from(side == "server")].insert(name.to_string(), w.filter_map(|p| p.parse().ok()).collect());
+                    let i = match side {
+                        "server" => 1,
+                        "rdr3" => 2,
+                        _ => 0,
+                    };
+                    f.oal[i].insert(name.to_string(), w.filter_map(|p| p.parse().ok()).collect());
                 }
                 continue;
             }

@@ -448,10 +448,14 @@ fn native_bool_results_follow_the_bridge() {
         let found = only(&run(armed, &Context { bridge: NativeBridge::Typed, side, ..Context::default() }), "type/no-overlap");
         assert!(found.is_empty(), "{side:?}: {found:?}");
     }
-    // RedM: no facts of its natives, the old bridge's types.
+    // RedM: its own natives' facts (`natives_rdr3.lua`).
     let redm = "local mounted = IsPedOnMount(1)\nif mounted == true or mounted == 1 then print(1) end\n";
     let found = only(&run(redm, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }), "type/no-overlap");
-    assert_eq!(found, ["mounted == true"]);
+    assert_eq!(found, ["mounted == 1"]);
+    // A native only RedM has: `IsPedOpeningDoor` (a `BOOL`).
+    let tied = "local tied = IsPedOpeningDoor(1)\nif tied == true or tied == 1 then print(1) end\n";
+    let found = only(&run(tied, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }), "type/no-overlap");
+    assert_eq!(found, ["tied == 1"]);
 }
 
 #[test]

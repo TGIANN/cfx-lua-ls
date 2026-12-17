@@ -42,11 +42,48 @@ BASE = "https://static.cfx.re/natives/"
 OUT = Path(__file__).resolve().parent.parent / "crates" / "ide" / "data" / "native_facts.txt"
 
 
-def load(folder, name):
+def load_text(folder, name):
     if folder:
-        return json.loads((Path(folder) / name).read_text(encoding="utf-8"))
+        return (Path(folder) / name).read_text(encoding="utf-8")
     with urllib.request.urlopen(BASE + name) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return r.read().decode("utf-8")
+
+
+def load(folder, name):
+    return json.loads(load_text(folder, name))
+
+
+def rdr3_natives(text):
+    """The natives of `natives_rdr3.lua`, the codegen definitions FiveM builds
+    RedM's from, in the shape of the JSON data (`XPtr` is `X*`)."""
+    out = []
+    for block in re.split(r'^native "', text, flags=re.M)[1:]:
+        args = re.search(r"arguments \{(.*?)^\s*\}", block, re.S | re.M)
+        types = re.findall(r'^\s*(\w+) "', args.group(1), re.M) if args else []
+        ret = re.search(r'^\s*returns "([^"]*)"', block, re.M)
+        out.append({
+            "name": block.split('"', 1)[0],
+            "params": [{"type": t[:-3] + "*" if t.endswith("Ptr") else t} for t in types],
+            "results": ret.group(1) if ret else "void",
+            "aliases": re.findall(r'^\s*alias "([^"]*)"', block, re.M),
+        })
+    return out
+
+
+def library_return_counts(folder):
+    """How many values each function of the RedM library files lists in its
+    `---@return` (they come from another source than the codegen data)."""
+    counts = {}
+    for f in sorted(folder.glob("*.lua")):
+        ret = None
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.startswith("---@return"):
+                ret = line
+            m = re.match(r"function ([\w.]+)\(", line)
+            if m:
+                counts.setdefault(m.group(1), set()).add(len(ret[len("---@return"):].split(",")) if ret else 0)
+                ret = None
+    return counts
 
 
 HANDLES = {"Ped", "Vehicle", "Object", "Entity", "Player", "Cam", "Blip", "Pickup"}
@@ -199,10 +236,29 @@ def main():
     lines += [f"enhanced {n} {a}" for n, a in sorted(enhanced.items())]
     lines += [f"enhanced-server {n}" for n in sorted(server)]
     lines += [f"handle {n} {side} {' '.join(k)}" for (n, side), k in sorted(handle.items()) if any(x != "-" for x in k)]
+    # RedM's client: its game natives and the CFX natives of RedM or of every
+    # game (codegen.lua `matchApiSet`), kept where the library's function of
+    # the name lists as many values as the native gives.
+    rdr, rdr_clash, mismatched = {}, set(), set()
+    cfx_rdr = [n for ns in load(folder, "natives_cfx.json").values() for n in ns.values() if n.get("name") and n.get("game") in (None, "rdr3") and (n.get("apiset") or "client") in ("client", "shared")]
+    lib = library_return_counts(OUT.parent.parent / "library" / "fivem" / "natives" / "RDR3")
+    for n in rdr3_natives(load_text(folder, "natives_rdr3.lua")) + cfx_rdr:
+        bools = oal_booleans(n)
+        values = (0 if (n.get("results") or "void") == "void" else 1) + sum(1 for p in n.get("params") or [] if is_pointer(p["type"]))
+        for name in {lua_name(n["name"])} | {lua_name(a) for a in n.get("aliases") or []}:
+            if name not in lib:
+                continue
+            if bools is not None and lib[name] != {values}:
+                mismatched.add(name)
+                continue
+            if name in rdr and rdr[name] != bools:
+                rdr_clash.add(name)
+            rdr[name] = None if name in rdr_clash else bools
     lines += [f"oal {n} {side} {' '.join(map(str, b))}" for (n, side), b in sorted(oal.items()) if b]
+    lines += [f"oal {n} rdr3 {' '.join(map(str, b))}" for n, b in sorted(rdr.items()) if b and n not in mismatched]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal ({len(oal_clash)} names two natives of a side disagree on, left out)")
+    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal ({len(oal_clash)} names two natives of a side disagree on, left out); RedM {sum(1 for n, b in rdr.items() if b and n not in mismatched)} oal ({len(rdr_clash)} disagreeing, {len(mismatched)} whose library function lists other values, left out)")
 
 
 if __name__ == "__main__":

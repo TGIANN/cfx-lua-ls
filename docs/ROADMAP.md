@@ -1207,8 +1207,11 @@ Everything left, in order; each line is done only with the check it names.
   `editor_features_follow_the_bridge`.
   Not yet: under the typed bridge a vector no longer fills three float parameters
   (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
-  not report; RedM's natives keep the old bridge's types under it (the facts
-  come from the GTA V and CFX data only). A file the editor opens before a scan saw it
+  not report. RedM's natives take facts of their own (`oal <name> rdr3`) from
+  `natives_rdr3.lua`, the codegen definitions FiveM builds RedM's typed
+  bridge from, and the CFX natives of RedM or of every game; 40 whose library
+  function lists other values (the library's RedM signatures come from
+  another source) are left out. A file the editor opens before a scan saw it
   takes its resource's bridge at once (`track`; test
   `a_new_file_takes_its_resources_bridge`).
 - [x] A global is narrowed by the statements before its read in its
