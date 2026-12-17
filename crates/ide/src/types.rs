@@ -4633,8 +4633,9 @@ impl<'a> FileTypes<'a> {
                         }
                         false
                     }
-                    // A field of a shape a doc gives the object (`state.job.grade`).
-                    T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && self.doc_typed_value(&object),
+                    // A field of a shape a doc gives the object (`state.job.grade`),
+                    // or of what a call returns.
+                    T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && (self.doc_typed_value(&object) || self.call_field(&object, field.text())),
                     _ => false,
                 }
             }
@@ -4681,6 +4682,26 @@ impl<'a> FileTypes<'a> {
             INDEX_EXPR => self.doc_typed_value(&v),
             _ => false,
         }
+    }
+
+    /// `f().x`, or `o.x` where `o` is a local no code assigns again set to a
+    /// call and no `o.x = v`, `o[k] = v` or `function o.x()` writes `x`: the
+    /// field of what the callee returns, weighed as the call itself is.
+    fn call_field(&self, object: &SyntaxNode, field: &str) -> bool {
+        let inf = &self.inf;
+        let call = |n: &SyntaxNode| matches!(crate::util::type_kept(n).kind(), CALL_EXPR | METHOD_CALL_EXPR);
+        if call(object) {
+            return true;
+        }
+        if object.kind() != NAME_EXPR {
+            return false;
+        }
+        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        if inf.names.decls[d].kind != DeclKind::Local || inf.written_decls().contains(&d) || !inf.local_value(object).is_some_and(|v| call(&v)) {
+            return false;
+        }
+        let writes = inf.name_field_writes();
+        ![field, ""].iter().filter_map(|f| writes.get(*f)).flatten().any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)))
     }
 
     /// `value_mismatch_in` for a `doc_typed_value`: only when none of its

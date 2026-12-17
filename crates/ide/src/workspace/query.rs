@@ -6115,6 +6115,37 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn nui_payload_weighs_fields_of_a_call_result() {
+        // `f().x`, and `d.x` of a local set to a call and never written:
+        // the field of what the callee returns, weighed as the call is (one
+        // mismatch is told per message: `z`).
+        let root = std::env::temp_dir().join(format!("cfx-nui-callfield-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_scripts { 'e.lua', 'c.lua' }\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { x: number; y: number; z: string; w: string };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        write(&root, "app/e.lua", "Editable = {}\n\n---@return { a: number, b: number }\nfunction Editable.get()\n    return { a = 1, b = 2 }\nend\n");
+        let text = "RegisterCommand('a', function()\n    local d = Editable.get()\n    local m = Editable.get()\n    m.a = GetGameTimer()\n    SendNUIMessage({ action = 'open', data = { x = d.a, y = d.b, z = Editable.get().a, w = m.a } })\nend)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type z", "fivem/nui-payload-unchecked w"], "{found:?}");
+    }
+
+    #[test]
     fn nui_payload_weighs_typed_fields_of_a_table_global() {
         // A field a `---@type` declares on a global whose own type another
         // file gives (`config = {}`, `config = exports.lib:getConfig()`).

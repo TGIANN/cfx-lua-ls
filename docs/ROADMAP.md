@@ -1168,6 +1168,12 @@ Everything left, in order; each line is done only with the check it names.
   `nui_payload_weighs_written_upvalues_by_their_declared_type`.
   Whole server: one payload hint gone (a `---@param string` the page reads
   as `string`), nothing new.
+- [x] A field of what a call returns is weighed as the call is: `f().x`,
+  and `d.x` of a local set to a call that no code assigns again and whose
+  `x` no code writes (`FileTypes::call_field`). Test
+  `nui_payload_weighs_fields_of_a_call_result`. Whole server: three payload
+  hints gone (fields of a documented `Editable` function's result), nothing
+  new.
 - [x] The NUI and event payload checks see the global fields a `---@type`
   declares in another file (`config.blacklist`): `SendTypes` carries the
   file's `declared_fields` into its engine, as the lint engine already had.
