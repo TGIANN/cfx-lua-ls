@@ -157,7 +157,7 @@ const PROBE: &str = "__cfx_lua_ls_probe";
 /// The literal values the position takes (`"a"` of `---@param x "a"|"b"`), and
 /// whether they stand alone: in a string (re-quoted with its quote) or before
 /// anything is typed. In a table constructor, the keys its type lacks, alone.
-pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize) -> Option<(Vec<Completion>, bool)> {
+pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: crate::FileCtx) -> Option<(Vec<Completion>, bool)> {
     let root = parse.syntax();
     if let Some(tok) = token_at(&root, offset).left_biased().filter(|t| t.kind() == STRING && t.text_range().start() < offset) {
         let raw = tok.text();
@@ -177,7 +177,7 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize)
         if !spot {
             return None;
         }
-        let types = crate::types::FileTypes::new(parse, names, text);
+        let types = cx.types(parse, names, text);
         let typed = crate::util::lua_string(raw);
         // `f 'x'`: the call's only argument.
         if holder.kind() == ARG_LIST {
@@ -231,7 +231,7 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize)
             _ => None,
         };
         if let Some(t) = table
-            && !crate::types::FileTypes::new(parse, names, text).wants_type(&t)
+            && !cx.types(parse, names, text).wants_type(&t)
         {
             return None;
         }
@@ -241,7 +241,7 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize)
     let tok = token_at(&parse.syntax(), offset).right_biased().filter(|t| t.kind() == NAME && t.text().ends_with(PROBE))?;
     let e = tok.parent().filter(|p| p.kind() == NAME_EXPR)?;
     let names = crate::names::names(&parse, &probe);
-    let types = crate::types::FileTypes::new(&parse, &names, &probe);
+    let types = cx.types(&parse, &names, &probe);
     // An entry of a table constructor: the keys its type still lacks
     // (`y?` for an optional one).
     // Only where a key may start: after `{`, `,` or `;` (`{aaa |}` is not).

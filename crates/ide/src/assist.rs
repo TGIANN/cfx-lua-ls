@@ -102,6 +102,18 @@ impl FileCtx<'_> {
     pub fn plain(game: Game, side: FileSide) -> FileCtx<'static> {
         FileCtx { game, side, ws: None }
     }
+
+    /// How the file's natives reach Lua (`Workspace::bridge`; the old bridge
+    /// without a workspace).
+    pub(crate) fn bridge(&self) -> crate::manifest::NativeBridge {
+        self.ws.map_or(crate::manifest::NativeBridge::Old, |(ws, path)| ws.bridge_of(&path.to_string_lossy()))
+    }
+
+    /// The file's types as its checks see them: its game, side and native
+    /// bridge.
+    pub(crate) fn types<'t>(&self, parse: &'t Parse, names: &'t Names, text: &'t str) -> crate::types::FileTypes<'t> {
+        crate::types::FileTypes::new(parse, names, text).with_game(self.game).with_side(self.side).with_bridge(self.bridge())
+    }
 }
 
 /// A field, method, global or export the workspace can describe.
@@ -435,14 +447,14 @@ fn render_doc(doc: &str) -> String {
     out
 }
 
-fn render_items(path: &str, items: &[&LibItem]) -> String {
+fn render_items(path: &str, items: &[&LibItem], bridge: crate::manifest::NativeBridge) -> String {
     let lib = library();
     items
         .iter()
         .take(3)
         .map(|i| {
-            let code = if i.function { lib.signature(i) } else { library_value(path).unwrap_or_else(|| lib.declaration(i)) };
-            format!("```lua\n{code}\n```\n{}", render_doc(&lib.doc(i)))
+            let code = if i.function { lib.signature_in(i, path, bridge) } else { library_value(path).unwrap_or_else(|| lib.declaration(i)) };
+            format!("```lua\n{code}\n```\n{}", render_doc(&lib.doc_in(i, path, bridge)))
         })
         .collect::<Vec<_>>()
         .join("\n\n---\n\n")
@@ -613,7 +625,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     }
     // The `function` keyword: the function it starts.
     if let Some(kw) = token_at(&parse.syntax(), offset).find(|t| t.kind() == FUNCTION_KW)
-        && let Some(code) = crate::types::FileTypes::new(parse, names, text).keyword_hover(&kw)
+        && let Some(code) = cx.types(parse, names, text).keyword_hover(&kw)
     {
         return Some(Hover { range: kw.text_range(), markdown: format!("```lua\n{code}\n```") });
     }
@@ -630,18 +642,18 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         let path = format!("string.{}", tok.text());
         let items = items_for(&path, cx.game);
         if !items.is_empty() {
-            return Some(Hover { range, markdown: render_items(&path, &items) });
+            return Some(Hover { range, markdown: render_items(&path, &items, cx.bridge()) });
         }
     }
     // A call that only an `---@overload` of the function fits.
-    if let Some(code) = crate::types::FileTypes::new(parse, names, text).call_overloads(&tok) {
+    if let Some(code) = cx.types(parse, names, text).call_overloads(&tok) {
         return Some(Hover { range, markdown: format!("```lua\n{code}\n```") });
     }
     let path = token_path(names, &tok);
     if let Some(path) = &path {
         let items = items_for(path, cx.game);
         if !items.is_empty() {
-            return Some(Hover { range, markdown: render_items(path, &items) });
+            return Some(Hover { range, markdown: render_items(path, &items, cx.bridge()) });
         }
         // A `---@field` of a library table (`io.stderr`).
         if let Some(code) = library_value(path) {
@@ -650,7 +662,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     }
     // A global or a field the file gives a value, a function of it.
     let path_hover = |force: bool| {
-        crate::types::FileTypes::new(parse, names, text).expand_alias(settings.expand_alias).path_hover(&tok, force).map(|(code, def)| {
+        cx.types(parse, names, text).expand_alias(settings.expand_alias).path_hover(&tok, force).map(|(code, def)| {
             let mut markdown = format!("```lua\n{code}\n```");
             let doc = def.map(|d| leading_comments(text, d)).unwrap_or_default();
             if !doc.is_empty() {
@@ -698,7 +710,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         _ => None,
     };
     if let Some(body) = function.and_then(|r| function_body_in(parse, r)) {
-        let (sig, rets, is_async) = crate::types::FileTypes::new(parse, names, text).signature(&body);
+        let (sig, rets, is_async) = cx.types(parse, names, text).signature(&body);
         let mut code = format!("{}function {}{sig}", if is_async { "(async) " } else { "" }, d.name);
         for line in rets {
             code.push('\n');
@@ -731,7 +743,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     if matches!(d.kind, DeclKind::Local | DeclKind::LocalFunction | DeclKind::Param | DeclKind::ForVar | DeclKind::SelfParam) {
         // What the file alone tells (literals, operators, doc tags, narrowing),
         // else what the workspace knows (another file's export, a native).
-        let mut types: Vec<String> = crate::types::type_at_with(parse, names, text, range.start(), settings).filter(|t| t != "unknown" && t != "any").into_iter().collect();
+        let mut types: Vec<String> = cx.types(parse, names, text).type_view_at(range.start(), settings).filter(|t| t != "unknown" && t != "any").into_iter().collect();
         // A database row's columns, from the workspace's `.sql` files.
         let mut row = None;
         if types.is_empty()
@@ -756,7 +768,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
             }
         }
         if types.is_empty()
-            && let Some(t) = crate::types::type_at_with(parse, names, text, range.start(), settings)
+            && let Some(t) = cx.types(parse, names, text).type_view_at(range.start(), settings)
         {
             types.push(t);
         }
@@ -771,7 +783,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         }
         // The fields under it, as LuaLS lists them: a constructor's shape takes
         // the type's place (`local t: {`), a class's follow it (`local c: C {`).
-        let ft = crate::types::FileTypes::new(parse, names, text);
+        let ft = cx.types(parse, names, text);
         let fields = match d.kind {
             DeclKind::SelfParam => types.first().and_then(|c| ft.class_hover_fields(c)),
             _ => ft.hover_fields(di, types.first().map(String::as_str), row),
@@ -970,7 +982,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     }
     // The literal values the position takes: alone in a string or before
     // anything is typed, first otherwise.
-    let values = crate::doc_complete::values(parse, names, text, offset);
+    let values = crate::doc_complete::values(parse, names, text, offset, cx);
     if let Some((items, true)) = values {
         return Some(Completions { items, incomplete: false });
     }
@@ -1043,7 +1055,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         let plain = !(object.is_empty() || object.split('.').any(|s| s.is_empty() || s.as_bytes()[0].is_ascii_digit()));
         // `s:` / `s.` on a string (`('%s'):format`, `local s = ''`): the string library.
         if let Some(e) = expr_before(parse, sep - 1)
-            && crate::types::FileTypes::new(parse, names, text).is_string(&e)
+            && cx.types(parse, names, text).is_string(&e)
         {
             let mut lib_items: Vec<(&str, &[LibItem])> =
                 library().names().filter(|(n, _)| n.strip_prefix("string.").is_some_and(|rest| !rest.contains('.') && matches(rest))).collect();
@@ -1058,7 +1070,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         let colon = bytes[sep - 1] == b':';
         let mut hidden: Vec<String> = Vec::new();
         if let Some(e) = expr_before(parse, sep - 1) {
-            let (members, h) = crate::types::FileTypes::new(parse, names, text).member_items(&e);
+            let (members, h) = cx.types(parse, names, text).member_items(&e);
             hidden = h;
             for (name, kind) in members {
                 if !matches(&name) || (colon && kind != crate::types::MemberKind::Function && kind != crate::types::MemberKind::Field) {
@@ -1335,7 +1347,7 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
                     .map(|i| Signature {
                         label: lib.declaration(i).trim_start_matches("function ").to_string(),
                         params: lib.params(i),
-                        doc: render_doc(&lib.doc(i)),
+                        doc: render_doc(&lib.doc_in(i, &path, cx.bridge())),
                     })
                     .collect()
             })

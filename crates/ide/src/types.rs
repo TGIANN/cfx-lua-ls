@@ -882,9 +882,18 @@ impl Default for TypeSettings {
 
 /// `type_at` with LuaLS's settings.
 pub fn type_at_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, settings: &TypeSettings) -> Option<String> {
-    let root = parse.syntax();
-    let tok = crate::util::token_at(&root, offset)?;
-    let inf = Infer::new(root, names, text);
+    FileTypes::new(parse, names, text).type_view_at(offset, settings)
+}
+
+impl FileTypes<'_> {
+    /// `type_at_with` in this file's context (its side, game, native bridge).
+    pub(crate) fn type_view_at(&self, offset: TextSize, settings: &TypeSettings) -> Option<String> {
+        type_view_with(&self.inf, offset, settings)
+    }
+}
+
+fn type_view_with(inf: &Infer, offset: TextSize, settings: &TypeSettings) -> Option<String> {
+    let tok = crate::util::token_at(&inf.root, offset)?;
     inf.infer_params.set(settings.infer_param_type);
     *inf.special.borrow_mut() = settings.special.clone();
     let mut t = match inf.token_type(&tok) {

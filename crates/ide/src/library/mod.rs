@@ -286,6 +286,12 @@ pub fn function_for(name: &str, game: Game, side: crate::manifest::FileSide) -> 
     items.clone().find(|i| fits(i, game, side)).or_else(|| items.clone().next())
 }
 
+/// A native's returns where `bridge` changes them (`returns_in`).
+fn bridged(item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) -> Option<Vec<crate::luacats::DocType>> {
+    let over = returns_in(name, item, || bridge);
+    (over != returns(item)).then_some(over)
+}
+
 /// What a call of the library function `name` returns in a file of `game`
 /// and `side` whose natives reach Lua through `bridge`: a file of one side
 /// takes that side's function (`function_for`); a shared file, or one no
@@ -530,6 +536,24 @@ impl Library {
     /// A function's hover as LuaLS writes it: `function string.sub(s:
     /// string|number, i: integer, j?: integer)` and its return lines.
     pub fn signature(&self, item: &LibItem) -> String {
+        self.signature_with(item, None)
+    }
+
+    /// `signature` and `doc` as a file whose natives reach Lua through
+    /// `bridge` sees them: the `BOOL`s of a native the typed bridge takes are
+    /// `boolean` (`returns_in`); `name` is the name the file calls.
+    pub fn signature_in(&self, item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) -> String {
+        self.signature_with(item, bridged(item, name, bridge).as_deref())
+    }
+
+    pub fn doc_in(&self, item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) -> String {
+        let doc = self.doc(item);
+        let Some(rets) = bridged(item, name, bridge) else { return doc };
+        let line = format!("@return {}", rets.iter().map(crate::types::lib_hover_view).collect::<Vec<_>>().join(", "));
+        doc.lines().map(|l| if l.trim_start().starts_with("@return") { line.as_str() } else { l }).collect::<Vec<_>>().join("\n")
+    }
+
+    fn signature_with(&self, item: &LibItem, over: Option<&[crate::luacats::DocType]>) -> String {
         let decl = self.declaration(item);
         let Some((head, rest)) = decl.split_once('(') else { return decl };
         let list = rest.rsplit_once(')').map_or(rest, |(l, _)| l);
@@ -571,6 +595,10 @@ impl Library {
             _ => None,
         });
         for (i, r) in rets.flatten().enumerate() {
+            let r = match over.and_then(|o| o.get(i)) {
+                Some(t) => crate::luacats::FunRet { ty: t.clone(), ..r },
+                None => r,
+            };
             let ty = if r.optional && !matches!(r.ty, crate::luacats::DocType::Optional(_)) {
                 crate::luacats::DocType::Optional(Box::new(r.ty.clone()))
             } else {

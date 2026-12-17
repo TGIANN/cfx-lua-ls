@@ -1200,9 +1200,12 @@ Everything left, in order; each line is done only with the check it names.
   `native_bridge_follows_the_manifests_that_load_a_file`,
   `a_global_set_from_a_native_follows_the_writing_files_bridge`,
   `nui_payload_weighs_a_native_by_the_bridge`.
-  Not yet: hover, completion and inlay hints build their types without the
-  workspace (as for the side) and show the old bridge's types; under the
-  typed bridge a vector no longer fills three float parameters
+  Hover, signature help, completion and inlay hints build their types from
+  the file's game, side and bridge too (`FileCtx::types`), and a native's
+  own hover and signature help show its `---@return` as the bridge gives it
+  (`Library::signature_in`, `doc_in`); test
+  `editor_features_follow_the_bridge`.
+  Not yet: under the typed bridge a vector no longer fills three float parameters
   (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
   not report; RedM's natives keep the old bridge's types under it (the facts
   come from the GTA V and CFX data only). A file the editor opens before a scan saw it

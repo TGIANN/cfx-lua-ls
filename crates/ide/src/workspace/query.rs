@@ -6131,6 +6131,32 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn editor_features_follow_the_bridge() {
+        // Hover, signature help and inlay hints show what the checks see.
+        let root = std::env::temp_dir().join(format!("cfx-oal-editor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let text = "local male = IsPedMale(1)\nprint(male)\n";
+        write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'c.lua'\n");
+        write(&root, "typed/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("typed/c.lua");
+        let info = ws.info(&path);
+        let cx = crate::FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let at = |s: &str| crate::TextSize::from(text.find(s).unwrap() as u32 + 1);
+        let local = crate::hover(&p, &n, text, at("male)"), cx).map(|h| h.markdown).unwrap_or_default();
+        let native = crate::hover(&p, &n, text, at("IsPedMale"), cx).map(|h| h.markdown).unwrap_or_default();
+        let sig = crate::signature_help(&p, &n, text, at("1)"), cx).map(|s| s.signatures.iter().map(|s| s.doc.clone()).collect::<Vec<_>>().join("|")).unwrap_or_default();
+        let hints: Vec<String> = crate::inlay_hints(&p, &n, text, crate::TextRange::up_to(crate::TextSize::of(text)), cx).into_iter().map(|h| h.label).collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(local.contains("boolean") && !local.contains("integer"), "{local}");
+        assert!(native.contains("-> boolean") && native.contains("returns `boolean`") && !native.contains("false | integer"), "{native}");
+        assert!(sig.contains("returns `boolean`"), "{sig}");
+        assert!(hints.iter().any(|h| h.contains("boolean")) && !hints.iter().any(|h| h.contains("integer")), "{hints:?}");
+    }
+
+    #[test]
     fn a_new_file_takes_its_resources_bridge() {
         // A file the editor opens before any scan saw it (`track`: `ensure`,
         // then `update`) is the resource's at once.

@@ -58,7 +58,7 @@ pub fn inlay_hints(parse: &Parse, names: &Names, text: &str, range: TextRange, c
         names,
         text,
         cx,
-        types: FileTypes::new(parse, names, text),
+        types: cx.types(parse, names, text),
         overlay: None,
         params: HashMap::new(),
         start: Instant::now(),
