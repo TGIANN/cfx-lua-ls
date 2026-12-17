@@ -6079,7 +6079,7 @@ SendNui('data2', { id = 1 })
             .filter(|l| l.code.starts_with("fivem/nui-"))
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
-        assert_eq!(found, ["fivem/nui-message-type id"], "{found:?}");
+        let first = found;
         // A table of the script's own under the same name, its field set by
         // the script: the script's value, not the library's type.
         write(&root, "own/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
@@ -6102,6 +6102,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first, ["fivem/nui-message-type id"], "{first:?}");
         assert_eq!(found, ["fivem/nui-payload-unchecked veh"], "{found:?}");
     }
 
