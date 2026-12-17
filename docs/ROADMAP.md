@@ -1123,6 +1123,14 @@ Everything left, in order; each line is done only with the check it names.
   `index`); a page file that re-exports the package's is the package's.
   Test `nui_callbacks_reached_by_every_request_of_the_page`. Whole server:
   nothing new or lost.
+- [x] A payload value read from a global a `---@type` declares is weighed
+  (2026-12-17). `volume[k]` of `---@type table<K, number>` `volume = {}`, or
+  a typed global itself, was left unchecked as an untyped global; now a
+  global whose type a doc gives (this file's `---@type` / `---@class` on a
+  statement that sets it, or another file's) counts as doc-typed
+  (`declared_global`, used by `doc_typed_value`). Test
+  `nui_payload_weighs_declared_globals`. Whole server: two hints gone, both
+  `number` sent where the page wants `number`.
 
 ## Open gaps
 

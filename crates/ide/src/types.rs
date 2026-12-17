@@ -4524,7 +4524,13 @@ impl<'a> FileTypes<'a> {
             PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
             CAST_EXPR => true,
             NAME_EXPR => {
-                let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let Some(target) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let d = match target {
+                    Target::Decl(d) => d,
+                    // A global a `---@type` or `---@class` declares, in this file
+                    // or another: its type wherever it is read, as in LuaLS.
+                    Target::Global => return inf.declared_global(&inf.text[e.text_range()]),
+                };
                 let decl = &inf.names.decls[d];
                 if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) || self.declared_local(d).is_none() {
                     return self.settled_name(d);
@@ -6741,6 +6747,18 @@ impl<'a> Infer<'a> {
     }
 
     /// The value written by the assignment whose target is `target`.
+    /// A global whose type a doc gives: another file's (`ext_globals`) or a
+    /// `---@type` / `---@class` above a statement of this file that sets it.
+    fn declared_global(&self, global: &str) -> bool {
+        self.ext_globals.contains_key(global)
+            || self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global).any(|r| {
+                let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+                let Some(list) = e.parent().filter(|p| p.kind() == VAR_LIST) else { return false };
+                list.first_child().as_ref() == Some(&e)
+                    && list.parent().filter(|p| p.kind() == ASSIGN_STAT).is_some_and(|stat| crate::luacats::own(&stat_tags(self.text, &stat)).is_some())
+            })
+    }
+
     fn assigned_value(&self, target: &SyntaxNode) -> Option<T> {
         let list = target.parent().filter(|p| p.kind() == VAR_LIST)?;
         let stat = list.parent().filter(|p| p.kind() == ASSIGN_STAT)?;

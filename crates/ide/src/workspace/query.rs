@@ -5941,6 +5941,36 @@ SendNui('data2', { id = 1 })
     }
 
     #[test]
+    fn nui_payload_weighs_declared_globals() {
+        // A global a `---@type` declares, in its own file or another, is
+        // weighed in a payload like a typed local: `t[k]` of a typed map too.
+        let root = std::env::temp_dir().join(format!("cfx-nui-declared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { vol: string; lvl: number };\n  more: { name: string; plain: number };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        write(&root, "app/config.lua", "---@type table<string, number>\nVolume = {}\n---@type integer\nLabel = 1\nPlain = {}\n");
+        let text = "---@type table<string, number>\nLevels = {}\nRegisterCommand('a', function(_, args) Levels[args[1]] = 1 end)\n---@param k string\nlocal function send(k)\n    SendNUIMessage({ action = 'init', data = { vol = Volume[k], lvl = Levels[k] } })\n    SendNUIMessage({ action = 'more', data = { name = Label, plain = Plain[k] } })\nend\nsend('a')\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type vol", "fivem/nui-message-type name", "fivem/nui-payload-unchecked plain"], "{found:?}");
+    }
+
+    #[test]
     fn nui_payload_checked_inside_nested_tables() {
         // A payload's tables inside tables are held to the page's type too:
         // a field of the wrong type, a required one left out, one the type
