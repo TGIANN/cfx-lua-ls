@@ -680,7 +680,8 @@ struct Infer<'a> {
     global_writes: std::cell::OnceCell<HashMap<String, Vec<TextRange>>>,
     /// Per global, in order: where the file writes it (`G = v`, `G ..= v`)
     /// and where an `if` condition reads it, the statements that may narrow
-    /// a later read (`global_guarded`).
+    /// a later read (`global_guarded`); per field of a global (`G.f`) the
+    /// same for the field (`G.f = v`, `if not G.f`).
     global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
@@ -4612,8 +4613,12 @@ impl<'a> FileTypes<'a> {
                     return true;
                 }
                 // A global's field a system types (`Plugin::global_field`), where
-                // the read takes that type and not one the script's own writes give.
-                if inf.system_field(&object, field.text()).is_some_and(|f| inf.expr_type(e) == f) {
+                // the read starts from that type (narrowed or not) and not from
+                // one the script's own table or writes give.
+                if inf.system_field(&object, field.text()).is_some()
+                    && has_unknown(&inf.index_type(&object, &Key::Name(field.text().to_string())))
+                    && inf.path_write(e).is_none()
+                {
                     return true;
                 }
                 // A constructor field no code writes again, holding a value of a
@@ -10691,13 +10696,16 @@ impl<'a> Infer<'a> {
                     && let Key::Name(field) = &key
                     && let Some(f) = self.system_field(&object, field)
                 {
-                    return f;
+                    return self.global_field_guarded(e, &object, field, f);
                 }
                 // A field other files set to literals (`Workspace::ext_global_fields`).
                 if has_unknown(&t)
                     && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
                 {
-                    return f.clone();
+                    return match &key {
+                        Key::Name(field) if object.kind() == NAME_EXPR => self.global_field_guarded(e, &object, field, f.clone()),
+                        _ => f.clone(),
+                    };
                 }
                 // A function another file writes on a global table, read as a
                 // value (`local f = Ed.find`): its one signature.
@@ -11704,34 +11712,76 @@ impl<'a> Infer<'a> {
         self.global_guarded(e, g, t, &is_g)
     }
 
+    /// `t`, the type of `G.field` read at `e` (`G` the global `object`),
+    /// narrowed by the guards and writes before it as a global is.
+    fn global_field_guarded(&self, e: &SyntaxNode, object: &SyntaxNode, field: &str, t: T) -> T {
+        let g = &self.text[object.text_range()];
+        let is_f = |n: &SyntaxNode| {
+            n.kind() == INDEX_EXPR
+                && crate::lint::field_name(n).is_some_and(|f| f.text() == field)
+                && n.first_child().is_some_and(|o| {
+                    o.kind() == NAME_EXPR && &self.text[o.text_range()] == g && o.first_token().and_then(|tk| self.ref_at(tk.text_range())).is_some_and(|r| r.target == Target::Global)
+                })
+        };
+        self.global_guarded(e, &format!("{g}.{field}"), t, &is_f)
+    }
+
     /// `t`, the type of the global `g` read at `e`, narrowed by the statements
     /// before the read in its function, as TypeScript narrows a module
     /// variable (a call between does not undo it): an `if` whose branch leaves
     /// (`if not G then return end`) where its condition fails, or the last
     /// write of a value the declared type holds (`G = 1`). Not across a
-    /// function made after them, nor in a loop that writes the global.
+    /// function made after them, nor in a loop that writes the global. `g`
+    /// may be a field of a global (`cache.vehicle`), with `is_g` its reads.
     fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
         let marks = self.global_marks.get_or_init(|| {
             let mut m: HashMap<String, GlobalMarks> = HashMap::new();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global) {
                 let at = r.range.start();
-                let slot = match r.access {
-                    Access::Write | Access::ReadWrite => 0,
+                let name = &self.text[r.range];
+                let tk = crate::util::token_at(&self.root, at);
+                // `G.f`: the field the reference is the object of.
+                let field = || {
+                    let n = tk.as_ref()?.parent()?;
+                    let p = n.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&n))?;
+                    crate::lint::field_name(&p).map(|f| format!("{name}.{}", f.text()))
+                };
+                match r.access {
+                    Access::Write | Access::ReadWrite => m.entry(name.to_string()).or_default().0.push(at),
+                    Access::FieldSet => {
+                        if let Some(k) = field() {
+                            m.entry(k).or_default().0.push(at);
+                        }
+                    }
                     Access::Read
-                        if crate::util::token_at(&self.root, at).is_some_and(|tk| {
+                        if tk.as_ref().is_some_and(|tk| {
                             tk.parent_ancestors().any(|a| a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at)))
                         }) =>
                     {
-                        1
+                        m.entry(name.to_string()).or_default().1.push(at);
+                        if let Some(k) = field() {
+                            m.entry(k).or_default().1.push(at);
+                        }
                     }
-                    _ => continue,
-                };
-                let e = m.entry(self.text[r.range].to_string()).or_default();
-                if slot == 0 { e.0.push(at) } else { e.1.push(at) }
+                    _ => {}
+                }
             }
             m
         });
-        let Some((writes, tests)) = marks.get(g) else { return t };
+        // A field is written also where the global is.
+        let own = marks.get(g);
+        let head = g.split_once('.').and_then(|(h, _)| marks.get(h));
+        let writes: std::borrow::Cow<[TextSize]> = match (own, head) {
+            (Some(o), None) => std::borrow::Cow::Borrowed(&o.0),
+            (None, Some(h)) => std::borrow::Cow::Borrowed(&h.0),
+            (Some(o), Some(h)) => {
+                let mut w = [o.0.as_slice(), h.0.as_slice()].concat();
+                w.sort_unstable();
+                std::borrow::Cow::Owned(w)
+            }
+            (None, None) => return t,
+        };
+        let tests: &[TextSize] = own.map_or(&[], |o| &o.1);
         let writes_in = |n: &SyntaxNode| {
             let r = n.text_range();
             writes.get(writes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end())
@@ -11747,7 +11797,7 @@ impl<'a> Infer<'a> {
             // first: found from the marks, not by walking every statement.
             let (from, to) = (block.text_range().start(), n.text_range().start());
             let span = |v: &[TextSize]| v[v.partition_point(|p| *p < from)..v.partition_point(|p| *p < to)].to_vec();
-            let mut at = span(writes);
+            let mut at = span(&writes);
             at.extend(span(tests));
             at.sort_unstable_by(|a, b| b.cmp(a));
             let mut last: Option<SyntaxNode> = None;
@@ -14925,6 +14975,18 @@ print(<?x?>)
         let long = format!("if G{} then print(<?G?>) end", " and Ok()".repeat(20_000));
         let deep = std::thread::Builder::new().stack_size(2 << 20).spawn(move || f(&long)).unwrap().join();
         assert_eq!(deep.ok().as_deref(), Some("integer"));
+    }
+
+    #[test]
+    fn global_field_guards_narrow() {
+        // A field of a global a library types (ox_lib's `cache.vehicle`) is
+        // narrowed by a guard before its read as the global itself is.
+        let f = |body: &str| ty(&format!("local function f()\n{body}\nend\n"));
+        assert_eq!(f("print(cache.<?vehicle?>)"), "integer|false");
+        assert_eq!(f("if not cache.vehicle then return end\nOk()\nprint(cache.<?vehicle?>)"), "integer");
+        assert_eq!(f("if not cache.vehicle then Ok() end\nprint(cache.<?vehicle?>)"), "integer|false");
+        assert_eq!(f("if not cache.vehicle then return end\ncache = {}\nprint(cache.<?vehicle?>)"), "integer|false");
+        assert_eq!(f("if not cache.seat then return end\nprint(cache.<?vehicle?>)"), "integer|false");
     }
 
     #[test]

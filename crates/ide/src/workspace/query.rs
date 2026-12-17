@@ -6063,13 +6063,13 @@ SendNui('data2', { id = 1 })
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script '@ox_lib/init.lua'\nclient_script 'c.lua'\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n  seat: { n: string };\n}\n");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n  seat: { n: string };\n  inside: { veh: number };\n}\n");
         write(
             &root,
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
-        let text = "SendNUIMessage({ action = 'init', data = { id = cache.serverId, veh = cache.vehicle } })\nSendNUIMessage({ action = 'seat', data = { n = cache.seat } })\n";
+        let text = "SendNUIMessage({ action = 'init', data = { id = cache.serverId, veh = cache.vehicle } })\nSendNUIMessage({ action = 'seat', data = { n = cache.seat } })\nRegisterCommand('a', function()\n    if not cache.vehicle then return end\n    SendNUIMessage({ action = 'inside', data = { veh = cache.vehicle } })\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");

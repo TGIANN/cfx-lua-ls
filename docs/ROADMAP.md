@@ -1156,6 +1156,14 @@ Everything left, in order; each line is done only with the check it names.
   `cache` handle reaches a native or arithmetic with no guard; one strict
   `no-unknown` gone.
   Test `nui_payload_weighs_fields_a_library_types`.
+- A guard on a global's field (`if not cache.vehicle then return end`) and a
+  write to it narrow its later reads in the function, as a guard on the
+  global itself does (`FileTypes::global_field_guarded`, the field's marks in
+  `global_marks`; a write to the global ends them). Such a field is
+  doc-typed for the payload checks when its read starts from the plugin's
+  type, narrowed or not, not only when it equals it. Whole server: one
+  `param-type-mismatch` gone (a handle read after its guard). Tests
+  `global_field_guards_narrow`, `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads
   as its type; nothing new.
 - [x] A global is narrowed by the statements before its read in its
