@@ -4598,8 +4598,9 @@ impl<'a> FileTypes<'a> {
                 if global_field_path(inf.text, inf.names, e).or_else(|| self.import_field_path(e)).is_some_and(|p| inf.declared_fields.contains(&p)) {
                     return true;
                 }
-                // A global's field a system types (`Plugin::global_field`).
-                if inf.system_field(&object, field.text()).is_some() {
+                // A global's field a system types (`Plugin::global_field`), where
+                // the read takes that type and not one the script's own writes give.
+                if inf.system_field(&object, field.text()).is_some_and(|f| inf.expr_type(e) == f) {
                     return true;
                 }
                 // A constructor field no code writes again, holding a value of a

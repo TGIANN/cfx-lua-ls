@@ -6079,8 +6079,30 @@ SendNui('data2', { id = 1 })
             .filter(|l| l.code.starts_with("fivem/nui-"))
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(found, ["fivem/nui-message-type id"], "{found:?}");
+        // A table of the script's own under the same name, its field set by
+        // the script: the script's value, not the library's type.
+        write(&root, "own/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "own/web/package.json", "{}");
+        write(&root, "own/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { veh: number };\n}\n");
+        write(
+            &root,
+            "own/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "cache = {}\ncache.vehicle = false\nSendNUIMessage({ action = 'init', data = { veh = cache.vehicle } })\n";
+        write(&root, "own/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("own/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-payload-unchecked veh"], "{found:?}");
     }
 
     #[test]
