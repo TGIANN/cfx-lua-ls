@@ -8027,12 +8027,13 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// `if` / `elseif` / `else` with a branch that never falls through:
-    /// after it, one of the branches that fall through ran, each entered
-    /// with the conditions before it not held and its own held, then its own
-    /// statements (`if name then ... else return end` leaves `name` set).
-    /// `writes`: the branches write `d`, followed only for a local of the
-    /// function the `if` is in.
+    /// `if` / `elseif` / `else` with a branch that never falls through, or
+    /// with branches that write `d`: after it, one of the branches that fall
+    /// through ran, each entered with the conditions before it not held and
+    /// its own held, then its own statements (`if name then ... else return
+    /// end` leaves `name` set, `if ok then err = 'x' else err = 'y' end` the
+    /// two writes). `writes`: the branches write `d`, followed only for a
+    /// local of the function the `if` is in.
     fn falling_branches_effect(&self, s: &SyntaxNode, d: usize, writes: bool) -> Option<Effect> {
         let leaves = |block: &SyntaxNode| {
             block.children().last().is_some_and(|l| {
@@ -8047,7 +8048,7 @@ impl<'a> Infer<'a> {
             arms.push((c.first_child()?, block_of(&c)?));
         }
         let else_block = s.children().find(|c| c.kind() == ELSE_CLAUSE).and_then(|c| block_of(&c));
-        if !arms.iter().map(|(_, b)| b).chain(else_block.as_ref()).any(leaves) {
+        if !writes && !arms.iter().map(|(_, b)| b).chain(else_block.as_ref()).any(leaves) {
             return None;
         }
         // Conditions that say nothing of `d`: `branches_effect`.

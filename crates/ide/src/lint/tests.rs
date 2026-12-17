@@ -267,6 +267,18 @@ fn a_sibling_return_holds_what_the_fitting_returns_give() {
     assert_eq!(only(&found, "assign-type-mismatch"), ["j"], "{found:?}");
 }
 
+/// An `if` whose every branch writes the local ends with those writes, also
+/// when its conditions test a sibling of it (`if owned then err = 'x' else
+/// err = 'y' end` after `local owned, err = f()`).
+#[test]
+fn an_if_writing_every_branch_ends_with_its_writes() {
+    let src = "---@return table? owned\n---@return string? err\nlocal function maybe(a)\n    if a == 1 then return nil, 'e' end\n    if a == 2 then return {}, nil end\n    return {}, 'z'\nend\nlocal function use(q)\n    local owned, err = maybe(1)\n    if owned then err = 'x' else err = 'y' end\n    print(err:upper())\n    local owned2, err2 = maybe(q)\n    if owned2 then err2 = 'x' elseif q then err2 = 'y' else err2 = 'w' end\n    print(err2:upper())\n    local owned3, err3 = maybe(q)\n    if owned3 then print(1) else err3 = 'y' end\n    print(err3:upper())\nend\nuse(1)\n";
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let found = run(src, &Context { config: &config, ..Context::default() });
+    // `err3`: `owned3` set leaves `err3` as `maybe` gave it, nil or 'z'.
+    assert_eq!(only(&found, "need-check-nil"), ["err3"], "{found:?}");
+}
+
 /// A returned local stays guarded past an `if` that only narrows it (`if m
 /// and m.ready then ... else return end`).
 #[test]
