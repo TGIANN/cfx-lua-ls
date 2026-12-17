@@ -6141,19 +6141,20 @@ SendNui('data2', { id = 1 })
     fn nui_payload_weighs_fields_of_a_call_result() {
         // `f().x`, and `d.x` of a local set to a call and never written:
         // the field of what the callee returns, weighed as the call is (one
-        // mismatch is told per message: `z`).
+        // mismatch is told per message: `z`). A function of the file with no
+        // `---@return` gives no doc: its fields stay unchecked (`state`).
         let root = std::env::temp_dir().join(format!("cfx-nui-callfield-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_scripts { 'e.lua', 'c.lua' }\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { x: number; y: number; z: string; w: string };\n}\n");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { x: number; y: number; z: string; w: string };\n  state: { v: string; u: string };\n}\n");
         write(
             &root,
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
         write(&root, "app/e.lua", "Editable = {}\n\n---@return { a: number, b: number }\nfunction Editable.get()\n    return { a = 1, b = 2 }\nend\n");
-        let text = "RegisterCommand('a', function()\n    local d = Editable.get()\n    local m = Editable.get()\n    m.a = GetGameTimer()\n    SendNUIMessage({ action = 'open', data = { x = d.a, y = d.b, z = Editable.get().a, w = m.a } })\nend)\n";
+        let text = "local function state()\n    return { a = 0 }\nend\n\nRegisterCommand('a', function()\n    local d = Editable.get()\n    local m = Editable.get()\n    m.a = GetGameTimer()\n    SendNUIMessage({ action = 'open', data = { x = d.a, y = d.b, z = Editable.get().a, w = m.a } })\n    local s = state()\n    SendNUIMessage({ action = 'state', data = { v = state().a, u = s.a } })\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -6165,7 +6166,11 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, ["fivem/nui-message-type z", "fivem/nui-payload-unchecked w"], "{found:?}");
+        assert_eq!(
+            found,
+            ["fivem/nui-message-type z", "fivem/nui-payload-unchecked w", "fivem/nui-payload-unchecked v", "fivem/nui-payload-unchecked u"],
+            "{found:?}"
+        );
     }
 
     #[test]
