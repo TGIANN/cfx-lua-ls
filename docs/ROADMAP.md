@@ -1190,8 +1190,9 @@ Everything left, in order; each line is done only with the check it names.
   natives of one name the call takes the one of the file's game and side
   (`library::function_for`: `GetCurrentPedWeapon` is a client `BOOL` and a
   server Hash, `IsPedOnMount` one of GTA V and one of RedM; before, the
-  first one loaded), and the facts are per side; a shared file still takes
-  the first of them (it runs on both sides, a union would fit). Whole server: seven
+  first one loaded), and the facts are per side; a shared file, or one no
+  script list names, runs on both sides and gets each value of either
+  (`library::returns_for`). Whole server: seven
   `assign-type-mismatch` in ox_lib and three `no-overlap` in an OAL
   resource gone (booleans there); ox_lib's `imports/raycast` returns a
   `boolean|integer` hit, reported in strict only. Tests
@@ -1204,9 +1205,9 @@ Everything left, in order; each line is done only with the check it names.
   typed bridge a vector no longer fills three float parameters
   (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
   not report; RedM's natives keep the old bridge's types under it (the facts
-  come from the GTA V and CFX data only); a file the scan has not seen yet
-  (a new buffer) takes the old bridge until the next scan, as it takes no
-  side.
+  come from the GTA V and CFX data only). A file the editor opens before a scan saw it
+  takes its resource's bridge at once (`track`; test
+  `a_new_file_takes_its_resources_bridge`).
 - [x] A global is narrowed by the statements before its read in its
   function, as TypeScript narrows a module variable (a call between does
   not undo it): an `if` whose branch leaves where its condition fails

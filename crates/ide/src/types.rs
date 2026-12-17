@@ -6986,7 +6986,7 @@ impl<'a> Infer<'a> {
                 && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
             global.then(|| self.text[callee.text_range()].split_whitespace().collect())
         };
-        if let Some(item) = lib_path.and_then(|p| crate::library::library().get(&p).iter().find(|i| i.function).cloned()) {
+        if let Some(item) = lib_path.and_then(|p| crate::library::function_for(&p, self.game.get(), self.side.get()).cloned()) {
             return tail(&crate::library::return_list(&item));
         }
         match non_nil(self.expr_type(&callee)) {
@@ -9019,7 +9019,7 @@ impl<'a> Infer<'a> {
             return None;
         }
         let path: String = self.text[callee.text_range()].split_whitespace().collect();
-        let item = crate::library::library().get(&path).iter().find(|i| i.function).map(crate::library::resolved)?;
+        let item = crate::library::function_for(&path, self.game.get(), self.side.get()).map(crate::library::resolved)?;
         let doc = item.doc?;
         let args: Vec<SyntaxNode> = parent.children().collect();
         let i = args.iter().position(|a| a == e)?;
@@ -12960,7 +12960,7 @@ impl<'a> Infer<'a> {
                     }
                 }
             }
-            return crate::library::returns_in(&n, item, || self.bridge.get());
+            return crate::library::returns_for(&n, self.game.get(), self.side.get(), || self.bridge.get());
         }
         vec![unknown()]
     }

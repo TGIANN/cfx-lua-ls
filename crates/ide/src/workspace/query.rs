@@ -837,8 +837,8 @@ impl<'a> Q<'a> {
                 if !found
                     && docs.is_empty()
                     && let Ref::Global(name) = &**callee
-                    && let Some(item) = crate::library::function_for(name, self.ws.game_of(&cx.file), cx.side)
-                    && let Some(ty) = crate::library::returns_in(name, item, || self.ws.bridge_of(&cx.file)).into_iter().next()
+                    && crate::library::function_for(name, self.ws.game_of(&cx.file), cx.side).is_some()
+                    && let Some(ty) = crate::library::returns_for(name, self.ws.game_of(&cx.file), cx.side, || self.ws.bridge_of(&cx.file)).into_iter().next()
                 {
                     self.resolve_doc(&ty, cx, out);
                 }
@@ -4364,6 +4364,7 @@ impl Workspace {
         });
         let mut types = crate::types::FileTypes::from_root(root, names, text)
             .with_config(config)
+            .with_side(t.side.unwrap_or(FileSide::Unknown))
             .with_bridge(self.bridge_of(&path.to_string_lossy()))
             .with_game(self.game_of(&path.to_string_lossy()))
             .with_aliases(aliases)
@@ -6127,6 +6128,30 @@ SendNui('data2', { id = 1 })
         let _ = std::fs::remove_dir_all(&root);
         assert!(got[0].is_empty(), "{:?}", got[0]);
         assert!(!got[1].is_empty());
+    }
+
+    #[test]
+    fn a_new_file_takes_its_resources_bridge() {
+        // A file the editor opens before any scan saw it (`track`: `ensure`,
+        // then `update`) is the resource's at once.
+        let root = std::env::temp_dir().join(format!("cfx-oal-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'client/*.lua'\n");
+        write(&root, "typed/client/a.lua", "print(1)\n");
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let text = "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
+        let path = root.join("typed/client/new.lua");
+        ws.ensure(&path);
+        ws.update(&path, text);
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "type/no-overlap")
+            .map(|l| text[l.range].to_string())
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["hit == 1"]);
     }
 
     #[test]

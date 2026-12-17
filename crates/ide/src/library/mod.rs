@@ -286,6 +286,41 @@ pub fn function_for(name: &str, game: Game, side: crate::manifest::FileSide) -> 
     items.clone().find(|i| fits(i, game, side)).or_else(|| items.clone().next())
 }
 
+/// What a call of the library function `name` returns in a file of `game`
+/// and `side` whose natives reach Lua through `bridge`: a file of one side
+/// takes that side's function (`function_for`); a shared file, or one no
+/// script list names, runs on both, so where a client and a server function
+/// of the name differ (`GetCurrentPedWeapon`: a `BOOL` and a Hash) each value
+/// is either's (`nil` past the shorter list).
+pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, bridge: impl Fn() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
+    use crate::luacats::DocType;
+    use crate::manifest::FileSide;
+    if matches!(side, FileSide::Shared | FileSide::Unknown) {
+        let of = |s: Side| library().get(name).iter().find(|i| i.function && i.side == s && fits(i, game, side));
+        if let (Some(c), Some(s)) = (of(Side::Client), of(Side::Server)) {
+            let (c, s) = (returns_in(name, resolved(c), &bridge), returns_in(name, resolved(s), &bridge));
+            if c != s {
+                let nil = DocType::Name("nil".to_string());
+                return (0..c.len().max(s.len()))
+                    .map(|i| {
+                        let mut parts: Vec<DocType> = Vec::new();
+                        for t in [c.get(i).unwrap_or(&nil), s.get(i).unwrap_or(&nil)] {
+                            let members = if let DocType::Union(ms) = t { ms.clone() } else { vec![t.clone()] };
+                            for m in members {
+                                if !parts.contains(&m) {
+                                    parts.push(m);
+                                }
+                            }
+                        }
+                        if parts.len() == 1 { parts.remove(0) } else { DocType::Union(parts) }
+                    })
+                    .collect();
+            }
+        }
+    }
+    function_for(name, game, side).map(|i| returns_in(name, resolved(i), bridge)).unwrap_or_default()
+}
+
 /// `returns` of the library function called `name` in a file whose natives
 /// reach Lua through `bridge` (asked only for a native it concerns): FiveM's
 /// typed bridge gives the `BOOL`s of a native it takes as booleans
