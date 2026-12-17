@@ -39,7 +39,7 @@ fn main() {
             let p = parse(&text);
             let n = names(&p, &text);
             let info = ws.info(path);
-            let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+            let cx = FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };
             let all = TextRange::up_to(TextSize::of(&text));
             for h in inlay_hints(&p, &n, &text, all, cx).into_iter().filter(|h| h.kind == InlayKind::Type) {
                 let l = h.label.trim_start_matches(": ").to_string();
@@ -67,8 +67,8 @@ fn main() {
     let n = names(&p, &text);
     let info = ws.info(&path);
     for (label, cx) in [
-        ("workspace", FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) }),
-        ("file only", FileCtx { game: info.game, side: info.side, ws: None }),
+        ("workspace", FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) }),
+        ("file only", FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: None }),
     ] {
         for round in 0..2 {
             let t = Instant::now();

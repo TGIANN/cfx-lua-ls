@@ -223,7 +223,7 @@ fn main() {
             }
         }
         let info = ws.info(path);
-        let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+        let cx = FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };
         for (i, _) in text.match_indices(['.', ':']).step_by(20) {
             let at = TextSize::from(i as u32 + 1);
             // `GATE_TRACE=1`: the position about to be asked, for a crash.
@@ -319,7 +319,7 @@ fn main() {
         let p = cfx_lua_ide::parse_file(path, &text);
         let n = names(&p, &text);
         let info = ws.info(path);
-        let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+        let cx = FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };
         let at = TextSize::from(*i as u32 + 1);
         let mut times: Vec<Duration> = (0..5)
             .map(|_| {

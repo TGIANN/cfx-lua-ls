@@ -94,25 +94,21 @@ impl Default for CompleteOptions {
 pub struct FileCtx<'a> {
     pub game: Game,
     pub side: FileSide,
+    /// How the file's natives reach Lua (`FileInfo::bridge`).
+    pub bridge: crate::manifest::NativeBridge,
     /// The workspace and the file's path, for what other files define.
     pub ws: Option<(&'a Workspace, &'a Path)>,
 }
 
 impl FileCtx<'_> {
     pub fn plain(game: Game, side: FileSide) -> FileCtx<'static> {
-        FileCtx { game, side, ws: None }
-    }
-
-    /// How the file's natives reach Lua (`Workspace::bridge`; the old bridge
-    /// without a workspace).
-    pub(crate) fn bridge(&self) -> crate::manifest::NativeBridge {
-        self.ws.map_or(crate::manifest::NativeBridge::Old, |(ws, path)| ws.bridge_of(&path.to_string_lossy()))
+        FileCtx { game, side, bridge: crate::manifest::NativeBridge::Old, ws: None }
     }
 
     /// The file's types as its checks see them: its game, side and native
     /// bridge.
     pub(crate) fn types<'t>(&self, parse: &'t Parse, names: &'t Names, text: &'t str) -> crate::types::FileTypes<'t> {
-        crate::types::FileTypes::new(parse, names, text).with_game(self.game).with_side(self.side).with_bridge(self.bridge())
+        crate::types::FileTypes::new(parse, names, text).with_game(self.game).with_side(self.side).with_bridge(self.bridge)
     }
 }
 
@@ -637,12 +633,12 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         && let Some(obj) = call.first_child()
         && (obj.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| !matches!(t.kind(), L_PAREN | R_PAREN | WHITESPACE)).count() == 1
             && obj.descendants_with_tokens().any(|e| matches!(e.kind(), STRING | LONG_STRING))
-            || obj.kind() == NAME_EXPR && crate::types::type_at(parse, names, text, obj.text_range().start()).as_deref() == Some("string"))
+            || obj.kind() == NAME_EXPR && cx.types(parse, names, text).type_view_at(obj.text_range().start(), &crate::types::TypeSettings::default()).as_deref() == Some("string"))
     {
         let path = format!("string.{}", tok.text());
         let items = items_for(&path, cx.game);
         if !items.is_empty() {
-            return Some(Hover { range, markdown: render_items(&path, &items, cx.bridge()) });
+            return Some(Hover { range, markdown: render_items(&path, &items, cx.bridge) });
         }
     }
     // A call that only an `---@overload` of the function fits.
@@ -653,7 +649,7 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     if let Some(path) = &path {
         let items = items_for(path, cx.game);
         if !items.is_empty() {
-            return Some(Hover { range, markdown: render_items(path, &items, cx.bridge()) });
+            return Some(Hover { range, markdown: render_items(path, &items, cx.bridge) });
         }
         // A `---@field` of a library table (`io.stderr`).
         if let Some(code) = library_value(path) {
@@ -1347,7 +1343,7 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
                     .map(|i| Signature {
                         label: lib.declaration(i).trim_start_matches("function ").to_string(),
                         params: lib.params(i),
-                        doc: render_doc(&lib.doc_in(i, &path, cx.bridge())),
+                        doc: render_doc(&lib.doc_in(i, &path, cx.bridge)),
                     })
                     .collect()
             })

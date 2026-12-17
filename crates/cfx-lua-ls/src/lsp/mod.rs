@@ -399,18 +399,14 @@ impl Server<'_> {
 
     /// What the editor features know about a document beyond its text.
     fn ide_context<'a>(&'a self, uri: &Uri, path: Option<&'a std::path::Path>) -> cfx_lua_ide::FileCtx<'a> {
-        let (game, side) = self.file_context(uri);
-        cfx_lua_ide::FileCtx { game, side, ws: path.map(|p| (&self.ws, p)) }
-    }
-
-    /// The game and side of a document (GTA V and unknown outside resources).
-    fn file_context(&self, uri: &Uri) -> (cfx_lua_ide::library::Game, cfx_lua_ide::manifest::FileSide) {
+        let ws = path.map(|p| (&self.ws, p));
         match format::file_path(uri) {
-            Some(path) => {
-                let info = self.ws.info(&path);
-                (info.game, info.side)
+            Some(file) => {
+                let info = self.ws.info(&file);
+                cfx_lua_ide::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws }
             }
-            None => (cfx_lua_ide::library::Game::Gta5, cfx_lua_ide::manifest::FileSide::Unknown),
+            // GTA V and an unknown side outside resources.
+            None => cfx_lua_ide::FileCtx { ws, ..cfx_lua_ide::FileCtx::plain(cfx_lua_ide::library::Game::Gta5, cfx_lua_ide::manifest::FileSide::Unknown) },
         }
     }
 

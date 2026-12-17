@@ -15,7 +15,7 @@ fn main() {
     let p = parse(&text);
     let n = names(&p, &text);
     let info = ws.info(&path);
-    let cx = FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+    let cx = FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };
     let start = usize::from(at).saturating_sub(60);
     println!("…{}‸", &text[start..usize::from(at)]);
     for round in 0..2 {

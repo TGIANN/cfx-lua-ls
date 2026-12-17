@@ -469,6 +469,12 @@ fn a_vector_is_not_spread_under_the_typed_bridge() {
     assert_eq!(with(NativeBridge::Typed), ["coords"]);
     assert!(with(NativeBridge::Old).is_empty());
     assert!(with(NativeBridge::Both).is_empty());
+    let typed = |src: &str| only(&run(src, &Context { bridge: NativeBridge::Typed, side: FileSide::Client, ..Context::default() }), "param-type-mismatch");
+    // A local rewritten later, or one that may be no vector: not sure.
+    assert!(typed("local c = vector3(1.0, 2.0, 3.0)\nc = 5.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n").is_empty());
+    assert!(typed("local c = math.random() > 0.5 and vector3(1.0, 2.0, 3.0) or 1.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n").is_empty());
+    // Coordinates given one by one.
+    assert!(typed("local c = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, c.x, c.y, c.z, false, false, false, false)\n").is_empty());
 }
 
 #[test]

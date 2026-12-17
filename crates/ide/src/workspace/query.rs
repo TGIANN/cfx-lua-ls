@@ -6141,7 +6141,7 @@ SendNui('data2', { id = 1 })
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("typed/c.lua");
         let info = ws.info(&path);
-        let cx = crate::FileCtx { game: info.game, side: info.side, ws: Some((&ws, path.as_path())) };
+        let cx = crate::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };
         let p = crate::parse(text);
         let n = crate::names(&p, text);
         let at = |s: &str| crate::TextSize::from(text.find(s).unwrap() as u32 + 1);
@@ -7587,7 +7587,7 @@ local r = s:rep(7)
         let path = root.join("app/use.lua");
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        let cx = crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Client, ws: Some((&ws, path.as_path())) };
+        let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Client, ws: Some((&ws, path.as_path())) };
         let hints: Vec<String> = crate::inlay_hints(&p, &n, text, crate::TextRange::up_to(crate::TextSize::of(text)), cx)
             .into_iter()
             .map(|h| format!("{}{}", h.label, &text[usize::from(h.offset)..usize::from(h.offset) + 1]))
@@ -7656,7 +7656,7 @@ local r = s:rep(7)
         };
         let labels = |file: &str, side: FileSide, t: &str| -> Vec<String> {
             let (path, side, text, o) = at(file, side, t);
-            let cx = crate::FileCtx { game: crate::library::Game::Gta5, side, ws: Some((&ws, &path)) };
+            let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side, ws: Some((&ws, &path)) };
             let p = crate::parse(&text);
             let n = crate::names(&p, &text);
             let mut v: Vec<String> = crate::complete(&p, &n, &text, o, cx).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
@@ -7665,7 +7665,7 @@ local r = s:rep(7)
         };
         let hover = |file: &str, side: FileSide, t: &str| -> String {
             let (path, side, text, o) = at(file, side, t);
-            let cx = crate::FileCtx { game: crate::library::Game::Gta5, side, ws: Some((&ws, &path)) };
+            let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side, ws: Some((&ws, &path)) };
             let p = crate::parse(&text);
             let n = crate::names(&p, &text);
             crate::hover(&p, &n, &text, o, cx).map(|h| h.markdown).unwrap_or_default()
@@ -7947,7 +7947,7 @@ for _, row in ipairs(MySQL.query.await('SELECT * FROM shop_items', {{}})) do pri
 ");
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
-        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Server, ws: Some((&ws, &server)) };
+        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
         let o = crate::TextSize::from((text.find("all.)").unwrap() + 4) as u32);
         let mut labels: Vec<String> = crate::complete(&p, &n, &text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
         labels.sort();
@@ -8090,7 +8090,7 @@ if stock then print(stock:upper()) end
         let server = root.join("db/server.lua");
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Server, ws: Some((&ws, &server)) };
+        let cx = || crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
         let labels = |mark: &str| {
             let o = crate::TextSize::from(text.find(mark).unwrap() as u32);
             let mut l: Vec<String> = crate::complete(&p, &n, text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
@@ -8223,7 +8223,7 @@ if stock then print(stock:upper()) end
         assert!(ws.has_deprecated("OldGet") && ws.has_deprecated("Notify"));
 
         // The editor features over the same workspace, on unsaved text (`$`: cursor).
-        let cx = crate::FileCtx { game: crate::library::Game::Gta5, side: FileSide::Server, ws: Some((&ws, &server)) };
+        let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
         let doc = |t: &str| {
             let o = t.find('$').unwrap();
             let text = format!("local C = exports.mycore:GetCoreObject()\n{}", t.replacen('$', "", 1));

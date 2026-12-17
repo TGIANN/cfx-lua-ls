@@ -131,7 +131,7 @@ fn hover_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut Score
         let got = std::panic::catch_unwind(|| {
             let p = parse(&text);
             let names = names(&p, &text);
-            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, ws: Some((ws, path)) };
+            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
             hover_with(&p, &names, &text, TextSize::from(at as u32), cx, &settings).and_then(|h| first_lua_block(&h.markdown))
         })
         .unwrap_or_else(|_| Some("<panic>".to_string()))
@@ -182,7 +182,7 @@ fn completion_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut 
         let got: Option<BTreeSet<(String, String)>> = std::panic::catch_unwind(|| {
             let p = parse(&text);
             let names = names(&p, &text);
-            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, ws: Some((ws, path)) };
+            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
             // CFX natives and runtime globals: not in LuaLS's world.
             let cfx = |label: &str| {
                 let items = library().get(label);
