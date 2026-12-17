@@ -6057,18 +6057,19 @@ SendNui('data2', { id = 1 })
     #[test]
     fn nui_payload_weighs_fields_a_library_types() {
         // A global's field a library plugin types (ox_lib's `cache.serverId`)
-        // is weighed like a documented one.
+        // is weighed like a documented one; its `false` is the literal
+        // (`cache.seat` is a number or `false`, never a string).
         let root = std::env::temp_dir().join(format!("cfx-nui-libfield-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script '@ox_lib/init.lua'\nclient_script 'c.lua'\n");
         write(&root, "app/web/package.json", "{}");
-        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n}\n");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n  seat: { n: string };\n}\n");
         write(
             &root,
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
-        let text = "SendNUIMessage({ action = 'init', data = { id = cache.serverId, veh = cache.vehicle } })\n";
+        let text = "SendNUIMessage({ action = 'init', data = { id = cache.serverId, veh = cache.vehicle } })\nSendNUIMessage({ action = 'seat', data = { n = cache.seat } })\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");
@@ -6102,7 +6103,7 @@ SendNui('data2', { id = 1 })
             .map(|l| format!("{} {}", l.code, &text[l.range]))
             .collect();
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(first, ["fivem/nui-message-type id"], "{first:?}");
+        assert_eq!(first, ["fivem/nui-message-type id", "fivem/nui-message-type n"], "{first:?}");
         assert_eq!(found, ["fivem/nui-payload-unchecked veh"], "{found:?}");
     }
 

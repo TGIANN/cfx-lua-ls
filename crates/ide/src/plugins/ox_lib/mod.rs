@@ -124,7 +124,7 @@ impl Plugin for OxLib {
         let int = || DocType::Name("integer".into());
         match path {
             "cache.ped" | "cache.playerId" | "cache.serverId" => Some(int()),
-            "cache.vehicle" | "cache.seat" | "cache.weapon" | "cache.mount" => Some(DocType::Union(vec![int(), DocType::Name("false".into())])),
+            "cache.vehicle" | "cache.seat" | "cache.weapon" | "cache.mount" => Some(DocType::Union(vec![int(), DocType::Bool(false)])),
             _ => None,
         }
     }

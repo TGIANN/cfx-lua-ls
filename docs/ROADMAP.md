@@ -1149,6 +1149,12 @@ Everything left, in order; each line is done only with the check it names.
   `doc_typed_value`, as a `---@type` would (`Infer::system_field`, shared
   with the field's type), where the read takes that type: a script's own
   table of the same name, its field set by the script, keeps its own value.
+  The `false` of ox_lib's `cache.vehicle` / `cache.seat` is the literal
+  (`DocType::Bool`), as a doc's `false` is: a guard drops it and a send of
+  it where a string fits is a mismatch (it was a name no check knew). Whole
+  server: four `param-type-mismatch` and one `type/bad-operand` where a
+  `cache` handle reaches a native or arithmetic with no guard; one strict
+  `no-unknown` gone.
   Test `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads
   as its type; nothing new.
