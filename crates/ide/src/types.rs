@@ -6890,7 +6890,7 @@ impl<'a> Infer<'a> {
                         T::Table(_) | T::Array(_) | T::Tuple(_) => Some("table"),
                         T::Generic(g, _) if g == "table" => Some("table"),
                         // A `---@class` value is a table: `type(x) == 'table'` keeps it.
-                        T::Name(c) if !BASIC.contains(&c.as_str()) && !matches!(c.as_str(), "any" | "unknown") && self.class_def(c).is_some() => Some("table"),
+                        T::Name(c) if self.table_class(c) => Some("table"),
                         _ => None,
                     };
                     *m == n || is(&n, "number") && numeric(m).is_some() || kind.is_some_and(|k| is(&n, k) || (k == "integer" && is(&n, "number")))
@@ -6921,6 +6921,7 @@ impl<'a> Infer<'a> {
                 let gone = |m: &T| {
                     *m == n
                         || type_kind(m).is_some_and(|k| is(&n, k) || (k == "integer" && is(&n, "number")))
+                        || is(&n, "table") && matches!(m, T::Name(c) if self.table_class(c))
                         || is(&n, "number") && numeric(m).is_some()
                 };
                 let parts: Vec<T> = match t.clone() {
@@ -11367,7 +11368,7 @@ impl<'a> Infer<'a> {
     /// a table, an integer a number); None when not known.
     fn value_kind(&self, m: &T) -> Option<&'static str> {
         let k = match m {
-            T::Name(c) if !BASIC.contains(&c.as_str()) && !matches!(c.as_str(), "any" | "unknown") && self.class_def(c).is_some() => "table",
+            T::Name(c) if self.table_class(c) => "table",
             m => type_kind(m)?,
         };
         Some(match k {
@@ -11380,6 +11381,14 @@ impl<'a> Infer<'a> {
             "thread" => "thread",
             _ => "userdata",
         })
+    }
+
+    /// A `---@class` whose values are tables: not the runtime's vectors and
+    /// matrices, whose `type()` is `vector3`, `matrix` and the like.
+    fn table_class(&self, c: &str) -> bool {
+        !BASIC.contains(&c)
+            && !matches!(c, "any" | "unknown" | "vector2" | "vector3" | "vector4" | "quat" | "matrix")
+            && self.class_def(c).is_some()
     }
 
     /// The function a call runs, when its body is in the workspace.
@@ -14318,6 +14327,30 @@ local function f(l)
     if type(l) ~= 'table' then local <?w?> = l end
 end
 "), "string");
+    }
+
+    #[test]
+    fn a_failed_table_test_drops_classes_but_not_vectors() {
+        assert_eq!(ty("---@class Foo
+---@param x Foo|string
+local function f(x)
+    if type(x) ~= 'table' then local <?w?> = x end
+end
+"), "string");
+        // A vector's `type()` is `vector3`: it may still be one.
+        assert_eq!(ty("---@param x vector3|string
+local function f(x)
+    if type(x) ~= 'table' then local <?w?> = x end
+end
+"), "string|vector3");
+        assert_eq!(ty("---@class Snd
+---@param s? boolean|Snd
+local function f(s)
+    if type(s) == 'table' then s = true end
+    if s == nil then s = true end
+    local <?w?> = s
+end
+"), "boolean");
     }
 
     #[test]
