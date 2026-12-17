@@ -1087,6 +1087,12 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
+- A function's returns, an expression's or a local's type worked out while
+  one of them was still being typed keep the unknown they met: `local mode =
+  Load()` with `Load` reading `mode` through `current()` leaves `current()`
+  unknown for later reads (`local j = current()` gets no type check). The
+  look back (`scan_back`) is not kept in that case; the other memos are.
+
 - A request function the page defines itself (`sendNui` of a mock) is left
   out for the whole page: a file that calls the package's function of that
   name in the same page is not counted either.
