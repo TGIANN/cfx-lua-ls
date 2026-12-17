@@ -264,7 +264,6 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     let mut out = NuiIndex { root: root.to_path_buf(), page: Some(page.clone()), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
     // The library's own hooks only: imported from it (when the plugin says
     // so), and not a listener of the same name from another package.
-    let local = |src: &str| src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/');
     let sources: Vec<&str> = texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s)).collect();
     if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
         || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
@@ -273,19 +272,16 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     }
     // A request name a file of the page defines itself is the page's own
     // function (a mock's `const sendNui = ...` that emits messages to the
-    // page): its calls, in that file and in the files that import the name
-    // from a file of the page, reach no callback; a file that takes it from
-    // the package still calls one. Not own when the defining file takes the
-    // name from the package too: a wrapper that hands it on (`function
-    // fetchNuiRetry(name) { retryFromPackage(name) }`).
+    // page): its calls reach no callback, in that file and in the files that
+    // take the name from it (an import, a re-export between them); a file
+    // that takes it from the package still calls one.
     let package = page.package.as_deref();
-    let own_def = |t: &str, r: &str| (t.contains(&format!("function {r}")) || t.contains(&format!("{r} ="))) && imported_from(t, r) != package;
-    let owned: Vec<&str> = page.other_requests.iter().map(|(r, _)| r.as_str()).filter(|r| texts.iter().any(|(_, t)| own_def(t, r))).collect();
+    let owned: Vec<&str> = page.other_requests.iter().map(|(r, _)| r.as_str()).filter(|r| texts.iter().any(|(_, t)| own_def(t, r, package))).collect();
     let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
         let mut own = page.clone();
-        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !(own_def(text, r) || imported_from(text, r).is_some_and(|src| Some(src) != package)));
+        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !own_binding(texts, file, text, r, package, 0));
         scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
@@ -345,6 +341,87 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_
 pub(super) enum Decl {
     Interface(String, Vec<String>),
     Alias(String),
+}
+
+/// An import source inside the page (relative, `@/`, `~/` or absolute).
+fn local(src: &str) -> bool {
+    src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/')
+}
+
+/// The file defines `name` itself, not as a wrapper that takes the name from
+/// the package too and hands it on (`function fetchNuiRetry(name) {
+/// retryFromPackage(name) }`).
+fn own_def(text: &str, name: &str, package: Option<&str>) -> bool {
+    (text.contains(&format!("function {name}")) || text.contains(&format!("{name} ="))) && imported_from(text, name) != package
+}
+
+/// `name` in this file is the page's own function: defined here, or taken
+/// (imported, re-exported) from a file of the page where it is. A local
+/// source this does not read counts as own.
+fn own_binding(texts: &[(PathBuf, String)], file: &Path, text: &str, name: &str, package: Option<&str>, depth: usize) -> bool {
+    if own_def(text, name, package) {
+        return true;
+    }
+    let Some(src) = bound_from(text, name).filter(|s| local(s)) else { return false };
+    match resolve(texts, file, src) {
+        Some((next, t)) => depth < 8 && own_binding(texts, next, t, name, package, depth + 1),
+        None => true,
+    }
+}
+
+/// Where the file takes `name` from: a named import (`import { name }`,
+/// `{ x as name }`), a default one (`import name from`, `import name, {
+/// ... } from`) or a re-export (`export { name } from`).
+fn bound_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    fn quoted(s: &str) -> Option<&str> {
+        let s = s.trim_start();
+        let q = s.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+        s[1..].split(q).next()
+    }
+    if let Some(src) = imported_from(text, name) {
+        return Some(src);
+    }
+    let word = |head: &str| head.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name);
+    for line in text.lines().map(str::trim_start) {
+        if let Some((head, tail)) = line.strip_prefix("import ").and_then(|l| l.split_once(" from ")) {
+            if head.split(',').next().is_some_and(|d| d.trim() == name) {
+                return quoted(tail);
+            }
+        } else if let Some((head, tail)) = line.strip_prefix("export ").and_then(|l| l.split_once(" from "))
+            && head.contains('{')
+            && word(head)
+        {
+            return quoted(tail);
+        }
+    }
+    None
+}
+
+/// The page file a local import source names (`./x`, `../x/index`, `@/x`
+/// and `~/x` from the page's `src`), with the usual extensions.
+fn resolve<'t>(texts: &'t [(PathBuf, String)], from: &Path, src: &str) -> Option<(&'t Path, &'t str)> {
+    let normal = |p: &Path| {
+        let mut out = PathBuf::new();
+        for c in p.components() {
+            match c {
+                std::path::Component::CurDir => {}
+                std::path::Component::ParentDir => {
+                    out.pop();
+                }
+                c => out.push(c),
+            }
+        }
+        out
+    };
+    let base = match src.strip_prefix("@/").or_else(|| src.strip_prefix("~/")) {
+        Some(rest) => from.ancestors().find(|a| a.file_name().is_some_and(|n| n == "src"))?.join(rest),
+        None if src.starts_with('.') => from.parent()?.join(src),
+        None => return None,
+    };
+    let base = normal(&base);
+    let ends = ["", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
+    let wanted: Vec<PathBuf> = ends.iter().map(|e| PathBuf::from(format!("{}{e}", base.display()))).collect();
+    texts.iter().find(|(p, _)| wanted.contains(&normal(p))).map(|(p, t)| (p.as_path(), t.as_str()))
 }
 
 /// Where an `import { ... name ... } from 'x'` of the file takes `name` from.

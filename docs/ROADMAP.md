@@ -1117,8 +1117,11 @@ Everything left, in order; each line is done only with the check it names.
   (2026-12-17). A mock's `const sendNui = ...` left the package's `sendNui`
   out for the whole page, so a file importing it from the package called no
   callback. Now the name is left out only in the file that defines it and
-  in the files that import it from a file of the page (`index_by`). Test
-  `nui_callbacks_reached_by_every_request_of_the_page`. Whole server:
+  in the files that take it from there: a named or default import, or a
+  re-export between page files, followed to the file it names
+  (`own_binding`, `resolve`: relative, `@/`, `~/`, the usual extensions and
+  `index`); a page file that re-exports the package's is the package's.
+  Test `nui_callbacks_reached_by_every_request_of_the_page`. Whole server:
   nothing new or lost.
 
 ## Open gaps

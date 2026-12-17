@@ -6394,6 +6394,25 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
             .map(|l| text[l.range].to_string())
             .collect();
         assert_eq!(found, ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"], "{found:?}");
+        let uncalled = || -> Vec<String> {
+            let ws = Workspace::scan(std::slice::from_ref(&root));
+            crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code.starts_with("fivem/nui-callback-uncalled"))
+                .map(|l| text[l.range].to_string())
+                .collect()
+        };
+        // Taken from a page file that re-exports the package's: still the
+        // package's.
+        write(&root, "app/web/src/lib/send.ts", "export { sendNui } from 'fivem-nui-react';\n");
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from './lib/send';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        // Re-exported from the mock, or its default export: the mock's.
+        write(&root, "app/web/src/lib/send.ts", "export { sendNui } from '../mock/transport';\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
+        write(&root, "app/web/src/mock/emit.ts", "export default function sendNui(action: string): void {\n  window.dispatchEvent(new MessageEvent('message', { data: { action } }));\n}\n");
+        write(&root, "app/web/src/Ping.tsx", "import sendNui from '@/mock/emit';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
