@@ -1156,12 +1156,17 @@ Everything left, in order; each line is done only with the check it names.
   `cache` handle reaches a native or arithmetic with no guard; one strict
   `no-unknown` gone.
   Test `nui_payload_weighs_fields_a_library_types`.
-- A guard on a global's field (`if not cache.vehicle then return end`) and a
-  write to it narrow its later reads in the function, as a guard on the
-  global itself does (`FileTypes::global_field_guarded`, the field's marks in
-  `global_marks`; a write to the global ends them). Such a field is
-  doc-typed for the payload checks when its read starts from the plugin's
-  type, narrowed or not, not only when it equals it. Whole server: one
+- A guard on a global's field (`if not cache.vehicle then return end`), the
+  `if` branch or `and` right side its condition guards, and a write to it
+  narrow its reads, as for the global itself (`FileTypes::global_field_guarded`
+  and the shared `global_branches`, the field's marks in `global_marks`; a
+  write to the global ends them). A field a system types is set by the
+  runtime, which runs only when the script yields: a `Wait`,
+  `Citizen.Wait` or `Citizen.Await` between, or in a loop around the read,
+  ends the narrowing (a yield inside a called function is not seen). Such a
+  field is doc-typed for the payload checks when its read starts from the
+  plugin's type, narrowed or not, and the script writes neither it nor the
+  global before the read. Whole server: one
   `param-type-mismatch` gone (a handle read after its guard). Tests
   `global_field_guards_narrow`, `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads

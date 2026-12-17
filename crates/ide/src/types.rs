@@ -603,6 +603,8 @@ pub(crate) type SqlColumn<'a> = dyn Fn(&str, &str) -> Option<T> + 'a;
 /// The signatures other files give a method of a class: `(class, method)`.
 pub(crate) type ClassMethod<'a> = dyn Fn(&str, &str, bool) -> Option<Vec<FunType>> + 'a;
 
+/// The `global_marks` key of the calls that yield to the runtime.
+const YIELDS: &str = "\0yield";
 /// Where a file writes a global and where an `if` condition reads it, in order.
 type GlobalMarks = (Vec<TextSize>, Vec<TextSize>);
 
@@ -4613,11 +4615,12 @@ impl<'a> FileTypes<'a> {
                     return true;
                 }
                 // A global's field a system types (`Plugin::global_field`), where
-                // the read starts from that type (narrowed or not) and not from
-                // one the script's own table or writes give.
+                // the read starts from that type (narrowed or not): the script
+                // has no table of its own there and writes neither the global
+                // nor the field before the read.
                 if inf.system_field(&object, field.text()).is_some()
                     && has_unknown(&inf.index_type(&object, &Key::Name(field.text().to_string())))
-                    && inf.path_write(e).is_none()
+                    && inf.global_changes(&format!("{}.{}", &inf.text[object.text_range()], field.text()), false).first().is_none_or(|w| *w >= e.text_range().start())
                 {
                     return true;
                 }
@@ -10696,14 +10699,14 @@ impl<'a> Infer<'a> {
                     && let Key::Name(field) = &key
                     && let Some(f) = self.system_field(&object, field)
                 {
-                    return self.global_field_guarded(e, &object, field, f);
+                    return self.global_field_guarded(e, &object, field, f, true);
                 }
                 // A field other files set to literals (`Workspace::ext_global_fields`).
                 if has_unknown(&t)
                     && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
                 {
                     return match &key {
-                        Key::Name(field) if object.kind() == NAME_EXPR => self.global_field_guarded(e, &object, field, f.clone()),
+                        Key::Name(field) if object.kind() == NAME_EXPR => self.global_field_guarded(e, &object, field, f.clone(), false),
                         _ => f.clone(),
                     };
                 }
@@ -11680,8 +11683,27 @@ impl<'a> Infer<'a> {
         let is_g = |n: &SyntaxNode| {
             n.kind() == NAME_EXPR && &self.text[n.text_range()] == g && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
         };
-        // `X and <read>` too: the right side runs only when the left one holds.
+        let written = |r: TextRange| {
+            let from = self.names.refs.partition_point(|x| x.range.start() < r.start());
+            self.names.refs[from..]
+                .iter()
+                .take_while(|x| x.range.start() < r.end())
+                .any(|x| x.target == Target::Global && x.access == Access::Write && &self.text[x.range] == g)
+        };
+        let t = self.global_branches(e, t, &is_g, &written);
+        self.global_guarded(e, g, t, &is_g, false)
+    }
+
+    /// `t`, the type of a global (or a global's field) read at `e`, in the
+    /// `if` branches and right sides of `and` around it whose condition
+    /// reads it (`is_g`): what the condition holding leaves. Not past a write
+    /// between the condition and the read, nor out of a loop that writes it
+    /// (`written`, over a range).
+    fn global_branches(&self, e: &SyntaxNode, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, written: &dyn Fn(TextRange) -> bool) -> T {
         for n in e.ancestors() {
+            if matches!(n.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT) && written(n.text_range()) {
+                break;
+            }
             let Some(p) = n.parent() else { break };
             let (test, from) = if p.kind() == BINARY_EXPR && p.children().nth(1).as_ref() == Some(&n) && bin_op(&p) == Some(AND_KW) {
                 (p.first_child(), p.text_range().start())
@@ -11695,26 +11717,23 @@ impl<'a> Infer<'a> {
             if !cond.descendants().any(|n| is_g(&n)) {
                 continue;
             }
-            let from = self.names.refs.partition_point(|r| r.range.start() < from);
-            let written = self.names.refs[from..]
-                .iter()
-                .take_while(|r| r.range.start() < e.text_range().start())
-                .any(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == g);
-            if written {
+            if written(TextRange::new(from, e.text_range().start())) {
                 break;
             }
             let mut tests = Vec::new();
             conjuncts(&cond, &mut tests);
             for test in &tests {
-                t = self.global_test(t, test, &is_g, true);
+                t = self.global_test(t, test, is_g, true);
             }
         }
-        self.global_guarded(e, g, t, &is_g)
+        t
     }
 
     /// `t`, the type of `G.field` read at `e` (`G` the global `object`),
-    /// narrowed by the guards and writes before it as a global is.
-    fn global_field_guarded(&self, e: &SyntaxNode, object: &SyntaxNode, field: &str, t: T) -> T {
+    /// narrowed by the conditions around it and the guards and writes before
+    /// it as a global is. A field the runtime sets (`runtime`, a system's)
+    /// may change wherever the script yields.
+    fn global_field_guarded(&self, e: &SyntaxNode, object: &SyntaxNode, field: &str, t: T, runtime: bool) -> T {
         let g = &self.text[object.text_range()];
         let is_f = |n: &SyntaxNode| {
             n.kind() == INDEX_EXPR
@@ -11723,7 +11742,76 @@ impl<'a> Infer<'a> {
                     o.kind() == NAME_EXPR && &self.text[o.text_range()] == g && o.first_token().and_then(|tk| self.ref_at(tk.text_range())).is_some_and(|r| r.target == Target::Global)
                 })
         };
-        self.global_guarded(e, &format!("{g}.{field}"), t, &is_f)
+        let key = format!("{g}.{field}");
+        let changes = self.global_changes(&key, runtime);
+        let written = |r: TextRange| changes.get(changes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end());
+        let t = self.global_branches(e, t, &is_f, &written);
+        self.global_guarded(e, &key, t, &is_f, runtime)
+    }
+
+    /// Per global, in order: where the file writes it (`G = v`, `G ..= v`)
+    /// and where an `if` condition reads it, the statements that may narrow
+    /// a later read (`global_guarded`); per field of a global (`G.f`) the
+    /// same for the field (`G.f = v`, `if not G.f`); under `YIELDS` the
+    /// calls that let the runtime run (`Wait`, `Citizen.Wait`,
+    /// `Citizen.Await`).
+    fn global_marks(&self) -> &HashMap<String, GlobalMarks> {
+        self.global_marks.get_or_init(|| {
+            let mut m: HashMap<String, GlobalMarks> = HashMap::new();
+            for r in self.names.refs.iter().filter(|r| r.target == Target::Global) {
+                let at = r.range.start();
+                let name = &self.text[r.range];
+                // `G.f`: the field the reference is the object of.
+                let field = |tk: &Option<SyntaxToken>| {
+                    let n = tk.as_ref()?.parent()?;
+                    let p = n.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&n))?;
+                    crate::lint::field_name(&p).map(|f| format!("{name}.{}", f.text()))
+                };
+                match r.access {
+                    Access::Write | Access::ReadWrite => m.entry(name.to_string()).or_default().0.push(at),
+                    Access::FieldSet => {
+                        if let Some(k) = field(&crate::util::token_at(&self.root, at)) {
+                            m.entry(k).or_default().0.push(at);
+                        }
+                    }
+                    Access::Read => {
+                        let tk = crate::util::token_at(&self.root, at);
+                        if name == "Wait" || (name == "Citizen" && matches!(field(&tk).as_deref(), Some("Citizen.Wait" | "Citizen.Await"))) {
+                            m.entry(YIELDS.to_string()).or_default().0.push(at);
+                        }
+                        if tk.as_ref().is_some_and(|tk| tk.parent_ancestors().any(|a| a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at)))) {
+                            m.entry(name.to_string()).or_default().1.push(at);
+                            if let Some(k) = field(&tk) {
+                                m.entry(k).or_default().1.push(at);
+                            }
+                        }
+                    }
+                }
+            }
+            m
+        })
+    }
+
+    /// Where `g` may change, in order: its writes, the writes of the global
+    /// a field `g` is on, and for a field the runtime sets (`runtime`) the
+    /// yields.
+    fn global_changes(&self, g: &str, runtime: bool) -> std::borrow::Cow<'_, [TextSize]> {
+        let marks = self.global_marks();
+        let mut parts: Vec<&[TextSize]> = Vec::new();
+        for k in [Some(g), g.split_once('.').map(|(h, _)| h), runtime.then_some(YIELDS)].into_iter().flatten() {
+            if let Some(o) = marks.get(k) {
+                parts.push(&o.0);
+            }
+        }
+        match parts.as_slice() {
+            [] => std::borrow::Cow::Borrowed(&[]),
+            [one] => std::borrow::Cow::Borrowed(one),
+            _ => {
+                let mut w = parts.concat();
+                w.sort_unstable();
+                std::borrow::Cow::Owned(w)
+            }
+        }
     }
 
     /// `t`, the type of the global `g` read at `e`, narrowed by the statements
@@ -11732,56 +11820,14 @@ impl<'a> Infer<'a> {
     /// (`if not G then return end`) where its condition fails, or the last
     /// write of a value the declared type holds (`G = 1`). Not across a
     /// function made after them, nor in a loop that writes the global. `g`
-    /// may be a field of a global (`cache.vehicle`), with `is_g` its reads.
-    fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool) -> T {
-        let marks = self.global_marks.get_or_init(|| {
-            let mut m: HashMap<String, GlobalMarks> = HashMap::new();
-            for r in self.names.refs.iter().filter(|r| r.target == Target::Global) {
-                let at = r.range.start();
-                let name = &self.text[r.range];
-                let tk = crate::util::token_at(&self.root, at);
-                // `G.f`: the field the reference is the object of.
-                let field = || {
-                    let n = tk.as_ref()?.parent()?;
-                    let p = n.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&n))?;
-                    crate::lint::field_name(&p).map(|f| format!("{name}.{}", f.text()))
-                };
-                match r.access {
-                    Access::Write | Access::ReadWrite => m.entry(name.to_string()).or_default().0.push(at),
-                    Access::FieldSet => {
-                        if let Some(k) = field() {
-                            m.entry(k).or_default().0.push(at);
-                        }
-                    }
-                    Access::Read
-                        if tk.as_ref().is_some_and(|tk| {
-                            tk.parent_ancestors().any(|a| a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at)))
-                        }) =>
-                    {
-                        m.entry(name.to_string()).or_default().1.push(at);
-                        if let Some(k) = field() {
-                            m.entry(k).or_default().1.push(at);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            m
-        });
-        // A field is written also where the global is.
-        let own = marks.get(g);
-        let head = g.split_once('.').and_then(|(h, _)| marks.get(h));
-        let writes: std::borrow::Cow<[TextSize]> = match (own, head) {
-            (Some(o), None) => std::borrow::Cow::Borrowed(&o.0),
-            (None, Some(h)) => std::borrow::Cow::Borrowed(&h.0),
-            (Some(o), Some(h)) => {
-                let mut w = [o.0.as_slice(), h.0.as_slice()].concat();
-                w.sort_unstable();
-                std::borrow::Cow::Owned(w)
-            }
-            (None, None) => return t,
-        };
-        let tests: &[TextSize] = own.map_or(&[], |o| &o.1);
+    /// may be a field of a global (`cache.vehicle`), with `is_g` its reads;
+    /// one the runtime sets (`runtime`) also changes where the script yields.
+    fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, runtime: bool) -> T {
+        let writes = self.global_changes(g, runtime);
+        let tests: &[TextSize] = self.global_marks().get(g).map_or(&[], |o| &o.1);
+        if writes.is_empty() && tests.is_empty() {
+            return t;
+        }
         let writes_in = |n: &SyntaxNode| {
             let r = n.text_range();
             writes.get(writes.partition_point(|w| *w < r.start())).is_some_and(|w| *w < r.end())
@@ -14987,6 +15033,17 @@ print(<?x?>)
         assert_eq!(f("if not cache.vehicle then Ok() end\nprint(cache.<?vehicle?>)"), "integer|false");
         assert_eq!(f("if not cache.vehicle then return end\ncache = {}\nprint(cache.<?vehicle?>)"), "integer|false");
         assert_eq!(f("if not cache.seat then return end\nprint(cache.<?vehicle?>)"), "integer|false");
+        // The branch a condition guards, the right side of `and`.
+        assert_eq!(f("if cache.vehicle then print(cache.<?vehicle?>) end"), "integer");
+        assert_eq!(f("if cache.vehicle and Ok() then print(cache.<?vehicle?>) end"), "integer");
+        assert_eq!(f("local x = cache.vehicle and Use(cache.<?vehicle?>)"), "integer");
+        assert_eq!(f("if cache.vehicle then cache = {} print(cache.<?vehicle?>) end"), "integer|false");
+        // The runtime sets it while the script waits.
+        assert_eq!(f("if not cache.vehicle then return end\nWait(500)\nprint(cache.<?vehicle?>)"), "integer|false");
+        assert_eq!(f("if cache.vehicle then Citizen.Wait(0) print(cache.<?vehicle?>) end"), "integer|false");
+        assert_eq!(f("if not cache.vehicle then return end\nwhile true do print(cache.<?vehicle?>) Wait(500) end"), "integer|false");
+        assert_eq!(f("if cache.vehicle then while true do print(cache.<?vehicle?>) Wait(500) end end"), "integer|false");
+        assert_eq!(f("if not cache.vehicle then return end\nfor i = 1, 3 do print(i, cache.<?vehicle?>) end"), "integer");
     }
 
     #[test]
