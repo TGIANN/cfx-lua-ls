@@ -5527,6 +5527,38 @@ ESX.RegisterServerCallback('myres:esx', function(source, cb, data) cb(data.b) en
     }
 
     #[test]
+    fn event_tables_inside_tables() {
+        // A handler's tables inside tables are checked as the top level is:
+        // by a `{ ... }` shape and by a class of the resource.
+        let root = std::env::temp_dir().join(format!("cfx-evnest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "shop/fxmanifest.lua", "server_script 's.lua'\nclient_script 'c.lua'\n");
+        write(&root, "shop/s.lua", "---@class Item\n---@field name string\n---@field count integer\n\n---@param data { items: Item[] }\nRegisterNetEvent('shop:buy', function(data) print(data.items) end)\n---@param data { rows: { id: integer }[] }\nRegisterNetEvent('shop:rows', function(data) print(data.rows) end)\n");
+        let text = "TriggerServerEvent('shop:buy', { items = { { name = 'a', count = 1 } } })\nTriggerServerEvent('shop:buy', { items = { { name = 'a', count = 'x' } } })\nTriggerServerEvent('shop:buy', { items = { { name = 'a' } } })\nTriggerServerEvent('shop:rows', { rows = { { id = 1 }, { id = 'x' } } })\nTriggerServerEvent('shop:rows', { rows = { {} } })\n";
+        write(&root, "shop/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("shop/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "fivem/event-argument-type")
+            .map(|l| format!("{} | {}", &text[l.range], l.message.split(" here").nth(1).unwrap_or_default()))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            found,
+            [
+                "count | , but `string` is given where `integer` fits.",
+                "{ name = 'a' } | , but the table lacks `count`.",
+                "id | , but `string` is given where `integer` fits.",
+                "{} | , but the table lacks `id`.",
+            ],
+            "{found:?}"
+        );
+    }
+
+    #[test]
     fn event_table_shapes() {
         let root = std::env::temp_dir().join(format!("cfx-evshape-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
