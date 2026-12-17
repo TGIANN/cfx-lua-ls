@@ -850,11 +850,12 @@ pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start:
 
 impl FileTypes<'_> {
     /// The type of the value `v` as a `---@field` line writes it (`'a'` as
-    /// `string`), `any` where it cannot be told or is too long to write.
+    /// `string`), `any` where it cannot be told, is only `nil` or is too
+    /// long to write.
     pub(crate) fn written_view(&self, v: &SyntaxNode) -> String {
         let t = widen_deep(&self.inf.expr_type(v));
         let view = crate::luacats::view(&t);
-        if has_unknown(&t) || mentions_any(&t) || view.contains('\n') || view.len() > 60 { "any".to_string() } else { view }
+        if has_unknown(&t) || mentions_any(&t) || view == "nil" || view.contains('\n') || view.len() > 60 { "any".to_string() } else { view }
     }
 }
 

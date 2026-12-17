@@ -503,6 +503,16 @@ fn written_types_follow_the_bridge() {
     let lint = crate::lint::Lint { range: open, code: "inject-field", message: "`Shop` has no field `open`: declare it in `Shop`.".into(), severity: Severity::Error, tag: None, fix: None };
     let field = super::suggestions(&p, &n, src, &lint, &typed).into_iter().flat_map(|f| f.edits).map(|(_, t)| t).collect::<String>();
     assert!(field.contains("---@field open boolean"), "{field}");
+    // A value that is only nil: `any`.
+    for value in ["local v\nShop.open = v", "local v = nil\nShop.open = v", "---@return nil\nlocal function none() end\nShop.open = none()"] {
+        let src = format!("---@class Shop\nlocal Shop = {{}}\n{value}\nprint(Shop)\n");
+        let p = parse(&src);
+        let n = names(&p, &src);
+        let open = TextRange::at(TextSize::from(src.find("open").unwrap() as u32), TextSize::from(4));
+        let lint = crate::lint::Lint { range: open, code: "inject-field", message: "`Shop` has no field `open`: declare it in `Shop`.".into(), severity: Severity::Error, tag: None, fix: None };
+        let field = super::suggestions(&p, &n, &src, &lint, &typed).into_iter().flat_map(|f| f.edits).map(|(_, t)| t).collect::<String>();
+        assert!(field.contains("---@field open any"), "{value}: {field}");
+    }
 }
 
 /// The typed bridge passes each argument to one parameter: a vector given

@@ -1166,9 +1166,12 @@ impl Workspace {
         // Other files' functions it reads (`{ find = Ed.find }`), documented
         // returns only.
         let calls = self.ext_calls(&entry.path, None, &entry.api, src, &names, &parse, false);
-        // Typed in the module's own context, as its own checks type it.
-        let info = self.info(file);
-        let cx = crate::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: None };
+        // Typed in the module's own context, as its own checks type it
+        // (`info`'s game, side and bridge).
+        let cx = match entry.resource.map(|r| &self.resources[r]) {
+            Some(r) => crate::FileCtx { game: r.manifest.game(), side: r.manifest.side(&entry.rel), bridge: self.bridge(r, &entry.rel), ws: None },
+            None => crate::FileCtx::plain(Game::Gta5, FileSide::Unknown),
+        };
         let (exports, aliases) = module_exports(&parse, &names, src, &typed, Some((&classes, &class_method, &class_field, &calls)), &entry.api.aliases, &cx);
         let out = std::sync::Arc::new(TypedModule { exports, aliases });
         self.modules_typed.lock().unwrap().insert(k, out.clone());
