@@ -1085,9 +1085,6 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
-- `fivem/nui-message-type` checks a payload one level deep: a nested field of
-  the wrong type (`opts = { fast = 'yes' }` for `opts: { fast: boolean }`)
-  is not reported; a missing or mistyped top-level field is.
 - A request function the page defines itself (`sendNui` of a mock) is left
   out for the whole page: a file that calls the package's function of that
   name in the same page is not counted either.

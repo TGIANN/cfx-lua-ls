@@ -256,6 +256,63 @@ pub(crate) struct SendTypes<'t> {
     by_wants: std::cell::RefCell<Vec<(Vec<crate::luacats::DocType>, crate::types::FileTypes<'t>)>>,
 }
 
+/// A table constructor sent where each of `wants` is taken: the fields it
+/// lacks in every one, then a named field none has, then a field whose value
+/// surely does not fit, then the same inside its tables. `v`: the value
+/// sent; `named`: it is a local set to the constructor, so the finding goes
+/// on `v`; `path`: the keys from the value sent to this table (`opts.`).
+fn table_sent(
+    types: &crate::types::FileTypes<'_>,
+    table: &cfx_lua_syntax::SyntaxNode,
+    wants: &[crate::luacats::DocType],
+    v: &cfx_lua_syntax::SyntaxNode,
+    named: bool,
+    text: &str,
+    path: &str,
+) -> Option<(crate::TextRange, String)> {
+    // A class or a `{ a: T }` shape: missing in every one, or extra in every one.
+    if let Some(found) = wants.iter().map(|w| types.table_against(table, w)).collect::<Option<Vec<_>>>() {
+        if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
+            let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+            if named && !path.is_empty() {
+                return Some((v.text_range(), format!(", but the table's `{}` lacks {list}.", path.trim_end_matches('.'))));
+            }
+            return Some((if named { v.text_range() } else { table.text_range() }, format!(", but the table lacks {list}.")));
+        }
+        if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
+            return Some(if named { (v.text_range(), format!(", which has no field `{path}{name}` (the table sent sets it).")) } else { (*range, format!(", which has no field `{name}`.")) });
+        }
+    } else if path.is_empty() {
+        return None;
+    }
+    // A field whose value surely does not fit, in every one.
+    let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(table, w)).collect();
+    if let Some((range, got, want)) = wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r))) {
+        if named {
+            let key = text[*range].trim_matches(['[', ']']);
+            return Some((v.text_range(), format!(", but the table's `{path}{key}` is `{got}` where `{want}` fits.")));
+        }
+        return Some((*range, format!(", but `{got}` is given where `{want}` fits.")));
+    }
+    // The tables inside, against what every one takes there.
+    let inner: Vec<_> = wants.iter().map(|w| types.nested_against(table, w)).collect();
+    for (node, first, key) in &inner[0] {
+        let mut taken = vec![first.clone()];
+        for other in &inner[1..] {
+            let Some((_, t, _)) = other.iter().find(|(n, _, _)| n == node) else { break };
+            taken.push(t.clone());
+        }
+        if taken.len() != wants.len() || taken.iter().any(|t| doc_accepts(t, "table") == Some(false)) {
+            continue;
+        }
+        let path = if key.starts_with('[') { format!("{}{key}.", path.trim_end_matches('.')) } else { format!("{path}{key}.") };
+        if let Some(found) = table_sent(types, node, &taken, v, named, text, &path) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Whether a value of `kind` fits a `---@param` type: None when the type has
 /// a member that is no basic type (a class, an alias, `any`).
 fn doc_accepts(t: &crate::luacats::DocType, kind: &str) -> Option<bool> {
@@ -4292,23 +4349,8 @@ impl Workspace {
             let ext = self.visible_classes(path, None, text, &wanted, &[], &[]);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let types = crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
-            let found: Vec<_> = wants.iter().map(|w| types.table_against(&table, w)).collect::<Option<_>>()?;
-            // Missing in every one, or extra in every one.
-            if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
-                let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
-                return Some((v.text_range(), format!(", but the table lacks {list}.")));
-            }
-            if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
-                return Some(if named { (v.text_range(), format!(", which has no field `{name}` (the table sent sets it).")) } else { (*range, format!(", which has no field `{name}`.")) });
-            }
-            // A field whose value surely does not fit, in every one.
-            let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(&table, w)).collect();
-            let (range, got, want) = wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r)))?;
-            if named {
-                let key = text[*range].trim_matches(['[', ']']);
-                return Some((v.text_range(), format!(", but the table's `{key}` is `{got}` where `{want}` fits.")));
-            }
-            return Some((*range, format!(", but `{got}` is given where `{want}` fits.")));
+            let wants: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
+            return table_sent(&types, &table, &wants, v, named, text, "");
         }
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
@@ -5617,6 +5659,49 @@ SendNui('data2', { id = 1 })
         let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
         assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_payload_checked_inside_nested_tables() {
+        // A payload's tables inside tables are held to the page's type too:
+        // a field of the wrong type, a required one left out, one the type
+        // does not have, and each entry of a list.
+        let root = std::env::temp_dir().join(format!("cfx-nui-nested-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/types/nui.ts",
+            "export interface Opts { fast: boolean; size: { w: number; h: number } }\nexport interface Row { id: number; tag?: string }\nexport interface NuiMessages {\n  load: { opts: Opts; rows: Row[] };\n}\n",
+        );
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "SendNUIMessage({ action = 'load', data = { opts = { fast = 'yes', size = { w = 1, h = 2 } }, rows = {} } })\nSendNUIMessage({ action = 'load', data = { opts = { fast = true, size = { w = 1 } }, rows = {} } })\nSendNUIMessage({ action = 'load', data = { opts = { fast = true, size = { w = 1, h = 2 }, fsat = 1 }, rows = {} } })\nSendNUIMessage({ action = 'load', data = { opts = { fast = true, size = { w = 1, h = 2 } }, rows = { { id = 1 }, { id = 'x' } } } })\nSendNUIMessage({ action = 'load', data = { opts = { fast = true, size = { w = 1, h = 2 } }, rows = { { id = 1, tag = 'a' } } } })\nlocal payload = { opts = { fast = true, size = { w = 1, h = 'tall' } }, rows = {} }\nSendNUIMessage({ action = 'load', data = payload })\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} | {}", &text[l.range], l.message.split(" here").nth(1).unwrap_or_default()))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            found,
+            [
+                "fast | , but `string` is given where `boolean` fits.",
+                "{ w = 1 } | , but the table lacks `h`.",
+                "fsat | , which has no field `fsat`.",
+                "id | , but `string` is given where `number` fits.",
+                "payload | , but the table's `opts.size.h` is `string` where `number` fits.",
+            ]
+        );
     }
 
     #[test]

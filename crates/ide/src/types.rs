@@ -5074,6 +5074,42 @@ impl<'a> FileTypes<'a> {
         out
     }
 
+    /// The table constructors inside a constructor sent as `outer` (`{ a =
+    /// { ... } }`, the entries of `{ { ... } }`), each with the type its
+    /// field takes there and its key as shown (`a`, `[2]`).
+    pub(crate) fn nested_against(&self, table: &SyntaxNode, outer: &T) -> Vec<(SyntaxNode, T, String)> {
+        let inf = &self.inf;
+        let mut out = Vec::new();
+        if inf.exhausted.get() {
+            return out;
+        }
+        let mut pos = 0i64;
+        for field in table.children() {
+            let (key, value, shown) = match field.kind() {
+                FIELD_POS => {
+                    pos += 1;
+                    let Some(v) = field.first_child() else { continue };
+                    (Key::Index(T::Int(pos)), v, format!("[{pos}]"))
+                }
+                FIELD_NAMED => {
+                    let (Some(k), Some(v)) = (field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME), field.first_child()) else { continue };
+                    (Key::Name(k.text().to_string()), v, k.text().to_string())
+                }
+                _ => continue,
+            };
+            let value = crate::util::type_kept(&value);
+            if value.kind() != TABLE_EXPR {
+                continue;
+            }
+            let Some(want) = inf.member_of_type(outer, &key).map(non_nil) else { continue };
+            if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) {
+                continue;
+            }
+            out.push((value, want, shown));
+        }
+        out
+    }
+
     /// The `---@return` lines of the function of this file a plain call
     /// reaches; None without them, or with `---@overload` / `---@generic`.
     pub(crate) fn call_doc_returns(&self, call: &SyntaxNode) -> Option<Vec<crate::luacats::FunRet>> {
