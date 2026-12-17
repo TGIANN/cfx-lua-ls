@@ -6904,8 +6904,12 @@ impl<'a> Infer<'a> {
                 if kept.is_empty() { n } else { union(kept) }
             }
             Effect::Within(vals) => {
-                let vals = members_of(&vals);
+                let vals = self.open_aliases(members_of(&vals));
                 let kinds: Vec<&str> = vals.iter().filter_map(|v| self.value_kind(v)).collect();
+                // A value of no known kind may be any member.
+                if kinds.len() < vals.len() {
+                    return t;
+                }
                 let nil = vals.iter().any(|v| is(v, "nil"));
                 let parts = self.open_aliases(members_of(&non_nil(t.clone())));
                 let count = parts.len();
@@ -14351,6 +14355,28 @@ local function f(s)
     local <?w?> = s
 end
 "), "boolean");
+    }
+
+    #[test]
+    fn a_sibling_return_of_an_alias_type_is_kept() {
+        assert_eq!(ty("---@class Info
+---@field perms table
+---@alias ErrCode 'NOT_FOUND'|'DENIED'
+---@return Info?
+local function getInfo() return nil end
+---@return table? owned
+---@return Info|string access
+local function need(a)
+    ---@type ErrCode
+    local c = a
+    if a then return nil, c end
+    local info = getInfo()
+    if not info then return nil, info end
+    return {}, info
+end
+local owned, access = need(1)
+if not owned then local <?w?> = access end
+"), "string|nil");
     }
 
     #[test]
