@@ -6092,7 +6092,9 @@ SendNui('data2', { id = 1 })
             "app/web/src/nui.ts",
             "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
         );
-        let text = "---@type integer\nlocal total = 0\n---@type integer?\nlocal last = nil\nRegisterCommand('a', function() total = 5 last = 1 end)\nRegisterCommand('b', function()\n    SendNUIMessage({ action = 'init', data = { n = total } })\n    if last then SendNUIMessage({ action = 'more', data = { m = last } }) end\nend)\n";
+        // Written before the read in the read's own function: the flow there is
+        // followed (`kind`), as for a global.
+        let text = "---@type integer\nlocal total = 0\n---@type integer?\nlocal last = nil\n---@type integer?\nlocal kind = nil\nRegisterCommand('a', function() total = 5 last = 1 end)\nRegisterCommand('b', function()\n    SendNUIMessage({ action = 'init', data = { n = total } })\n    if last then SendNUIMessage({ action = 'more', data = { m = last } }) end\n    kind = 2\n    SendNUIMessage({ action = 'more', data = { m = kind } })\nend)\n";
         write(&root, "app/c.lua", text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let path = root.join("app/c.lua");

@@ -1162,8 +1162,10 @@ Everything left, in order; each line is done only with the check it names.
   after a guard is no longer `G?` in strict mode.
 - [x] A `---@type` local or `---@param` another function writes counts as
   doc-typed where the read keeps its declared type (`doc_typed_value`): the
-  declared type holds at every read; a narrowing at the read is still not
-  followed. Test `nui_payload_weighs_written_upvalues_by_their_declared_type`.
+  declared type holds at every read; a narrowing at the read is followed
+  when the read's own function writes it before the read (as for a
+  global), else not. Test
+  `nui_payload_weighs_written_upvalues_by_their_declared_type`.
   Whole server: one payload hint gone (a `---@param string` the page reads
   as `string`), nothing new.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm

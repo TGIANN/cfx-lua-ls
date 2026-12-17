@@ -4549,10 +4549,21 @@ impl<'a> FileTypes<'a> {
                 let declared = matches!(decl.kind, DeclKind::Local | DeclKind::Param).then(|| self.declared_local(d)).flatten();
                 let Some(want) = declared else { return self.settled_name(d) };
                 let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                let Some(inner) = inner.filter(|b| !b.contains_range(decl.range)) else { return true };
+                if !inf.written_decls().contains(&d) {
+                    return true;
+                }
                 // An upvalue another function writes: its declared type holds
-                // at every read, but a narrowing at the read is not followed
-                // (the code between its writes and the read is not walked).
-                !(inner.is_some_and(|b| !b.contains_range(decl.range)) && inf.written_decls().contains(&d)) || inf.expr_type(e) == want
+                // at every read. A narrowing at the read is followed when the
+                // read's own function writes it before the read (the flow walk
+                // stays in that function, as for a global); else the code
+                // between its writes and the read is not walked.
+                let from = inf.names.refs.partition_point(|r| r.range.start() < inner.start());
+                let written_here = inf.names.refs[from..]
+                    .iter()
+                    .take_while(|r| r.range.start() < e.text_range().start())
+                    .any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
+                written_here || inf.expr_type(e) == want
             }
             INDEX_EXPR => {
                 let Some(object) = e.first_child() else { return false };
