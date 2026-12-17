@@ -255,6 +255,18 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// `local owned, access = need(k)`: where `owned` is tested, `access` holds
+/// only what the function's returns that fit the test give in its place
+/// (`return nil, "ERR"` / `return owned, info`).
+#[test]
+fn a_sibling_return_holds_what_the_fitting_returns_give() {
+    let src = "---@class Info\n---@field perms table\n\n---@return Info?\nlocal function getInfo() return nil end\n\n---@param key any\n---@return table? owned\n---@return Info|string access or errKey\nlocal function need(key)\n    if type(key) ~= 'string' then return nil, 'ERR_A' end\n    local info = getInfo()\n    if not info then return nil, 'ERR_B' end\n    return {}, info\nend\n\nlocal function use()\n    local owned, access = need('k')\n    if not owned then\n        ---@type string\n        local e = access\n        print(e)\n        return\n    end\n    ---@type Info\n    local i = access\n    print(i)\nend\n\n---@param key any\n---@return table? owned\n---@return Info|string access\nlocal function loose(key)\n    if key then return {}, 'kept' end\n    return nil, 'ERR'\nend\n\nlocal function use2()\n    local owned, access = loose('k')\n    if owned then\n        ---@type Info\n        local j = access\n        print(j)\n    end\nend\nuse() use2()\n";
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let found = run(src, &Context { config: &config, ..Context::default() });
+    // `loose` gives a string with a set `owned`: `j` stays a mismatch.
+    assert_eq!(only(&found, "assign-type-mismatch"), ["j"], "{found:?}");
+}
+
 /// `local name = key and f(key) or nil`: `name` is truthy just when `key and
 /// f(key)` is, so a test of `name` narrows `key` as a test of `key and f(key)`.
 #[test]

@@ -93,6 +93,10 @@ enum Effect {
     /// One of these held (`type(x) == 'table' or type(x) == 'string'`): what
     /// each leaves, together.
     Any(Vec<Effect>),
+    /// It holds one of these values (what the returns of `local ok, v = f()`
+    /// that fit a test of `ok` give for `v`): the members of its type no such
+    /// value can be go.
+    Within(T),
 }
 
 /// Without nil and `false` (`boolean` is `true`).
@@ -6899,6 +6903,19 @@ impl<'a> Infer<'a> {
                 let kept: Vec<T> = parts.into_iter().filter(fits).collect();
                 if kept.is_empty() { n } else { union(kept) }
             }
+            Effect::Within(vals) => {
+                let vals = members_of(&vals);
+                let kinds: Vec<&str> = vals.iter().filter_map(|v| self.value_kind(v)).collect();
+                let nil = vals.iter().any(|v| is(v, "nil"));
+                let parts = self.open_aliases(members_of(&non_nil(t.clone())));
+                let count = parts.len();
+                // A member of no known kind stays: it may be any of the values.
+                let kept: Vec<T> = parts.into_iter().filter(|m| self.value_kind(m).is_none_or(|k| kinds.contains(&k))).collect();
+                if (kept.len() == count && (nil || !nil_able(&t))) || kept.is_empty() && !nil {
+                    return t;
+                }
+                union(kept.into_iter().chain(nil.then(|| name("nil"))).collect())
+            }
             Effect::Exclude(n) => {
                 // The members surely of the type tested go (`integer` with `number`).
                 let gone = |m: &T| {
@@ -11312,7 +11329,8 @@ impl<'a> Infer<'a> {
         }
         // `local from, to = s:find(p)`: every value is set when it matched,
         // nil when not (and every later write is such a call too).
-        let rows = if self.matched_together(call)
+        let together = self.matched_together(call);
+        let rows = if together
             && self.names.refs.iter().filter(|r| r.range.start() >= from && matches!(r.target, Target::Decl(x) if x == d || x == s) && r.access != crate::names::Access::Read).all(|r| {
                 self.root
                     .covering_element(r.range)
@@ -11334,12 +11352,69 @@ impl<'a> Infer<'a> {
             return None;
         }
         if picked.iter().all(|v| *v == Some(false)) {
-            Some(Effect::Nil)
-        } else if picked.iter().all(|v| *v == Some(true)) {
-            Some(Effect::NonNil)
-        } else {
-            None
+            return Some(Effect::Nil);
         }
+        let set = picked.iter().all(|v| *v == Some(true)).then_some(Effect::NonNil);
+        // `return nil, 'ERR'` / `return owned, info`: what the fitting returns give.
+        let within = if together { None } else { self.call_body(call).and_then(|b| self.fitting_returns(&b, i, &rows, &fits)) };
+        match (set, within) {
+            (Some(s), Some(w)) => Some(Effect::Then(vec![s, Effect::Within(w)])),
+            (s, w) => s.or(w.map(Effect::Within)),
+        }
+    }
+
+    /// The kind of value a member is, as `type()` tells it apart (a class is
+    /// a table, an integer a number); None when not known.
+    fn value_kind(&self, m: &T) -> Option<&'static str> {
+        let k = match m {
+            T::Name(c) if !BASIC.contains(&c.as_str()) && !matches!(c.as_str(), "any" | "unknown") && self.class_def(c).is_some() => "table",
+            m => type_kind(m)?,
+        };
+        Some(match k {
+            "integer" | "number" => "number",
+            "string" => "string",
+            "boolean" => "boolean",
+            "table" => "table",
+            "function" => "function",
+            "nil" => "nil",
+            "thread" => "thread",
+            _ => "userdata",
+        })
+    }
+
+    /// The function a call runs, when its body is in the workspace.
+    fn call_body(&self, call: &SyntaxNode) -> Option<SyntaxNode> {
+        match call.kind() {
+            CALL_EXPR => call.first_child().and_then(|c| self.function_body(&c)),
+            METHOD_CALL_EXPR => call.first_child().and_then(|c| self.method_body(&c, crate::api::method_name(call)?.text())),
+            _ => None,
+        }
+    }
+
+    /// What the returns of `body` that `fits` (by their `rows`, as
+    /// [`Self::return_pairs`] gives them) put at position `i`; None when one
+    /// of them is not known.
+    fn fitting_returns(&self, body: &SyntaxNode, i: usize, rows: &[Pair], fits: &impl Fn(&Pair) -> bool) -> Option<T> {
+        let returns: Vec<SyntaxNode> = body.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)).collect();
+        let mut vals = Vec::new();
+        // The rows past the returns: the end, which gives nil.
+        for (k, row) in rows.iter().enumerate() {
+            if !fits(row) {
+                continue;
+            }
+            let v = match returns.get(k) {
+                Some(r) => match r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i)) {
+                    Some(v) => self.expr_type(&v),
+                    None => name("nil"),
+                },
+                None => name("nil"),
+            };
+            if has_unknown(&v) || mentions_any(&v) {
+                return None;
+            }
+            vals.push(v);
+        }
+        (!vals.is_empty()).then(|| union(vals))
     }
 
     /// `string.find(s, p)`, `s:match(p)`: its values are all set (it
@@ -11532,12 +11607,7 @@ impl<'a> Infer<'a> {
     /// file's signatures (`---@return true, T` with `---@overload fun():
     /// false, nil`), one row each.
     fn call_pairs(&self, call: &SyntaxNode, i: usize, j: usize) -> Pairs {
-        let body = match call.kind() {
-            CALL_EXPR => call.first_child().and_then(|c| self.function_body(&c)),
-            METHOD_CALL_EXPR => call.first_child().and_then(|c| self.method_body(&c, crate::api::method_name(call)?.text())),
-            _ => None,
-        };
-        let Some(body) = body else {
+        let Some(body) = self.call_body(call) else {
             let fs = self.ext_funs(call).filter(|fs| fs.len() > 1)?;
             let at = |g: &FunType, k: usize| g.rets.get(k).map_or_else(|| name("nil"), |r| r.ty.clone());
             return Some(
