@@ -546,6 +546,8 @@ pub struct FileInfo {
     pub gta_builds: Option<crate::manifest::GtaBuilds>,
     /// The manifest names GTA V and RedM.
     pub both_games: bool,
+    /// How its native calls reach Lua (`Workspace::bridge`).
+    pub bridge: crate::manifest::NativeBridge,
     pub resource: Option<String>,
     pub globals_unknown: bool,
     pub manifest: bool,
@@ -909,7 +911,7 @@ impl Workspace {
                 let root = m.parent()?.to_path_buf();
                 let typescript = root.join("tsconfig.json").is_file() || root.join("package.json").is_file();
                 let ts = if typescript { ts::index(&root) } else { ts::TsIndex::default() };
-                let manifest = Manifest::parse(&parse, &text);
+                let manifest = Manifest::parse_file(m, &parse, &text);
                 let nui = nui_of(&root, &manifest, &pages, &configs);
                 Some((root, manifest, ts, nui))
             })
@@ -1562,7 +1564,7 @@ impl Workspace {
             && let Some(dir) = path.parent()
         {
             let parse = crate::parse(text);
-            let manifest = Manifest::parse(&parse, text);
+            let manifest = Manifest::parse_file(path, &parse, text);
             self.weapon_names = Default::default();
             self.load_order = Default::default();
             match self.by_root.get(&key(dir)) {
@@ -1701,6 +1703,7 @@ impl Workspace {
                 game: Game::Gta5,
                 gta_builds: None,
                 both_games: false,
+                bridge: crate::manifest::NativeBridge::Old,
                 resource: None,
                 globals_unknown: false,
                 manifest: is_manifest(path),
@@ -1714,6 +1717,7 @@ impl Workspace {
             game: r.manifest.game(),
             gta_builds: r.manifest.gta_builds(),
             both_games: r.manifest.both_games(),
+            bridge: self.bridge(r, rel),
             resource: Some(r.name.clone()),
             globals_unknown: r.escrow || r.manifest.dynamic || imports_unknown,
             manifest: is_manifest(path),
@@ -2106,14 +2110,48 @@ impl Workspace {
 
     /// Whether a manifest imports the file (`@resource/rel`).
     fn imported(&self, resource: &str, rel: &str) -> bool {
+        self.importers(resource, rel).next().is_some()
+    }
+
+    /// The resources whose scripts list `rel` of `resource` as `@resource/rel`.
+    fn importers<'s>(&'s self, resource: &str, rel: &'s str) -> impl Iterator<Item = &'s Resource> + 's {
         let prefix = format!("@{}/", resource.to_lowercase());
-        self.resources.iter().any(|r| {
+        self.resources.iter().filter(move |r| {
             let m = &r.manifest;
             [&m.shared, &m.client, &m.server].into_iter().flatten().any(|p| {
                 p.get(..prefix.len()).is_some_and(|h| h.eq_ignore_ascii_case(&prefix))
                     && p.get(prefix.len()..).is_some_and(|rest| !rest.is_empty() && crate::manifest::glob(rest, rel))
             })
         })
+    }
+
+    /// `bridge` of the file at `path` (a path or its `key`).
+    pub(crate) fn bridge_of(&self, path: &str) -> crate::manifest::NativeBridge {
+        match self.files.get(&key(Path::new(path))).and_then(|e| Some((&self.resources[e.resource?], e.rel.as_str()))) {
+            Some((r, rel)) => self.bridge(r, rel),
+            None => crate::manifest::NativeBridge::Old,
+        }
+    }
+
+    /// How the natives a file calls reach Lua: by the manifests that load it,
+    /// its own and those importing it (`@res/file`), each running it in its
+    /// own Lua state. A file no script list of its own names (a `files {}`
+    /// module, ox_lib's `imports/`) runs in whatever resource loads it: either
+    /// bridge, unless importers name it.
+    fn bridge(&self, r: &Resource, rel: &str) -> crate::manifest::NativeBridge {
+        use crate::manifest::NativeBridge;
+        let mut modes: Vec<bool> = self.importers(&r.name, rel).map(|o| o.manifest.oal).collect();
+        if r.manifest.dynamic || r.manifest.side(rel) != crate::manifest::FileSide::Unknown {
+            modes.push(r.manifest.oal);
+        }
+        if modes.is_empty() {
+            return NativeBridge::Both;
+        }
+        match (modes.iter().all(|m| *m), modes.iter().any(|m| *m)) {
+            (true, _) => NativeBridge::Typed,
+            (false, false) => NativeBridge::Old,
+            (false, true) => NativeBridge::Both,
+        }
     }
 
     /// The manifest's `@res/file` entries for a side: the globals each one
@@ -2617,6 +2655,7 @@ fn lint_file_as(
         game: info.game,
         gta_builds: info.gta_builds,
         both_games: info.both_games,
+        bridge: info.bridge,
         resource: info.resource.as_deref(),
         active: ws.active_plugins_for(path, &info),
         plugins: ws.plugins(),

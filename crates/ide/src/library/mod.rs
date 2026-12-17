@@ -267,6 +267,29 @@ pub fn returns(item: &LibItem) -> Vec<crate::luacats::DocType> {
     return_list(item).into_iter().map(|r| r.ty).collect()
 }
 
+/// `returns` of the library function called `name` in a file whose natives
+/// reach Lua through `bridge`: FiveM's typed bridge gives the `BOOL`s of a
+/// native it takes as booleans (`NativeFacts::oal`), where the old one gives
+/// `false` or an integer.
+pub fn returns_in(name: &str, item: &LibItem, bridge: crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
+    use crate::luacats::DocType;
+    use crate::manifest::NativeBridge;
+    let mut rets = returns(item);
+    if bridge != NativeBridge::Old
+        && item.origin == Origin::Native
+        && let Some(at) = native_facts().oal.get(name)
+    {
+        let boolean = DocType::Name("boolean".to_string());
+        let t = if bridge == NativeBridge::Typed { boolean } else { DocType::Union(vec![boolean, DocType::Name("integer".to_string())]) };
+        for &i in at {
+            if let Some(r) = rets.get_mut(i) {
+                *r = t.clone();
+            }
+        }
+    }
+    rets
+}
+
 /// The `---@return` entries of a library function, names kept (`any ...`).
 pub fn return_list(item: &LibItem) -> Vec<crate::luacats::FunRet> {
     let item = resolved(item);
@@ -296,6 +319,10 @@ pub struct NativeFacts {
     /// By side (client, server): the handle kind (`Ped`, `Vehicle`, `Entity`,
     /// `Player`, ...) of a native's return, then of each parameter.
     pub handles: [HashMap<String, Vec<Option<&'static str>>>; 2],
+    /// Natives FiveM's typed bridge takes (`use_experimental_fxv2_oal`): the
+    /// positions of the values it returns as booleans (0 its result, then
+    /// each out pointer).
+    pub oal: HashMap<String, Vec<usize>>,
 }
 
 impl NativeFacts {
@@ -324,9 +351,16 @@ fn handle_kind(k: &str) -> Option<&'static str> {
 pub fn native_facts() -> &'static NativeFacts {
     static FACTS: OnceLock<NativeFacts> = OnceLock::new();
     FACTS.get_or_init(|| {
-        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default() };
+        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default(), oal: HashMap::new() };
         for line in include_str!("../../data/native_facts.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = line.split_whitespace();
+            if let Some(rest) = line.strip_prefix("oal ") {
+                let mut w = rest.split_whitespace();
+                if let Some(name) = w.next() {
+                    f.oal.insert(name.to_string(), w.filter_map(|p| p.parse().ok()).collect());
+                }
+                continue;
+            }
             if line.starts_with("handle ") {
                 let (_, name, side) = (w.next(), w.next(), w.next());
                 let i = usize::from(side == Some("server"));

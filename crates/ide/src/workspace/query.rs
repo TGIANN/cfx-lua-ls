@@ -838,9 +838,9 @@ impl<'a> Q<'a> {
                     && docs.is_empty()
                     && let Ref::Global(name) = &**callee
                     && let Some(item) = crate::library::library().get(name).iter().find(|i| i.function)
-                    && let Some(ty) = crate::library::returns(item).first()
+                    && let Some(ty) = crate::library::returns_in(name, item, self.ws.bridge_of(&cx.file)).into_iter().next()
                 {
-                    self.resolve_doc(ty, cx, out);
+                    self.resolve_doc(&ty, cx, out);
                 }
             }
             Ref::Method(object, m) => {
@@ -2426,7 +2426,7 @@ impl Workspace {
                     return Vec::new();
                 }
                 let mut given = Vec::new();
-                match (&d.value, written_type(d)) {
+                match (&d.value, written_type(d, q.ws.bridge_of(&dcx.file))) {
                     // A literal (`G = 5`), not a parameter of that type; or a
                     // library call (`tostring(x)`).
                     (Ref::Doc(_), Some(t)) if q.api(&dcx.file).is_some_and(|a| a.literal_defs.contains(&d.offset)) => given.push(t),
@@ -4364,6 +4364,7 @@ impl Workspace {
         });
         let mut types = crate::types::FileTypes::from_root(root, names, text)
             .with_config(config)
+            .with_bridge(self.bridge_of(&path.to_string_lossy()))
             .with_aliases(aliases)
             .with_classes(ext)
             .with_calls(t.calls)
@@ -5302,12 +5303,12 @@ fn cast_type(d: &Def) -> Option<DocType> {
 /// The type a write gives its field: a literal (`15.0`, `'Shop'`), a
 /// documented value, or what a library function returns (`vector3(...)`,
 /// `joaat(...)`).
-fn written_type(d: &Def) -> Option<DocType> {
+fn written_type(d: &Def, bridge: crate::manifest::NativeBridge) -> Option<DocType> {
     match &d.value {
         Ref::Doc(t) => Some(t.clone()),
         Ref::Call(callee) => {
             let Ref::Global(g) = callee.as_ref() else { return None };
-            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function).map(|i| crate::library::returns(i).into_iter().next());
+            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function).map(|i| crate::library::returns_in(g, i, bridge).into_iter().next());
             let first = rets.next()??;
             rets.all(|r| r.as_ref() == Some(&first)).then_some(first)
         }
@@ -5319,11 +5320,12 @@ fn written_type(d: &Def) -> Option<DocType> {
 /// value (`M.SELECT = SELECT_POST` after `local SELECT_POST = "..."`): what
 /// every write of that local gives.
 fn written_type_in(q: &Q, d: &Def, file: &str) -> Option<DocType> {
-    let Ref::Local(l) = &d.value else { return written_type(d) };
+    let bridge = q.ws.bridge_of(file);
+    let Ref::Local(l) = &d.value else { return written_type(d, bridge) };
     let api = q.api(file)?;
     let mut types: Vec<DocType> = Vec::new();
     for x in api.defs.iter().filter(|x| x.owner == api::Owner::Local(*l) && x.path.is_empty()) {
-        let t = written_type(x)?;
+        let t = written_type(x, bridge)?;
         if !types.contains(&t) {
             types.push(t);
         }
@@ -6052,6 +6054,97 @@ SendNui('data2', { id = 1 })
             .collect();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(found, ["fivem/nui-message-type vol", "fivem/nui-message-type name", "fivem/nui-payload-unchecked plain"], "{found:?}");
+    }
+
+    #[test]
+    fn native_bridge_follows_the_manifests_that_load_a_file() {
+        // `use_experimental_fxv2_oal` counts in `fxmanifest.lua` whatever its
+        // value (FiveM counts the entries), never in `__resource.lua`; a file
+        // two resources load takes both bridges.
+        let root = std::env::temp_dir().join(format!("cfx-oal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let text = "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
+        write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'c.lua'\n");
+        write(&root, "typed/c.lua", text);
+        write(&root, "any/fxmanifest.lua", "use_experimental_fxv2_oal 'no'\nclient_script 'c.lua'\n");
+        write(&root, "any/c.lua", text);
+        write(&root, "old/__resource.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'c.lua'\n");
+        write(&root, "old/c.lua", text);
+        write(&root, "lib/fxmanifest.lua", "client_script 'c.lua'\n");
+        write(&root, "lib/c.lua", text);
+        write(&root, "user/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script '@lib/c.lua'\n");
+        // A module others load (`files {}`, ox_lib's `imports/`): either.
+        write(&root, "module/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nfiles { 'c.lua' }\n");
+        write(&root, "module/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found = |res: &str| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &root.join(res).join("c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code == "type/no-overlap")
+                .map(|l| text[l.range].to_string())
+                .collect()
+        };
+        let got = [found("typed"), found("any"), found("old"), found("lib"), found("module")];
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got[0], ["hit == 1"]);
+        assert_eq!(got[1], ["hit == 1"]);
+        assert_eq!(got[2], ["hit == true"]);
+        assert!(got[3].is_empty(), "{:?}", got[3]);
+        assert!(got[4].is_empty(), "{:?}", got[4]);
+    }
+
+    #[test]
+    fn nui_payload_weighs_a_native_by_the_bridge() {
+        let root = std::env::temp_dir().join(format!("cfx-oal-nui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let text = "SendNUIMessage({ action = 'init', data = { male = IsPedMale(1) } })\n";
+        for (res, oal) in [("typed", "use_experimental_fxv2_oal 'yes'\n"), ("old", "")] {
+            write(&root, &format!("{res}/fxmanifest.lua"), &format!("{oal}ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n"));
+            write(&root, &format!("{res}/web/package.json"), "{}");
+            write(&root, &format!("{res}/web/src/types/nui.ts"), "export interface NuiMessages {\n  init: { male: boolean };\n}\n");
+            write(
+                &root,
+                &format!("{res}/web/src/nui.ts"),
+                "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+            );
+            write(&root, &format!("{res}/c.lua"), text);
+        }
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found = |res: &str| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &root.join(res).join("c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code.starts_with("fivem/nui-"))
+                .map(|l| format!("{} {}", l.code, &text[l.range]))
+                .collect()
+        };
+        let got = [found("typed"), found("old")];
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(got[0].is_empty(), "{:?}", got[0]);
+        assert!(!got[1].is_empty());
+    }
+
+    #[test]
+    fn a_global_set_from_a_native_follows_the_writing_files_bridge() {
+        let root = std::env::temp_dir().join(format!("cfx-oal-global-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_scripts { 'a.lua', 'b.lua' }\n");
+        write(&root, "typed/a.lua", "Male = IsPedMale(1)\n");
+        let text = "CreateThread(function()\n    if Male == true then print(1) end\n    if Male == 1 then print(2) end\nend)\n";
+        write(&root, "typed/b.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &root.join("typed/b.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "type/no-overlap")
+            .map(|l| text[l.range].to_string())
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["Male == 1"]);
     }
 
     #[test]

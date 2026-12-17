@@ -18,6 +18,19 @@ pub enum FileSide {
     Unknown,
 }
 
+/// How a file's native calls reach Lua. FiveM's old bridge gives a `BOOL`
+/// result as `false` or an integer and a `BOOL*` out as 0 / 1; the typed one
+/// (`use_experimental_fxv2_oal`, citizen-scripting-lua `LuaScriptNatives.cpp`)
+/// gives booleans for the natives it takes. `Both` when resources of each
+/// kind load the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NativeBridge {
+    #[default]
+    Old,
+    Typed,
+    Both,
+}
+
 /// Which builds of GTA V a resource runs on: `gta5` (Legacy), `gta5enhanced`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GtaBuilds {
@@ -52,6 +65,9 @@ pub struct Manifest {
     pub entries: Vec<Entry>,
     /// A script list holds something other than string literals.
     pub dynamic: bool,
+    /// `use_experimental_fxv2_oal`, whatever its value (FiveM counts the
+    /// entries); only an `fxmanifest.lua` turns it on (`parse_file`).
+    pub oal: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +140,10 @@ impl Manifest {
                 calls.push(inner);
             }
             let Some(head) = calls.last().and_then(|c| c.first_child()).filter(|c| c.kind() == NAME_EXPR) else { continue };
+            if &text[head.text_range()] == "use_experimental_fxv2_oal" {
+                m.oal = true;
+                continue;
+            }
             let Some(list) = list_of(&text[head.text_range()]) else { continue };
             let mut values = Vec::new();
             let mut dynamic = false;
@@ -172,6 +192,15 @@ impl Manifest {
         for g in &mut m.games {
             *g = g.to_ascii_lowercase();
         }
+        m
+    }
+
+    /// `parse` for the manifest file at `path`: FiveM reads
+    /// `use_experimental_fxv2_oal` only from an `fxmanifest.lua` (`is_cfxv2`,
+    /// citizen-resources-metadata-lua `LuaMetaDataLoader.cpp`).
+    pub fn parse_file(path: &std::path::Path, parse: &Parse, text: &str) -> Manifest {
+        let mut m = Manifest::parse(parse, text);
+        m.oal &= path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.lua"));
         m
     }
 

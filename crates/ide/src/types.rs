@@ -747,6 +747,8 @@ struct Infer<'a> {
     tlua: Cell<bool>,
     /// The file's side, for a plugin's callback types (`with_side`).
     side: Cell<crate::manifest::FileSide>,
+    /// How the file's native calls reach Lua (`with_bridge`).
+    bridge: Cell<crate::manifest::NativeBridge>,
     /// Locals whose unseen writes are being worked out: a write reading the
     /// local itself (`n = n + 1`) takes what the flow gives.
     widening: RefCell<Vec<(usize, usize)>>,
@@ -1251,6 +1253,11 @@ impl<'a> FileTypes<'a> {
     /// The file's side (client, server): a callback's types may differ.
     pub(crate) fn with_side(self, side: crate::manifest::FileSide) -> FileTypes<'a> {
         self.inf.side.set(side);
+        self
+    }
+
+    pub(crate) fn with_bridge(self, bridge: crate::manifest::NativeBridge) -> FileTypes<'a> {
+        self.inf.bridge.set(bridge);
         self
     }
 
@@ -6645,6 +6652,7 @@ impl<'a> Infer<'a> {
             ts_strict: Cell::new(false),
             tlua: Cell::new(false),
             side: Cell::new(crate::manifest::FileSide::Unknown),
+            bridge: Cell::new(crate::manifest::NativeBridge::Old),
             widening: RefCell::new(Vec::new()),
             level: Cell::new(0),
             low: Cell::new(usize::MAX),
@@ -12944,7 +12952,7 @@ impl<'a> Infer<'a> {
                     }
                 }
             }
-            return crate::library::returns(item);
+            return crate::library::returns_in(&n, item, self.bridge.get());
         }
         vec![unknown()]
     }

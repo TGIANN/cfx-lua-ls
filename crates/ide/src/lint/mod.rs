@@ -480,6 +480,8 @@ pub struct Context<'a> {
     /// The GTA V builds (Legacy, Enhanced) the resource's manifest names; None
     /// outside a resource or without a GTA V entry.
     pub gta_builds: Option<crate::manifest::GtaBuilds>,
+    /// How the file's native calls reach Lua.
+    pub bridge: crate::manifest::NativeBridge,
     /// The manifest names GTA V and RedM (`common`): the other game's natives
     /// are defined too.
     pub both_games: bool,
@@ -545,6 +547,7 @@ impl Default for Context<'_> {
             side: FileSide::Unknown,
             game: Game::Gta5,
             gta_builds: None,
+            bridge: crate::manifest::NativeBridge::Old,
             both_games: false,
             resource: None,
             active: crate::plugin::Active::default(),
@@ -659,7 +662,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_imports(self.ctx.imports).with_import_classes(self.ctx.import_classes).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_bridge(self.ctx.bridge).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_imports(self.ctx.imports).with_import_classes(self.ctx.import_classes).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
         })
     }
 

@@ -425,6 +425,20 @@ fn native_bool_results_are_false_or_an_integer() {
     assert_eq!(only(&codes(male), "type/no-overlap"), ["male == true"]);
 }
 
+/// With `use_experimental_fxv2_oal` FiveM's typed bridge returns a native's
+/// `BOOL` and its `BOOL*` outs as booleans; a native it leaves to the old
+/// bridge keeps `false` or an integer, and a file resources of both kinds load
+/// may get either.
+#[test]
+fn native_bool_results_follow_the_bridge() {
+    use crate::manifest::NativeBridge;
+    let src = "local _, hit = GetShapeTestResult(1)\nlocal male = IsPedMale(2)\nlocal intact = IsVehicleWindowIntact(3, 0)\nif hit == true or hit == 1 then print(1) end\nif male == true or male == 1 then print(2) end\nif intact == true or intact == 1 then print(3) end\n";
+    let with = |bridge| only(&run(src, &Context { bridge, ..Context::default() }), "type/no-overlap");
+    assert_eq!(with(NativeBridge::Old), ["hit == true", "male == true", "intact == true"]);
+    assert_eq!(with(NativeBridge::Typed), ["hit == 1", "male == 1", "intact == true"]);
+    assert_eq!(with(NativeBridge::Both), ["intact == true"]);
+}
+
 #[test]
 fn native_argument_types() {
     let bad = |src: &str| only(&codes(src), "param-type-mismatch");

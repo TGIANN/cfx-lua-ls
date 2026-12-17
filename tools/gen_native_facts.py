@@ -24,6 +24,12 @@ printFunctionName), which defines every alias as a global next to the name:
                                          player is a source (not kept) and the
                                          CFX natives write any entity `Object`
                                          (kept as Entity)
+    oal <Lua name> <position>...         with `use_experimental_fxv2_oal` in
+                                         `fxmanifest.lua`, the native goes through
+                                         FiveM's typed Lua bridge, and these
+                                         values it returns (0 its own result,
+                                         then each out pointer) are booleans,
+                                         not `false` or an integer
 """
 
 import json
@@ -73,6 +79,70 @@ def handles(n, side):
     return kinds if any(k != "-" for k in kinds) else None
 
 
+# citizenfx/fivem ext/natives/codegen_out_native_lua.lua: natives the typed
+# bridge leaves to the old one.
+UNSUPPORTED = {
+    "DELETE_ENTITY", "DELETE_OBJECT", "DELETE_PED", "DELETE_VEHICLE", "DELETE_MISSION_TRAIN",
+    "SET_ENTITY_AS_NO_LONGER_NEEDED", "SET_OBJECT_AS_NO_LONGER_NEEDED", "SET_PED_AS_NO_LONGER_NEEDED",
+    "SET_VEHICLE_AS_NO_LONGER_NEEDED", "SET_MISSION_TRAIN_AS_NO_LONGER_NEEDED", "VAR_STRING",
+    "SET_RUNTIME_TEXTURE_ARGB_DATA", "SET_STATE_BAG_VALUE", "PERFORM_HTTP_REQUEST_INTERNAL",
+    "TRIGGER_CLIENT_EVENT_INTERNAL", "TRIGGER_EVENT_INTERNAL", "TRIGGER_LATENT_CLIENT_EVENT_INTERNAL",
+    "TRIGGER_LATENT_SERVER_EVENT_INTERNAL", "TRIGGER_SERVER_EVENT_INTERNAL", "DRAW_GIZMO",
+    "GET_MAPDATA_ENTITY_MATRIX", "GET_PED_NEARBY_PEDS", "GET_PED_NEARBY_VEHICLES", "TRIGGER_SCRIPT_EVENT",
+    "_TRIGGER_SCRIPT_EVENT_2", "_GET_ALL_VEHICLES", "GET_PED_DRAWABLE_VARIATION", "GET_PED_PALETTE_VARIATION",
+    "GET_PED_TEXTURE_VARIATION", "SET_PED_COMPONENT_VARIATION", "IS_VEHICLE_WINDOW_INTACT",
+    "FIX_VEHICLE_WINDOW", "REMOVE_VEHICLE_WINDOW", "ROLL_DOWN_WINDOW", "ROLL_UP_WINDOW",
+    "SMASH_VEHICLE_WINDOW", "NETWORK_OVERRIDE_CLOCK_TIME",
+}
+
+
+def native_type(t):
+    """codegen_types.lua: the native type of a type of the data (`Ped` is an
+    int, `char*` a string)."""
+    base = t[:-1] if is_pointer(t) else t
+    if base in ("char*", "const char*"):
+        return "string"
+    if base in ("BOOL", "bool"):
+        return "bool"
+    if base == "float":
+        return "float"
+    if base == "Vector3":
+        return "vector3"
+    if base in ("func", "object"):
+        return base
+    if base == "Any*":
+        return "Any*"
+    return "int"
+
+
+def oal_booleans(n):
+    """The return positions the typed bridge gives as booleans, or None when it
+    leaves the native to the old bridge (codegen_out_native_lua.lua isSafeNative):
+    a name, no unsupported one, only int / float / bool / string arguments,
+    out pointers of those or of a vector (not `Any*`, not a native whose only
+    pointer is its last argument), a trivial result."""
+    if n["name"].startswith("0x") or n["name"] in UNSUPPORTED:
+        return None
+    params = n.get("params") or []
+    pointers = [p for p in params if is_pointer(p["type"])]
+    single = len(pointers) == 1 and bool(params) and is_pointer(params[-1]["type"])
+    for p in params:
+        nt = native_type(p["type"])
+        if is_pointer(p["type"]):
+            if p["type"] == "Any*" or single or nt not in ("int", "float", "bool", "string", "vector3"):
+                return None
+        elif nt not in ("int", "float", "bool", "string"):
+            return None
+    results = n.get("results") or "void"
+    rets = []
+    if results != "void":
+        if results == "Any*" or native_type(results) not in ("int", "float", "bool", "string", "vector3", "object"):
+            return None
+        rets.append(results)
+    rets += [p["type"] for p in pointers]
+    return [i for i, t in enumerate(rets) if native_type(t) == "bool"]
+
+
 def lua_name(name):
     """codegen_out_lua.lua: lower, `0x` -> `n_0x`, `_x` -> `X`, first letter upper."""
     s = name.lower().replace("0x", "n_0x")
@@ -92,7 +162,7 @@ def main():
                 if n.get("name"):
                     natives.append(n)
     names = {lua_name(n["name"]) for n in natives}
-    renamed, enhanced, server, handle = {}, {}, set(), {}
+    renamed, enhanced, server, handle, oal = {}, {}, set(), {}, {}
     for n in natives:
         new = lua_name(n["name"])
         for alias in n.get("aliases") or []:
@@ -105,6 +175,12 @@ def main():
             enhanced[new] = n.get("apiset") or "shared"
         if "In FiveM for GTAV Enhanced, this native is also available on the server" in text:
             server.add(new)
+        # Two natives of one name: the typed bridge only when both agree.
+        bools = oal_booleans(n)
+        for name in [new] + [lua_name(a) for a in n.get("aliases") or [] if lua_name(a) not in names]:
+            if name in oal and oal[name] != bools:
+                bools = None
+            oal[name] = bools
         apiset = n.get("apiset") or "client"
         for side in ("client", "server"):
             if apiset not in (side, "shared"):
@@ -121,9 +197,10 @@ def main():
     lines += [f"enhanced {n} {a}" for n, a in sorted(enhanced.items())]
     lines += [f"enhanced-server {n}" for n in sorted(server)]
     lines += [f"handle {n} {side} {' '.join(k)}" for (n, side), k in sorted(handle.items()) if any(x != "-" for x in k)]
+    lines += [f"oal {n} {' '.join(map(str, b))}" for n, b in sorted(oal.items()) if b]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle")
+    print(f"{OUT}: {len(renamed)} renamed, {len(enhanced)} enhanced, {len(server)} enhanced-server, {sum(1 for k in handle.values() if any(x != "-" for x in k))} handle, {sum(1 for b in oal.values() if b)} oal")
 
 
 if __name__ == "__main__":

@@ -1174,6 +1174,30 @@ Everything left, in order; each line is done only with the check it names.
   `global_field_guards_narrow`, `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads
   as its type; nothing new.
+- [x] A native's `BOOL` results follow the Lua bridge the file runs under.
+  FiveM's old bridge gives a `BOOL` result as `false` or an integer and a
+  `BOOL*` out as 0 / 1; with `use_experimental_fxv2_oal` in an
+  `fxmanifest.lua` (any value, FiveM counts the entries; never in
+  `__resource.lua`) the typed bridge gives them as booleans, for the natives
+  it takes (`isSafeNative` of `codegen_out_native_lua.lua`, ported to
+  `tools/gen_native_facts.py` as the `oal` facts with the positions that are
+  booleans). A file's bridge is that of the manifests loading it: its own
+  script lists and every `@res/file` importer; one no script list names
+  (a `files {}` module, ox_lib's `imports/`) or one loaded both ways takes
+  `boolean|integer`, so neither `== 1` nor `== true` is reported
+  (`NativeBridge`, `Workspace::bridge`, `library::returns_in`, used by the
+  call returns, the payload checks and another file's writes). Whole
+  server: seven `assign-type-mismatch` in ox_lib and three `no-overlap` in
+  an OAL resource gone (booleans there). Tests
+  `native_bool_results_follow_the_bridge`,
+  `native_bridge_follows_the_manifests_that_load_a_file`,
+  `a_global_set_from_a_native_follows_the_writing_files_bridge`,
+  `nui_payload_weighs_a_native_by_the_bridge`.
+  Not yet: hover, completion and inlay hints build their types without the
+  workspace (as for the side) and show the old bridge's types; under the
+  typed bridge a vector no longer fills three float parameters
+  (`SetEntityCoords(ped, coords)` gets 0s), which `native_arg_types` does
+  not report.
 - [x] A global is narrowed by the statements before its read in its
   function, as TypeScript narrows a module variable (a call between does
   not undo it): an `if` whose branch leaves where its condition fails
