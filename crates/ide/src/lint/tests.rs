@@ -271,10 +271,11 @@ fn a_sibling_return_holds_what_the_fitting_returns_give() {
 /// and m.ready then ... else return end`).
 #[test]
 fn a_guard_holds_past_an_if_that_only_narrows() {
-    let src = "Cache = {}\n---@param id string\n---@return table? v\n---@return string? err\nlocal function find(id)\n    local m = Cache[id]\n    if not m then return nil, 'x' end\n    if m and m.ready then print(1) else return nil, 'y' end\n    return m, nil\nend\nlocal function use()\n    local v, err = find('a')\n    if err then return end\n    print(v.x)\nend\nuse()\n";
+    let src = "Cache = {}\n---@param id string\n---@return table? v\n---@return string? err\nlocal function find(id)\n    local m = Cache[id]\n    if not m then return nil, 'x' end\n    if m and m.ready then print(1) else return nil, 'y' end\n    return m, nil\nend\nlocal function use()\n    local v, err = find('a')\n    if err then return end\n    print(v.x)\nend\n---@param id string\n---@return table? v\n---@return string? err\nlocal function lose(id)\n    local m = Cache[id]\n    if not m then return nil, 'x' end\n    if id == '' then m = nil end\n    return m, nil\nend\nlocal function use2()\n    local w, err = lose('a')\n    if err then return end\n    print(w.x)\nend\nuse() use2()\n";
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
     let found = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&found, "need-check-nil"), Vec::<&str>::new(), "{found:?}");
+    // `lose`: the `if` writes `m`, so the guard above it no longer holds.
+    assert_eq!(only(&found, "need-check-nil"), ["w"], "{found:?}");
 }
 
 /// `local name = key and f(key) or nil`: `name` is truthy just when `key and
