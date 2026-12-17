@@ -258,6 +258,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/nui-message-type",
         "The data sent with an NUI action against the TypeScript type its listener reads (`listen<T>('x')`): a table lacking a required field or giving one the type has not, a literal of another kind.",
     ),
+    (
+        "fivem/nui-payload-unchecked",
+        "Off by default. Where `fivem/nui-message-type` cannot weigh the data sent with an NUI action: a field the page's type wants whose value's type is not settled (a parameter, a plain local, a call of unknown result), inside nested tables too, or the whole data. Turn it on to tell \"no mismatch\" from \"not checked\".",
+    ),
     ("fivem/nui-callback-uncalled", "A `RegisterNUICallback('x')` the resource's NUI page never requests."),
     (
         "fivem/nui-callback-field",

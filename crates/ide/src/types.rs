@@ -5120,6 +5120,62 @@ impl<'a> FileTypes<'a> {
         out
     }
 
+    /// The fields of a constructor sent as `outer` that `table_sent` does not
+    /// weigh: the type wants something there, and the value is one whose type
+    /// is not settled (a parameter, a call of unknown result) or a kind
+    /// `field_mismatches_against` passes over (a plain local, an operator).
+    /// Tables inside are walked. (where, the field's path from `path`, the
+    /// type wanted, whether the value's type is settled).
+    pub(crate) fn unchecked_against(&self, table: &SyntaxNode, outer: &T, path: &str, out: &mut Vec<(TextRange, String, String, bool)>) {
+        let inf = &self.inf;
+        if inf.exhausted.get() || has_unknown(outer) || mentions_any(outer) {
+            return;
+        }
+        let mut pos = 0i64;
+        for field in table.children() {
+            let (key, value, at, shown) = match field.kind() {
+                FIELD_POS => {
+                    pos += 1;
+                    let Some(v) = field.first_child() else { continue };
+                    (Key::Index(T::Int(pos)), v.clone(), v.text_range(), format!("{}[{pos}]", path.trim_end_matches('.')))
+                }
+                FIELD_NAMED => {
+                    let (Some(k), Some(v)) = (field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME), field.first_child()) else { continue };
+                    (Key::Name(k.text().to_string()), v, k.text_range(), format!("{path}{}", k.text()))
+                }
+                _ => continue,
+            };
+            let Some(want) = inf.member_of_type(outer, &key).map(non_nil) else { continue };
+            if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) || inf.cast_after(&value).is_some() {
+                continue;
+            }
+            let kept = crate::util::type_kept(&value);
+            if kept.kind() == TABLE_EXPR {
+                self.unchecked_against(&kept, &want, &format!("{shown}."), out);
+                continue;
+            }
+            if matches!(kept.kind(), LITERAL_EXPR | FUNCTION_EXPR) {
+                continue;
+            }
+            let judged = matches!(kept.kind(), CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(&value);
+            let settled = self.settled(&value);
+            if !judged || !settled {
+                out.push((at, shown, crate::luacats::view(&want), settled));
+            }
+        }
+    }
+
+    /// Whether a value's type is known here: not unknown, not `any`.
+    pub(crate) fn settled(&self, e: &SyntaxNode) -> bool {
+        let t = non_nil(self.inf.expr_type(e));
+        !self.inf.exhausted.get() && !has_unknown(&t) && !mentions_any(&t)
+    }
+
+    /// Whether a type says what it wants: not unknown, not `any`.
+    pub(crate) fn concrete(t: &T) -> bool {
+        !has_unknown(t) && !mentions_any(t)
+    }
+
     /// The `---@return` lines of the function of this file a plain call
     /// reaches; None without them, or with `---@overload` / `---@generic`.
     pub(crate) fn call_doc_returns(&self, call: &SyntaxNode) -> Option<Vec<crate::luacats::FunRet>> {

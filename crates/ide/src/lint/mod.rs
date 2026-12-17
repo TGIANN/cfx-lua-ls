@@ -161,6 +161,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("fivem/event-argument-type", Some(Severity::Warning)),
     ("fivem/nui-message-unhandled", Some(Severity::Warning)),
     ("fivem/nui-message-type", Some(Severity::Warning)),
+    ("fivem/nui-payload-unchecked", None),
     ("fivem/nui-callback-uncalled", Some(Severity::Hint)),
     ("fivem/nui-callback-field", Some(Severity::Warning)),
     ("fivem/nui-callback-reply", Some(Severity::Warning)),
@@ -464,6 +465,11 @@ impl LintConfig {
             Some(s) => *s,
             None => default,
         }
+    }
+
+    /// Whether a rule is on (by default or by this configuration).
+    pub(crate) fn rule_on(&self, code: &'static str) -> bool {
+        self.severity_of(code, default_severity(code)).is_some()
     }
 }
 

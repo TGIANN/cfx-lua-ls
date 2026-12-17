@@ -3010,7 +3010,7 @@ impl Workspace {
                     if let Some((code, range, message)) = self.event_arity_lint(&q, &cx, &k, text, names, &n, overlay, &event_types, &declared, config, path) {
                         push(code, range, message, None);
                     }
-                    if let Some((code, range, message)) = self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
+                    for (code, range, message) in self.nui_lint(&q, &cx, text, names, &n, &mut nui_senders, &event_types, config, path) {
                         push(code, range, message, None);
                     }
                     for (code, range, message) in self.nui_callback_lints(&cx, text, names, &n, &event_types, config, path) {
@@ -4307,7 +4307,7 @@ impl Workspace {
             if wants.is_empty() || wants.len() != typed.len() {
                 continue;
             }
-            if let Some((range, tail)) = self.sent_against(v, &wants, call, text, names, types, config, path) {
+            if let Some((range, tail)) = self.sent_against(v, &wants, call, text, names, types, config, path, None) {
                 let want = crate::luacats::view(wants[0]);
                 return Some(("fivem/event-argument-type", range, format!("The handlers of `{shown}` take `{want}` here{tail}")));
             }
@@ -4319,6 +4319,8 @@ impl Workspace {
     /// constructor against their table shape or class (fields it lacks in
     /// every one, a named field none has), a literal or a name a doc types
     /// against their kinds. The finding's range and the end of its message.
+    /// `unchecked`: where the value is not weighed, with the end of a message
+    /// saying so.
     #[allow(clippy::too_many_arguments)]
     fn sent_against<'t>(
         &self,
@@ -4330,9 +4332,13 @@ impl Workspace {
         types: &SendTypes<'t>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
+        mut unchecked: Option<&mut Vec<(crate::TextRange, String)>>,
     ) -> Option<(crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let root = call.ancestors().last()?;
+        if !wants.iter().all(|w| crate::types::FileTypes::concrete(w)) {
+            unchecked = None;
+        }
         let ctor = if v.kind() == TABLE_EXPR {
             Some(v.clone())
         } else {
@@ -4340,6 +4346,9 @@ impl Workspace {
         };
         if let Some(table) = ctor.filter(|_| wants.iter().all(|w| doc_accepts(w, "table") != Some(false))) {
             if self.info(path).globals_unknown {
+                if let Some(out) = unchecked {
+                    out.push((v.text_range(), ", but the data is not checked: the resource imports a file that cannot be read.".to_string()));
+                }
                 return None;
             }
             // A local set to the constructor: found at the name sent.
@@ -4350,7 +4359,23 @@ impl Workspace {
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
             let types = crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
             let wants: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
+            if let Some(out) = unchecked
+                && let [want] = wants.as_slice()
+            {
+                let mut fields = Vec::new();
+                types.unchecked_against(&table, want, "", &mut fields);
+                out.extend(fields.into_iter().map(|(r, p, w, settled)| {
+                    let why = if settled { "a value of this kind is not weighed (literals, calls and documented locals are)" } else { "the value's type is not settled" };
+                    (if named { v.text_range() } else { r }, format!(", but `{p}` (`{w}`) is not checked: {why}."))
+                }));
+            }
             return table_sent(&types, &table, &wants, v, named, text, "");
+        }
+        if let Some(out) = unchecked
+            && sent_kind(v).is_none()
+            && !types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).settled(v)
+        {
+            out.push((v.text_range(), ", but the data is not checked: its type is not settled.".to_string()));
         }
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
@@ -4714,7 +4739,7 @@ impl Workspace {
                 continue;
             };
             let Some(v) = cb.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.children().next()) else { continue };
-            if let Some((range, tail)) = self.sent_against(&v, &[&taken], &cb, text, names, types, config, path) {
+            if let Some((range, tail)) = self.sent_against(&v, &[&taken], &cb, text, names, types, config, path, None) {
                 out.push(("fivem/nui-callback-reply", range, format!("The NUI page's `{head}` waits for `{shown}` here{tail}")));
             }
         }
@@ -4760,6 +4785,28 @@ impl Workspace {
         types: &SendTypes<'t>,
         config: &crate::lint::LintConfig,
         path: &std::path::Path,
+    ) -> Vec<(&'static str, crate::TextRange, String)> {
+        let mut out = Vec::new();
+        let found = self.nui_call_lint(q, cx, text, names, call, senders, types, config, path, &mut out);
+        out.splice(0..0, found);
+        out
+    }
+
+    /// `nui_lint` for one call: its finding; the payload's unchecked fields
+    /// go to `unchecked`.
+    #[allow(clippy::too_many_arguments)]
+    fn nui_call_lint<'t>(
+        &self,
+        q: &Q,
+        cx: &Cx,
+        text: &'t str,
+        names: &'t crate::Names,
+        call: &cfx_lua_syntax::SyntaxNode,
+        senders: &mut HashMap<String, Vec<(String, u8)>>,
+        types: &SendTypes<'t>,
+        config: &crate::lint::LintConfig,
+        path: &std::path::Path,
+        unchecked: &mut Vec<(&'static str, crate::TextRange, String)>,
     ) -> Option<(&'static str, crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         if cx.side == FileSide::Server || call.kind() != CALL_EXPR {
@@ -4807,8 +4854,14 @@ impl Workspace {
                 Some(("fivem/nui-message-unhandled", action.text_range(), format!("The NUI page has no `{listen}('{name}')`: nothing handles this message.{near}")))
             }
             Some(Some((shown, want))) => {
-                let (range, tail) = self.sent_against(&data?, &[want], call, text, names, types, config, path)?;
-                Some(("fivem/nui-message-type", range, format!("The NUI page's `{listen}('{name}')` reads `{shown}` here{tail}")))
+                let code = "fivem/nui-payload-unchecked";
+                let mut skipped = Vec::new();
+                let on = config.rule_on(code);
+                let found = self.sent_against(&data?, &[want], call, text, names, types, config, path, on.then_some(&mut skipped));
+                let head = format!("The NUI page's `{listen}('{name}')` reads `{shown}` here");
+                unchecked.extend(skipped.into_iter().map(|(range, tail)| (code, range, format!("{head}{tail}"))));
+                let (range, tail) = found?;
+                Some(("fivem/nui-message-type", range, format!("{head}{tail}")))
             }
             Some(None) => None,
         }
@@ -5691,6 +5744,56 @@ SendNui('data2', { id = 1 })
         let again = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
         assert!(!again.iter().any(|l| l.code == "fivem/nui-message-unhandled" && &text[l.range] == "'opne'"), "{again:?}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn nui_payload_fields_left_unchecked() {
+        // Off by default; turned on, each field of a payload the page types
+        // whose value the check cannot weigh (a parameter, a plain local, a
+        // call of unknown result), inside nested tables too, and a whole
+        // `data` of unknown type.
+        let root = std::env::temp_dir().join(format!("cfx-nui-unchecked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/types/nui.ts",
+            "export interface Row { id: number }\nexport interface NuiMessages {\n  load: { opts: { fast: boolean }; rows: Row[]; name: string; extra: any };\n}\n",
+        );
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        let text = "local function send(v)\n    local count = 1\n    SendNUIMessage({ action = 'load', data = { opts = { fast = v }, rows = { { id = count } }, name = 'a', extra = v } })\n    SendNUIMessage({ action = 'load', data = v })\n    SendNUIMessage({ action = 'load', data = { opts = { fast = true }, rows = {}, name = tostring(count), extra = 1 } })\nend\nsend(1)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let run = |config: &crate::lint::LintConfig| -> Vec<String> {
+            crate::workspace::lint_file(&ws, &path, &p, text, &n, config)
+                .into_iter()
+                .filter(|l| l.code == "fivem/nui-payload-unchecked")
+                .map(|l| format!("{} | {}", &text[l.range], l.message.split(" here").nth(1).unwrap_or_default()))
+                .collect()
+        };
+        let off = run(&crate::lint::LintConfig::default());
+        let mut config = crate::lint::LintConfig::default();
+        config.severity.insert("fivem/nui-payload-unchecked".into(), Some(crate::lint::Severity::Hint));
+        let on = run(&config);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(off.is_empty(), "{off:?}");
+        assert_eq!(
+            on,
+            [
+                "fast | , but `opts.fast` (`boolean`) is not checked: the value's type is not settled.",
+                "id | , but `rows[1].id` (`number`) is not checked: a value of this kind is not weighed (literals, calls and documented locals are).",
+                "v | , but the data is not checked: its type is not settled.",
+            ],
+            "{on:?}"
+        );
     }
 
     #[test]
