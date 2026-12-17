@@ -249,11 +249,17 @@ fn sent_kind(v: &cfx_lua_syntax::SyntaxNode) -> Option<&'static str> {
 }
 
 /// The engines a file's sent-value checks share: a plain one, and one with
-/// the classes each set of wanted types names.
+/// the classes each set of wanted types names. Each reads what the file's
+/// other checks read of the workspace: the signatures of other files'
+/// functions, the types they give globals and imports.
 #[derive(Default)]
 pub(crate) struct SendTypes<'t> {
     plain: std::cell::OnceCell<crate::types::FileTypes<'t>>,
     by_wants: std::cell::RefCell<Vec<(Vec<crate::luacats::DocType>, crate::types::FileTypes<'t>)>>,
+    pub(crate) calls: &'t [(String, Vec<FunType>)],
+    pub(crate) globals: &'t [(String, DocType)],
+    pub(crate) imports: &'t [(crate::TextSize, DocType)],
+    pub(crate) import_classes: &'t [crate::TextSize],
 }
 
 /// A table constructor sent where each of `wants` is taken: the fields it
@@ -2910,7 +2916,7 @@ impl Workspace {
         }
         let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
         // The file's types, for a name sent with an event: built on first use.
-        let event_types = SendTypes::default();
+        let event_types = SendTypes { calls, globals, imports, import_classes, ..SendTypes::default() };
         let declared = std::cell::OnceCell::new();
         // Functions called here that send the NUI page a message, by callee text.
         let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
@@ -4322,6 +4328,37 @@ impl Workspace {
     /// `unchecked`: where the value is not weighed, with the end of a message
     /// saying so.
     #[allow(clippy::too_many_arguments)]
+    /// The engine a sent value is weighed with: the file's types with what
+    /// the workspace gives them (other files' functions, globals, imports,
+    /// aliases) and the classes those and `wants` name.
+    #[allow(clippy::too_many_arguments)]
+    fn send_engine<'t>(
+        &self,
+        types: &SendTypes<'t>,
+        root: cfx_lua_syntax::SyntaxNode,
+        names: &'t crate::Names,
+        text: &'t str,
+        config: &crate::lint::LintConfig,
+        path: &std::path::Path,
+        wants: &[(String, DocType)],
+    ) -> crate::types::FileTypes<'t> {
+        let mut aliases = self.visible_aliases(path);
+        let mut seeds = aliases.clone();
+        seeds.extend(wants.iter().cloned());
+        let ext = if self.info(path).globals_unknown { Vec::new() } else { self.visible_classes(path, None, text, &seeds, types.calls, types.globals) };
+        let far = self.far_aliases(&aliases, types.calls, types.globals, &ext);
+        aliases.extend(far);
+        crate::types::FileTypes::from_root(root, names, text)
+            .with_config(config)
+            .with_aliases(&aliases)
+            .with_classes(&ext)
+            .with_calls(types.calls)
+            .with_globals(types.globals)
+            .with_imports(types.imports)
+            .with_import_classes(types.import_classes)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn sent_against<'t>(
         &self,
         v: &cfx_lua_syntax::SyntaxNode,
@@ -4342,7 +4379,7 @@ impl Workspace {
         let ctor = if v.kind() == TABLE_EXPR {
             Some(v.clone())
         } else {
-            types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_constructor(v)
+            types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).sent_constructor(v)
         };
         if let Some(table) = ctor.filter(|_| wants.iter().all(|w| doc_accepts(w, "table") != Some(false))) {
             if self.info(path).globals_unknown {
@@ -4355,9 +4392,8 @@ impl Workspace {
             let named = table != *v;
             // The wanted classes, which the sending file need not name.
             let wanted: Vec<(String, crate::luacats::DocType)> = wants.iter().map(|w| (String::new(), (*w).clone())).collect();
-            let ext = self.visible_classes(path, None, text, &wanted, &[], &[]);
             let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-            let types = crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config).with_classes(&ext).with_sql(&sql_column);
+            let types = self.send_engine(types, root.clone(), names, text, config, path, &wanted).with_sql(&sql_column);
             let wants: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
             if let Some(out) = unchecked
                 && let [want] = wants.as_slice()
@@ -4373,13 +4409,13 @@ impl Workspace {
         }
         if let Some(out) = unchecked
             && sent_kind(v).is_none()
-            && !types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).settled(v)
+            && !types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).settled(v)
         {
             out.push((v.text_range(), ", but the data is not checked: its type is not settled.".to_string()));
         }
         let (kinds, what) = match sent_kind(v) {
             Some(kind) => (vec![kind], format!("a {kind}")),
-            None => match types.plain.get_or_init(|| crate::types::FileTypes::from_root(root.clone(), names, text).with_config(config)).sent_kinds(v) {
+            None => match types.plain.get_or_init(|| self.send_engine(types, root.clone(), names, text, config, path, &[])).sent_kinds(v) {
                 Some((kinds, shown)) if matches!(v.kind(), NAME_EXPR | INDEX_EXPR) => (kinds, format!("`{shown}`")),
                 // Any other value (a call, an operator, a name the kinds do
                 // not settle): what the type engine finds it surely is, as
@@ -4392,8 +4428,7 @@ impl Workspace {
                     let key: Vec<crate::luacats::DocType> = wants.iter().map(|w| (*w).clone()).collect();
                     if !types.by_wants.borrow().iter().any(|(k, _)| *k == key) {
                         let named: Vec<(String, crate::luacats::DocType)> = key.iter().map(|w| (String::new(), w.clone())).collect();
-                        let ext = self.visible_classes(path, None, text, &named, &[], &[]);
-                        let engine = crate::types::FileTypes::from_root(root, names, text).with_config(config).with_classes(&ext);
+                        let engine = self.send_engine(types, root, names, text, config, path, &named);
                         types.by_wants.borrow_mut().push((key.clone(), engine));
                     }
                     let engines = types.by_wants.borrow();
@@ -5794,6 +5829,46 @@ SendNui('data2', { id = 1 })
             ],
             "{on:?}"
         );
+    }
+
+    #[test]
+    fn nui_payload_reads_what_other_files_type() {
+        // A global another file of the resource types (`---@type AppConfig`
+        // on `config = load()`) is weighed in a payload: a field that fits
+        // is neither reported nor left unchecked, one that does not fit is
+        // a mismatch.
+        let root = std::env::temp_dir().join(format!("cfx-nui-globals-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(
+            &root,
+            "app/web/src/types/nui.ts",
+            "export interface NuiMessages {\n  init: { lang: string; limits: { min: number; max: number }; count: number };\n}\n",
+        );
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        write(
+            &root,
+            "app/config.lua",
+            "---@class AppConfig\n---@field lang string\n---@field limits { min: number, max: number }\n\n---@return table\nlocal function load() return {} end\n\n---@type AppConfig\nconfig = load()\n",
+        );
+        let text = "SendNUIMessage({ action = 'init', data = { lang = config.lang, limits = config.limits, count = config.lang } })\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {} |{}", l.code, &text[l.range], l.message.split(" here").nth(1).unwrap_or_default()))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type count |, but `string` is given where `number` fits."], "{found:?}");
     }
 
     #[test]
