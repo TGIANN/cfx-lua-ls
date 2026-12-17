@@ -255,6 +255,15 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// A look back that met an answer still being worked out (`mode` read
+/// inside the call that sets it) is not kept for later reads: the last
+/// `mode` is the string `Load` returns.
+#[test]
+fn a_look_back_through_an_unfinished_answer_is_not_reused() {
+    let src = "local mode = Load()\nlocal n = 0\nlocal function current() return mode end\nfunction Load() local prev = current() return 'idle', prev end\n---@type number\nlocal k = mode\nprint(n, k)\n";
+    assert_eq!(only(&codes(src), "assign-type-mismatch"), ["k"]);
+}
+
 /// A constructor field no code writes again is read as LuaLS reads it: its
 /// value's type is checked where a typed local takes it; a field written
 /// again (`w.n = 's'`, `x[k] = v`) is not.

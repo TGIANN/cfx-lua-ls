@@ -555,6 +555,12 @@ struct Infer<'a> {
     exprs: RefCell<HashMap<(TextRange, cfx_lua_syntax::SyntaxKind), Option<T>>>,
     /// `scan_back` by statement and local.
     scans: RefCell<HashMap<(TextRange, usize), Scan>>,
+    /// How many answers were given before they were known: an expression,
+    /// local, global, body or table still being typed, a depth cap. A
+    /// `scan_back` that saw one is not kept.
+    guesses: Cell<u64>,
+    /// The tables whose writes `table_writes` is collecting.
+    collecting: RefCell<std::collections::HashSet<TableId>>,
 }
 
 /// The statements of a block from one back to the block's start, for one
@@ -6217,13 +6223,21 @@ impl<'a> Infer<'a> {
             pairs: RefCell::default(),
             exprs: RefCell::default(),
             scans: RefCell::default(),
+            guesses: Cell::new(0),
+            collecting: RefCell::default(),
         }
+    }
+
+    /// An answer given before it is known (see `guesses`).
+    fn guess(&self) {
+        self.guesses.set(self.guesses.get() + 1);
     }
 
     /// Runs `f` one level deeper, or gives `unknown` past the cap.
     fn deeper(&self, f: impl FnOnce() -> T) -> T {
         let d = self.depth.get();
         if d >= MAX_DEPTH {
+            self.guess();
             return unknown();
         }
         self.depth.set(d + 1);
@@ -6468,6 +6482,9 @@ impl<'a> Infer<'a> {
 
     fn decl_type(&self, d: usize) -> T {
         if let Some(known) = self.decls.borrow().get(&d) {
+            if known.is_none() {
+                self.guess();
+            }
             return known.clone().unwrap_or_else(unknown);
         }
         self.decls.borrow_mut().insert(d, None);
@@ -7552,6 +7569,7 @@ impl<'a> Infer<'a> {
     fn guard_effect(&self, call: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
         let depth = self.depth.get();
         if depth >= MAX_DEPTH {
+            self.guess();
             return None;
         }
         let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
@@ -9218,6 +9236,9 @@ impl<'a> Infer<'a> {
             Target::Global => (None, tok.text().to_string()),
         };
         if let Some(w) = self.table_writes.borrow().get(&id) {
+            if self.collecting.borrow().contains(&id) {
+                self.guess();
+            }
             return w.clone();
         }
         // A write whose value reads the table being collected (`local v =
@@ -9225,6 +9246,7 @@ impl<'a> Infer<'a> {
         // expression inside its own typing does: not the constructor's alone,
         // which would depend on which read came first.
         self.table_writes.borrow_mut().insert(id.clone(), vec![(None, unknown())]);
+        self.collecting.borrow_mut().insert(id.clone());
         let same = |r: &TextRange| self.ref_at(*r).is_some_and(|x| x.target == target) && (id.0.is_some() || self.text[*r] == id.1);
         let mut found: Vec<(TextRange, &SyntaxNode)> = self.name_field_writes().values().flatten().filter(|(r, _)| same(r)).map(|(r, v)| (*r, v)).collect();
         found.sort_by_key(|(r, _)| r.start());
@@ -9259,6 +9281,7 @@ impl<'a> Infer<'a> {
             };
             out.push((key, v));
         }
+        self.collecting.borrow_mut().remove(&id);
         if self.exhausted.get() {
             self.table_writes.borrow_mut().remove(&id);
         } else {
@@ -9550,6 +9573,7 @@ impl<'a> Infer<'a> {
             return *r;
         }
         if let Some(i) = self.fitting.borrow().iter().position(|k| *k == key) {
+            self.guess();
             self.fit_low.set(self.fit_low.get().min(i));
             return Some(true);
         }
@@ -9717,6 +9741,7 @@ impl<'a> Infer<'a> {
             T::Generic(n, args) if self.is_type_op(n) => {
                 let d = self.depth.get();
                 if d >= MAX_DEPTH {
+                    self.guess();
                     return t.clone();
                 }
                 self.depth.set(d + 1);
@@ -9742,6 +9767,7 @@ impl<'a> Infer<'a> {
     fn type_op(&self, n: &str, args: &[T], depth: usize) -> Option<T> {
         let d = self.depth.get();
         if d >= MAX_DEPTH || depth > 8 {
+            self.guess();
             return None;
         }
         self.depth.set(d + 1);
@@ -9894,6 +9920,9 @@ impl<'a> Infer<'a> {
 
     fn global_type(&self, global: &str) -> T {
         if let Some(known) = self.globals.borrow().get(global) {
+            if known.is_none() {
+                self.guess();
+            }
             return known.clone().unwrap_or_else(unknown);
         }
         self.globals.borrow_mut().insert(global.to_string(), None);
@@ -9964,6 +9993,9 @@ impl<'a> Infer<'a> {
     fn expr_type(&self, e: &SyntaxNode) -> T {
         let key = (e.text_range(), e.kind());
         if let Some(known) = self.exprs.borrow().get(&key) {
+            if known.is_none() {
+                self.guess();
+            }
             return known.clone().unwrap_or_else(unknown);
         }
         self.exprs.borrow_mut().insert(key, None);
@@ -11372,6 +11404,9 @@ impl<'a> Infer<'a> {
         };
         let key = (body.text_range(), i, j);
         let known = self.pairs.borrow().get(&key).cloned();
+        if known.as_ref().is_some_and(Option::is_none) {
+            self.guess();
+        }
         known.unwrap_or_else(|| {
             self.pairs.borrow_mut().insert(key, None);
             let r = self.return_pairs(&body, i, j);
@@ -11441,6 +11476,7 @@ impl<'a> Infer<'a> {
         // Aliases may name themselves (`---@alias A A|nil`).
         let d = self.depth.get();
         if d >= MAX_DEPTH {
+            self.guess();
             return None;
         }
         self.depth.set(d + 1);
@@ -11462,6 +11498,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn readonly_member(&self, t: &T, key: &Key) -> bool {
         let d = self.depth.get();
         if d >= MAX_DEPTH {
+            self.guess();
             return false;
         }
         self.depth.set(d + 1);
@@ -12119,6 +12156,7 @@ impl<'a> Infer<'a> {
     /// Err: the flow budget ran out, with what the statements scanned so far do.
     fn scan_back(&self, last: SyntaxNode, d: usize) -> Result<Scan, Vec<Effect>> {
         let key = (last.text_range(), d);
+        let guesses = self.guesses.get();
         let mut effects = Vec::new();
         let mut prev = Some(last);
         let scan = 'scan: loop {
@@ -12152,7 +12190,9 @@ impl<'a> Infer<'a> {
             }
             prev = s.prev_sibling();
         };
-        if !self.exhausted.get() {
+        // Kept only when all it read was final: another read would see the
+        // answers then known.
+        if !self.exhausted.get() && self.guesses.get() == guesses {
             self.scans.borrow_mut().insert(key, scan.clone());
         }
         Ok(scan)
@@ -13242,11 +13282,15 @@ impl<'a> Infer<'a> {
     fn body_returns(&self, body: &SyntaxNode) -> Vec<T> {
         let key = body.text_range();
         if let Some(known) = self.bodies.borrow().get(&key) {
+            if known.is_none() {
+                self.guess();
+            }
             return known.clone().unwrap_or_else(|| vec![unknown()]);
         }
         self.bodies.borrow_mut().insert(key, None);
         let d = self.depth.get();
         let t = if d >= MAX_DEPTH {
+            self.guess();
             vec![unknown()]
         } else {
             self.depth.set(d + 1);
