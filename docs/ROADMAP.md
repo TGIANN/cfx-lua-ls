@@ -1147,7 +1147,9 @@ Everything left, in order; each line is done only with the check it names.
 - [x] A global's field a library plugin types (ox_lib's `cache.serverId`,
   `cache.vehicle`) counts as doc-typed in every check that asks
   `doc_typed_value`, as a `---@type` would (`Infer::system_field`, shared
-  with the field's type). Test `nui_payload_weighs_fields_a_library_types`.
+  with the field's type), where the read takes that type: a script's own
+  table of the same name, its field set by the script, keeps its own value.
+  Test `nui_payload_weighs_fields_a_library_types`.
   Whole server: two payload hints gone, both a `cache` field the page reads
   as its type; nothing new.
 - [x] A global is narrowed by the statements before its read in its
@@ -1156,15 +1158,20 @@ Everything left, in order; each line is done only with the check it names.
   (`if not G then return end`, `G == nil`, `not G or X`, `type(G) ~= 'x'`),
   and the last write of a value its declared type holds (`G = 1` in
   `integer?`). Not in a function made after them, nor in a loop that writes
-  it (`global_guarded`, `global_written`; `global_test` takes `not` / `and`
-  / `or` and a failing test). Test `global_guards_and_writes_narrow`. Whole
+  it; a compound assignment (`G += 1`) ends the narrowing (`global_guarded`,
+  `global_written`; `global_test` takes `not` / `and` / `or` and a failing
+  test). The statements are found from the global's writes and the `if`
+  conditions that read it, so a read costs what they do, not the file's
+  length. Tests `global_guards_and_writes_narrow`,
+  `reads_of_a_global_stay_linear`. Whole
   server: nothing new or lost; a typed nullable global sent to a NUI page
   after a guard is no longer `G?` in strict mode.
 - [x] A `---@type` local or `---@param` another function writes counts as
   doc-typed where the read keeps its declared type (`doc_typed_value`): the
   declared type holds at every read; a narrowing at the read is followed
-  when the read's own function writes it before the read (as for a
-  global), else not. Test
+  when a write in the read's own function always runs before the read (a
+  statement before it in a block around it, as for a global), not after a
+  write on a branch or in a closure. Test
   `nui_payload_weighs_written_upvalues_by_their_declared_type`.
   Whole server: one payload hint gone (a `---@param string` the page reads
   as `string`), nothing new.
