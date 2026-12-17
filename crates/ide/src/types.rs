@@ -315,6 +315,16 @@ fn satisfies_type(e: &SyntaxNode) -> Option<T> {
 }
 
 /// The operator of a binary expression.
+/// A memo answer of `Infer`, for `open_memo` / `close_memo`.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum MemoKey {
+    Decl(usize),
+    Global(String),
+    Expr((TextRange, cfx_lua_syntax::SyntaxKind)),
+    Body(TextRange),
+    Pair((TextRange, usize, usize)),
+}
+
 /// Whether `e` is the literal `nil`.
 fn is_nil_literal(e: &SyntaxNode) -> bool {
     e.kind() == LITERAL_EXPR && e.first_token().is_some_and(|t| t.kind() == NIL_KW)
@@ -703,7 +713,7 @@ struct Infer<'a> {
     side: Cell<crate::manifest::FileSide>,
     /// Locals whose unseen writes are being worked out: a write reading the
     /// local itself (`n = n + 1`) takes what the flow gives.
-    widening: RefCell<Vec<usize>>,
+    widening: RefCell<Vec<(usize, usize)>>,
     /// Answers already worked out; `None` while one is being worked out, so a
     /// cycle (`local function f() return f() end`) ends as `unknown`.
     decls: RefCell<HashMap<usize, Option<T>>>,
@@ -722,6 +732,16 @@ struct Infer<'a> {
     /// local, global, body or table still being typed, a depth cap. A
     /// `scan_back` that saw one is not kept.
     guesses: Cell<u64>,
+    /// How many memo answers are being worked out now, one inside another.
+    level: Cell<usize>,
+    /// The lowest level of an answer still being worked out that the answer
+    /// being worked out now met (`usize::MAX`: none).
+    low: Cell<usize>,
+    /// The level of each memo answer being worked out.
+    open: RefCell<HashMap<MemoKey, usize>>,
+    /// Answers kept only while the answer at the level they met is worked
+    /// out: (that level, the answer's key).
+    provisional: RefCell<Vec<(usize, MemoKey)>>,
     /// The tables whose writes `table_writes` is collecting.
     collecting: RefCell<std::collections::HashSet<TableId>>,
 }
@@ -6524,6 +6544,10 @@ impl<'a> Infer<'a> {
             tlua: Cell::new(false),
             side: Cell::new(crate::manifest::FileSide::Unknown),
             widening: RefCell::new(Vec::new()),
+            level: Cell::new(0),
+            low: Cell::new(usize::MAX),
+            open: RefCell::default(),
+            provisional: RefCell::default(),
             decls: RefCell::default(),
             globals: RefCell::default(),
             bodies: RefCell::default(),
@@ -6538,6 +6562,57 @@ impl<'a> Infer<'a> {
     /// An answer given before it is known (see `guesses`).
     fn guess(&self) {
         self.guesses.set(self.guesses.get() + 1);
+    }
+
+    /// A memo answer met while it is still being worked out: what it gives
+    /// now is not final for the answers worked out inside it.
+    fn met_open(&self, key: &MemoKey) {
+        self.guess();
+        if let Some(&l) = self.open.borrow().get(key) {
+            self.low.set(self.low.get().min(l));
+        }
+    }
+
+    /// Starts working out the memo answer `key`: its level, and the `low`
+    /// of the answer around it.
+    fn open_memo(&self, key: MemoKey) -> (usize, usize) {
+        let k = self.level.get() + 1;
+        self.level.set(k);
+        self.open.borrow_mut().insert(key, k);
+        (k, self.low.replace(usize::MAX))
+    }
+
+    /// Ends the memo answer `key` opened at level `k`. One that met an
+    /// answer around it still being worked out (`local mode = Load()`, with
+    /// `Load` reading `mode` through `current()`: `current()` meets `mode`)
+    /// is kept only until that answer is done; then it and the others kept
+    /// for it are dropped, so a later read works them out with what is then
+    /// known.
+    fn close_memo(&self, key: &MemoKey, k: usize, saved: usize) {
+        let met = self.low.get();
+        self.open.borrow_mut().remove(key);
+        self.level.set(k - 1);
+        let fin = met >= k;
+        if !fin {
+            self.provisional.borrow_mut().push((met, key.clone()));
+        }
+        self.low.set(saved.min(if fin { usize::MAX } else { met }));
+        // The answers kept while this one was worked out.
+        let gone: Vec<MemoKey> = {
+            let mut p = self.provisional.borrow_mut();
+            let (drop, keep): (Vec<_>, Vec<_>) = p.drain(..).partition(|(l, _)| *l >= k);
+            *p = keep;
+            drop.into_iter().map(|(_, key)| key).collect()
+        };
+        for key in gone {
+            match key {
+                MemoKey::Decl(d) => _ = self.decls.borrow_mut().remove(&d),
+                MemoKey::Global(g) => _ = self.globals.borrow_mut().remove(&g),
+                MemoKey::Expr(e) => _ = self.exprs.borrow_mut().remove(&e),
+                MemoKey::Body(b) => _ = self.bodies.borrow_mut().remove(&b),
+                MemoKey::Pair(p) => _ = self.pairs.borrow_mut().remove(&p),
+            }
+        }
     }
 
     /// Runs `f` one level deeper, or gives `unknown` past the cap.
@@ -6790,11 +6865,12 @@ impl<'a> Infer<'a> {
     fn decl_type(&self, d: usize) -> T {
         if let Some(known) = self.decls.borrow().get(&d) {
             if known.is_none() {
-                self.guess();
+                self.met_open(&MemoKey::Decl(d));
             }
             return known.clone().unwrap_or_else(unknown);
         }
         self.decls.borrow_mut().insert(d, None);
+        let (k, saved) = self.open_memo(MemoKey::Decl(d));
         let t = self.deeper(|| self.decl_type_inner(d));
         // `---@type _, number`: LuaLS gives `_` no type.
         let t = if is(&t, "_") { unknown() } else { t };
@@ -6805,6 +6881,7 @@ impl<'a> Infer<'a> {
         } else {
             self.decls.borrow_mut().insert(d, Some(t.clone()));
         }
+        self.close_memo(&MemoKey::Decl(d), k, saved);
         t
     }
 
@@ -7225,13 +7302,14 @@ impl<'a> Infer<'a> {
             return None;
         }
         // Still being widened: what it holds is not known yet.
-        if self.widening.borrow().contains(&d) {
+        if let Some(&(_, l)) = self.widening.borrow().iter().find(|(w, _)| *w == d) {
             self.guess();
+            self.low.set(self.low.get().min(l));
             return None;
         }
-        self.widening.borrow_mut().push(d);
+        self.widening.borrow_mut().push((d, self.level.get()));
         let found = self.unseen_writes_inner(d, at);
-        self.widening.borrow_mut().retain(|w| *w != d);
+        self.widening.borrow_mut().retain(|(w, _)| *w != d);
         found
     }
 
@@ -10328,17 +10406,19 @@ impl<'a> Infer<'a> {
     fn global_type(&self, global: &str) -> T {
         if let Some(known) = self.globals.borrow().get(global) {
             if known.is_none() {
-                self.guess();
+                self.met_open(&MemoKey::Global(global.to_string()));
             }
             return known.clone().unwrap_or_else(unknown);
         }
         self.globals.borrow_mut().insert(global.to_string(), None);
+        let (k, saved) = self.open_memo(MemoKey::Global(global.to_string()));
         let t = self.global_type_inner(global);
         if self.exhausted.get() {
             self.globals.borrow_mut().remove(global);
         } else {
             self.globals.borrow_mut().insert(global.to_string(), Some(t.clone()));
         }
+        self.close_memo(&MemoKey::Global(global.to_string()), k, saved);
         t
     }
 
@@ -10401,11 +10481,12 @@ impl<'a> Infer<'a> {
         let key = (e.text_range(), e.kind());
         if let Some(known) = self.exprs.borrow().get(&key) {
             if known.is_none() {
-                self.guess();
+                self.met_open(&MemoKey::Expr(key));
             }
             return known.clone().unwrap_or_else(unknown);
         }
         self.exprs.borrow_mut().insert(key, None);
+        let (k, saved) = self.open_memo(MemoKey::Expr(key));
         let t = match self.cast_after(e) {
             // `--[[@as const]]`: the value's literal shape.
             Some(t) if is(&t, "const") => self.deeper(|| self.const_shape(e, 0)),
@@ -10413,6 +10494,7 @@ impl<'a> Infer<'a> {
             None => self.deeper(|| self.expr_type_inner(e)),
         };
         self.exprs.borrow_mut().insert(key, Some(t.clone()));
+        self.close_memo(&MemoKey::Expr(key), k, saved);
         t
     }
 
@@ -11982,12 +12064,14 @@ impl<'a> Infer<'a> {
         let key = (body.text_range(), i, j);
         let known = self.pairs.borrow().get(&key).cloned();
         if known.as_ref().is_some_and(Option::is_none) {
-            self.guess();
+            self.met_open(&MemoKey::Pair(key));
         }
         known.unwrap_or_else(|| {
             self.pairs.borrow_mut().insert(key, None);
+            let (k, saved) = self.open_memo(MemoKey::Pair(key));
             let r = self.return_pairs(&body, i, j);
             self.pairs.borrow_mut().insert(key, r.clone());
+            self.close_memo(&MemoKey::Pair(key), k, saved);
             r
         })
     }
@@ -13876,11 +13960,12 @@ impl<'a> Infer<'a> {
         let key = body.text_range();
         if let Some(known) = self.bodies.borrow().get(&key) {
             if known.is_none() {
-                self.guess();
+                self.met_open(&MemoKey::Body(key));
             }
             return known.clone().unwrap_or_else(|| vec![unknown()]);
         }
         self.bodies.borrow_mut().insert(key, None);
+        let (k, saved) = self.open_memo(MemoKey::Body(key));
         let d = self.depth.get();
         let t = if d >= MAX_DEPTH {
             self.guess();
@@ -13896,6 +13981,7 @@ impl<'a> Infer<'a> {
         } else {
             self.bodies.borrow_mut().insert(key, Some(t.clone()));
         }
+        self.close_memo(&MemoKey::Body(key), k, saved);
         t
     }
 
@@ -14396,6 +14482,49 @@ mod tests {
         inf.globals_only_here.extend(globals.iter().map(|g| g.to_string()));
         let tok = crate::util::token_at(&p.syntax(), crate::TextSize::from(o as u32)).unwrap();
         inf.token_type(&tok).map(|t| super::infer_view(&t, super::TypeSettings::default().enums_limit)).unwrap_or_default()
+    }
+
+    /// Each name's type is the same whichever was asked before it: an
+    /// answer worked out while one it read was still being worked out (a
+    /// cycle through a local, a function's returns, a local's unseen
+    /// writes) is not kept for later reads.
+    #[test]
+    fn answers_do_not_depend_on_the_order_they_are_asked() {
+        let progs = [
+            "local mode = Load()\nlocal function current() return mode end\nfunction Load() local prev = current() return 'idle', prev end\nlocal j = current()\nlocal k = mode\n",
+            "local mode = 'a'\nlocal function current() return mode end\nlocal function set() mode = 1 end\nlocal function bump() mode = current() end\nlocal j = current()\nprint(set, bump, j)\n",
+            "local mode\nlocal function current() return mode end\nlocal function load() mode = current() or 1 end\nmode = 'x'\nlocal j = current()\nprint(load, j)\n",
+            "local a = 1\nlocal b = 'x'\nlocal function fa() return b end\nlocal function fb() return a end\nlocal function w1() a = fa() end\nlocal function w2() b = fb() end\nlocal j = fa()\nlocal k = fb()\nprint(w1, w2, j, k)\n",
+            "local cfg = {}\nlocal function get() return cfg.v end\nlocal function init() cfg = { v = get() or 2 } end\ncfg = { v = 'a' }\nlocal j = get()\nprint(init, j)\n",
+            "local n = 0\nlocal function inc() n = n + 1 end\nlocal function setS() n = 'x' end\nlocal function get() return n end\nlocal j = get()\nprint(inc, setS, j)\n",
+        ];
+        let mut differ = Vec::new();
+        // Strict mode: a closure's read also takes the writes of other
+        // functions (`unseen_writes`), another way round to the same local.
+        for (text, strict) in progs.iter().flat_map(|t| [(*t, false), (*t, true)]) {
+            let p = crate::parse(text);
+            let n = crate::names(&p, text);
+            let toks: Vec<_> = p.syntax().descendants_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == cfx_lua_syntax::SyntaxKind::NAME).collect();
+            let fresh = |at: &cfx_lua_syntax::SyntaxToken| {
+                let inf = super::Infer::new(p.syntax(), &n, text);
+                inf.ts_strict.set(strict);
+                inf.token_type(at).map(|t| super::infer_view(&t, 10)).unwrap_or_default()
+            };
+            for a in &toks {
+                for bt in &toks {
+                    if a == bt { continue; }
+                    let inf = super::Infer::new(p.syntax(), &n, text);
+                    inf.ts_strict.set(strict);
+                    let _ = inf.token_type(a);
+                    let after = inf.token_type(bt).map(|t| super::infer_view(&t, 10)).unwrap_or_default();
+                    let f = fresh(bt);
+                    if after != f {
+                        differ.push(format!("{:?} strict {strict} after {}@{:?}: {}@{:?} {after}, alone {f}", &text[..20], a.text(), a.text_range(), bt.text(), bt.text_range()));
+                    }
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{differ:#?}");
     }
 
     /// A class-to-interface fit cut by the depth limit is not kept: the same

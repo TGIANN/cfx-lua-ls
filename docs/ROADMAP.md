@@ -1098,14 +1098,23 @@ Everything left, in order; each line is done only with the check it names.
   type (the parity cases `common 341`-`344`). Test
   `a_field_read_follows_the_ifs_before_it`. Whole server: one strict false
   positive gone, nothing new.
+- [x] An answer met while it is still being worked out is not kept by the
+  answers worked out through it (2026-12-17). `local mode = Load()`, with
+  `Load` reading `mode` through `current()`: `current()` met `mode` still
+  open, got `unknown`, and kept it, so after a hover on `mode` a later
+  `local j = current()` was `unknown` (asked alone: `string`). Each memo
+  (`decls`, `globals`, `exprs`, `bodies`, `pairs`) now opens a level; an
+  answer that met an open one at a lower level (or a local whose unseen
+  writes are being worked out, `widening`) is kept only until that one
+  closes, then dropped, so the next read works it out with what is then
+  known; the outer answer itself is kept. Test
+  `answers_do_not_depend_on_the_order_they_are_asked` asks every pair of
+  names of six cyclic files, plain and strict, and compares each with the
+  name asked alone; it fails on the code before, and without the widening
+  level (the case of `5615d78`). Whole server: one strict `no-unknown` gone
+  (a counter read in a command handler, now `integer`).
 
 ## Open gaps
-
-- A function's returns, an expression's or a local's type worked out while
-  one of them was still being typed keep the unknown they met: `local mode =
-  Load()` with `Load` reading `mode` through `current()` leaves `current()`
-  unknown for later reads (`local j = current()` gets no type check). The
-  look back (`scan_back`) is not kept in that case; the other memos are.
 
 - A request function the page defines itself (`sendNui` of a mock) is left
   out for the whole page: a file that calls the package's function of that
