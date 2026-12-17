@@ -1084,6 +1084,10 @@ Everything left, in order; each line is done only with the check it names.
 
 ## Open gaps
 
+- `fivem/nui-message-type` checks a payload one level deep: a nested field of
+  the wrong type (`config = { isKmh = 'yes' }` for `config: { isKmh: boolean }`)
+  is not reported; a missing or mistyped top-level field is.
+
 - The editor gate is over 100 ms: highest warm median 150-167 ms (2026-12-17),
   at `.` positions of a 4,000-line menu library, where completion, hover and
   signature together take ~120-150 ms (hover alone 60-85 ms) on the current
