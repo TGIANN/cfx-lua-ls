@@ -1094,10 +1094,16 @@ Everything left, in order; each line is done only with the check it names.
   is the mismatch; LuaLS keeps the declared type), an `if` gives each branch
   that falls through with the tests it passed (`t.s == nil` now tests the
   field too). The walk stops at a loop, the function, the local written
-  again, or a write it cannot follow. A field no doc declares keeps LuaLS's
-  type (the parity cases `common 341`-`344`). Test
-  `a_field_read_follows_the_ifs_before_it`. Whole server: one strict false
-  positive gone, nothing new.
+  again, or a write it cannot follow; a read in a `while` / `repeat`
+  condition keeps the declared type (it runs again after the body and after
+  whatever set the field meanwhile: a polling loop), and a statement that
+  hands the local to a call (an argument, a method's receiver) starts the
+  walk from the declared type there, as the call may set the field. A field
+  no doc declares keeps LuaLS's type (the parity cases `common 341`-`344`).
+  Tests `a_field_read_follows_the_ifs_before_it`,
+  `a_loop_condition_reads_the_fields_its_body_writes`,
+  `a_field_handed_to_a_call_is_not_settled_by_writes_before`. Whole server: one
+  strict false positive gone, nothing new.
 - [x] An answer met while it is still being worked out is not kept by the
   answers worked out through it (2026-12-17). `local mode = Load()`, with
   `Load` reading `mode` through `current()`: `current()` met `mode` still
@@ -1118,9 +1124,13 @@ Everything left, in order; each line is done only with the check it names.
   out for the whole page, so a file importing it from the package called no
   callback. Now the name is left out only in the file that defines it and
   in the files that take it from there: a named or default import, or a
-  re-export between page files, followed to the file it names
-  (`own_binding`, `resolve`: relative, `@/`, `~/`, the usual extensions and
-  `index`); a page file that re-exports the package's is the package's.
+  re-export between page files or an `export * from` barrel, followed to
+  the file it names (`own_binding`, `resolve`: relative, `@/`, `~/`, the
+  usual extensions and `index`); a page file that re-exports the package's
+  is the package's, and a source the walk cannot read (the package or a
+  subpath of it, another npm package, a path alias) is not the page's own:
+  a call it cannot place is counted. A file's own `export *` lines bind
+  nothing in it.
   Test `nui_callbacks_reached_by_every_request_of_the_page`. Whole server:
   nothing new or lost.
 - [x] A payload value read from a global a `---@type` declares is weighed
@@ -1128,8 +1138,11 @@ Everything left, in order; each line is done only with the check it names.
   a typed global itself, was left unchecked as an untyped global; now a
   global whose type a doc gives (this file's `---@type` / `---@class` on a
   statement that sets it, or another file's) counts as doc-typed
-  (`declared_global`, used by `doc_typed_value`). Test
-  `nui_payload_weighs_declared_globals`. Whole server: two hints gone, both
+  (`declared_global`) in every check that asks `doc_typed_value` (sent
+  tables, assignments, parameters, returns, `type()` compares). Tests
+  `nui_payload_weighs_declared_globals`,
+  `a_typed_global_keeps_the_fields_other_files_write`. Whole server: two
+  hints gone, nothing else changed, both
   `number` sent where the page wants `number`.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm
   median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
@@ -1141,6 +1154,14 @@ Everything left, in order; each line is done only with the check it names.
   `file_overlay_follows_the_text`.
 
 ## Open gaps
+
+- A request name the page imports through a path alias other than `@/` /
+  `~/` (tsconfig `paths`), or from a workspace package that holds a mock, is
+  counted as the package's: the walk reads no tsconfig paths and no
+  workspace package, so such a mock's calls may hide an uncalled callback.
+- A field read after a call that may set the field without being given the
+  table (a closure that captured the local, a global holding it) still
+  takes the writes before the call.
 
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a
