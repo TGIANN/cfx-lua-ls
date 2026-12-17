@@ -6900,7 +6900,12 @@ impl<'a> Infer<'a> {
         // `local items ---@type Item[]`: the declared type holds everywhere.
         let declared = self.names.decls[d].kind != DeclKind::Local
             || self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })));
-        if declared || self.widening.borrow().contains(&d) {
+        if declared {
+            return None;
+        }
+        // Still being widened: what it holds is not known yet.
+        if self.widening.borrow().contains(&d) {
+            self.guess();
             return None;
         }
         self.widening.borrow_mut().push(d);
