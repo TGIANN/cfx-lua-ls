@@ -495,6 +495,14 @@ fn written_types_follow_the_bridge() {
     assert!(class.contains("---@field open boolean"), "{class}");
     let doc = written(super::generate_doc(&p, &n, src, at("local function"), &cx()));
     assert!(doc.contains("integer"), "{doc}");
+    // An injected field's `---@field`, from the value written.
+    let src = "---@class Shop\nlocal Shop = {}\nShop.open = IsPedMale(1)\nprint(Shop)\n";
+    let p = parse(src);
+    let n = names(&p, src);
+    let open = TextRange::at(TextSize::from(src.find("open").unwrap() as u32), TextSize::from(4));
+    let lint = crate::lint::Lint { range: open, code: "inject-field", message: "`Shop` has no field `open`: declare it in `Shop`.".into(), severity: Severity::Error, tag: None, fix: None };
+    let field = super::suggestions(&p, &n, src, &lint, &typed).into_iter().flat_map(|f| f.edits).map(|(_, t)| t).collect::<String>();
+    assert!(field.contains("---@field open boolean"), "{field}");
 }
 
 /// The typed bridge passes each argument to one parameter: a vector given

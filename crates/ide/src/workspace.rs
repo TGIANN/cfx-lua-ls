@@ -731,7 +731,9 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
     // `type X = typeof v`: other files see `X` as `v` is here (`Workspace::aliases_of`).
     let typeof_aliases = parse.is_tlua() && api.aliases.iter().any(|(_, t)| mentions_typeof(t));
     let module_deps: Vec<String> = if module.is_empty() && !typeof_aliases { Vec::new() } else { crate::tlua_modules::imports(&parse, &names).into_iter().map(|i| i.path).collect() };
-    let module_src = (!module_deps.is_empty() || typeof_aliases).then(|| std::sync::Arc::from(text));
+    // Kept for `typed_module`: the exports are typed again in the file's own
+    // context (its side, game, native bridge), which the summary cannot know.
+    let module_src = (!module.is_empty() || typeof_aliases).then(|| std::sync::Arc::from(text));
     Summary {
         globals: global_writes(&parse, text, &names).into_iter().collect(),
         uses,
@@ -1117,8 +1119,8 @@ impl Workspace {
         (Some(format!("{}/{}", r.name, crate::tlua_modules::key_of(&rel))), modules)
     }
 
-    /// A module's exports as importers see them: for one that imports others,
-    /// typed again with its imports' types (cached in `modules_typed`).
+    /// A module's exports as importers see them: typed again in the module's
+    /// own context, with its imports' types (cached in `modules_typed`).
     /// Modules in one import cycle read each other's own summaries, so the
     /// result does not depend on where the walk starts.
     fn module_of(&self, file: &Path, entry: &FileEntry) -> Vec<crate::tlua_modules::ModuleExport> {
@@ -3513,6 +3515,25 @@ mod tests {
             .collect();
         assert_eq!(found, [(4, "assign-type-mismatch"), (5, "param-type-mismatch")], "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A module that imports nothing is typed in its own context too: its
+    /// exports follow its native bridge as its own checks do.
+    #[test]
+    fn a_modules_exports_follow_its_native_bridge() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-export-bridge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "r/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_scripts { 'a.lua', 'c.lua' }\n");
+        write(&root, "r/a.tlua", "export local MALE = IsPedMale(1)\n");
+        let text = "import { MALE } from './a'\n\nif MALE == 1 then print(1) end\n";
+        write(&root, "r/c.tlua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("r/c.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).iter().filter(|l| l.code.contains("overlap")).map(|l| l.code).collect();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, ["type/no-overlap"]);
     }
 
     #[test]

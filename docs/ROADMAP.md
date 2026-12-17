@@ -1209,8 +1209,13 @@ Everything left, in order; each line is done only with the check it names.
   `editor_features_follow_the_bridge`. What the code-writing helpers write
   follows it as well: a function's generated doc, a generated class, the
   `---@field` of an undefined field's fix, a `.tlua` file's meta globals and
-  a `.tlua` module's exports (`FileCtx::typed`; test
-  `written_types_follow_the_bridge`).
+  a `.tlua` module's exports (`FileCtx::typed`; every module with exports
+  is typed again in its own context, `Workspace::typed_module`; tests
+  `written_types_follow_the_bridge`,
+  `a_modules_exports_follow_its_native_bridge`). The `---@field` fix writes
+  a call's value by its result (`FileTypes::written_view`), not the
+  callee's `function`. Two modules that import each other read each
+  other's summary, typed without the file's context.
   Under the typed bridge each argument is one parameter of a native it
   takes: a vector given for another type is a `param-type-mismatch`
   (`SetEntityCoords(ped, coords)` passes 0s), a native it leaves to the old

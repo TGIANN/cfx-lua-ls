@@ -836,23 +836,26 @@ pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start:
     let root = parse.syntax();
     let table = root.descendants().find(|n| n.kind() == TABLE_EXPR && n.text_range().start() == table_start)?;
     let ft = cx.typed(FileTypes::from_root(root, names, text));
-    let inf = &ft.inf;
     let mut out = Vec::new();
     for f in table.children() {
         if f.kind() != FIELD_NAMED {
             return None;
         }
         let name = f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
-        let ty = f.children().last().map(|v| widen_deep(&inf.expr_type(&v))).map_or_else(
-            || "any".to_string(),
-            |t| {
-                let v = crate::luacats::view(&t);
-                if has_unknown(&t) || mentions_any(&t) || v.contains('\n') || v.len() > 60 { "any".to_string() } else { v }
-            },
-        );
+        let ty = f.children().last().map_or_else(|| "any".to_string(), |v| ft.written_view(&v));
         out.push((name.text().to_string(), ty));
     }
     (!out.is_empty()).then_some(out)
+}
+
+impl FileTypes<'_> {
+    /// The type of the value `v` as a `---@field` line writes it (`'a'` as
+    /// `string`), `any` where it cannot be told or is too long to write.
+    pub(crate) fn written_view(&self, v: &SyntaxNode) -> String {
+        let t = widen_deep(&self.inf.expr_type(v));
+        let view = crate::luacats::view(&t);
+        if has_unknown(&t) || mentions_any(&t) || view.contains('\n') || view.len() > 60 { "any".to_string() } else { view }
+    }
 }
 
 /// The type of the name (or `function` keyword) at `offset`, LuaLS style.

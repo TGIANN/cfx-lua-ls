@@ -187,7 +187,7 @@ fn written_type(parse: &Parse, names: &Names, text: &str, range: TextRange, cx: 
         },
         TABLE_EXPR => "table".into(),
         FUNCTION_EXPR => "function".into(),
-        _ => cx.types(parse, names, text).type_view_at(v.text_range().start(), &crate::types::TypeSettings::default()).map_or("any".to_string(), |t| widened(&t)),
+        _ => cx.types(parse, names, text).written_view(&v),
     })
 }
 
