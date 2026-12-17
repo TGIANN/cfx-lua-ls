@@ -266,6 +266,8 @@ pub(crate) struct SendTypes<'t> {
     side: Option<FileSide>,
     calls: &'t [(String, Vec<FunType>)],
     globals: &'t [(String, DocType)],
+    /// The global fields a `---@type` declares (`Infer::declared_fields`).
+    declared_fields: &'t [String],
     imports: &'t [(crate::TextSize, DocType)],
     import_classes: &'t [crate::TextSize],
     sql: &'t crate::types::SqlColumn<'t>,
@@ -2894,6 +2896,7 @@ impl Workspace {
         config: &crate::lint::LintConfig,
         calls: &[(String, Vec<FunType>)],
         globals: &[(String, DocType)],
+        declared_fields: &[String],
         imports: &[(crate::TextSize, DocType)],
         import_classes: &[crate::TextSize],
         side: Option<FileSide>,
@@ -2941,6 +2944,7 @@ impl Workspace {
             side,
             calls,
             globals,
+            declared_fields,
             imports,
             import_classes,
             sql: &sql_column,
@@ -4364,6 +4368,7 @@ impl Workspace {
             .with_classes(ext)
             .with_calls(t.calls)
             .with_globals(t.globals)
+            .with_declared_fields(t.declared_fields)
             .with_imports(t.imports)
             .with_import_classes(t.import_classes)
             .with_declared(declared)
@@ -6107,6 +6112,37 @@ SendNui('data2', { id = 1 })
             .collect();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(found, ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m"], "{found:?}");
+    }
+
+    #[test]
+    fn nui_payload_weighs_typed_fields_of_a_table_global() {
+        // A field a `---@type` declares on a global whose own type another
+        // file gives (`config = {}`, `config = exports.lib:getConfig()`).
+        let root = std::env::temp_dir().join(format!("cfx-nui-cfgfield-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'data.lua' }\nclient_script 'c.lua'\n");
+        write(&root, "app/web/package.json", "{}");
+        write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { list: Record<string, number>; plain: boolean };\n}\n");
+        write(
+            &root,
+            "app/web/src/nui.ts",
+            "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
+        );
+        write(&root, "app/config.lua", "config = {}\nconfig.debug = false\n");
+        write(&root, "app/data.lua", "---@type table<string, boolean>\nconfig.blacklist = {}\nconfig.other = {}\n");
+        let text = "RegisterCommand('a', function()\n    SendNUIMessage({ action = 'open', data = { list = config.blacklist, plain = config.other } })\nend)\n";
+        write(&root, "app/c.lua", text);
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.lua");
+        let p = crate::parse(text);
+        let n = crate::names(&p, text);
+        let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/nui-"))
+            .map(|l| format!("{} {}", l.code, &text[l.range]))
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, ["fivem/nui-message-type list", "fivem/nui-payload-unchecked plain"], "{found:?}");
     }
 
     #[test]

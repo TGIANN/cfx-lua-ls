@@ -2651,7 +2651,7 @@ fn lint_file_as(
         return lints;
     }
     lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
-    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &import_types, &import_classes, side);
+    let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &declared_fields, &import_types, &import_classes, side);
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {

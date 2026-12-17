@@ -1168,6 +1168,11 @@ Everything left, in order; each line is done only with the check it names.
   `nui_payload_weighs_written_upvalues_by_their_declared_type`.
   Whole server: one payload hint gone (a `---@param string` the page reads
   as `string`), nothing new.
+- [x] The NUI and event payload checks see the global fields a `---@type`
+  declares in another file (`config.blacklist`): `SendTypes` carries the
+  file's `declared_fields` into its engine, as the lint engine already had.
+  Test `nui_payload_weighs_typed_fields_of_a_table_global`. Whole server:
+  one payload hint gone, nothing new.
 - [x] The editor gate is under 100 ms again (2026-12-17): highest warm
   median 69.8 ms (was 150-167 ms quiet, 231 ms under load). Completion,
   hover, signature help and definition each worked out the open file's
