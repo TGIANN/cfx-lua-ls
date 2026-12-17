@@ -255,6 +255,18 @@ fn native_handle_kinds() {
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
+/// After an `if` whose other branches leave, only the branches that fall
+/// through ran, each with its own condition held: `if name then ... else
+/// return end` leaves `name` set, as `if not name then return end` does.
+#[test]
+fn an_if_narrows_by_the_branches_that_fall_through() {
+    let src = "---@param name? string\n---@param src? number\nlocal function f(name, src)\n    if name then\n        print(1)\n    else\n        return\n    end\n    ---@type string\n    local a = name\n    print(a)\nend\n---@param name? string\n---@param src? number\nlocal function g(name, src)\n    if src then\n        return\n    elseif name then\n        print(src)\n    else\n        return\n    end\n    ---@type string\n    local b = name\n    print(b)\nend\n---@param name? string\nlocal function h(name)\n    if name == 'z' then\n        print(1)\n    elseif not name then\n        return\n    end\n    ---@type string\n    local c = name\n    print(c)\nend\n---@param name? string\nlocal function k(name)\n    if name then\n        print(1)\n    else\n        print(2)\n    end\n    ---@type string\n    local e = name\n    print(e)\nend\n---@return string\nlocal function look() return 'x' end\n---@param name? string\n---@param src? number\nlocal function m(name, src)\n    if src then\n        name = name or look()\n    elseif name then\n        print(src)\n    else\n        return\n    end\n    ---@type string\n    local q = name\n    print(q)\nend\nf('a', 1) g('a', 1) h('a') k('a') m('a', 1)\n";
+    let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
+    let found = run(src, &Context { config: &config, ..Context::default() });
+    // `k`: both branches fall through, so `name` may still be nil.
+    assert_eq!(only(&found, "assign-type-mismatch"), ["e"], "{found:?}");
+}
+
 /// A documented parameter no code writes is weighed in a constructor as a
 /// documented local is: its `---@param` type holds throughout.
 #[test]

@@ -7979,6 +7979,79 @@ impl<'a> Infer<'a> {
         (any && !kept.is_empty()).then_some(Effect::Any(kept))
     }
 
+    /// What a condition tells of local `d` where it held (`truth`) or did
+    /// not: a type or field test, a truthiness test (`x`, `not x`, `x ~=
+    /// nil`); None when it tells nothing.
+    fn cond_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
+        if let Some(f) = self.type_effect(cond, d, truth).or_else(|| self.field_effect(cond, d, truth)) {
+            return Some(f);
+        }
+        match (self.checks(cond, d)?, truth) {
+            // Held: `x` / `x ~= nil` set it; not held: `not x` / `x == nil` did.
+            (true, true) | (false, false) => Some(self.guard(cond, d)),
+            // `x` alone not held: falsy.
+            (true, false) if cond.kind() == NAME_EXPR && self.condition_alias(cond, d).is_none() => Some(Effect::Falsy),
+            _ => None,
+        }
+    }
+
+    /// `if` / `elseif` / `else` with a branch that never falls through:
+    /// after it, one of the branches that fall through ran, each entered
+    /// with the conditions before it not held and its own held, then its own
+    /// statements (`if name then ... else return end` leaves `name` set).
+    /// `writes`: the branches write `d`, followed only for a local of the
+    /// function the `if` is in.
+    fn falling_branches_effect(&self, s: &SyntaxNode, d: usize, writes: bool) -> Option<Effect> {
+        let leaves = |block: &SyntaxNode| {
+            block.children().last().is_some_and(|l| {
+                matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
+                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+            })
+        };
+        let block_of = |c: &SyntaxNode| c.children().find(|b| b.kind() == BLOCK);
+        // (condition, block) of `if` and each `elseif`, then the `else` block.
+        let mut arms: Vec<(SyntaxNode, SyntaxNode)> = vec![(s.first_child()?, block_of(s)?)];
+        for c in s.children().filter(|c| c.kind() == ELSEIF_CLAUSE) {
+            arms.push((c.first_child()?, block_of(&c)?));
+        }
+        let else_block = s.children().find(|c| c.kind() == ELSE_CLAUSE).and_then(|c| block_of(&c));
+        if !arms.iter().map(|(_, b)| b).chain(else_block.as_ref()).any(leaves) {
+            return None;
+        }
+        // Conditions that say nothing of `d`: `branches_effect`.
+        if !arms.iter().any(|(c, _)| self.cond_effect(c, d, true).is_some() || self.cond_effect(c, d, false).is_some()) {
+            return None;
+        }
+        // What a branch's statements do, as `branches_effect` takes them:
+        // only for a local of the function the `if` is in.
+        let home = s.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let own = crate::util::token_at(&self.root, self.names.decls[d].range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home;
+        if writes && !own {
+            return None;
+        }
+        let inner = |block: &SyntaxNode| -> Vec<Effect> { if own { block.children().filter_map(|st| self.stat_effect(&st, d)).collect() } else { Vec::new() } };
+        let mut kept = Vec::new();
+        let mut before: Vec<Effect> = Vec::new();
+        for (cond, block) in &arms {
+            if !leaves(block) {
+                let mut steps = before.clone();
+                steps.extend(self.cond_effect(cond, d, true));
+                steps.extend(inner(block));
+                kept.push(Effect::Then(steps));
+            }
+            before.extend(self.cond_effect(cond, d, false));
+        }
+        match &else_block {
+            Some(block) if leaves(block) => {}
+            Some(block) => {
+                before.extend(inner(block));
+                kept.push(Effect::Then(before));
+            }
+            None => kept.push(Effect::Then(before)),
+        }
+        (!kept.is_empty()).then_some(Effect::Any(kept))
+    }
+
     /// What `if cond then <block> end` with a `block` that never falls
     /// through tells of local `d` after it: Some(None) when nothing, None when
     /// the block falls through.
@@ -8210,6 +8283,9 @@ impl<'a> Infer<'a> {
                     && self.checks(&c, d).is_some();
                 if writes.is_empty() && nil_compare {
                     return Some(Effect::Split);
+                }
+                if let Some(f) = self.falling_branches_effect(s, d, !writes.is_empty()) {
+                    return Some(f);
                 }
                 if let Some(f) = self.branches_effect(s, d) {
                     return Some(f);
