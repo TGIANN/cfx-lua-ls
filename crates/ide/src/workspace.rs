@@ -577,7 +577,15 @@ pub fn skipped_dir(name: &str) -> bool {
 
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
+    // In the order NTFS lists a folder (names folded to upper case), on every
+    // file system: the order of resources and files, and which of two
+    // resources of one name is kept, do not depend on the disk.
+    let mut entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+    entries.sort_by_cached_key(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        (name.to_uppercase(), name)
+    });
+    for entry in entries {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
@@ -4492,6 +4500,21 @@ mod tests {
         // An alias of another operator (`keyof`) opens too.
         let mismatch: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &a[l.range]).collect();
         assert_eq!(mismatch, ["key: K"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A folder's files are taken in name order, as Windows lists them.
+    #[test]
+    fn files_are_walked_in_name_order() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-walk-order-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for f in ["r/B.lua", "r/a_b.lua", "r/sub/x.lua", "r/ab.lua", "r/fxmanifest.lua", "r/a.lua", "r/sub-a/y.lua"] {
+            write(&root, f, "");
+        }
+        let (mut manifests, mut lua, mut sql, mut pages) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        walk(&root, &mut manifests, &mut lua, &mut sql, &mut pages);
+        let got: Vec<String> = lua.iter().map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        assert_eq!(got, ["r/a.lua", "r/ab.lua", "r/a_b.lua", "r/B.lua", "r/fxmanifest.lua", "r/sub/x.lua", "r/sub-a/y.lua"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
