@@ -5876,6 +5876,24 @@ Fields.number('z')
         assert_eq!(found, ["k", "L.multi"]);
     }
 
+    /// A global's `---@type` in the meta file follows the file's native
+    /// bridge, as its own checks do.
+    #[test]
+    fn meta_types_a_global_by_the_native_bridge() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-metabridge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (res, oal) in [("typed", "use_experimental_fxv2_oal 'yes'\n"), ("old", "")] {
+            write(&root, &format!("{res}/fxmanifest.lua"), &format!("{oal}client_script 'a.lua'\n"));
+            write(&root, &format!("{res}/a.tlua"), "Male = IsPedMale(1)\n");
+        }
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let meta = |res: &str| crate::tlua_meta::meta_files(&ws, &root.join(res)).first().map(|f| f.text.clone()).unwrap_or_default();
+        let (typed, old) = (meta("typed"), meta("old"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(typed.contains("---@type boolean\nMale = nil"), "{typed}");
+        assert!(old.contains("integer") && !old.contains("---@type boolean\n"), "{old}");
+    }
+
     #[test]
     fn meta_writes_an_as_const_global_as_its_shape() {
         let root = std::env::temp_dir().join(format!("cfx-ws-metaconst-{}", std::process::id()));

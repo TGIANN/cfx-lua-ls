@@ -149,7 +149,15 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
         rest.sort();
         for g in rest {
             let at = names.refs.iter().find(|r| r.target == crate::names::Target::Global && r.access == crate::names::Access::Write && text[r.range] == *g);
-            let ty = at.and_then(|r| types.type_view_at(written_value(&tree, r.range).unwrap_or(r.range.start()), &crate::types::TypeSettings::default())).filter(|t| t != "any" && t != "unknown");
+            // The value's type (a call's result, not the callee), else the
+            // name's (`function G() end`). A table's shape only when every
+            // value is a literal (`globals_text`, `as const`).
+            let ty = at
+                .and_then(|r| match written_value(&tree, r.range) {
+                    Some(v) => Some(types.value_view(&v, &crate::types::TypeSettings::default())).filter(|t| !t.starts_with('{')),
+                    None => types.type_view_at(r.range.start(), &crate::types::TypeSettings::default()),
+                })
+                .filter(|t| t != "any" && t != "unknown");
             let doc = ty.and_then(|t| crate::tlua_migrate::inline_type(&t).map(|_| t)).map(|t| format!("---@type {t}\n")).unwrap_or_default();
             body.push_str(&format!("\n{doc}{g} = nil\n"));
         }
@@ -190,13 +198,13 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
 }
 
 /// Where the value written to the name at `range` starts (`x = value`).
-fn written_value(root: &SyntaxNode, range: cfx_lua_syntax::TextRange) -> Option<cfx_lua_syntax::TextSize> {
+fn written_value(root: &SyntaxNode, range: cfx_lua_syntax::TextRange) -> Option<SyntaxNode> {
     let target = root.covering_element(range).into_node().or_else(|| root.covering_element(range).parent())?;
     let target = target.ancestors().find(|n| n.parent().is_some_and(|p| p.kind() == VAR_LIST))?;
     let stat = target.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
     let i = target.parent()?.children().position(|c| c == target)?;
     let values = stat.children().find(|c| c.kind() == EXPR_LIST)?;
-    Some(values.children().nth(i)?.text_range().start())
+    values.children().nth(i)
 }
 
 /// The globals a meta body sets.

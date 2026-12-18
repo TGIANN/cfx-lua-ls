@@ -1212,9 +1212,12 @@ Everything left, in order; each line is done only with the check it names.
   a `.tlua` module's exports (`FileCtx::typed`; every module with exports
   is typed again in its own context, `Workspace::typed_module`; tests
   `written_types_follow_the_bridge`,
-  `a_modules_exports_follow_its_native_bridge`). The `---@field` fix writes
-  a call's value by its result (`FileTypes::written_view`), not the
-  callee's `function`. Two modules that import each other read each
+  `a_modules_exports_follow_its_native_bridge`,
+  `meta_types_a_global_by_the_native_bridge`). The `---@field` fix and a
+  meta global's `---@type` write a call's value by its result
+  (`FileTypes::written_view`, `value_view`), not the callee's `function`
+  (whole server: four meta lines of three `.tlua` scripts change, each to
+  the value's type or to none where the result is not known). Two modules that import each other read each
   other's summary, typed without the file's context.
   Under the typed bridge each argument is one parameter of a native it
   takes: a vector given for another type is a `param-type-mismatch`

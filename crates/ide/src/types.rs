@@ -895,6 +895,17 @@ impl FileTypes<'_> {
     pub(crate) fn type_view_at(&self, offset: TextSize, settings: &TypeSettings) -> Option<String> {
         type_view_with(&self.inf, offset, settings)
     }
+
+    /// The type of the value `v` as `type_view_at` shows a name's.
+    pub(crate) fn value_view(&self, v: &SyntaxNode, settings: &TypeSettings) -> String {
+        self.inf.infer_params.set(settings.infer_param_type);
+        *self.inf.special.borrow_mut() = settings.special.clone();
+        let mut t = self.inf.expr_type(v);
+        if settings.expand_alias {
+            t = self.inf.view_aliases(&t);
+        }
+        infer_view(&t, settings.enums_limit)
+    }
 }
 
 fn type_view_with(inf: &Infer, offset: TextSize, settings: &TypeSettings) -> Option<String> {
