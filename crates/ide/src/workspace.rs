@@ -5884,13 +5884,15 @@ Fields.number('z')
         let _ = std::fs::remove_dir_all(&root);
         for (res, oal) in [("typed", "use_experimental_fxv2_oal 'yes'\n"), ("old", "")] {
             write(&root, &format!("{res}/fxmanifest.lua"), &format!("{oal}client_script 'a.lua'\n"));
-            write(&root, &format!("{res}/a.tlua"), "Male = IsPedMale(1)\n");
+            write(&root, &format!("{res}/a.tlua"), "Male = IsPedMale(1)\nCache = nil\nList = {}\n");
         }
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let meta = |res: &str| crate::tlua_meta::meta_files(&ws, &root.join(res)).first().map(|f| f.text.clone()).unwrap_or_default();
         let (typed, old) = (meta("typed"), meta("old"));
         let _ = std::fs::remove_dir_all(&root);
         assert!(typed.contains("---@type boolean\nMale = nil"), "{typed}");
+        // A first `nil` gives no type; a table constructor is a `table`.
+        assert!(typed.contains("\nCache = nil") && !typed.contains("---@type nil") && typed.contains("---@type table\nList = nil"), "{typed}");
         assert!(old.contains("integer") && !old.contains("---@type boolean\n"), "{old}");
     }
 

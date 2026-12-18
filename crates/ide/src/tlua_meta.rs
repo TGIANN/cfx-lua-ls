@@ -151,10 +151,11 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
             let at = names.refs.iter().find(|r| r.target == crate::names::Target::Global && r.access == crate::names::Access::Write && text[r.range] == *g);
             // The value's type (a call's result, not the callee), else the
             // name's (`function G() end`). A table's shape only when every
-            // value is a literal (`globals_text`, `as const`).
+            // value is a literal (`globals_text`, `as const`); a first `nil`
+            // says nothing of what is set later.
             let ty = at
                 .and_then(|r| match written_value(&tree, r.range) {
-                    Some(v) => Some(types.value_view(&v, &crate::types::TypeSettings::default())).filter(|t| !t.starts_with('{')),
+                    Some(v) => Some(types.value_view(&v, &crate::types::TypeSettings::default())).filter(|t| !t.contains('{') && t != "nil"),
                     None => types.type_view_at(r.range.start(), &crate::types::TypeSettings::default()),
                 })
                 .filter(|t| t != "any" && t != "unknown");
