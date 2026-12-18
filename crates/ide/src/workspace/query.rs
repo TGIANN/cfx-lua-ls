@@ -4327,13 +4327,6 @@ impl Workspace {
         None
     }
 
-    /// A value sent where each of `wants` is the type taken: a table
-    /// constructor against their table shape or class (fields it lacks in
-    /// every one, a named field none has), a literal or a name a doc types
-    /// against their kinds. The finding's range and the end of its message.
-    /// `unchecked`: where the value is not weighed, with the end of a message
-    /// saying so.
-    #[allow(clippy::too_many_arguments)]
     /// A type engine of the file: its types with what the workspace gives
     /// them (see `SendTypes`), and the classes `wants` name.
     #[allow(clippy::too_many_arguments)]
@@ -4385,6 +4378,12 @@ impl Workspace {
         types
     }
 
+    /// A value sent where each of `wants` is the type taken: a table
+    /// constructor against their table shape or class (fields it lacks in
+    /// every one, a named field none has), a literal or a name a doc types
+    /// against their kinds. The finding's range and the end of its message.
+    /// `unchecked`: where the value is not weighed, with the end of a message
+    /// saying so.
     #[allow(clippy::too_many_arguments)]
     fn sent_against<'t>(
         &self,
