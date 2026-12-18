@@ -1280,6 +1280,39 @@ Everything left, in order; each line is done only with the check it names.
   any change of the text works it out again. Test
   `file_overlay_follows_the_text`.
 
+## Owner requests (2026-12-18, not started)
+
+Raised by the owner after using `.tlua` in real scripts. The aim stays the
+same: a type-safe Lua for FiveM. Nothing below is decided in detail yet; each
+item needs a design pass before code.
+
+- **No globals in `.tlua`.** A `.tlua` file is a module (TypeScript-like
+  import / export); declaring a global there must be an error, not allowed.
+  Everything a file gives others goes through `export`.
+- **Arrays and objects are declared with an instance type.** A table literal
+  in `.tlua` gets its type at the declaration (an array or object instance),
+  not inferred later from writes. The converters (Lua → `.tlua`) must emit
+  that form.
+- **A `.lua` built from a `.tlua` is not checked.** When `x.tlua` and `x.lua`
+  sit side by side, the `.lua` is build output: skip its diagnostics.
+  Example: tgiann-phone `client/admin.lua` reports lib errors (ox_lib not
+  defined, …) that belong to the generated file, not to the source.
+- **A better module system than exports.** The owner likes the current
+  import / require form, but every module is exported, which opens those
+  exports to other resources too. Look for a way that keeps modules private
+  to the resource and still works under escrow (see the escrow notes in
+  [TLUA.md](TLUA.md)).
+- **Project folder separate from build output.** Sources and the built Lua in
+  the same folder is still unwelcome. Wanted: a FiveM-shaped project layout,
+  e.g. `my-script/<project-name>/` holding all `.tlua` files in their own
+  folders, plus an fxmanifest builder; the build writes the Lua to a chosen
+  folder (or the parent, the resource root), so the project files stay clean.
+- **Ideas to study:** [Teal](https://github.com/teal-language) (typed Lua
+  dialect compiling to Lua, records / interfaces / generics, `tl` build
+  config), [Sol](https://github.com/emilk/sol) (typed Lua that compiles to
+  Lua, strict globals), [Luau](https://github.com/luau-lang/luau) (gradual
+  types, `--!strict`, `export type`, `require` by path).
+
 ## Open gaps
 
 - A request name the page imports through a path alias other than `@/` /
