@@ -695,6 +695,9 @@ struct Infer<'a> {
     /// a later read (`global_guarded`); per field of a global (`G.f`) the
     /// same for the field (`G.f = v`, `if not G.f`).
     global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
+    /// The names the file's `---@cast` lines cast, found once: a global read
+    /// looks for its cast only when one names it.
+    cast_names: std::cell::OnceCell<std::collections::HashSet<String>>,
     /// The yields (`global_marks`' `YIELDS`) by the start of the function
     /// they run in (none in the main chunk), in order.
     yields: std::cell::OnceCell<HashMap<Option<TextSize>, Vec<TextSize>>>,
@@ -6658,7 +6661,7 @@ impl<'a> Infer<'a> {
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
             inline_types: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), yields: Default::default(),
+            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), cast_names: Default::default(), yields: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
@@ -11708,7 +11711,18 @@ impl<'a> Infer<'a> {
         }
         // The last `---@cast X ...` above the read, in its block or around it,
         // with no write to it after.
-        if self.text.contains(&format!("@cast {g}")) {
+        let cast_names = self.cast_names.get_or_init(|| {
+            self.text
+                .match_indices("@cast")
+                .filter_map(|(i, m)| {
+                    let after = &self.text[i + m.len()..];
+                    let rest = after.trim_start_matches([' ', '\t']);
+                    let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii())).unwrap_or(rest.len());
+                    (rest.len() < after.len() && end > 0).then(|| rest[..end].to_string())
+                })
+                .collect()
+        });
+        if cast_names.contains(g) {
             'up: for n in e.ancestors() {
                 let Some(b) = n.parent().filter(|b| b.kind() == BLOCK) else { continue };
                 let _ = b;
@@ -15117,6 +15131,15 @@ print(<?x?>)
         assert_eq!(f("if not cache.vehicle then return end\nwhile Ok() do CreateThread(function() Wait(0) end) print(cache.<?vehicle?>) end"), "integer");
         // A function made in the branch runs later.
         assert_eq!(f("if cache.vehicle then SetTimeout(1000, function() print(cache.<?vehicle?>) end) end"), "integer|false");
+    }
+
+    #[test]
+    fn a_cast_global_whatever_the_spacing() {
+        assert_eq!(ty("---@type integer?\nG = nil\n---@cast G string\nprint(<?G?>)\n"), "string");
+        assert_eq!(ty("---@type integer?\nG = nil\n---@cast  G string\nprint(<?G?>)\n"), "string");
+        assert_eq!(ty("---@type integer?\nG = nil\n---@cast\tG string\nprint(<?G?>)\n"), "string");
+        // A cast of another name that starts the same is not this one's.
+        assert_eq!(ty("---@type integer?\nG = nil\n---@type integer?\nGx = nil\n---@cast Gx string\nprint(<?G?>)\n"), "integer?");
     }
 
     #[test]
