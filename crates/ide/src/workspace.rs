@@ -520,8 +520,7 @@ fn stream_shown(files: &[StreamFile]) -> impl Iterator<Item = &StreamFile> {
 /// relative to the resource). `_hi` copies of `.yft` are the high detail LOD of
 /// another model, not a model name.
 fn stream_walk(dir: &Path, rel: &str, out: &mut StreamHits) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
+    for e in dir_entries(dir) {
         let name = e.file_name();
         let name = name.to_string_lossy();
         let Ok(t) = e.file_type() else { continue };
@@ -575,17 +574,32 @@ pub fn skipped_dir(name: &str) -> bool {
     matches!(name, "node_modules" | "stream" | "stream_enhanced") || name.starts_with('.')
 }
 
-fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    // In the order NTFS lists a folder (names folded to upper case), on every
-    // file system: the order of resources and files, and which of two
-    // resources of one name is kept, do not depend on the disk.
+/// The entries of a folder in the order NTFS lists them (each character folded
+/// to its one upper-case character), on every file system: the order of
+/// resources and files, and which of two of one name is kept, do not depend
+/// on the disk.
+fn dir_entries(dir: &Path) -> Vec<std::fs::DirEntry> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
     entries.sort_by_cached_key(|e| {
         let name = e.file_name().to_string_lossy().into_owned();
-        (name.to_uppercase(), name)
+        let folded: String = name
+            .chars()
+            .map(|c| {
+                let mut up = c.to_uppercase();
+                match (up.next(), up.next()) {
+                    (Some(u), None) => u,
+                    _ => c,
+                }
+            })
+            .collect();
+        (folded, name)
     });
-    for entry in entries {
+    entries
+}
+
+fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
+    for entry in dir_entries(dir) {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
@@ -2458,8 +2472,7 @@ const MANIFEST_RULES: &[&str] = &[
 pub(crate) fn resource_files(root: &Path) -> Vec<String> {
     const MAX: usize = 50_000;
     fn go(dir: &Path, rel: &str, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
+        for entry in dir_entries(dir) {
             if out.len() >= MAX {
                 return;
             }
@@ -4508,13 +4521,14 @@ mod tests {
     fn files_are_walked_in_name_order() {
         let root = std::env::temp_dir().join(format!("cfx-ws-walk-order-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for f in ["r/B.lua", "r/a_b.lua", "r/sub/x.lua", "r/ab.lua", "r/fxmanifest.lua", "r/a.lua", "r/sub-a/y.lua"] {
+        for f in ["r/B.lua", "r/a_b.lua", "r/sub/x.lua", "r/ab.lua", "r/fxmanifest.lua", "r/a.lua", "r/sub-a/y.lua", "r/straße.lua", "r/strasse2.lua"] {
             write(&root, f, "");
         }
         let (mut manifests, mut lua, mut sql, mut pages) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         walk(&root, &mut manifests, &mut lua, &mut sql, &mut pages);
         let got: Vec<String> = lua.iter().map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/")).collect();
-        assert_eq!(got, ["r/a.lua", "r/ab.lua", "r/a_b.lua", "r/B.lua", "r/fxmanifest.lua", "r/sub/x.lua", "r/sub-a/y.lua"]);
+        // `ß` has no one-letter upper case: it stays, after the ASCII letters.
+        assert_eq!(got, ["r/a.lua", "r/ab.lua", "r/a_b.lua", "r/B.lua", "r/fxmanifest.lua", "r/strasse2.lua", "r/straße.lua", "r/sub/x.lua", "r/sub-a/y.lua"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
