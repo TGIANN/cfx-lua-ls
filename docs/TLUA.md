@@ -852,6 +852,14 @@ import * as utils from '../shared/utils'
   - a client file imports nothing that only the server loads, and the reverse;
   - the 200-locals limit of a file's main chunk: past it, the build says so
     and points at `import * as`.
+- **Privacy (checked 2026-12-20, owner question).** `export` is not FiveM's
+  `exports`: it writes into `__tlua`, a global of the resource's own Lua
+  state (one per resource and side), which no other resource can read. A
+  module is therefore private to its resource, as a file of a TypeScript
+  package is to the package; only a call of FiveM's `exports('name', fn)`
+  opens a function to other resources, and `.tlua` changes nothing there.
+  Escrow keeps working: the registry is built into the `.lua` files, nothing
+  is loaded at run time.
 - **Other resources.** Each resource is its own Lua state, so a module cannot
   be shared across resources: a resource reaches another's functions
   through `exports['res']`, typed by `declare export` (T5).

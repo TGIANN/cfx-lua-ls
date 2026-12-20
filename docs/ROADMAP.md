@@ -1297,7 +1297,7 @@ item needs a design pass before code.
   sit side by side, the `.lua` is build output: skip its diagnostics.
   Example: tgiann-phone `client/admin.lua` reports lib errors (ox_lib not
   defined, …) that belong to the generated file, not to the source.
-- **A better module system than exports.** The owner likes the current
+- [x] **A better module system than exports.** (Answered 2026-12-20: `export` already writes to `__tlua`, private to the resource's Lua state, never to FiveM `exports`; owner chose this "one table" design. docs/TLUA.md "Privacy".) The owner likes the current
   import / require form, but every module is exported, which opens those
   exports to other resources too. Look for a way that keeps modules private
   to the resource and still works under escrow (see the escrow notes in
