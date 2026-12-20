@@ -379,7 +379,7 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
         for entry in list.iter().filter(|e| !e.starts_with('@') && !e.contains('*') && e.to_ascii_lowercase().ends_with(".lua")) {
             let inside = !entry.contains('\\')
                 && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
-            if !inside || !(root.join(entry).is_file() || root.join(entry).with_extension("tlua").is_file()) {
+            if !inside || !(root.join(entry).is_file() || crate::tlua_source_in(root, &root.join(entry)).is_some() || root.join(entry).with_extension("tlua").is_file()) {
                 foreign = true;
             }
         }
@@ -599,19 +599,30 @@ fn dir_entries(dir: &Path) -> Vec<std::fs::DirEntry> {
 }
 
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
-    for entry in dir_entries(dir) {
+    let project = dir.ancestors().find(|a| dir_has_project(a));
+    walk_in(dir, project, manifests, lua, sql, pages);
+}
+
+/// [`walk`]; `project`: the resource folder of the `.tlua` project the folder
+/// is in, whose `.lua` files may be built from its `src` folder.
+fn walk_in(dir: &Path, project: Option<&Path>, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
+    let entries = dir_entries(dir);
+    let here = entries.iter().any(|e| e.file_name().eq_ignore_ascii_case("fxmanifest.lua")) && dir_has_project(dir);
+    let project = if here { Some(dir) } else { project };
+    for entry in entries {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
             if !skipped_dir(&name) {
-                walk(&path, manifests, lua, sql, pages);
+                walk_in(&path, project, manifests, lua, sql, pages);
             }
         } else if name.eq_ignore_ascii_case("fxmanifest.lua") || name.eq_ignore_ascii_case("__resource.lua") {
             manifests.push(path.clone());
             lua.push(path);
         } else if name.to_ascii_lowercase().ends_with(".lua") {
-            if !built_from_tlua(&path) && crate::tlua_meta::absorbed(&path).is_none() {
+            let built = path.with_extension("tlua").is_file() || project.is_some_and(|r| crate::tlua_source_in(r, &path).is_some());
+            if !built && crate::tlua_meta::absorbed(&path).is_none() {
                 lua.push(path);
             }
         } else if crate::is_tlua(&path) {
@@ -669,7 +680,7 @@ pub fn stamp(folders: &[PathBuf]) -> Stamp {
 /// it, so its definitions are not counted twice and its diagnostics are not
 /// reported (they belong to the source).
 pub fn built_from_tlua(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lua")) && path.with_extension("tlua").is_file()
+    crate::tlua_source(path).is_some()
 }
 
 struct Summary {
@@ -1116,13 +1127,15 @@ impl Workspace {
     /// `tlua_imports`; for `typing`, the module whose exports are being typed,
     /// a module that imports it back (an import cycle) gives its own summary.
     fn tlua_imports_in(&self, path: &Path, imports: &[crate::tlua_modules::Import], typing: Option<&str>) -> (Option<String>, Vec<Option<crate::tlua_modules::Module>>) {
-        let Some((id, rel)) = self.resource_of(path) else { return (None, vec![None; imports.len()]) };
+        // A module's place is that of the `.lua` it builds to: in a project
+        // its `src` folder is left out.
+        let Some((id, rel)) = self.resource_of(&crate::manifest_name(path)) else { return (None, vec![None; imports.len()]) };
         let r = &self.resources[id];
         let modules = imports
             .iter()
             .map(|imp| {
                 let k = crate::tlua_modules::resolve(&rel, &imp.path)?;
-                let file = r.root.join(format!("{k}.tlua"));
+                let file = module_file(&r.root, &k);
                 let entry = self.files.get(&key(&file))?;
                 // Case counts, as on a Linux server: on Windows `./Utils` finds
                 // `utils.tlua`, but its table is registered as `utils`.
@@ -1217,7 +1230,7 @@ impl Workspace {
             let Some(r) = e.resource.map(|id| &self.resources[id]) else { continue };
             for p in &e.module_deps {
                 if let Some(m) = crate::tlua_modules::resolve(&e.rel, p) {
-                    todo.push(key(&r.root.join(format!("{m}.tlua"))));
+                    todo.push(key(&module_file(&r.root, &m)));
                 }
             }
         }
@@ -1385,7 +1398,7 @@ impl Workspace {
         let changed = self.remove_entry(path);
         // A deleted `x.tlua`: the `x.lua` built from it stands for itself again.
         if crate::is_tlua(path) {
-            let lua = path.with_extension("lua");
+            let lua = crate::tlua_output(path);
             if let Ok(bytes) = std::fs::read(&lua) {
                 return self.update(&lua, &String::from_utf8_lossy(&bytes)) || changed;
             }
@@ -1631,8 +1644,9 @@ impl Workspace {
             };
         }
         // A new `x.tlua` stands for the `x.lua` indexed so far.
-        let replaced = crate::is_tlua(path) && self.files.contains_key(&key(&path.with_extension("lua"))) && {
-            self.remove_entry(&path.with_extension("lua"));
+        // (A project's `fxmanifest.tlua` leaves the manifest it builds to alone.)
+        let replaced = crate::is_tlua(path) && !is_manifest(&crate::tlua_output(path)) && self.files.contains_key(&key(&crate::tlua_output(path))) && {
+            self.remove_entry(&crate::tlua_output(path));
             true
         };
         let s = summarize(path, text);
@@ -1737,7 +1751,7 @@ impl Workspace {
                 bridge: crate::manifest::NativeBridge::Old,
                 resource: None,
                 globals_unknown: false,
-                manifest: is_manifest(path),
+                manifest: is_manifest(&crate::manifest_name(path)),
                 loaded: true,
             };
         };
@@ -1751,8 +1765,8 @@ impl Workspace {
             bridge: self.bridge(r, rel),
             resource: Some(r.name.clone()),
             globals_unknown: r.escrow || r.manifest.dynamic || imports_unknown,
-            manifest: is_manifest(path),
-            loaded: is_manifest(path) || r.loader || r.manifest.loads(rel) || self.imported(&r.name, rel),
+            manifest: is_manifest(&crate::manifest_name(path)),
+            loaded: is_manifest(&crate::manifest_name(path)) || r.loader || r.manifest.loads(rel) || self.imported(&r.name, rel),
         }
     }
 
@@ -2308,7 +2322,7 @@ impl Workspace {
     /// The file a manifest path names: for `x.lua`, the `x.tlua` it is built
     /// from when there is one.
     fn listed_file(&self, path: &Path) -> Option<&FileEntry> {
-        self.files.get(&key(path)).or_else(|| self.files.get(&key(&path.with_extension("tlua"))))
+        self.files.get(&key(path)).or_else(|| crate::tlua_source(path).and_then(|t| self.files.get(&key(&t))))
     }
 
     /// Whether another file the file can see defines the global.
@@ -2484,10 +2498,22 @@ const MANIFEST_RULES: &[&str] = &[
     "newline-call",
 ];
 
+/// A `.tlua` module's file: the source of the `.lua` its key names, next to
+/// it or in the project's `src` folder.
+fn module_file(root: &Path, key: &str) -> PathBuf {
+    let lua = root.join(format!("{key}.lua"));
+    crate::tlua_source_in(root, &lua).unwrap_or_else(|| lua.with_extension("tlua"))
+}
+
+/// A resource folder that is a `.tlua` project (`src/fxmanifest.tlua`).
+fn dir_has_project(root: &Path) -> bool {
+    root.join(crate::PROJECT_SRC).join("fxmanifest.tlua").is_file()
+}
+
 /// The files under a resource folder, relative with `/`, in their real case.
 pub(crate) fn resource_files(root: &Path) -> Vec<String> {
     const MAX: usize = 50_000;
-    fn go(dir: &Path, rel: &str, out: &mut Vec<String>) {
+    fn go(root: &Path, dir: &Path, rel: &str, out: &mut Vec<String>) {
         for entry in dir_entries(dir) {
             if out.len() >= MAX {
                 return;
@@ -2496,21 +2522,24 @@ pub(crate) fn resource_files(root: &Path) -> Vec<String> {
             let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 if !matches!(name.as_str(), "node_modules" | ".git") {
-                    go(&entry.path(), &r, out);
+                    go(root, &entry.path(), &r, out);
                 }
             } else {
                 // `x.tlua` builds to `x.lua`: the manifest may list it before
                 // the first build.
-                let built = crate::is_tlua(Path::new(&name)) && !entry.path().with_extension("lua").exists();
+                let built = crate::is_tlua(Path::new(&name)) && !crate::tlua_output(&entry.path()).exists();
                 out.push(r.clone());
                 if built {
-                    out.push(format!("{}lua", &r[..r.len() - 4]));
+                    // In a project, `src/a.tlua` builds to `a.lua`.
+                    let lua = format!("{}lua", &r[..r.len() - 4]);
+                    let project = lua.strip_prefix(&format!("{}/", crate::PROJECT_SRC)).filter(|_| dir_has_project(root));
+                    out.push(project.map_or(lua.clone(), str::to_string));
                 }
             }
         }
     }
     let mut out = Vec::new();
-    go(root, "", &mut out);
+    go(root, root, "", &mut out);
     out
 }
 
@@ -2521,7 +2550,9 @@ impl Workspace {
     fn manifest_lints(&self, path: &Path, parse: &Parse, text: &str, config: &LintConfig) -> Vec<crate::lint::Lint> {
         use crate::manifest::EntryKind;
         let m = Manifest::parse(parse, text);
-        let Some(root) = path.parent() else { return Vec::new() };
+        // A project's `src/fxmanifest.tlua` names the files of the folder it builds into.
+        let Some(root) = crate::manifest_name(path).parent().map(Path::to_path_buf) else { return Vec::new() };
+        let root = root.as_path();
         let mut out = Vec::new();
         let mut push = |code: &'static str, range: crate::TextRange, message: String| {
             if let Some(l) = crate::lint::make(code, range, message, None, config) {

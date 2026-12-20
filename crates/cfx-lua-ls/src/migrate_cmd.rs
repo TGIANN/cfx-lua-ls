@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
-    eprintln!("usage: cfx-lua-ls migrate [--dry-run] [--tlua] <file-or-folder>...");
+    eprintln!("usage: cfx-lua-ls migrate [--dry-run] [--tlua] <file-or-folder>...\n       cfx-lua-ls migrate [--dry-run] --project <resource-folder>...");
     std::process::exit(2);
 }
 
@@ -30,6 +30,27 @@ fn skipped(path: &Path, text: &str, tlua: bool) -> bool {
 }
 
 pub(crate) fn migrate_cmd(args: &[String]) {
+    if args.iter().any(|a| a == "--project") {
+        let dry = args.iter().any(|a| a == "--dry-run");
+        let roots: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+        if roots.is_empty() {
+            usage();
+        }
+        let mut failed = false;
+        for root in roots {
+            match to_project(Path::new(root), dry) {
+                Ok(n) => println!("{}: {} {n} .tlua files and fxmanifest.lua into {}/", root, if dry { "would move" } else { "moved" }, cfx_lua_ide::PROJECT_SRC),
+                Err(e) => {
+                    eprintln!("{root}: {e}");
+                    failed = true;
+                }
+            }
+        }
+        if failed {
+            std::process::exit(1);
+        }
+        return;
+    }
     let dry = args.iter().any(|a| a == "--dry-run");
     let finish = args.iter().any(|a| a == "--tlua");
     let paths: Vec<&String> = args.iter().filter(|a| *a != "--dry-run" && *a != "--tlua").collect();
@@ -88,6 +109,49 @@ pub(crate) fn migrate_cmd(args: &[String]) {
     if unsafe_ > 0 {
         std::process::exit(1);
     }
+}
+
+/// `migrate --project`: a resource with `.tlua` files next to their builds
+/// becomes a project (docs/TLUA.md, "Project layout"): each `.tlua` moves to
+/// the same path under `src`, `fxmanifest.lua` is copied to
+/// `src/fxmanifest.tlua` and stays as its build (the build's marker line
+/// appended). The built `.lua` files stay where they are. Nothing moves when
+/// a target exists. The count of `.tlua` files moved.
+fn to_project(root: &Path, dry: bool) -> Result<usize, String> {
+    let manifest = root.join("fxmanifest.lua");
+    let text = std::fs::read_to_string(&manifest).map_err(|_| "no fxmanifest.lua: not a resource folder".to_string())?;
+    let src = root.join(cfx_lua_ide::PROJECT_SRC);
+    let source = src.join("fxmanifest.tlua");
+    if source.exists() {
+        return Err(format!("already a project ({} exists)", source.display()));
+    }
+    let mut files = Vec::new();
+    collect(root, &["tlua"], &mut files);
+    files.retain(|f| !f.starts_with(&src));
+    let moves: Vec<(PathBuf, PathBuf)> = files.iter().filter_map(|f| Some((f.clone(), src.join(f.strip_prefix(root).ok()?)))).collect();
+    if let Some((_, to)) = moves.iter().find(|(_, to)| to.exists()) {
+        return Err(format!("{} exists: move it away first", to.display()));
+    }
+    if dry {
+        return Ok(moves.len());
+    }
+    std::fs::create_dir_all(&src).map_err(|e| e.to_string())?;
+    std::fs::write(&source, &text).map_err(|e| e.to_string())?;
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut built = text.clone();
+    if !(built.is_empty() || built.ends_with(['\n', '\r'])) {
+        built.push_str(nl);
+    }
+    built.push_str(&marker(&source));
+    built.push_str(nl);
+    std::fs::write(&manifest, built).map_err(|e| e.to_string())?;
+    for (from, to) in &moves {
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+    }
+    Ok(moves.len())
 }
 
 /// The folder of the resource a file is in (the nearest one with a
@@ -229,6 +293,32 @@ fn type_tables(roots: &[PathBuf], files: &[PathBuf]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::skipped;
+
+    /// `--project`: the `.tlua` files move under `src`, the manifest is copied
+    /// there and marked as its build; a second run refuses.
+    #[test]
+    fn a_resource_becomes_a_project() {
+        let root = std::env::temp_dir().join(format!("cfx-migrate-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let w = |rel: &str, t: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        w("fxmanifest.lua", "client_script 'client/a.lua'\n");
+        w("client/a.tlua", "print(1)\n");
+        w("client/a.lua", "print(1)\n-- built from a.tlua by cfx-lua-ls\n");
+        w("node_modules/x.tlua", "");
+        assert_eq!(super::to_project(&root, true), Ok(1));
+        assert!(root.join("client/a.tlua").is_file(), "a dry run moves nothing");
+        assert_eq!(super::to_project(&root, false), Ok(1));
+        assert!(root.join("src/client/a.tlua").is_file() && !root.join("client/a.tlua").exists() && root.join("client/a.lua").is_file());
+        assert_eq!(std::fs::read_to_string(root.join("src/fxmanifest.tlua")).unwrap(), "client_script 'client/a.lua'\n");
+        assert_eq!(std::fs::read_to_string(root.join("fxmanifest.lua")).unwrap(), "client_script 'client/a.lua'\n-- built from fxmanifest.tlua by cfx-lua-ls\n");
+        assert_eq!(cfx_lua_ide::tlua_source(&root.join("client/a.lua")), Some(root.join("src/client/a.tlua")));
+        assert!(super::to_project(&root, false).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
     use std::path::Path;
 
     #[test]

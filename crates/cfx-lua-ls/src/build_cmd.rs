@@ -87,8 +87,10 @@ impl Checker {
             roots.extend(o.paths.iter().filter_map(|p| server_root(p)));
         }
         // A path outside every root is a root of its own: its manifest is read.
+        // A project's `src` folder is read with its resource.
         for p in &o.paths {
             let p = abs(p);
+            let p = p.ancestors().find(|a| a.file_name().is_some_and(|n| n == cfx_lua_ide::PROJECT_SRC) && a.join("fxmanifest.tlua").is_file()).and_then(Path::parent).map_or(p.clone(), Path::to_path_buf);
             if !roots.iter().any(|r| p.starts_with(r)) {
                 roots.push(p);
             }
@@ -290,7 +292,8 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     let mark = marker(path);
     out.push_str(&mark);
     out.push_str(nl);
-    let target = path.with_extension("lua");
+    // Next to it, or in a project at its place outside `src`.
+    let target = cfx_lua_ide::tlua_output(path);
     if let Ok(old) = std::fs::read(&target) {
         let old = String::from_utf8_lossy(&old);
         if old.trim_end().lines().last() != Some(mark.as_str()) {
@@ -311,7 +314,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
             return Outcome::Unchanged;
         }
     }
-    match std::fs::write(&target, out) {
+    match target.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&target, out)) {
         Ok(()) => Outcome::Built,
         Err(e) => {
             eprintln!("{}: {e}", target.display());
@@ -320,13 +323,32 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     }
 }
 
+/// Builds every `.tlua` under the paths: a project's `fxmanifest.tlua` first,
+/// and when one is written the workspace is read again, so the other files
+/// are checked inside their resource (its first build makes the resource).
+fn build_all(o: &Options, version: LuaVersion, checker: &mut Checker) -> Vec<(PathBuf, Outcome)> {
+    let (manifests, rest): (Vec<PathBuf>, Vec<PathBuf>) = files(o).into_iter().partition(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua")));
+    let mut out: Vec<(PathBuf, Outcome)> = manifests.into_iter().map(|p| {
+        let r = build_file(&p, version, checker);
+        (p, r)
+    }).collect();
+    if out.iter().any(|(_, r)| *r == Outcome::Built) {
+        *checker = Checker::new(o);
+    }
+    for p in rest {
+        let r = build_file(&p, version, checker);
+        out.push((p, r));
+    }
+    out
+}
+
 pub(crate) fn build_cmd(args: &[String]) {
     let o = options(args);
     let mut checker = Checker::new(&o);
     let version = checker.version(&o);
     let (mut built, mut unchanged, mut failed) = (0, 0, 0);
-    for path in files(&o) {
-        match build_file(&path, version, &mut checker) {
+    for (_, outcome) in build_all(&o, version, &mut checker) {
+        match outcome {
             Outcome::Built => built += 1,
             Outcome::Unchanged => unchanged += 1,
             Outcome::Failed => failed += 1,
@@ -352,7 +374,7 @@ pub(crate) fn watch_cmd(args: &[String]) {
         std::thread::sleep(Duration::from_millis(300));
         for (path, outcome) in w.poll(&o, version, &mut checker) {
             if outcome == Outcome::Built {
-                println!("built {}", path.with_extension("lua").display());
+                println!("built {}", cfx_lua_ide::tlua_output(&path).display());
             }
         }
     }
@@ -375,7 +397,7 @@ impl Watch {
         for p in &o.paths {
             collect(p, &["tlua", "lua"], &mut found);
         }
-        found.retain(|f| f.extension().is_some_and(|e| e == "tlua") || !f.with_extension("tlua").is_file());
+        found.retain(|f| f.extension().is_some_and(|e| e == "tlua") || cfx_lua_ide::tlua_source(f).is_none());
         let mut current = HashMap::new();
         let mut changed = false;
         for f in found {
@@ -393,10 +415,8 @@ impl Watch {
         if !changed {
             return Vec::new();
         }
-        files(o).into_iter().map(|f| {
-            let outcome = build_file(&f, version, checker);
-            (f, outcome)
-        }).collect()
+        // A project's manifest first: a new one is read with the workspace again.
+        build_all(o, version, checker)
     }
 }
 
@@ -602,6 +622,44 @@ mod tests {
         let lines: Vec<&str> = d.lines().collect();
         assert_eq!(lines[0], "local __tlua_m = {} __tlua = __tlua or {} __tlua['it\\'s/d'] = __tlua_m; -- doubles", "{d:?}");
         assert_eq!(lines[1], "---@deprecated", "{d:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A project: sources under `src`, built into the resource folder at the
+    /// same paths, `src/fxmanifest.tlua` into `fxmanifest.lua`; modules keyed
+    /// by where they are built, so imports resolve as in a flat resource.
+    #[test]
+    fn a_project_builds_from_src_into_the_resource() {
+        let root = std::env::temp_dir().join(format!("cfx-build-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app = root.join("app");
+        write(&app, "src/fxmanifest.tlua", "fx_version 'cerulean'\ngame 'gta5'\nshared_script 'shared/utils.lua'\nclient_script 'client/main.lua'\n");
+        write(&app, "src/shared/utils.tlua", "export function double(n: integer): integer return n * 2 end\n");
+        write(&app, "src/client/main.tlua", "import { double } from '../shared/utils'\nlocal n: integer = double(2)\nprint(n)\n");
+        let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
+        let mut checker = Checker::new(&o);
+        let version = checker.version(&o);
+        let outcomes: Vec<(String, bool)> = build_all(&o, version, &mut checker)
+            .into_iter()
+            .map(|(p, r)| (p.strip_prefix(&app).unwrap().to_string_lossy().replace('\\', "/"), r == Outcome::Built))
+            .collect();
+        assert!(outcomes.iter().all(|(_, b)| *b), "{outcomes:?}");
+        let read = |rel: &str| std::fs::read_to_string(app.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        assert!(read("fxmanifest.lua").starts_with("fx_version 'cerulean'"));
+        assert!(read("fxmanifest.lua").trim_end().ends_with("-- built from fxmanifest.tlua by cfx-lua-ls"));
+        assert!(read("shared/utils.lua").contains("__tlua['app/shared/utils'] = __tlua_m"), "{}", read("shared/utils.lua"));
+        assert!(read("client/main.lua").starts_with("local double = __tlua['app/shared/utils'].double;"), "{}", read("client/main.lua"));
+        // Read back as a workspace: nothing reported, the built files stand for nothing.
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let config = crate::config::Diagnostics::default();
+        for rel in ["src/fxmanifest.tlua", "src/shared/utils.tlua", "src/client/main.tlua", "fxmanifest.lua", "client/main.lua"] {
+            let path = app.join(rel);
+            let found = crate::check::diagnose(&ws, &path, &read(rel), &config);
+            assert!(found.is_empty(), "{rel}: {:?}", found.iter().map(|f| (&f.code, &f.message)).collect::<Vec<_>>());
+        }
+        // A hand-written manifest is never overwritten: it is moved to `src` first.
+        write(&app, "fxmanifest.lua", "fx_version 'cerulean'\n");
+        assert!(build_file(&app.join("src/fxmanifest.tlua"), version, &mut checker) == Outcome::Failed);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

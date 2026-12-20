@@ -336,6 +336,50 @@ phase T1 proves the rest.
 - `cfx-lua-ls meta` writes the `---@meta` files that keep a resource's types
   in a copy without its `.tlua` files (see "Meta files" below).
 
+### Project layout (2026-12-20)
+
+Owner request: sources apart from the built Lua. A resource folder whose
+`src` folder holds `fxmanifest.tlua` is a project:
+
+```
+my-script/
+  fxmanifest.lua        <- built from src/fxmanifest.tlua
+  client/main.lua       <- built from src/client/main.tlua
+  shared/utils.lua      <- built
+  stream/, web/, data/  <- as in any resource
+  src/
+    fxmanifest.tlua     <- the manifest, written as today (paths name the .lua files)
+    client/main.tlua
+    shared/utils.tlua
+```
+
+- `src/a/b.tlua` builds to `a/b.lua` in the resource folder,
+  `src/fxmanifest.tlua` to `fxmanifest.lua`; elsewhere `x.tlua` still builds
+  next to itself. One function (`tlua_output` / `tlua_source`) maps the two
+  ways for the build, `watch`, the editor's index, manifest checks, module
+  keys and meta files.
+- A module's key is where it is built (`my-script/shared/utils`), and an
+  import path is relative to the importing `.tlua` inside `src`, so moving
+  a resource into this layout changes no import and no built line.
+- The manifest source is named `fxmanifest.tlua` on purpose: a
+  `src/fxmanifest.lua` would make the scan read `src` as a resource of its
+  own. It is checked as a manifest against the files it builds into, and
+  built like any `.tlua` (types erased, marker line). The build writes it
+  first and reads the workspace again, so a project's first build already
+  knows its resource; `build src` reads the resource around it.
+- The built `fxmanifest.lua` and the other built files report nothing
+  (their problems are the sources'). A hand-written `fxmanifest.lua` is never
+  overwritten (no marker): `cfx-lua-ls migrate --project <resource>` makes
+  the move, each `.tlua` to the same path under `src`, the manifest copied
+  to `src/fxmanifest.tlua` and marked as its build; the built `.lua` files
+  stay, unchanged (tgiann-siren-control: every `.lua` byte-identical).
+- The folder name is `src`, fixed for now; another name needs a project
+  setting (owner's call).
+- **Escrow.** `src` must not be uploaded at all, nor be in `escrow_ignore`
+  (that would ship the sources unencrypted). Portal Push already leaves
+  `.tlua` files out of escrow uploads; for a project it has to leave out the
+  `src` folder (`src/fxmanifest.tlua` included): a Portal Push change.
+
 ## Checking
 
 ### Lowering: from syntax nodes, not from synthesized comments

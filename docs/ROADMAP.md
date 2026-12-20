@@ -1302,12 +1302,12 @@ item needs a design pass before code.
   exports to other resources too. Look for a way that keeps modules private
   to the resource and still works under escrow (see the escrow notes in
   [TLUA.md](TLUA.md)).
-- **Project folder separate from build output.** Sources and the built Lua in
+- [x] **Project folder separate from build output.** (Done 2026-12-20: `src/fxmanifest.tlua` marks a project, `src/x.tlua` builds to `x.lua`, `migrate --project` moves a resource; folder name fixed as `src`; Portal Push must leave `src` out of escrow uploads. docs/TLUA.md "Project layout".) Sources and the built Lua in
   the same folder is still unwelcome. Wanted: a FiveM-shaped project layout,
   e.g. `my-script/<project-name>/` holding all `.tlua` files in their own
   folders, plus an fxmanifest builder; the build writes the Lua to a chosen
   folder (or the parent, the resource root), so the project files stay clean.
-- **Ideas to study:** [Teal](https://github.com/teal-language) (typed Lua
+- [x] **Ideas to study:** (Done 2026-12-20, summary: Teal requires `global` declarations and builds from `tlconfig.lua` `source_dir` / `build_dir`; Luau leaves a literal table open (unsealed) until its scope ends; Sol makes an undeclared global a compile error. Taken: `declare global`, the `src` layout; the TypeScript table rule over Luau's at the owner's request.) [Teal](https://github.com/teal-language) (typed Lua
   dialect compiling to Lua, records / interfaces / generics, `tl` build
   config), [Sol](https://github.com/emilk/sol) (typed Lua that compiles to
   Lua, strict globals), [Luau](https://github.com/luau-lang/luau) (gradual

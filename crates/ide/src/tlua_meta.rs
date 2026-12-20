@@ -91,7 +91,7 @@ pub fn absorbed(path: &Path) -> Option<PathBuf> {
     let stem = &rel[..rel.len() - ".d.lua".len()];
     let lua = root.join(format!("{stem}.lua"));
     let ours = || std::fs::read_to_string(path).is_ok_and(|t| written(&t));
-    ((lua.is_file() || lua.with_extension("tlua").is_file()) && ours()).then_some(lua)
+    ((lua.is_file() || crate::tlua_source(&lua).is_some()) && ours()).then_some(lua)
 }
 
 /// The `.tlua` files under a resource folder.
@@ -192,7 +192,8 @@ pub fn meta_files(ws: &Workspace, root: &Path) -> Vec<MetaFile> {
         if body.is_empty() {
             continue;
         }
-        let rel = path.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+        // In a project, the place of the `.lua` it builds to (`src` left out).
+        let rel = crate::manifest_name(path).strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
         out.push(MetaFile { name: meta_name(&rel), text: format!("---@meta\n{MARKER}\n{body}") });
     }
     out
