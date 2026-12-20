@@ -1,7 +1,7 @@
 //! LuaLS's rules about control flow and dead code: `unreachable-code`,
 //! `redundant-return`, `unused-function`, and `ambiguity-1`.
 
-use super::{Linter, Tag};
+use super::{Fix, Linter, Tag};
 use crate::TextRange;
 use crate::names::{Access, Attrib, DeclKind, Target};
 use crate::util::trimmed;
@@ -38,6 +38,173 @@ fn local_list(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         previous = annotation;
+    }
+}
+
+/// table-shape: a `.tlua` local made from a table constructor with no type
+/// has the constructor's shape, as a TypeScript object literal: a field it
+/// does not list, or an element / computed key when it lists none, is not
+/// added later. A function put in a field (`function t.f()`, `t.f = f`)
+/// declares it and stays allowed: a module table's functions. The fix types
+/// the local from what is written: `E[]`, `table<K, V>` or `{ a: A }`.
+fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
+    enum Write {
+        Field(String, SyntaxNode),
+        /// `t[#t + 1] = v`, `table.insert(t, v)`.
+        Append(SyntaxNode),
+        Keyed(SyntaxNode, SyntaxNode),
+    }
+    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
+    // A local list is typed only up to its first local without a type.
+    let mut typable = true;
+    for (i, local) in stat.children().filter(|c| c.kind() == LOCAL_NAME).enumerate() {
+        let first_untyped = typable;
+        typable = typable && local.children().any(|c| c.kind() == TYPE_ANNOT);
+        let Some(table) = values.get(i).filter(|v| v.kind() == TABLE_EXPR) else { continue };
+        if local.children().any(|c| c.kind() == TYPE_ANNOT) {
+            continue;
+        }
+        let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let Some(d) = l.names.decls.iter().position(|x| x.range == name.text_range()) else { continue };
+        let fields: Vec<SyntaxNode> = table.children().filter(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)).collect();
+        let keys: Vec<String> = fields.iter().filter_map(|f| crate::fields::table_key(f).map(|k| k.0)).collect();
+        // Elements or computed keys in the constructor: an array or a map, open to more.
+        let open = fields.iter().any(|f| f.kind() == FIELD_POS || (f.kind() == FIELD_INDEXED && crate::fields::table_key(f).is_none()));
+        let is_function = |v: &SyntaxNode| {
+            v.kind() == FUNCTION_EXPR
+                || (v.kind() == NAME_EXPR
+                    && l.names.refs.iter().any(|r| r.range == v.text_range() && matches!(r.target, Target::Decl(x) if l.names.decls[x].kind == DeclKind::LocalFunction)))
+        };
+        let mut found: Vec<(TextRange, String)> = Vec::new();
+        let mut writes: Vec<Write> = Vec::new();
+        // Functions put in it: a type written by the fix would have to list them.
+        let mut functions = false;
+        for r in l.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            let parent = l.root.covering_element(r.range).into_token().and_then(|t| t.parent());
+            if parent.as_ref().is_some_and(|p| p.kind() == FUNC_NAME) {
+                functions = true;
+                continue;
+            }
+            let Some(var) = parent.filter(|v| v.kind() == NAME_EXPR) else { continue };
+            let Some(up) = var.parent() else { continue };
+            // `table.insert(t, v)`
+            if up.kind() == ARG_LIST
+                && up.children().next().is_some_and(|a| a == var)
+                && up.parent().and_then(|c| c.first_child()).is_some_and(|f| l.src(trimmed(&f).unwrap_or(f.text_range())) == "table.insert")
+            {
+                if !open {
+                    found.push((up.parent().map_or(var.text_range(), |c| c.text_range()), "an element".to_string()));
+                    if let Some(v) = up.children().last().filter(|v| *v != var) {
+                        writes.push(Write::Append(v));
+                    }
+                }
+                continue;
+            }
+            let Some(list) = up.parent().filter(|p| p.kind() == VAR_LIST) else { continue };
+            if up.kind() != INDEX_EXPR || up.first_child().as_ref() != Some(&var) {
+                continue;
+            }
+            let pos = list.children().position(|v| v == up).unwrap_or(0);
+            let value = list.parent().and_then(|st| st.children().find(|c| c.kind() == EXPR_LIST)).and_then(|e| e.children().nth(pos));
+            if value.as_ref().is_some_and(is_function) {
+                functions = true;
+                continue;
+            }
+            match crate::fields::key(&up) {
+                Some((key, range, _)) if !keys.contains(&key) => {
+                    found.push((range, format!("field `{key}`")));
+                    if let Some(v) = value {
+                        writes.push(Write::Field(key, v));
+                    }
+                }
+                Some(_) => {}
+                None if !open => {
+                    let key = up.children().nth(1);
+                    let append = key.as_ref().is_some_and(|k| {
+                        k.kind() == BINARY_EXPR && l.src(k.text_range()).replace(' ', "") == format!("#{}+1", name.text())
+                    });
+                    found.push((up.text_range(), if append { "an element" } else { "a computed key" }.to_string()));
+                    match (value, key) {
+                        (Some(v), _) if append => writes.push(Write::Append(v)),
+                        (Some(v), Some(k)) => writes.push(Write::Keyed(k, v)),
+                        _ => {}
+                    }
+                }
+                None => {}
+            }
+        }
+        if found.is_empty() {
+            continue;
+        }
+        let ty = if functions || !first_untyped { None } else { shape_text(l, &fields, &writes, found.len()) };
+        let made = if fields.is_empty() { "`{}`".to_string() } else { "a constructor that does not list it".to_string() };
+        let mut fix = ty.as_ref().map(|t| Fix { title: format!("Type `{}` as `{t}`", name.text()), edits: vec![(TextRange::empty(name.text_range().end()), format!(": {t}"))] });
+        for (range, what) in found {
+            let msg = format!(
+                "`{}` is made from {made}: a `.tlua` table gets its type where it is made, so {what} is not added later. List it in the constructor or give `{}` a type{}.",
+                name.text(),
+                name.text(),
+                ty.as_ref().map(|t| format!(" (`local {}: {t} = ...`)", name.text())).unwrap_or_default()
+            );
+            match fix.take() {
+                Some(f) => l.push_fix("table-shape", range, msg, f),
+                None => l.push("table-shape", range, msg),
+            }
+        }
+    }
+
+    /// The type the writes give the table with its constructor: every
+    /// write's value known, one kind of write only.
+    fn shape_text(l: &Linter, fields: &[SyntaxNode], writes: &[Write], found: usize) -> Option<String> {
+        if writes.len() != found {
+            return None;
+        }
+        let t = l.types();
+        let item = |s: String| if s.contains('|') || s.ends_with('?') { format!("({s})[]") } else { format!("{s}[]") };
+        match writes {
+            [Write::Append(_), ..] => {
+                let vs: Vec<SyntaxNode> = writes.iter().map(|w| if let Write::Append(v) = w { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
+                (fields.is_empty()).then_some(())?;
+                Some(item(t.values_text(&vs)?))
+            }
+            [Write::Keyed(..), ..] => {
+                let (ks, vs): (Vec<SyntaxNode>, Vec<SyntaxNode>) =
+                    writes.iter().map(|w| if let Write::Keyed(k, v) = w { Some((k.clone(), v.clone())) } else { None }).collect::<Option<Vec<_>>>()?.into_iter().unzip();
+                (fields.is_empty()).then_some(())?;
+                let k = t.values_text(&ks)?;
+                (!k.ends_with('?') && !k.contains("nil")).then_some(())?;
+                Some(format!("table<{k}, {}>", t.values_text(&vs)?))
+            }
+            [Write::Field(..), ..] => {
+                // (name, values, made with the table): a field written only
+                // later is optional, as the constructor does not give it.
+                let mut names: Vec<(String, Vec<SyntaxNode>, bool)> = Vec::new();
+                for f in fields {
+                    let (Some((k, ..)), Some(v)) = (crate::fields::table_key(f), f.children().last()) else { return None };
+                    names.push((k, vec![v], true));
+                }
+                for w in writes {
+                    let Write::Field(k, v) = w else { return None };
+                    match names.iter_mut().find(|(n, ..)| n == k) {
+                        Some((_, vs, _)) => vs.push(v.clone()),
+                        None => names.push((k.clone(), vec![v.clone()], false)),
+                    }
+                }
+                let parts: Vec<String> = names
+                    .iter()
+                    .map(|(k, vs, made)| {
+                        let v = t.values_text(vs)?;
+                        Some(match (v.strip_suffix('?'), made) {
+                            (Some(inner), _) => format!("{k}?: {inner}"),
+                            (None, false) => format!("{k}?: {v}"),
+                            (None, true) => format!("{k}: {v}"),
+                        })
+                    })
+                    .collect::<Option<_>>()?;
+                Some(format!("{{ {} }}", parts.join(", ")))
+            }
+            [] => None,
+        }
     }
 }
 
@@ -162,6 +329,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         LOCAL_STAT => {
             if l.tlua {
                 local_list(l, n);
+                if l.ctx.config.tlua_profile && l.enabled("table-shape") {
+                    table_shape(l, n);
+                }
             }
             close_non_object(l, n);
             for (range, got, want) in l.types().local_mismatches(n) {

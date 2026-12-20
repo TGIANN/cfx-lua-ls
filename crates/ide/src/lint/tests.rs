@@ -3969,3 +3969,56 @@ fn tlua_sets_no_globals() {
     assert_eq!(fixed, ["local Config = {}", "local function Helper() end", "local function f() local Inner = 1 end"]);
     assert!(!has(&codes(src), "module-global", "Config"));
 }
+
+/// `.tlua` strict profile: a table local's type is fixed where it is made;
+/// functions put in it stay allowed; the fix writes what the writes give.
+#[test]
+fn tlua_table_shape() {
+    let src = r#"local t = {}
+t.x = 1
+t.y = 'a'
+local o = { a = 1 }
+o.a = 2
+o.b = true
+local list = {}
+list[#list + 1] = 1
+table.insert(list, 2)
+local m = {}
+m['k' .. 1] = 2
+local arr = { 1, 2 }
+arr[#arr + 1] = 3
+local typed: { x: integer } = { x = 1 }
+local M = {}
+function M.f() end
+local function g() end
+M.g = g
+M.h = function() end
+local unknown = {}
+unknown[#unknown + 1] = { a = 1 }
+print(t, o, list, m, arr, typed, M, unknown)
+"#;
+    let base = LintConfig::default();
+    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    assert_eq!(codes_of(&f, "table-shape"), ["x", "y", "b", "list[#list + 1]", "table.insert(list, 2)", "m['k' .. 1]", "unknown[#unknown + 1]"], "{f:?}");
+    assert!(f.iter().filter(|(c, ..)| *c == "table-shape").all(|(_, _, s)| *s == Severity::Error));
+    // The fixes, once per local.
+    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
+    let n = names(&p, src);
+    let config = base.for_file(&p, src);
+    let ctx = Context { config: &config, ..Context::default() };
+    let fixes: Vec<String> = lint(&p, src, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").filter_map(|d| d.fix).map(|f| f.edits[0].1.clone()).collect();
+    assert_eq!(fixes, [": { x?: integer, y?: string }", ": { a: integer, b?: boolean }", ": integer[]", ": table<string, integer>"]);
+    // No fix where the type would break other code: after an untyped local
+    // of its list (`typed-after-untyped`), or for a table its functions are
+    // put in (the type would have to list them).
+    let src2 = "local a, b = 1, {}\nb.x = 1\nlocal M = { n = 1 }\nM.k = 2\nfunction M.f() end\nprint(a, b, M)\n";
+    let p = crate::parse_file(std::path::Path::new("a.tlua"), src2);
+    let n = names(&p, src2);
+    let config = base.for_file(&p, src2);
+    let ctx = Context { config: &config, ..Context::default() };
+    let found: Vec<(String, bool)> = lint(&p, src2, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").map(|d| (src2[d.range].to_string(), d.fix.is_some())).collect();
+    assert_eq!(found, [("x".to_string(), false), ("k".to_string(), false)]);
+    // Off without the profile, and in `.lua`.
+    assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "table-shape").is_empty());
+    assert!(codes_of(&checked_as("a.lua", "local t = {}\nt.x = 1\nprint(t)\n", &base, FileSide::Shared), "table-shape").is_empty());
+}

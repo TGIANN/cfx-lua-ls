@@ -215,7 +215,7 @@ impl Fields<'_> {
 }
 
 /// `t.a` / `t['a']`: (field, key range, name range).
-fn key(index: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
+pub(crate) fn key(index: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
     if let Some(t) = crate::lint::field_name(index) {
         return Some((t.text().to_string(), t.text_range(), t.text_range()));
     }
@@ -223,7 +223,7 @@ fn key(index: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
 }
 
 /// `a = 1` / `['a'] = 1` in a constructor.
-fn table_key(field: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
+pub(crate) fn table_key(field: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
     match field.kind() {
         FIELD_NAMED => {
             let t = field.first_token().filter(|t| t.kind() == NAME)?;

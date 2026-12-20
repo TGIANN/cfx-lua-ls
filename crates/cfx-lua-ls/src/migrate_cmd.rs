@@ -188,7 +188,42 @@ fn finish_tlua(files: &[PathBuf], dry: bool) -> (usize, usize, usize, usize, usi
             eprintln!("{}: {e}", path.display());
         }
     }
+    if !dry {
+        let typed = type_tables(&roots.keys().cloned().collect::<Vec<_>>(), &asked.keys().cloned().collect::<Vec<_>>());
+        if typed > 0 {
+            println!("typed {typed} table locals where they are made (table-shape)");
+        }
+    }
     (migrated, converted, kept, syntax, unsafe_)
+}
+
+/// A `.tlua` table local gets its type where it is made (`table-shape`):
+/// with the files written, each one's `table-shape` fixes are applied, the
+/// types read from the whole resource. The count of locals typed.
+fn type_tables(roots: &[PathBuf], files: &[PathBuf]) -> usize {
+    let (mut ws, _) = crate::check::load(roots);
+    let config = crate::config::load(roots, None);
+    crate::config::use_plugins(&mut ws, &config);
+    let mut typed = 0;
+    for path in files {
+        let Ok(Ok(text)) = std::fs::read(path).map(String::from_utf8) else { continue };
+        let parse = cfx_lua_ide::parse_file(path, &text);
+        if !parse.errors_in(config.lint.lua_version).is_empty() {
+            continue;
+        }
+        let names = cfx_lua_ide::names(&parse, &text);
+        let lints: Vec<cfx_lua_ide::lint::Lint> =
+            cfx_lua_ide::workspace::lint_file(&ws, path, &parse, &text, &names, &config.lint).into_iter().filter(|l| l.code == "table-shape").collect();
+        let (out, n) = cfx_lua_ide::lint::apply_fixes(&text, &lints);
+        if n == 0 || !cfx_lua_ide::parse_file(path, &out).errors_in(config.lint.lua_version).is_empty() {
+            continue;
+        }
+        match std::fs::write(path, &out) {
+            Ok(()) => typed += n,
+            Err(e) => eprintln!("{}: {e}", path.display()),
+        }
+    }
+    typed
 }
 
 #[cfg(test)]

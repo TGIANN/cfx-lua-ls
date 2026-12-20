@@ -414,6 +414,7 @@ no panic, no bad range.
 | assignability | a value that may not fit is an error, not only one that surely does not |
 | `strictNullChecks` | `T` excludes nil, `T?` includes it, and a use of `T?` needs narrowing |
 | excess property checks | `inject-field` / `undefined-field` on interfaces are errors |
+| object literal types | a table local with no type has its constructor's shape: a field it does not list, or an element / computed key when it lists none, added later is an error (`table-shape`); type it where it is made (`local list: Item[] = {}`) |
 | exhaustiveness | an `if` chain over a literal union that misses a member and has no `else` is an error where a value must be returned; `local n: never = v` after the chain is an error while a member is left |
 | `readonly` | a write to a `readonly` field (`type/readonly-write`) is an error |
 | errors stop the emit | any error stops the build for that file |
@@ -431,6 +432,25 @@ annotation. This works for `lib.callback.register`, `RegisterNUICallback`, an
   turns off or sets to `"None"` stays off. `---@tlua nostrict` on the first
   line and `"tlua.strict": false` give the file the project's configuration
   unchanged.
+- `table-shape` (owner request, 2026-12-18; built 2026-12-20): a `.tlua`
+  local made from a table constructor, with no `: T` or `as T`, has the
+  constructor's shape as a TypeScript object literal has: `local t = {}`
+  then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)` or `t[k] = v` is an
+  error at each write. A constructor with elements or computed keys is an
+  array or map and takes more of them. A function put in a field
+  (`function M.f()`, `M.f = f`, `M.f = function() end`) declares it and
+  stays allowed: a module table's functions. The fix writes the type the
+  writes give, when every value is known: `E[]` for appends,
+  `table<K, V>` for computed keys, `{ a: A, b?: B }` for fields (a field the
+  constructor lacks is optional); none for a table its functions are put in
+  (the type would have to list them) or a local after an untyped one of its
+  list. `migrate --tlua` applies these fixes after it writes the files, so
+  a converted resource starts typed; `check --fix` applies them too. Luau
+  instead leaves a literal table open until it leaves its scope; the owner
+  asked for the TypeScript rule. On tgiann-phone (a copy outside the
+  server, so library values untyped) 118 locals were typed by the fix with
+  no new diagnostic; 312 writes are left for hand typing, mostly lists of
+  table constructors and module tables with functions.
 - `implicit-any` reports a parameter nothing types, `_` and `...` too, as
   TypeScript does (7006, 7019): `_: any`, `...: T`.
 - `missing-return-type` (2026-12-16) reports a function that returns a

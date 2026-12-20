@@ -1289,7 +1289,7 @@ item needs a design pass before code.
 - [x] **No globals in `.tlua`.** (Done 2026-12-20: `module-global`, error, with `declare global name: T` for a global other code reads; docs/TLUA.md "FiveM declarations".) A `.tlua` file is a module (TypeScript-like
   import / export); declaring a global there must be an error, not allowed.
   Everything a file gives others goes through `export`.
-- **Arrays and objects are declared with an instance type.** A table literal
+- [x] **Arrays and objects are declared with an instance type.** (Done 2026-12-20: `table-shape`, strict profile, its fix and `migrate --tlua` write the type; docs/TLUA.md "Strict profile".) A table literal
   in `.tlua` gets its type at the declaration (an array or object instance),
   not inferred later from writes. The converters (Lua → `.tlua`) must emit
   that form.

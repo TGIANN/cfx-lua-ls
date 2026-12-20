@@ -112,6 +112,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("readonly-import", Some(Severity::Error)),
     ("misplaced-export", Some(Severity::Error)),
     ("module-global", Some(Severity::Error)),
+    ("table-shape", None),
     ("import-order", Some(Severity::Error)),
     ("too-many-locals", Some(Severity::Error)),
     ("typed-after-untyped", Some(Severity::Error)),
@@ -380,9 +381,9 @@ impl LintConfig {
 /// as type errors. A build stops on them; `---@diagnostic expect-error`
 /// counts them.
 /// `.tlua` rules whose fix writes a type (`missing-return-type`: the
-/// inferred return list); every other fix leaves a `.tlua` file's types as
-/// they are.
-pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type"];
+/// inferred return list; `table-shape`: a table local's type from what is
+/// written to it); every other fix leaves a `.tlua` file's types as they are.
+pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type", "table-shape"];
 
 pub const TLUA_STRICT_CODES: &[&str] = &[
     "assign-type-mismatch",
@@ -390,6 +391,7 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "cast-type-mismatch",
     "implicit-any",
     "inject-field",
+    "table-shape",
     "invisible",
     "missing-fields",
     "missing-parameter",

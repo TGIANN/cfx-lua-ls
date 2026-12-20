@@ -3894,6 +3894,44 @@ impl<'a> FileTypes<'a> {
         Some(out.join(", "))
     }
 
+    /// The `.tlua` type text of what the expressions give together, by the
+    /// rules of `inferred_return_text` (literals widened, `integer` inside
+    /// `number`, nil as `?`); None when one is unknown, `any` or a bare
+    /// `table`. For `table-shape`'s fix.
+    pub(crate) fn values_text(&self, values: &[SyntaxNode]) -> Option<String> {
+        let mut parts: Vec<T> = Vec::new();
+        for v in values {
+            let t = widen_deep(&self.inf.expr_type(v));
+            if self.inf.exhausted.get() || has_unknown(&t) || mentions_any(&t) {
+                return None;
+            }
+            for p in match t {
+                T::Union(ps) => ps,
+                T::Optional(i) => vec![*i, name("nil")],
+                t => vec![t],
+            } {
+                if !parts.contains(&p) {
+                    parts.push(p);
+                }
+            }
+        }
+        if parts.is_empty() || parts.iter().any(|p| is(p, "table")) {
+            return None;
+        }
+        let nil = parts.iter().any(|p| is(p, "nil"));
+        if parts.iter().any(|p| is(p, "number")) {
+            parts.retain(|p| !is(p, "integer"));
+        }
+        parts.retain(|p| !is(p, "nil"));
+        match (parts.as_slice(), nil) {
+            ([], _) => None,
+            ([one], true) => Some(format!("{}?", crate::tlua_migrate::inline_type(&crate::luacats::view(one))?)),
+            ([one], false) => crate::tlua_migrate::inline_type(&crate::luacats::view(one)),
+            (_, true) => Some(format!("{}|nil", crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone())))?)),
+            (_, false) => crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone()))),
+        }
+    }
+
     pub(crate) fn need_check_nil(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
         if e.kind() != NAME_EXPR || inf.exhausted.get() {
