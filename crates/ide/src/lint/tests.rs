@@ -3998,7 +3998,10 @@ fn tlua_table_shape() {
     let src = r#"local t = {}
 t.x = 1
 t.y = 'a'
-local o = { a = 1 }
+local o = {
+    -- a comment above the field
+    a = 1,
+}
 o.a = 2
 o.b = true
 local list = {}
@@ -4014,13 +4017,15 @@ function M.f() end
 local function g() end
 M.g = g
 M.h = function() end
+M.i = M.f
 local unknown = {}
 unknown[#unknown + 1] = { a = 1 }
 print(t, o, list, m, arr, typed, M, unknown)
 "#;
     let base = LintConfig::default();
     let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    assert_eq!(codes_of(&f, "table-shape"), ["x", "y", "b", "list[#list + 1]", "table.insert(list, 2)", "m['k' .. 1]", "unknown[#unknown + 1]"], "{f:?}");
+    // `list` and `unknown`, only appended to, are TypeScript's evolving arrays.
+    assert_eq!(codes_of(&f, "table-shape"), ["x", "y", "b", "m['k' .. 1]"], "{f:?}");
     assert!(f.iter().filter(|(c, ..)| *c == "table-shape").all(|(_, _, s)| *s == Severity::Error));
     // The fixes, once per local.
     let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
@@ -4028,7 +4033,13 @@ print(t, o, list, m, arr, typed, M, unknown)
     let config = base.for_file(&p, src);
     let ctx = Context { config: &config, ..Context::default() };
     let fixes: Vec<String> = lint(&p, src, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").filter_map(|d| d.fix).map(|f| f.edits[0].1.clone()).collect();
-    assert_eq!(fixes, [": { x?: integer, y?: string }", ": { a: integer, b?: boolean }", ": integer[]", ": table<string, integer>"]);
+    assert_eq!(fixes, [": { x?: integer, y?: string }", ": { a: integer, b?: boolean }", ": table<string, integer>"]);
+    // An evolving array is `E[]`, E what its appends give; written another
+    // way too, it is reported.
+    let evolving = "local list = {}\nlist[#list + 1] = 1\ntable.insert(list, 2.5)\nlocal function f(s: string): string return s end\nprint(f(list[1]))\nlocal mixed = {}\nmixed[#mixed + 1] = 1\nmixed.n = 2\nprint(mixed)\nlocal byIndex = {}\nfor i = 1, 3 do byIndex[i] = tostring(i) end\nprint(f(byIndex[1]))\nlocal byName = {}\nbyName['a' .. 1] = 1\nprint(byName)\nlocal first: string[], second = {}, {}\nsecond[#second + 1] = 1\nprint(first, second)\n";
+    let f = checked_as("a.tlua", evolving, &base, FileSide::Shared);
+    assert_eq!(codes_of(&f, "param-type-mismatch"), ["list[1]"], "{f:?}");
+    assert_eq!(codes_of(&f, "table-shape"), ["mixed[#mixed + 1]", "n", "byName['a' .. 1]"], "{f:?}");
     // No fix where the type would break other code: after an untyped local
     // of its list (`typed-after-untyped`), or for a table its functions are
     // put in (the type would have to list them).

@@ -66,6 +66,10 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         }
         let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
         let Some(d) = l.names.decls.iter().position(|x| x.range == name.text_range()) else { continue };
+        // `local list = {}` only appended to: `E[]`, as TypeScript's evolving array.
+        if l.types().evolving_array(d) {
+            continue;
+        }
         let fields: Vec<SyntaxNode> = table.children().filter(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)).collect();
         let keys: Vec<String> = fields.iter().filter_map(|f| crate::fields::table_key(f).map(|k| k.0)).collect();
         // Elements or computed keys in the constructor: an array or a map, open to more.
@@ -74,6 +78,7 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
             v.kind() == FUNCTION_EXPR
                 || (v.kind() == NAME_EXPR
                     && l.names.refs.iter().any(|r| r.range == v.text_range() && matches!(r.target, Target::Decl(x) if l.names.decls[x].kind == DeclKind::LocalFunction)))
+                || l.types().function_value(v)
         };
         let mut found: Vec<(TextRange, String)> = Vec::new();
         let mut writes: Vec<Write> = Vec::new();

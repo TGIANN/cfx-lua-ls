@@ -226,7 +226,8 @@ pub(crate) fn key(index: &SyntaxNode) -> Option<(String, TextRange, TextRange)> 
 pub(crate) fn table_key(field: &SyntaxNode) -> Option<(String, TextRange, TextRange)> {
     match field.kind() {
         FIELD_NAMED => {
-            let t = field.first_token().filter(|t| t.kind() == NAME)?;
+            // Past a comment above the field, which the field holds.
+            let t = field.children_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia()).filter(|t| t.kind() == NAME)?;
             Some((t.text().to_string(), t.text_range(), t.text_range()))
         }
         FIELD_INDEXED => string_key(&field.first_child()?),

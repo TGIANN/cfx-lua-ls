@@ -3037,8 +3037,8 @@ impl<'a> FileTypes<'a> {
         for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
             let Some(class) = class_tag(inf.text, &st) else { continue };
             let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == TABLE_EXPR) else { continue };
-            let names = table.children().filter(|f| f.kind() == FIELD_NAMED).filter_map(|f| f.first_token().filter(|t| t.kind() == NAME));
-            out.entry(class).or_default().extend(names.map(|t| t.text().to_string()));
+            let names = table.children().filter(|f| f.kind() == FIELD_NAMED).filter_map(|f| crate::fields::table_key(&f).map(|(k, ..)| k));
+            out.entry(class).or_default().extend(names);
         }
         for (o, f, _, _) in self.field_writes() {
             if let Some(class) = self.token_class(&o, globals) {
@@ -3927,6 +3927,18 @@ impl<'a> FileTypes<'a> {
     /// rules of `inferred_return_text` (literals widened, `integer` inside
     /// `number`, nil as `?`); None when one is unknown, `any` or a bare
     /// `table`. For `table-shape`'s fix.
+    /// A value that is a function (`t.f = other.f`): `table-shape` takes it
+    /// as a module table's function, as it does `t.f = function() end`.
+    pub(crate) fn function_value(&self, v: &SyntaxNode) -> bool {
+        let t = non_nil(self.inf.expr_type(v));
+        !self.inf.exhausted.get() && (matches!(t, T::Fun(_)) || is(&t, "function"))
+    }
+
+    /// See `Infer::appended_values`: `table-shape` leaves such a local alone.
+    pub(crate) fn evolving_array(&self, d: usize) -> bool {
+        self.inf.appended_values(d).is_some()
+    }
+
     pub(crate) fn values_text(&self, values: &[SyntaxNode]) -> Option<String> {
         let mut parts: Vec<T> = Vec::new();
         for v in values {
@@ -7009,6 +7021,70 @@ impl<'a> Infer<'a> {
         Some(self.value_at(&values, i))
     }
 
+    /// `.tlua`, TypeScript's evolving array: a local with no type made from
+    /// `{}` and only ever given elements (`t[#t + 1] = v`, `t[i] = v` with a
+    /// number `i`, `table.insert(t, v)`) is `E[]`, E what they give. The appended values; None when the
+    /// local is anything else, or written another way.
+    pub(crate) fn appended_values(&self, d: usize) -> Option<Vec<SyntaxNode>> {
+        if !self.tlua.get() {
+            return None;
+        }
+        let decl = &self.names.decls[d];
+        if decl.kind != DeclKind::Local {
+            return None;
+        }
+        let tok = crate::util::token_at(&self.root, decl.range.start())?;
+        let local = tok.parent().filter(|p| p.kind() == LOCAL_NAME)?;
+        if local.children().any(|c| c.kind() == TYPE_ANNOT) {
+            return None;
+        }
+        let stat = local.parent().filter(|p| p.kind() == LOCAL_STAT)?;
+        let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c == local)?;
+        // Typed by a doc, as `decl_type` reads it: the class on the first local,
+        // the `---@type` entry at its place.
+        if stat_tags(self.text, &stat).iter().any(|t| match t {
+            Tag::Class { .. } => i == 0,
+            Tag::Type { tys } => tys.get(i).is_some(),
+            _ => false,
+        }) {
+            return None;
+        }
+        let table = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
+        if table.children().any(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
+            return None;
+        }
+        let mut out = Vec::new();
+        for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
+            if r.access == Access::Write {
+                return None;
+            }
+            let parent = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent())?;
+            if parent.kind() == FUNC_NAME {
+                return None;
+            }
+            let Some(up) = parent.parent().filter(|_| parent.kind() == NAME_EXPR) else { continue };
+            // `table.insert(t, v)`, `table.insert(t, i, v)`
+            if up.kind() == ARG_LIST
+                && up.children().next().as_ref() == Some(&parent)
+                && up.parent().and_then(|c| c.first_child()).is_some_and(|f| self.builtin(&f) == "table.insert")
+            {
+                out.push(up.children().last().filter(|v| *v != parent)?);
+                continue;
+            }
+            // `t[k] = v`: only a number `k` (`t[#t + 1]`, `t[i]`).
+            if up.kind() == INDEX_EXPR && up.first_child().as_ref() == Some(&parent) && up.parent().is_some_and(|p| p.kind() == VAR_LIST) {
+                let key = up.children().nth(1)?;
+                let append = key.kind() == BINARY_EXPR && self.text[key.text_range()].split_whitespace().collect::<String>() == format!("#{}+1", tok.text());
+                let k = widen(&non_nil(self.expr_type(&key)));
+                if !append && !(is(&k, "integer") || is(&k, "number")) {
+                    return None;
+                }
+                out.push(self.write_value(&up)?);
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
     /// The expression written to an assignment target, when it has its own.
     fn write_value(&self, target: &SyntaxNode) -> Option<SyntaxNode> {
         let list = target.parent().filter(|p| p.kind() == VAR_LIST)?;
@@ -7173,6 +7249,9 @@ impl<'a> Infer<'a> {
                     }
                 }
                 let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                if let Some(appended) = self.appended_values(d) {
+                    return T::Array(Box::new(union(appended.iter().map(|v| widen_deep(&self.expr_type(v))).collect())));
+                }
                 if !values.is_empty() {
                     let t = self.value_at(&values, i);
                     // `cfx.noUncheckedIndexedAccess`: `local v = map[k]` may find no entry.

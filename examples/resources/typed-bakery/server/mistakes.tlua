@@ -121,11 +121,12 @@ print(bakeryOpen)
 ---@diagnostic expect-error: unknown-cast-variable
 ---@cast oven Loaf
 
--- A table made with no type keeps its constructor's shape: an element is
--- not added later (`local basket: string[] = {}` would take it).
-local basket = {}
+-- A table made with no type keeps its constructor's shape: a field is not
+-- added later (`local basket: { size: integer, label?: string }` would take
+-- it). Only appending to `{}` is fine: that makes a `string[]`.
+local basket = { size = 2 }
 ---@diagnostic expect-error: table-shape
-basket[#basket + 1] = 'roll'
+basket.label = 'rolls'
 
 -- A `.tlua` file sets no globals: `local`, `export`, or `declare global`.
 ---@diagnostic expect-error: module-global
