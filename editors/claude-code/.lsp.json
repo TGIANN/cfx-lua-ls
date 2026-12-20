@@ -1,0 +1,13 @@
+{
+  "cfx-lua-ls": {
+    "command": "cfx-lua-ls",
+    "args": [
+      "lsp"
+    ],
+    "extensionToLanguage": {
+      ".lua": "lua",
+      ".tlua": "tlua"
+    },
+    "restartOnCrash": true
+  }
+}

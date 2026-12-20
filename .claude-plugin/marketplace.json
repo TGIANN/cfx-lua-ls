@@ -1,0 +1,16 @@
+{
+  "name": "cfx-lua-ls",
+  "owner": {
+    "name": "TGIANN"
+  },
+  "metadata": {
+    "description": "cfx-lua-ls for Claude Code: FiveM Lua and .tlua language server, MCP tools and writing guide."
+  },
+  "plugins": [
+    {
+      "name": "cfx-lua-ls",
+      "source": "./editors/claude-code",
+      "description": "FiveM Lua and .tlua: language server, MCP tools and a writing guide for Claude Code."
+    }
+  ]
+}

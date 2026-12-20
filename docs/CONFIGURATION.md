@@ -165,7 +165,7 @@ workspace resource of the same name wins over its library copy.
 
 | option | |
 |---|---|
-| `--format text\|json\|sarif` | SARIF 2.1.0 for GitHub code scanning |
+| `--format text\|json\|sarif\|agent` | SARIF 2.1.0 for GitHub code scanning; `agent`: grouped by file with the source line and fix, for AI agents |
 | `--level <severity>` | lowest level reported (default `warning`) |
 | `--fail-on <severity>` | exit 1 at this level or above (default `error`, `warning` with `--strict`) |
 | `--strict` | as `"cfx.strict": true` ([below](#cfxstrict)), and warnings fail the run |

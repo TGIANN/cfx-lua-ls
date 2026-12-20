@@ -426,14 +426,36 @@ steps:
 
 `cfx-lua-ls mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
 server over stdio, so an agent can lint code before writing it and look up
-natives, exports and events instead of guessing them. For Claude Code:
+natives, exports and events instead of guessing them.
+
+**Claude Code plugin.** Put `cfx-lua-ls` from
+[Releases](https://github.com/TGIANN/cfx-lua-ls/releases) on your `PATH`, then:
+
+```sh
+/plugin install cfx-lua-ls --marketplace TGIANN/cfx-lua-ls
+```
+
+The plugin ([editors/claude-code](editors/claude-code)) runs the language
+server for `.lua` and `.tlua` files, so Claude sees each file's problems right
+after it edits it, and the MCP tools below, and adds a FiveM Lua and `.tlua`
+writing guide (the `fivem-lua` skill). It takes `.lua` files over from the
+`lua-lsp` plugin: the first server registered for an extension wins, so
+uninstall `lua-lsp` to be sure. Without the plugin, add the MCP server alone:
 
 ```sh
 claude mcp add cfx-lua-ls -- /path/to/cfx-lua-ls mcp
 ```
 
+**Other agents.** `cfx-lua-ls agents <folder>` writes the same guide into the
+folder's `AGENTS.md` (Codex, Cursor, Copilot and others read it) between two
+marker lines, replacing them on the next run, and makes `CLAUDE.md` import it.
+
+`check --format agent` prints findings for an agent to read: grouped by file,
+each with its source line and its fix, 50 at most.
+
 | tool | |
 |---|---|
+| `context` | what a file can use: its side, the globals other files give it (with fields and signatures), the exports of its resource and dependencies, the resource's events |
 | `check` | diagnostics for a file or folder, or for unsaved text; optional fixed text |
 | `lint_snippet` | lint code before it is written to a file (side, the plugins it runs with, known globals) |
 | `native` | a native by name or a search: side, game, parameters, docs |

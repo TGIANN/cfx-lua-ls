@@ -1,7 +1,8 @@
 //! cfx-lua-ls command line: `lsp` runs the language server on stdio, `check`
 //! prints diagnostics for folders, `stream` audits stream folders, `mcp` serves AI agents (Model Context Protocol), `parse` checks the parser against real resources,
-//! `build` / `watch` turn `.tlua` files into CfxLua.
+//! `build` / `watch` turn `.tlua` files into CfxLua, `agents` writes the guide for AI agents.
 
+mod agents_cmd;
 mod build_cmd;
 mod check;
 mod config;
@@ -60,8 +61,9 @@ fn main() {
             let rest = args[1..].to_vec();
             big_stack(move || meta_cmd::meta_cmd(&rest));
         }
+        Some("agents") => agents_cmd::agents_cmd(&args[1..]),
         _ => {
-            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls build|watch [--lua 5.4|5.5] [--root <folder>]... <file-or-folder>... | cfx-lua-ls migrate [--dry-run] <file-or-folder>... | cfx-lua-ls meta <folder>...");
+            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls build|watch [--lua 5.4|5.5] [--root <folder>]... <file-or-folder>... | cfx-lua-ls migrate [--dry-run] <file-or-folder>... | cfx-lua-ls meta <folder>... | cfx-lua-ls agents <folder>");
             std::process::exit(2);
         }
     }

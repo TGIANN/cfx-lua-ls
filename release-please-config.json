@@ -28,7 +28,8 @@
         { "type": "json", "path": "editors/vscode/package-lock.json", "jsonpath": "$.version" },
         { "type": "json", "path": "editors/vscode/package-lock.json", "jsonpath": "$.packages[''].version" },
         { "type": "toml", "path": "editors/zed/extension.toml", "jsonpath": "$.version" },
-        { "type": "toml", "path": "editors/zed/Cargo.toml", "jsonpath": "$.package.version" }
+        { "type": "toml", "path": "editors/zed/Cargo.toml", "jsonpath": "$.package.version" },
+        { "type": "json", "path": "editors/claude-code/.claude-plugin/plugin.json", "jsonpath": "$.version" }
       ]
     }
   }
