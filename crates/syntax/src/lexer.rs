@@ -68,6 +68,13 @@ impl Lexer<'_> {
         });
     }
 
+    /// Another language's operator `len` bytes long, read as `kind`.
+    fn foreign(&mut self, start: usize, len: usize, kind: SyntaxKind, message: &str) -> SyntaxKind {
+        self.pos += len;
+        self.error(start, "UNKNOWN_SYMBOL", message);
+        kind
+    }
+
     fn eat_line(&mut self) {
         while !self.at_end() && !matches!(self.peek(0), b'\n' | b'\r') {
             self.pos += 1;
@@ -167,13 +174,23 @@ impl Lexer<'_> {
                 b'=' => self.op(2, STAR_EQ),
                 _ => self.op(1, STAR),
             },
+            // Other languages' operators (what AI agents and JavaScript habits
+            // write): one error that names Lua's, read as Lua's so the rest of
+            // the line parses.
             b'&' => match self.peek(1) {
                 b'=' => self.op(2, AMP_EQ),
+                b'&' => self.foreign(start, 2, AND_KW, "`&&` is not Lua: write `and`"),
                 _ => self.op(1, AMP),
             },
             b'|' => match self.peek(1) {
                 b'=' => self.op(2, PIPE_EQ),
+                b'|' => self.foreign(start, 2, OR_KW, "`||` is not Lua: write `or`"),
                 _ => self.op(1, PIPE),
+            },
+            // `.tlua` reads a lone `!` as `x!` (see `parse_as`).
+            b'!' => match self.peek(1) {
+                b'=' => self.foreign(start, 2, NEQ, "`!=` is not Lua: write `~=`"),
+                _ => self.foreign(start, 1, NOT_KW, "`!` is not Lua: write `not`"),
             },
             b'^' => match self.peek(1) {
                 b'=' => self.op(2, CARET_EQ),

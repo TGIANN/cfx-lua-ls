@@ -74,6 +74,25 @@ fn syntax_errors() {
 }
 
 #[test]
+fn other_languages_operators_are_one_error_each() {
+    // `!=`, `&&`, `||` and `!` (what AI agents write) name Lua's operator and
+    // read as it, so the line parses on: one error each, not a cascade.
+    for (src, msg) in [
+        ("if a != b then end", "write `~=`"),
+        ("if a && b then end", "write `and`"),
+        ("if a || b then end", "write `or`"),
+        ("if !a then end", "write `not`"),
+    ] {
+        let p = parse(src);
+        assert_eq!(p.errors().len(), 1, "{src}: {:?}", p.errors());
+        assert!(p.errors()[0].message.contains(msg), "{src}: {:?}", p.errors());
+        assert_eq!(p.syntax().text().to_string(), src, "tree is not lossless");
+    }
+    // `.tlua` keeps `x!`.
+    assert!(crate::parse_tlua("local x: number? = nil\nprint(x!)").errors().is_empty());
+}
+
+#[test]
 fn error_recovery_keeps_following_statements() {
     let p = parse("local = 1\nlocal ok = 2\nfunction f() end");
     let root = p.syntax();

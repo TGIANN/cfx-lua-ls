@@ -181,12 +181,13 @@ pub fn parse_dialect(text: &str, tlua: bool) -> Parse {
 
 fn parse_as(text: &str, tlua: bool) -> Parse {
     let (mut tokens, mut lex_errors) = lexer::tokenize(text);
-    // `.tlua`: `x!` (a `!` is no CfxLua symbol, so this takes no Lua away).
+    // `.tlua`: `x!` (a `!` is no CfxLua symbol, so this takes no Lua away; the
+    // lexer reads it as a mistaken `not`).
     if tlua && text.contains('!') {
         let mut at = 0usize;
         for t in tokens.iter_mut() {
             let len = usize::from(t.len);
-            if t.kind == SyntaxKind::ERROR_TOKEN && &text[at..at + len] == "!" {
+            if t.kind == SyntaxKind::NOT_KW && &text[at..at + len] == "!" {
                 t.kind = SyntaxKind::BANG;
                 lex_errors.retain(|e| usize::from(e.range.start()) != at);
             }
