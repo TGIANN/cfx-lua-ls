@@ -666,8 +666,9 @@ pub fn stamp(folders: &[PathBuf]) -> Stamp {
 }
 
 /// A `.lua` with a `.tlua` next to it: the build's output. The `.tlua` stands for
-/// it, so its definitions are not counted twice.
-fn built_from_tlua(path: &Path) -> bool {
+/// it, so its definitions are not counted twice and its diagnostics are not
+/// reported (they belong to the source).
+pub fn built_from_tlua(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lua")) && path.with_extension("tlua").is_file()
 }
 

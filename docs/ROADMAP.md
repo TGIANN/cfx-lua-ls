@@ -1293,7 +1293,7 @@ item needs a design pass before code.
   in `.tlua` gets its type at the declaration (an array or object instance),
   not inferred later from writes. The converters (Lua → `.tlua`) must emit
   that form.
-- **A `.lua` built from a `.tlua` is not checked.** When `x.tlua` and `x.lua`
+- [x] **A `.lua` built from a `.tlua` is not checked.** (Done 2026-12-20: the workspace already skipped it; an open one and one named to `check` / MCP now report nothing.) When `x.tlua` and `x.lua`
   sit side by side, the `.lua` is build output: skip its diagnostics.
   Example: tgiann-phone `client/admin.lua` reports lib errors (ox_lib not
   defined, …) that belong to the generated file, not to the source.

@@ -556,6 +556,37 @@ fn event_names_across_resources() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// A `.lua` built from the `.tlua` next to it is build output: opening it
+/// reports nothing (its problems are the source's), a plain `.lua` still does.
+#[test]
+fn built_lua_gets_no_diagnostics() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-builtlua-{}", std::process::id()));
+    let res = root.join("app");
+    std::fs::create_dir_all(&res).unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "client_script 'a.lua'\nclient_script 'b.lua'\n").unwrap();
+    std::fs::write(res.join("a.tlua"), "local x: integer = 1\nprint(x)\n").unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let (c, handle) =
+        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    let bad = "local x = = 1\nprint(undefinedThing)\n";
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": to_uri(&res.join("a.lua")), "languageId": "lua", "version": 1, "text": bad } }));
+    assert_eq!(c.diagnostics()["diagnostics"], json!([]));
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": to_uri(&res.join("b.lua")), "languageId": "lua", "version": 1, "text": bad } }));
+    let b = to_uri(&res.join("b.lua"));
+    let d = loop {
+        let d = c.diagnostics();
+        if d["uri"] == b.as_str() {
+            break d;
+        }
+    };
+    assert!(!d["diagnostics"].as_array().unwrap().is_empty(), "{d:?}");
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// A `.tlua` `declare event`: hover on the event's name shows it, definition
 /// jumps to it.
 #[test]

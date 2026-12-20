@@ -1318,9 +1318,12 @@ impl Server<'_> {
     }
 
     /// Sends the document's syntax and lint diagnostics; `None` clears them
-    /// (closed file).
+    /// (closed file). A `.lua` built from the `.tlua` next to it gets none:
+    /// its problems are the source's.
     fn publish(&self, uri: &Uri, doc: Option<&Document>) -> Result<(), Error> {
+        let built = format::file_path(uri).is_some_and(|p| cfx_lua_ide::workspace::built_from_tlua(&p));
         let diagnostics = doc
+            .filter(|_| !built)
             .and_then(|d| d.parse.as_ref().map(|p| (d, p)))
             .map(|(d, p)| {
                 let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| lsp_types::Diagnostic {

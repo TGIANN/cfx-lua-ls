@@ -43,7 +43,7 @@ pub(crate) fn span(index: &LineIndex, text: &str, r: TextRange) -> Span {
 
 /// Syntax errors and lint results for one file's text.
 pub(crate) fn diagnose(ws: &Workspace, path: &Path, text: &str, config: &crate::config::Diagnostics) -> Vec<Found> {
-    if cfx_lua_ide::is_escrow(text) {
+    if cfx_lua_ide::is_escrow(text) || cfx_lua_ide::workspace::built_from_tlua(path) {
         return Vec::new();
     }
     let parse = cfx_lua_ide::parse_file(path, text);
@@ -212,7 +212,7 @@ pub(crate) fn fix_text(
     config: &crate::config::Diagnostics,
     min: Severity,
 ) -> Option<(String, usize)> {
-    if !config.enable || cfx_lua_ide::is_escrow(text) {
+    if !config.enable || cfx_lua_ide::is_escrow(text) || cfx_lua_ide::workspace::built_from_tlua(path) {
         return None;
     }
     let parse = cfx_lua_ide::parse_file(path, text);

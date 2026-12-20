@@ -325,7 +325,8 @@ phase T1 proves the rest.
   last line (no line moves). `build` refuses to overwrite an `x.lua` that lacks
   it, so a hand-written file next to a new `.tlua` is never lost. From T2 the
   workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
-  not counted twice (in T1 `check` still reads the built file).
+  not counted twice (in T1 `check` still reads the built file). Such a `.lua` reports no diagnostics, in the editor or in
+  `check`: its problems are the source's.
 - `watch` polls the modification times of the `.tlua` and `.lua` files under its paths
   every 300 ms; point it at a resource, not a whole server. Every changed
   file, `.tlua` too, is read into the index before anything is built, so a
