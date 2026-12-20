@@ -372,6 +372,19 @@ my-script/
   built like any `.tlua` (types erased, marker line). The build writes it
   first and reads the workspace again, so a project's first build already
   knows its resource; `build src` reads the resource around it.
+- The built manifest's script lists (`shared_scripts`, `client_scripts`,
+  `server_scripts`) are ordered by the build: a glob (`"client/*.lua"`) is
+  written out as the files it matches (the built place of each `src`
+  source and the `.lua` files outside `src`), and a module is listed before
+  every file importing a value from it, so the import builds to a local
+  instead of a read through the module's table. Everything else keeps the
+  order written (an `@resource/...` entry, a file no import orders, the
+  lists themselves); in an import cycle the file written first goes first,
+  which keeps every read made while loading valid. A glob's comments go with
+  its first file. Write the source manifest with globs and in the order that
+  reads best; a new file is listed by its glob on the next build. The built
+  manifest's lines do not match the source's (one line per file). After it
+  changes, `refresh` on the server.
 - The built `fxmanifest.lua` and the other built files report nothing
   (their problems are the sources'). A hand-written `fxmanifest.lua` is never
   overwritten (no marker): `cfx-lua-ls migrate --project <resource>` makes

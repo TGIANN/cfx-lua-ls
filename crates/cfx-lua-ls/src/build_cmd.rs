@@ -307,6 +307,12 @@ fn build_into(path: &Path, version: LuaVersion, checker: &Checker, log: &mut Log
         }
     };
     let mut out = cfx_lua_syntax::erase_with(&parse, &edits);
+    // A project's manifest: its script lists without globs, modules first.
+    if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua"))
+        && let Some(root) = path.parent().filter(|d| d.file_name().is_some_and(|n| n == cfx_lua_ide::PROJECT_SRC)).and_then(Path::parent)
+    {
+        out = crate::manifest_order::order(&out, root);
+    }
     // The build must be CfxLua: a fault of `erase` never reaches FiveM.
     if let Some(e) = cfx_lua_syntax::parse(&out).errors_in(version).first() {
         let (line, col) = line_col(&out, usize::from(e.range.start()));

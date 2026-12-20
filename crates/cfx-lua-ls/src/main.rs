@@ -6,6 +6,7 @@ mod build_cmd;
 mod check;
 mod config;
 mod lsp;
+mod manifest_order;
 mod meta_cmd;
 mod migrate_cmd;
 mod mcp;
