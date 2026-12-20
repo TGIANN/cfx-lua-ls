@@ -5192,6 +5192,32 @@ impl Workspace {
         (!items.is_empty()).then_some(items)
     }
 
+    /// For each of `globals` (names the file can read): the value as an item
+    /// (its parameters or type) and its members, read in one parse of the file.
+    pub fn globals_overview(&self, file: &Path, file_text: &str, globals: &[String]) -> Vec<(Option<ApiItem>, Vec<ApiItem>)> {
+        const NAME: &str = "__cfx_lua_ls_q";
+        // `local all = { G = G, ... }`: its members are the globals as items.
+        let fields: Vec<String> = globals.iter().map(|g| format!("{g} = {g}")).collect();
+        let mut text = format!("{file_text}\nlocal {NAME} = {{ {} }}\n", fields.join(", "));
+        for (i, g) in globals.iter().enumerate() {
+            text.push_str(&format!("local {NAME}{i} = {g}\n"));
+        }
+        let p = crate::parse_file(file, &text);
+        let n = crate::names(&p, &text);
+        let overlay = api::file_api(&p, &text, &n);
+        let local = |name: &str| n.decls.iter().rposition(|d| d.name == name).map(|d| Ref::Local(d as u32));
+        let mut items = local(NAME).map(|r| self.api_members(file, Some(&overlay), &r, &[])).unwrap_or_default();
+        globals
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                let item = items.iter().position(|it| it.name == *g).map(|at| items.swap_remove(at));
+                let members = local(&format!("{NAME}{i}")).map(|r| self.api_members(file, Some(&overlay), &r, &[])).unwrap_or_default();
+                (item, members)
+            })
+            .collect()
+    }
+
     /// Globals, their fields, file-level local functions, exports and event
     /// handlers whose name matches `query` (fuzzy), best matches first.
     pub fn symbols(&self, query: &str, limit: usize) -> Vec<WsSymbol> {

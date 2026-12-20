@@ -36,7 +36,7 @@ const MAX_SCANNED: usize = 2;
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua.";
+const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua.";
 
 pub(crate) fn run_stdio() {
     let stdin = std::io::stdin();
@@ -96,6 +96,7 @@ pub(crate) fn handle(line: &str) -> Option<Value> {
                 "members" => tool_members(&args),
                 "events" => tool_events(&args),
                 "symbols" => tool_symbols(&args),
+                "context" => tool_context(&args),
                 "asset" => tool_asset(&args),
                 "stream_audit" => tool_stream_audit(&args),
                 _ => return Some(error(id, -32602, &format!("unknown tool: {name}"))),
@@ -239,6 +240,20 @@ fn tools() -> Value {
                     "limit": { "type": "integer", "description": "Most results (default 50)." }
                 },
                 "required": ["folder", "query"]
+            },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "context",
+            "title": "What a file can use",
+            "description": "Call before writing code in a FiveM Lua or .tlua file: in few tokens, its resource and side (client / server / shared), the libraries loaded for it, the globals the resource's other files give it with their members and signatures (Config's fields, a framework object's functions), the exports of the resource and of the resources its manifest depends on, and the resource's events with their handler and trigger counts. Saves reading the other files.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of the file." },
+                    "folder": { "type": "string", "description": "The server's resources folder: with it, the exports of every resource the manifest depends on are known (scanned once, then kept)." }
+                },
+                "required": ["path"]
             },
             "annotations": { "readOnlyHint": true }
         },
@@ -732,6 +747,109 @@ fn tool_symbols(args: &Value) -> Result<Value, String> {
     })
 }
 
+fn tool_context(args: &Value) -> Result<Value, String> {
+    let path = PathBuf::from(args["path"].as_str().ok_or("`path` is required")?);
+    if !path.is_file() {
+        return Err(format!("{} is not a file", path.display()));
+    }
+    if args["folder"].is_string() {
+        with_folder(args, |_, ws| context_of(&path, ws))
+    } else {
+        let mut ws = Workspace::default();
+        ws.ensure(&path);
+        crate::config::use_plugins(&mut ws, &crate::config::load_for(&path));
+        context_of(&path, &mut ws)
+    }
+}
+
+/// What an agent needs before writing in `path`, in few tokens: its resource and
+/// side, the globals other files give it (with their members), the exports it
+/// can call and the events of its resource.
+fn context_of(path: &Path, ws: &mut Workspace) -> Result<Value, String> {
+    use std::fmt::Write;
+    const GLOBALS: usize = 60;
+    const MEMBERS: usize = 25;
+    ws.ensure(path);
+    let text = String::from_utf8_lossy(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned();
+    let info = ws.info(path);
+    let Some((root, name, m)) = ws.resource(path).map(|(r, n, m)| (r.to_path_buf(), n.to_string(), m.clone())) else {
+        return Err(format!("{} is not inside a resource (no fxmanifest.lua above it)", path.display()));
+    };
+    let side = info.side;
+    let mut out = String::new();
+    let active = ws.active_plugins(path);
+    let _ = writeln!(
+        out,
+        "resource {name}: {} file{}{}",
+        side_name(side),
+        if info.loaded { "" } else { " (no manifest list loads it)" },
+        if active.names().is_empty() { String::new() } else { format!(", libraries: {}", active.names().join(", ")) }
+    );
+    // Globals of the resource's other files this side sees.
+    let sees = |other: FileSide| other == FileSide::Shared || other == side || matches!(side, FileSide::Unknown | FileSide::Shared) && other != FileSide::Unknown;
+    let mut globals: Vec<String> = ws
+        .lua_files()
+        .into_iter()
+        .filter(|f| f != path && f.starts_with(&root))
+        .filter(|f| {
+            let i = ws.info(f);
+            i.loaded && sees(i.side)
+        })
+        .flat_map(|f| ws.globals_of(&f))
+        .collect();
+    globals.sort();
+    globals.dedup();
+    if !globals.is_empty() {
+        let _ = writeln!(out, "globals from other files ({}):", globals.len());
+        let shown: Vec<String> = globals.iter().take(GLOBALS).cloned().collect();
+        for (g, (item, members)) in shown.iter().zip(ws.globals_overview(path, &text, &shown)) {
+            if members.is_empty() {
+                let _ = writeln!(out, "  {}", item.as_ref().map_or_else(|| g.clone(), item_short));
+                continue;
+            }
+            let list: Vec<String> = members.iter().take(MEMBERS).map(item_short).collect();
+            let more = if members.len() > MEMBERS { format!(", +{}", members.len() - MEMBERS) } else { String::new() };
+            let _ = writeln!(out, "  {g}: {}{more}", list.join(", "));
+        }
+        if globals.len() > GLOBALS {
+            let _ = writeln!(out, "  ... {} more", globals.len() - GLOBALS);
+        }
+    }
+    // Exports: the resource's own, and those of the resources its manifest names.
+    let mut sources = vec![name.clone()];
+    sources.extend(m.dependencies.iter().cloned());
+    for r in sources {
+        let Some(e) = ws.exports_on(&r, side) else { continue };
+        if e.items.is_empty() {
+            continue;
+        }
+        let list: Vec<String> = e.items.iter().take(GLOBALS).map(item_short).collect();
+        let _ = writeln!(out, "exports[\"{}\"]{}: {}", e.resource, if e.complete { "" } else { " (some unknown)" }, list.join(", "));
+    }
+    // Events whose handlers or triggers are in the resource.
+    let mut events: Vec<String> = Vec::new();
+    for (ev, _, _) in ws.event_names() {
+        let sites = ws.event_sites(&ev);
+        let (handled, sent) = sites.iter().filter(|(f, ..)| f.starts_with(&root)).fold((0, 0), |(h, t), (_, _, is_handler)| if *is_handler { (h + 1, t) } else { (h, t + 1) });
+        if handled + sent > 0 {
+            events.push(format!("{ev} ({handled} handlers, {sent} triggers)"));
+        }
+    }
+    if !events.is_empty() {
+        let _ = writeln!(out, "events ({}): {}", events.len(), events.iter().take(GLOBALS).cloned().collect::<Vec<_>>().join(", "));
+    }
+    Ok(json!({ "agentText": out, "resource": name, "side": side_name(side) }))
+}
+
+/// `name(a, b)`, `name: type` or `name`.
+fn item_short(i: &cfx_lua_ide::workspace::ApiItem) -> String {
+    match (&i.params, &i.ty) {
+        (Some(p), _) => format!("{}{}({})", if i.method { ":" } else { "" }, i.name, p.join(", ")),
+        (None, Some(t)) if t.len() <= 40 => format!("{}: {t}", i.name),
+        _ => i.name.clone(),
+    }
+}
+
 fn tool_resource(args: &Value) -> Result<Value, String> {
     let given = PathBuf::from(args["path"].as_str().ok_or("`path` is required")?);
     let file = if given.is_dir() { given.join("fxmanifest.lua") } else { given.clone() };
@@ -889,6 +1007,29 @@ mod tests {
         let s = &r["structuredContent"];
         assert_eq!((s["resource"].as_str(), s["file"]["side"].as_str()), (Some("app"), Some("server")), "{s}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn context_lists_what_a_file_can_use() {
+        let root = std::env::temp_dir().join(format!("cfx-mcp-context-{}", std::process::id()));
+        let res = root.join("shop");
+        std::fs::create_dir_all(&res).unwrap();
+        std::fs::write(res.join("fxmanifest.lua"), "shared_script 'config.lua'\nclient_scripts { 'util.lua', 'main.lua' }\nserver_script 's.lua'\n").unwrap();
+        std::fs::write(res.join("config.lua"), "Config = { price = 5, items = {} }\n").unwrap();
+        std::fs::write(res.join("util.lua"), "function Buy(item, count) end\nexports('Open', function(shop) end)\n").unwrap();
+        std::fs::write(res.join("main.lua"), "RegisterNetEvent('shop:bought', function() end)\n").unwrap();
+        std::fs::write(res.join("s.lua"), "function ServerOnly() end\nexports('GetPrice', function(item) return 1 end)\nTriggerClientEvent('shop:bought', -1)\n").unwrap();
+        let r = call("context", json!({ "path": res.join("main.lua").to_string_lossy() }));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(text.starts_with("resource shop: client file\n"), "{text}");
+        assert!(text.contains("\n  Buy(item, count)\n"), "{text}");
+        assert!(text.contains("\n  Config: items, price: integer\n"), "{text}");
+        // A server global is not the client's.
+        assert!(!text.contains("ServerOnly"), "{text}");
+        // Exports the client can call: not the server's `GetPrice`.
+        assert!(text.contains("exports[\"shop\"]: Open(shop)\n"), "{text}");
+        assert!(text.contains("shop:bought (1 handlers, 1 triggers)"), "{text}");
     }
 
     #[test]
