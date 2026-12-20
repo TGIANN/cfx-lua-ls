@@ -1315,13 +1315,19 @@ item needs a design pass before code.
 
 ## Open gaps
 
-- A request name the page imports through a path alias other than `@/` /
-  `~/` (tsconfig `paths`), or from a workspace package that holds a mock, is
-  counted as the package's: the walk reads no tsconfig paths and no
-  workspace package, so such a mock's calls may hide an uncalled callback.
-- A field read after a call that may set the field without being given the
-  table (a closure that captured the local, a global holding it) still
-  takes the writes before the call.
+- A request name the page imports from a workspace package that holds a
+  mock is counted as the package's: the walk reads no workspace package, so
+  such a mock's calls may hide an uncalled callback. (A `tsconfig` `paths`
+  alias is followed since 2026-12-20: `tsconfig.json` and
+  `tsconfig.app.json`, their relative `extends`, comments and trailing
+  commas; test `nui_callbacks_reached_by_every_request_of_the_page`.)
+- [x] A field read after a call that may set it without being given the
+  table (2026-12-20): when a closure that captures the local writes the
+  field (or a computed key), stores or hands on the table, or the table is
+  stored elsewhere (`G = t`, `x.t = t`, `{ t }`, `return t`), a call between
+  the write and the read gives the field its declared type again; a closure
+  that only reads it changes nothing (test
+  `field_read_after_a_call_that_may_set_it`). A-E: no finding changed.
 
 - A global given a documented parameter (`---@param p State`, then `G = p`)
   is not typed in other files; LuaLS types it. Left out on purpose: such a

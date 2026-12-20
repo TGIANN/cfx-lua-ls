@@ -3579,6 +3579,27 @@ fn field_read_after_a_write_in_its_block() {
     assert_eq!(found, [("param-type-mismatch", "d.w".to_string())]);
 }
 
+/// A call between the write and the read may set the field when other code
+/// holds the table: a closure that writes it, a global or a field set to it.
+/// A table no other code reaches keeps the write across a call.
+#[test]
+fn field_read_after_a_call_that_may_set_it() {
+    let head = "---@class Box\n---@field v integer|string\n\n---@param n integer\nlocal function need(n) return n end\nlocal function other() end\n";
+    let found = |body: &str| -> Vec<String> {
+        codes(&format!("{head}{body}")).into_iter().filter(|(c, _)| *c == "param-type-mismatch").map(|(_, t)| t).collect()
+    };
+    // No other code reaches it: the write holds.
+    assert_eq!(found("---@type Box\nlocal t = {}\nt.v = 1\nother()\nneed(t.v)\n"), Vec::<String>::new());
+    // A closure that writes it: the call may have.
+    assert_eq!(found("---@type Box\nlocal t = {}\nlocal function reset() t.v = 'x' end\nt.v = 1\nreset()\nneed(t.v)\n"), ["t.v"]);
+    // One that only reads it changes nothing.
+    assert_eq!(found("---@type Box\nlocal t = {}\nlocal function show() print(t.v) end\nt.v = 1\nshow()\nneed(t.v)\n"), Vec::<String>::new());
+    // Stored in a global: any call may reach it.
+    assert_eq!(found("---@type Box\nlocal t = {}\nShared = t\nt.v = 1\nother()\nneed(t.v)\n"), ["t.v"]);
+    // The write after its own call still gives its value.
+    assert_eq!(found("---@type Box\nlocal t = {}\nShared = t\nt.v = 1 + need(1)\nneed(t.v)\n"), Vec::<String>::new());
+}
+
 #[test]
 fn parent_fields_overloads_and_list_generics_are_checked() {
     // LuaLS: a field of a parent class read through a child keeps its type,

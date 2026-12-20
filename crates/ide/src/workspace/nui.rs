@@ -181,7 +181,8 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         .into_iter()
         .filter_map(|f| super::read_capped(&f, 4 << 20).map(|b| (f, String::from_utf8_lossy(&b).into_owned())))
         .collect();
-    let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, p, unread)).filter(|i| !i.handlers.is_empty() || !i.requests.is_empty()).collect();
+    let aliases = path_aliases(root);
+    let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, &aliases, p, unread)).filter(|i| !i.handlers.is_empty() || !i.requests.is_empty()).collect();
     let mut out = match found.len() {
         0 => NuiIndex { root: root.to_path_buf(), ..Default::default() },
         1 => found.remove(0),
@@ -260,11 +261,11 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
     (callbacks, messages.into_iter().map(|(n, t)| (n, if vague(&t) { any() } else { t })).collect(), open)
 }
 
-fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bool) -> NuiIndex {
+fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &NuiPage, unread: bool) -> NuiIndex {
     let mut out = NuiIndex { root: root.to_path_buf(), page: Some(page.clone()), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
     // The library's own hooks only: imported from it (when the plugin says
     // so), and not a listener of the same name from another package.
-    let sources: Vec<&str> = texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s)).collect();
+    let sources: Vec<&str> = texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s, aliases)).collect();
     if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
         || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
     {
@@ -281,7 +282,7 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], page: &NuiPage, unread: bo
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
         let mut own = page.clone();
-        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !own_binding(texts, file, text, r, package, 0));
+        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !own_binding(texts, aliases, file, text, r, package, 0));
         scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
@@ -343,9 +344,84 @@ pub(super) enum Decl {
     Alias(String),
 }
 
-/// An import source inside the page (relative, `@/`, `~/` or absolute).
-fn local(src: &str) -> bool {
-    src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/')
+/// An import source inside the page (relative, `@/`, `~/`, absolute or a
+/// path alias of its `tsconfig`).
+fn local(src: &str, aliases: &[Alias]) -> bool {
+    src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/') || aliases.iter().any(|a| a.apply(src).is_some())
+}
+
+/// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to
+/// `<page>/src/mock/*` (the folders of its targets, absolute).
+#[derive(Debug)]
+pub(super) struct Alias {
+    pattern: String,
+    targets: Vec<PathBuf>,
+}
+
+impl Alias {
+    /// The paths `src` names through this alias, when it matches: `*` takes
+    /// the rest of the name, a pattern without one matches only itself.
+    fn apply(&self, src: &str) -> Option<Vec<PathBuf>> {
+        let rest = match self.pattern.split_once('*') {
+            Some((pre, post)) => src.strip_prefix(pre)?.strip_suffix(post)?,
+            None if src == self.pattern => "",
+            None => return None,
+        };
+        Some(self.targets.iter().map(|t| PathBuf::from(t.to_string_lossy().replacen('*', rest, 1))).collect())
+    }
+}
+
+/// The path aliases of the page under `root`: `tsconfig.json` and
+/// `tsconfig.app.json` (where a Vite template keeps them), their relative
+/// `extends` followed, the longest pattern first as TypeScript picks.
+pub(super) fn path_aliases(root: &Path) -> Vec<Alias> {
+    fn read(file: &Path, depth: usize, out: &mut Vec<Alias>) {
+        let Some(json) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&jsonc(&t)).ok()) else { return };
+        let dir = file.parent().unwrap_or(Path::new(""));
+        if depth < 4
+            && let Some(base) = json.get("extends").and_then(|e| e.as_str()).filter(|e| e.starts_with('.'))
+        {
+            // `./tsconfig.base` names `tsconfig.base.json`.
+            let base = if base.ends_with(".json") { base.to_string() } else { format!("{base}.json") };
+            read(&dir.join(base), depth + 1, out);
+        }
+        let options = json.get("compilerOptions");
+        let base = dir.join(options.and_then(|o| o.get("baseUrl")).and_then(|b| b.as_str()).unwrap_or("."));
+        let Some(paths) = options.and_then(|o| o.get("paths")).and_then(|p| p.as_object()) else { return };
+        for (pattern, targets) in paths {
+            let targets = targets.as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(|t| base.join(t)).collect();
+            out.retain(|a| a.pattern != *pattern);
+            out.push(Alias { pattern: pattern.clone(), targets });
+        }
+    }
+    let mut out = Vec::new();
+    for name in ["tsconfig.json", "tsconfig.app.json"] {
+        read(&root.join(name), 0, &mut out);
+    }
+    out.sort_by_key(|a| std::cmp::Reverse(a.pattern.split('*').next().map_or(0, str::len)));
+    out
+}
+
+/// JSON with comments and trailing commas (a `tsconfig`) as plain JSON.
+fn jsonc(text: &str) -> String {
+    let text = strip_comments(text);
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    let mut kept = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => i = skip_string(b, i),
+            b',' if text[i + 1..].trim_start().starts_with(['}', ']']) => {
+                out.push_str(&text[kept..i]);
+                i += 1;
+                kept = i;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&text[kept..]);
+    out
 }
 
 /// The file defines `name` itself, not as a wrapper that takes the name from
@@ -360,11 +436,11 @@ fn own_def(text: &str, name: &str, package: Option<&str>) -> bool {
 /// imports from) from a file of the page where it is. A source this does not
 /// read (the package, another npm package, a path alias) is not: a call it
 /// cannot place is counted.
-fn own_binding(texts: &[(PathBuf, String)], file: &Path, text: &str, name: &str, package: Option<&str>, depth: usize) -> bool {
+fn own_binding(texts: &[(PathBuf, String)], aliases: &[Alias], file: &Path, text: &str, name: &str, package: Option<&str>, depth: usize) -> bool {
     if own_def(text, name, package) {
         return true;
     }
-    let from = |src: &str| resolve(texts, file, src).is_some_and(|(next, t)| depth < 8 && own_binding(texts, next, t, name, package, depth + 1));
+    let from = |src: &str| resolve(texts, aliases, file, src).is_some_and(|(next, t)| depth < 8 && own_binding(texts, aliases, next, t, name, package, depth + 1));
     match bound_from(text, name) {
         Some(src) => from(src),
         // A barrel's `export *` binds nothing in the file itself.
@@ -410,8 +486,9 @@ fn bound_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// The page file a local import source names (`./x`, `../x/index`, `@/x`
-/// and `~/x` from the page's `src`), with the usual extensions.
-fn resolve<'t>(texts: &'t [(PathBuf, String)], from: &Path, src: &str) -> Option<(&'t Path, &'t str)> {
+/// and `~/x` from the page's `src`, a `tsconfig` path alias), with the usual
+/// extensions.
+fn resolve<'t>(texts: &'t [(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> Option<(&'t Path, &'t str)> {
     let normal = |p: &Path| {
         let mut out = PathBuf::new();
         for c in p.components() {
@@ -425,15 +502,21 @@ fn resolve<'t>(texts: &'t [(PathBuf, String)], from: &Path, src: &str) -> Option
         }
         out
     };
-    let base = match src.strip_prefix("@/").or_else(|| src.strip_prefix("~/")) {
-        Some(rest) => from.ancestors().find(|a| a.file_name().is_some_and(|n| n == "src"))?.join(rest),
-        None if src.starts_with('.') => from.parent()?.join(src),
-        None => return None,
+    // An alias of the page's `tsconfig` first: it may name `@/` too.
+    let bases = match aliases.iter().find_map(|a| a.apply(src)) {
+        Some(targets) => targets,
+        None => vec![match src.strip_prefix("@/").or_else(|| src.strip_prefix("~/")) {
+            Some(rest) => from.ancestors().find(|a| a.file_name().is_some_and(|n| n == "src"))?.join(rest),
+            None if src.starts_with('.') => from.parent()?.join(src),
+            None => return None,
+        }],
     };
-    let base = normal(&base);
     let ends = ["", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
-    let wanted: Vec<PathBuf> = ends.iter().map(|e| PathBuf::from(format!("{}{e}", base.display()))).collect();
-    texts.iter().find(|(p, _)| wanted.contains(&normal(p))).map(|(p, t)| (p.as_path(), t.as_str()))
+    bases.iter().find_map(|base| {
+        let base = normal(base);
+        let wanted: Vec<PathBuf> = ends.iter().map(|e| PathBuf::from(format!("{}{e}", base.display()))).collect();
+        texts.iter().find(|(p, _)| wanted.contains(&normal(p))).map(|(p, t)| (p.as_path(), t.as_str()))
+    })
 }
 
 /// Where an `import { ... name ... } from 'x'` of the file takes `name` from.

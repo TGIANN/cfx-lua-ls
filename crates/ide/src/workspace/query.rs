@@ -6832,6 +6832,18 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
         // A path alias it cannot follow: counted, as a call it cannot place.
         write(&root, "app/web/src/Ping.tsx", "import { sendNui } from '@mock/transport';\nsendNui('ping');\n");
         assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
+        // One the page's `tsconfig` names (comments, a trailing comma, the
+        // `extends` of a Vite template): the mock's.
+        write(&root, "app/web/tsconfig.json", "{ \"extends\": \"./tsconfig.base\" }\n");
+        write(&root, "app/web/tsconfig.base.json", "{\n  // aliases\n  \"compilerOptions\": {\n    \"baseUrl\": \".\",\n    \"paths\": { \"@mock/*\": [\"src/mock/*\"], },\n  },\n}\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
+        // An exact alias, without `*`, through a barrel it names.
+        write(&root, "app/web/tsconfig.base.json", "{ \"compilerOptions\": { \"paths\": { \"@send\": [\"./src/lib/send.ts\"] } } }\n");
+        write(&root, "app/web/src/lib/send.ts", "export * from '../mock/transport';\n");
+        write(&root, "app/web/src/Ping.tsx", "import { sendNui } from '@send';\nsendNui('ping');\n");
+        assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
+        std::fs::remove_file(root.join("app/web/tsconfig.json")).unwrap();
+        std::fs::remove_file(root.join("app/web/tsconfig.base.json")).unwrap();
         // A barrel of the package's: the package's.
         write(&root, "app/web/src/lib/send.ts", "export * from 'fivem-nui-react';\n");
         write(&root, "app/web/src/Ping.tsx", "import { sendNui } from './lib/send';\nsendNui('ping');\n");

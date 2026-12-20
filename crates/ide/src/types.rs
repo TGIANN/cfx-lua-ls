@@ -337,6 +337,9 @@ struct FieldFlow<'i, 'a> {
     d: usize,
     field: &'i str,
     same: &'i dyn Fn(&SyntaxNode) -> bool,
+    /// Other code may reach the table (`Infer::reachable_table`): any call
+    /// may set the field.
+    reachable: bool,
     /// The field's declared type: a write narrows it to the members the value
     /// may be; one that cannot be any leaves it (the write is the mismatch,
     /// as LuaLS keeps the field's type).
@@ -372,6 +375,12 @@ impl FieldFlow<'_, '_> {
                 })
         });
         if handed {
+            return Some(Some(Effect::Set(self.declared.clone())));
+        }
+        // A call here, when other code holds the table (a closure that sets
+        // the field, a global): it may have set it. A write of the field
+        // after its value's call (`t.f = get()`) still gives that value.
+        if self.reachable && self.calls(s) && !(s.kind() == ASSIGN_STAT && s.children().find(|c| c.kind() == VAR_LIST).is_some_and(|l| l.children().any(|v| (self.same)(&v)))) {
             return Some(Some(Effect::Set(self.declared.clone())));
         }
         if !inf.text[r].contains(self.field) {
@@ -410,6 +419,14 @@ impl FieldFlow<'_, '_> {
             IF_STAT => self.branches(s),
             _ => (!self.writes(s)).then_some(None),
         }
+    }
+
+    /// Whether `node` makes a call, outside the functions it makes.
+    fn calls(&self, node: &SyntaxNode) -> bool {
+        let home = node.ancestors().find(|a| a.kind() == FUNC_BODY);
+        node.descendants()
+            .filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR))
+            .any(|n| n.ancestors().find(|a| a.kind() == FUNC_BODY) == home)
     }
 
     /// Whether `node` writes the field, outside the functions it makes.
@@ -10924,7 +10941,7 @@ impl<'a> Infer<'a> {
                 && crate::lint::field_name(x).is_some_and(|f| f.text() == field.text())
                 && x.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
         };
-        let flow = FieldFlow { inf: self, d, field: field.text(), same: &same, declared };
+        let flow = FieldFlow { inf: self, d, field: field.text(), same: &same, reachable: self.reachable_table(d, field.text()), declared };
         // The latest first.
         let mut steps: Vec<Effect> = Vec::new();
         let mut node = e.clone();
@@ -10960,6 +10977,28 @@ impl<'a> Infer<'a> {
         }
         steps.reverse();
         (!steps.is_empty()).then_some(Effect::Then(steps))
+    }
+
+    /// Whether code a call runs may reach local `d` to set its `field`: it is
+    /// stored somewhere else (`G = t`, `x.t = t`, `{ t }`, `return t`), or a
+    /// function that captures it writes the field (`t.field = v`, `t[k] =
+    /// v`), stores it or hands it on.
+    fn reachable_table(&self, d: usize, field: &str) -> bool {
+        let at = |r: TextRange| crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent());
+        let fun = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY);
+        let Some(decl) = at(self.names.decls[d].range) else { return true };
+        let home = fun(&decl);
+        let stored = |e: &SyntaxNode| e.parent().is_some_and(|p| matches!(p.kind(), EXPR_LIST | FIELD_NAMED | FIELD_POS | FIELD_INDEXED));
+        let handed = |e: &SyntaxNode| e.parent().is_some_and(|p| p.kind() == ARG_LIST || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(e)));
+        let writes = |e: &SyntaxNode| {
+            e.parent().filter(|i| i.kind() == INDEX_EXPR && i.first_child().as_ref() == Some(e) && i.parent().is_some_and(|l| l.kind() == VAR_LIST)).is_some_and(|i| crate::lint::field_name(&i).is_none_or(|f| f.text() == field))
+        };
+        self.names.refs
+            .iter()
+            .filter(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Read | Access::FieldSet))
+            .filter_map(|r| at(r.range))
+            .filter(|e| e.kind() == NAME_EXPR)
+            .any(|e| stored(&e) || (fun(&e) != home && (writes(&e) || handed(&e))))
     }
 
     /// Whether a doc gives type `t` a field `field`: a `---@field` of its
