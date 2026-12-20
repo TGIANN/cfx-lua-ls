@@ -12,6 +12,11 @@ mod migrate_cmd;
 mod mcp;
 mod parse_cmd;
 
+/// Checking a file allocates many small strings and vectors: mimalloc does
+/// that several times faster than the Windows heap.
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// Deep expression chains recurse in the parser up to its limit: every thread that
 /// parses gets this stack (the workspace scan and `check` run on rayon's pool).
 const STACK: usize = 16 << 20;
