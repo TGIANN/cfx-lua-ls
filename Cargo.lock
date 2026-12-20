@@ -66,6 +66,7 @@ dependencies = [
  "cfx-lua-fmt",
  "cfx-lua-ide",
  "cfx-lua-syntax",
+ "crossbeam-channel",
  "line-index",
  "lsp-server",
  "lsp-types",

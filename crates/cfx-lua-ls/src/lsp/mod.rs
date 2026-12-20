@@ -106,8 +106,27 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
             .unwrap_or(false),
         next_id: 0,
         audited: Vec::new(),
+        pending: None,
     };
-    for message in &connection.receiver {
+    loop {
+        // An edit's diagnostics wait until typing pauses: checking a file can
+        // take a second or more in a large resource, and every keystroke's
+        // completion would wait behind it.
+        let message = if server.pending.is_some() {
+            match connection.receiver.recv_timeout(DIAGNOSTICS_DELAY) {
+                Ok(m) => m,
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    server.publish_pending()?;
+                    continue;
+                }
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+            }
+        } else {
+            match connection.receiver.recv() {
+                Ok(m) => m,
+                Err(_) => break,
+            }
+        };
         match message {
             Message::Request(req) => {
                 if connection.handle_shutdown(&req)? {
@@ -121,6 +140,9 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
     }
     Ok(())
 }
+
+/// How long after the last edit its diagnostics are computed.
+const DIAGNOSTICS_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// UTF-8 when the client offers it (no conversion), else UTF-16 (the LSP default).
 fn negotiate_encoding(params: &InitializeParams) -> Encoding {
@@ -232,6 +254,9 @@ struct Server<'c> {
     next_id: i32,
     /// Stream files the last `cfx-lua-ls/streamAudit` published findings for.
     audited: Vec<Uri>,
+    /// Edited documents whose diagnostics are not published yet, or every
+    /// open document's (`None` inside) when an edit may change other files'.
+    pending: Option<Option<Vec<Uri>>>,
 }
 
 impl Server<'_> {
@@ -1020,7 +1045,7 @@ impl Server<'_> {
                     doc.change(p.content_changes, p.text_document.version, self.encoding);
                     let text = doc.text.clone();
                     let changed = self.track(&uri, &text);
-                    self.republish(changed, &uri)?;
+                    self.defer(changed, uri);
                 }
             }
             DidChangeConfiguration::METHOD => {
@@ -1167,6 +1192,29 @@ impl Server<'_> {
         let Some(path) = format::file_path(uri) else { return false };
         self.ws.ensure(&path);
         self.ws.update(&path, text)
+    }
+
+    /// Marks an edited document's diagnostics, or every open document's, to
+    /// be published when typing pauses.
+    fn defer(&mut self, all: bool, uri: Uri) {
+        match &mut self.pending {
+            Some(None) => {}
+            _ if all => self.pending = Some(None),
+            Some(Some(uris)) => {
+                if !uris.contains(&uri) {
+                    uris.push(uri);
+                }
+            }
+            None => self.pending = Some(Some(vec![uri])),
+        }
+    }
+
+    fn publish_pending(&mut self) -> Result<(), Error> {
+        match self.pending.take() {
+            Some(None) => self.publish_all(),
+            Some(Some(uris)) => uris.iter().try_for_each(|u| self.publish(u, self.docs.get(u))),
+            None => Ok(()),
+        }
     }
 
     fn republish(&self, all: bool, uri: &Uri) -> Result<(), Error> {
