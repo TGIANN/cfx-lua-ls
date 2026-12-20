@@ -27,6 +27,11 @@ fixtures are built in code.
 
 ## Rules
 
+- Speed comes first (owner, 2026-12-20: "maximum speed"). A slowdown found while
+  working (a check, scan, build or editor request slower than it needs to be, work
+  repeated on every keystroke, a cache cleared more widely than the change needs)
+  is fixed first, at its root, before the task goes on. Measure before and after
+  on an idle machine (`samply` profile, the LSP bench), never guess.
 - Port LuaLS behaviour, not its memory model.
 - LuaLS is the baseline, not the ceiling: a result worse than LuaLS is a bug, a better one
   (a real type where LuaLS gives `unknown`, a real bug it misses) stays and `docs/` records it.

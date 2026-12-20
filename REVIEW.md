@@ -14,6 +14,7 @@ cfx-lua-ls: a Rust language server for FiveM Lua and `.tlua` (typed Lua), with V
 - The core knows FiveM and Lua only: framework and library names (ox_lib, ESX, tgiann-core and others) live in plugins (`crates/ide/tests/plugin_boundary.rs` guards this).
 - Manifest paths are read only as plain relative paths: no absolute path, UNC path or `..`.
 - A new lint rule (`crates/ide/src/lint`) gets a `RULES` entry, a `RULE_DOCS` line, a row in `docs/RULES.md` and unit tests with negative cases.
+- Speed first: report as Important a change that makes an editor request, a check or the scan do work on every keystroke that it did not before, clear a cache more widely than the edit needs, or turn a linear walk quadratic.
 - Fixes go into the code path that owns the behaviour. Report as Important a fix that only hides the symptom: a special case for the one reported file, a guard or early return that hides why a type is wrong, a retry. Name the function that owns the real fix.
 
 ## Do not report
