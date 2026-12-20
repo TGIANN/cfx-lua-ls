@@ -9,7 +9,9 @@ use cfx_lua_ide::TextRange;
 use cfx_lua_ide::lint::{Lint, Severity};
 use cfx_lua_ide::workspace::{Workspace, lint_file};
 use cfx_lua_syntax::LuaVersion;
+use rayon::prelude::*;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -116,8 +118,12 @@ impl Checker {
         abs
     }
 
-    fn errors(&mut self, path: &Path, text: &str) -> (Vec<Lint>, usize) {
-        let abs = self.update(path, text);
+    /// Against the index as loaded: the build reads the file from the disk
+    /// the index was read from (`watch` puts a changed file in first). An
+    /// update would drop the resource's cached module types and load order
+    /// for the next file, which made a build of many files quadratic.
+    fn errors(&self, path: &Path, text: &str) -> (Vec<Lint>, usize) {
+        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let path = abs.as_path();
         let errors = |text: &str| -> Option<Vec<Lint>> {
             let parse = cfx_lua_ide::parse_file(path, text);
@@ -235,15 +241,37 @@ fn line_col(text: &str, offset: usize) -> (usize, usize) {
     (line, col)
 }
 
-fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcome {
+fn build_file(path: &Path, version: LuaVersion, checker: &Checker) -> Outcome {
+    let mut log = Log::default();
+    let r = build_into(path, version, checker, &mut log);
+    log.flush();
+    r
+}
+
+/// What one file's build prints, kept to print at once: files are built in
+/// parallel and their lines must not mix.
+#[derive(Default)]
+struct Log {
+    out: String,
+    err: String,
+}
+
+impl Log {
+    fn flush(&self) {
+        print!("{}", self.out);
+        eprint!("{}", self.err);
+    }
+}
+
+fn build_into(path: &Path, version: LuaVersion, checker: &Checker, log: &mut Log) -> Outcome {
     let text = match std::fs::read(path).map(String::from_utf8) {
         Ok(Ok(t)) => t,
         Ok(Err(_)) => {
-            eprintln!("{}: not UTF-8", path.display());
+            let _ = writeln!(log.err, "{}: not UTF-8", path.display());
             return Outcome::Failed;
         }
         Err(e) => {
-            eprintln!("{}: {e}", path.display());
+            let _ = writeln!(log.err, "{}: {e}", path.display());
             return Outcome::Failed;
         }
     };
@@ -252,18 +280,18 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     if !errors.is_empty() {
         for e in errors {
             let (line, col) = line_col(&text, usize::from(e.range.start()));
-            eprintln!("{}:{line}:{col}: error [{}] {}", path.display(), e.code, e.message);
+            let _ = writeln!(log.err, "{}:{line}:{col}: error [{}] {}", path.display(), e.code, e.message);
         }
         return Outcome::Failed;
     }
     let (errors, silenced) = checker.errors(path, &text);
     if silenced > 0 {
-        println!("{}: {silenced} strict error{} silenced by ---@diagnostic", path.display(), if silenced == 1 { "" } else { "s" });
+        let _ = writeln!(log.out, "{}: {silenced} strict error{} silenced by ---@diagnostic", path.display(), if silenced == 1 { "" } else { "s" });
     }
     if !errors.is_empty() {
         for e in &errors {
             let (line, col) = line_col(&text, usize::from(e.range.start()));
-            eprintln!("{}:{line}:{col}: error [{}] {}", path.display(), e.code, e.message);
+            let _ = writeln!(log.err, "{}:{line}:{col}: error [{}] {}", path.display(), e.code, e.message);
         }
         return Outcome::Failed;
     }
@@ -273,7 +301,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
         Err(problems) => {
             for (r, msg) in problems {
                 let (line, col) = line_col(&text, usize::from(r.start()));
-                eprintln!("{}:{line}:{col}: error [module] {msg}", path.display());
+                let _ = writeln!(log.err, "{}:{line}:{col}: error [module] {msg}", path.display());
             }
             return Outcome::Failed;
         }
@@ -282,7 +310,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     // The build must be CfxLua: a fault of `erase` never reaches FiveM.
     if let Some(e) = cfx_lua_syntax::parse(&out).errors_in(version).first() {
         let (line, col) = line_col(&out, usize::from(e.range.start()));
-        eprintln!("{}:{line}:{col}: the build is not valid CfxLua ([{}] {}); please report this file", path.display(), e.code, e.message);
+        let _ = writeln!(log.err, "{}:{line}:{col}: the build is not valid CfxLua ([{}] {}); please report this file", path.display(), e.code, e.message);
         return Outcome::Failed;
     }
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -297,7 +325,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     if let Ok(old) = std::fs::read(&target) {
         let old = String::from_utf8_lossy(&old);
         if old.trim_end().lines().last() != Some(mark.as_str()) {
-            eprintln!(
+            let _ = writeln!(log.err, 
                 "{}: not built from {} (its last line is not `{mark}`); move it away to build",
                 target.display(),
                 path.display()
@@ -317,7 +345,7 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
     match target.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&target, out)) {
         Ok(()) => Outcome::Built,
         Err(e) => {
-            eprintln!("{}: {e}", target.display());
+            let _ = writeln!(log.err, "{}: {e}", target.display());
             Outcome::Failed
         }
     }
@@ -326,8 +354,8 @@ fn build_file(path: &Path, version: LuaVersion, checker: &mut Checker) -> Outcom
 /// Builds every `.tlua` under the paths: a project's `fxmanifest.tlua` first,
 /// and when one is written the workspace is read again, so the other files
 /// are checked inside their resource (its first build makes the resource).
-fn build_all(o: &Options, version: LuaVersion, checker: &mut Checker) -> Vec<(PathBuf, Outcome)> {
-    let (manifests, rest): (Vec<PathBuf>, Vec<PathBuf>) = files(o).into_iter().partition(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua")));
+fn build_all(o: &Options, version: LuaVersion, checker: &mut Checker, skip: &[PathBuf]) -> Vec<(PathBuf, Outcome)> {
+    let (manifests, rest): (Vec<PathBuf>, Vec<PathBuf>) = files(o).into_iter().filter(|p| !skip.contains(p)).partition(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua")));
     let mut out: Vec<(PathBuf, Outcome)> = manifests.into_iter().map(|p| {
         let r = build_file(&p, version, checker);
         (p, r)
@@ -335,11 +363,27 @@ fn build_all(o: &Options, version: LuaVersion, checker: &mut Checker) -> Vec<(Pa
     if out.iter().any(|(_, r)| *r == Outcome::Built) {
         *checker = Checker::new(o);
     }
-    for p in rest {
-        let r = build_file(&p, version, checker);
-        out.push((p, r));
-    }
+    out.extend(build_many(rest, version, checker));
     out
+}
+
+/// Builds files in parallel against one index, printing each file's lines
+/// together, in the files' order.
+fn build_many(files: Vec<PathBuf>, version: LuaVersion, checker: &Checker) -> Vec<(PathBuf, Outcome)> {
+    let done: Vec<(PathBuf, Outcome, Log)> = files
+        .into_par_iter()
+        .map(|p| {
+            let mut log = Log::default();
+            let r = build_into(&p, version, checker, &mut log);
+            (p, r, log)
+        })
+        .collect();
+    done.into_iter()
+        .map(|(p, r, log)| {
+            log.flush();
+            (p, r)
+        })
+        .collect()
 }
 
 pub(crate) fn build_cmd(args: &[String]) {
@@ -347,7 +391,7 @@ pub(crate) fn build_cmd(args: &[String]) {
     let mut checker = Checker::new(&o);
     let version = checker.version(&o);
     let (mut built, mut unchanged, mut failed) = (0, 0, 0);
-    for (_, outcome) in build_all(&o, version, &mut checker) {
+    for (_, outcome) in build_all(&o, version, &mut checker, &[]) {
         match outcome {
             Outcome::Built => built += 1,
             Outcome::Unchanged => unchanged += 1,
@@ -370,13 +414,10 @@ pub(crate) fn watch_cmd(args: &[String]) {
     let mut w = Watch::default();
     let n = w.poll(&o, version, &mut checker).len();
     println!("watching {n} .tlua files (Ctrl+C to stop)");
+    w.announce = true;
     loop {
         std::thread::sleep(Duration::from_millis(300));
-        for (path, outcome) in w.poll(&o, version, &mut checker) {
-            if outcome == Outcome::Built {
-                println!("built {}", cfx_lua_ide::tlua_output(&path).display());
-            }
-        }
+        w.poll(&o, version, &mut checker);
     }
 }
 
@@ -385,6 +426,8 @@ pub(crate) fn watch_cmd(args: &[String]) {
 #[derive(Default)]
 struct Watch {
     seen: HashMap<PathBuf, SystemTime>,
+    /// Print each built file as soon as it is written (the saved one first).
+    announce: bool,
 }
 
 impl Watch {
@@ -400,6 +443,7 @@ impl Watch {
         found.retain(|f| f.extension().is_some_and(|e| e == "tlua") || cfx_lua_ide::tlua_source(f).is_none());
         let mut current = HashMap::new();
         let mut changed = false;
+        let mut edited = Vec::new();
         for f in found {
             let Ok(modified) = std::fs::metadata(&f).and_then(|m| m.modified()) else { continue };
             if self.seen.get(&f) != Some(&modified) {
@@ -407,16 +451,34 @@ impl Watch {
                 if let Ok(text) = std::fs::read_to_string(&f) {
                     checker.update(&f, &text);
                 }
+                edited.push(f.clone());
             }
             current.insert(f, modified);
         }
+        let first = !self.seen.is_empty();
         changed |= current.len() != self.seen.len();
         self.seen = current;
         if !changed {
             return Vec::new();
         }
+        // A saved `.tlua` is written at once; then every file again (one
+        // file's types can break or mend another's), in parallel.
+        let mut out = Vec::new();
+        let edited: Vec<PathBuf> = edited.into_iter().filter(|f| first && f.extension().is_some_and(|e| e == "tlua") && !f.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua"))).collect();
+        let announce = |done: &[(PathBuf, Outcome)]| {
+            for (path, _) in done.iter().filter(|(_, r)| *r == Outcome::Built && self.announce) {
+                println!("built {}", cfx_lua_ide::tlua_output(path).display());
+            }
+        };
+        if !edited.is_empty() {
+            out.extend(build_many(edited.clone(), version, checker));
+            announce(&out);
+        }
         // A project's manifest first: a new one is read with the workspace again.
-        build_all(o, version, checker)
+        let rest = build_all(o, version, checker, &edited);
+        announce(&rest);
+        out.extend(rest);
+        out
     }
 }
 
@@ -642,7 +704,7 @@ mod tests {
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
         let mut checker = Checker::new(&o);
         let version = checker.version(&o);
-        let outcomes: Vec<(String, bool)> = build_all(&o, version, &mut checker)
+        let outcomes: Vec<(String, bool)> = build_all(&o, version, &mut checker, &[])
             .into_iter()
             .map(|(p, r)| (p.strip_prefix(&app).unwrap().to_string_lossy().replace('\\', "/"), r == Outcome::Built))
             .collect();

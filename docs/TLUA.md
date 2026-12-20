@@ -313,8 +313,12 @@ phase T1 proves the rest.
   first path, as the editor reads them. The build prints how many strict
   errors each file's `---@diagnostic` lines silence. `watch` keeps the index:
   on any change under its paths (a `.tlua`, or a `.lua` that is no build) it
-  updates it and builds every `.tlua` again, as one file's types can break or
+  updates it, builds the saved `.tlua` at once (about a second on the phone's
+  231 files), then every other `.tlua` again, as one file's types can break or
   mend another's; a change in another resource is seen after a restart.
+  Files are checked and built in parallel against one index, as `check` reads
+  them (the phone: 4 minutes one by one, 20 seconds now, most of it reading
+  the server's resources); each file's lines print together, in order.
 - Type-only statements (`type`, `interface`, `declare`) become empty
   lines. Comments are kept, those directly above such a statement too (a
   licence header is never lost); comments inside a type go with it.
