@@ -1,8 +1,8 @@
 -- Every statement below is wrong on purpose. `---@diagnostic expect-error: <code>`
 -- above it says which finding it gives; one that gives none is a finding
 -- itself (`unused-expect-error`), so this file shows and tests each check.
-local OvenState = __tlua['typed-bakery/server/oven'].OvenState;
-local flourFor = __tlua['typed-bakery/shared/recipes'].flourFor;
+local OvenState = __tlua['typed-bakery/server/oven'].OvenState
+local flourFor = __tlua['typed-bakery/shared/recipes'].flourFor
 
 -- A class table of this file with a private member.
 

@@ -43,7 +43,8 @@ QBCore, tgiann-core) as they are.
   (Lua's newline-call ambiguity: `local x = v as T`, a `type`, `interface`
   or `declare` statement, followed by a line that starts with `(`), the build
   writes `;` in its place: an empty statement, no run-time code. The module
-  line and every rewritten import end with `;` for the same reason.
+  line ends with `;` for the same reason, and an import does where the next
+  code starts with `(` (elsewhere its line is left empty or holds its locals).
 - **Doc comments still work.** `---@` comments are legal in `.tlua` and mean what
   they mean in `.lua`. Tags with no inline form (below) stay comments.
 - **Every type form has an engine model.** A form the engine cannot check is
@@ -888,15 +889,21 @@ import * as utils from '../shared/utils'
 - **Live exports.** A local copy keeps the value it had at import time. An
   export the module assigns again after its first value (`count = count + 1`)
   is read from the module table at every use instead, so importers see the new
-  value (TypeScript's live bindings). Changing a table's contents needs nothing:
-  tables are references.
+  value (TypeScript's live bindings): the import keeps that table in a local
+  (`local __utils = __tlua['res/shared/utils']`) and a use reads one field of
+  it (`__utils.count`), what a global costs. Changing a table's contents needs
+  nothing: tables are references.
 - **Checks by the build:**
   - a module loads before every file that reads its values while loading,
     by the order of `fxmanifest.lua` (`fivem/load-order` reads it already).
     A module that loads later (an import cycle is one) may be imported when
     its values are read only inside functions: they run after every file
     has loaded, and the build reads them through the module table at each
-    use, as TypeScript's live bindings of a cycle;
+    use, as TypeScript's live bindings of a cycle. The import makes that
+    table when the module has not loaded yet (the module fills the same one)
+    and keeps it in a local, so a use is one field read, what a global costs;
+    a manifest that lists modules before their importers turns those reads
+    into locals;
   - a client file imports nothing that only the server loads, and the reverse;
   - the 200-locals limit of a file's main chunk: past it, the build says so
     and points at `import * as`.

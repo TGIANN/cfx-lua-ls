@@ -271,7 +271,9 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
         let bom = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
         let start = if text[bom..].starts_with('#') { text[bom..].find('\n').map_or(text.len(), |i| bom + i + 1) } else { bom };
         let start = TextSize::try_from(start).unwrap_or_default();
-        edits.push((at(start), format!("local {OWN} = {{}} {REGISTRY} = {REGISTRY} or {{}} {REGISTRY}[{}] = {OWN}; ", quoted(key))));
+        // The table may exist already: a file loading before the module
+        // that imports it made it (`later` below).
+        edits.push((at(start), format!("{REGISTRY} = {REGISTRY} or {{}} local {OWN} = {REGISTRY}[{k}] or {{}} {REGISTRY}[{k}] = {OWN}; ", k = quoted(key))));
     }
     let write = |name: &str| format!(" {OWN}.{name} = {name};");
     // `export` itself: `local` in front of a function, nothing before `local`.
@@ -307,35 +309,78 @@ pub fn build_edits(parse: &Parse, names: &Names, key: &str, imports: &[Import], 
     for (o, name) in again {
         edits.push((at(o), write(&name)));
     }
+    let mut aliases: Vec<String> = Vec::new();
     for (imp, module) in imports.iter().zip(modules) {
         let Some(module) = module else { continue };
         let table = format!("{REGISTRY}[{}]", quoted(&module.key));
         let Some(kw) = tokens(&imp.stat).find(|t| t.kind() == IMPORT_KW) else { continue };
         let span = TextRange::new(kw.text_range().start(), imp.stat.text_range().end());
         let export = |name: &str| module.exports.iter().find(|e| e.name == name);
+        // Values read through the module's table (a module that loads later,
+        // an export assigned again): the table in a local of the file, made
+        // here when the module has not loaded yet, so a read is one field of
+        // a local, what a global costs.
+        let through: Vec<&ImportItem> = imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| !e.is_type && (e.live || module.later))).collect();
+        let alias = if imp.all && module.later {
+            imp.items.first().map(|i| i.local.clone())
+        } else if !imp.all && !through.is_empty() {
+            let stem: String = module.key.rsplit('/').next().unwrap_or("m").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let mut name = format!("__{stem}");
+            let mut n = 1;
+            while aliases.contains(&name) || names.decls.iter().any(|d| d.name == name) {
+                n += 1;
+                name = format!("__{stem}{n}");
+            }
+            aliases.push(name.clone());
+            Some(name)
+        } else {
+            None
+        };
+        let made = |local: &str| {
+            if module.later {
+                format!("{REGISTRY} = {REGISTRY} or {{}} local {local} = {table} or {{}} {table} = {local}")
+            } else {
+                format!("local {local} = {table}")
+            }
+        };
         let replacement = if imp.all {
-            imp.items.first().filter(|_| !module.later).map_or_else(String::new, |i| format!("local {} = {table}", i.local))
+            match (&alias, imp.items.first()) {
+                (Some(a), _) => made(a),
+                (None, Some(i)) => format!("local {} = {table}", i.local),
+                (None, None) => String::new(),
+            }
         } else {
             let kept: Vec<&ImportItem> = imp.items.iter().filter(|i| !module.later && export(&i.name).is_some_and(|e| !e.is_type && !e.live)).collect();
-            if kept.is_empty() {
+            let direct = if kept.is_empty() {
                 String::new()
             } else {
                 let locals: Vec<&str> = kept.iter().map(|i| i.local.as_str()).collect();
                 let reads: Vec<String> = kept.iter().map(|i| format!("{table}.{}", i.name)).collect();
                 format!("local {} = {}", locals.join(", "), reads.join(", "))
+            };
+            match (&alias, direct.is_empty()) {
+                (Some(a), true) => made(a),
+                (Some(a), false) => format!("{} {direct}", made(a)),
+                (None, _) => direct,
             }
         };
         // An import written over several lines keeps them: every line after
-        // it stays where it was. The `;` keeps a next line starting with `(`
-        // from calling what the import leaves (an empty one too: the line
-        // before it).
+        // it stays where it was. A `;` only where the next code starts with
+        // `(`: it keeps that line from calling what the import leaves (an
+        // empty one too: the line before it).
         let breaks = "\n".repeat(imp.stat.text().to_string()[usize::from(span.start() - imp.stat.text_range().start())..].matches('\n').count());
-        edits.push((span, replacement + ";" + &breaks));
+        let mut next = imp.stat.last_token().and_then(|t| cfx_lua_syntax::next_token(&t));
+        while let Some(t) = next.clone().filter(|t| t.kind().is_trivia()) {
+            next = cfx_lua_syntax::next_token(&t);
+        }
+        let semi = if next.is_some_and(|t| t.kind() == L_PAREN) { ";" } else { "" };
+        edits.push((span, replacement + semi + &breaks));
         // An export its module assigns again, or any value of a module that
         // loads later: read through the table.
-        for item in imp.items.iter().filter(|i| export(&i.name).is_some_and(|e| !e.is_type && (e.live || module.later)) || (imp.all && module.later)) {
+        let Some(alias) = alias.filter(|_| !imp.all) else { continue };
+        for item in through {
             let Some(d) = item.decl else { continue };
-            let read = if imp.all { table.clone() } else { format!("{table}.{}", item.name) };
+            let read = format!("{alias}.{}", item.name);
             for r in names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Read) {
                 edits.push((r.range, read.clone()));
             }

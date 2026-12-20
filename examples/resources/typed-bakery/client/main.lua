@@ -1,4 +1,4 @@
-local FLAVORS, first, isFlavor, each = __tlua['typed-bakery/shared/recipes'].FLAVORS, __tlua['typed-bakery/shared/recipes'].first, __tlua['typed-bakery/shared/recipes'].isFlavor, __tlua['typed-bakery/shared/recipes'].each;
+local FLAVORS, first, isFlavor, each = __tlua['typed-bakery/shared/recipes'].FLAVORS, __tlua['typed-bakery/shared/recipes'].first, __tlua['typed-bakery/shared/recipes'].isFlavor, __tlua['typed-bakery/shared/recipes'].each
 
 local shelf = {}
 

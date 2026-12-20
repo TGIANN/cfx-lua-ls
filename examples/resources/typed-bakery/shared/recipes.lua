@@ -1,4 +1,4 @@
-local __tlua_m = {} __tlua = __tlua or {} __tlua['typed-bakery/shared/recipes'] = __tlua_m; -- A module: the files that use it import its exports by name. The build
+__tlua = __tlua or {} local __tlua_m = __tlua['typed-bakery/shared/recipes'] or {} __tlua['typed-bakery/shared/recipes'] = __tlua_m; -- A module: the files that use it import its exports by name. The build
 -- resolves the imports, so nothing is loaded at run time.
 
 ---Every flavor, a tuple of literals.

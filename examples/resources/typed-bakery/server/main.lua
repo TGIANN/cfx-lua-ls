@@ -1,5 +1,5 @@
-local OvenState, fail, log = __tlua['typed-bakery/server/oven'].OvenState, __tlua['typed-bakery/server/oven'].fail, __tlua['typed-bakery/server/oven'].log;
-local recipes = __tlua['typed-bakery/shared/recipes'];
+local OvenState, fail, log = __tlua['typed-bakery/server/oven'].OvenState, __tlua['typed-bakery/server/oven'].fail, __tlua['typed-bakery/server/oven'].log
+local recipes = __tlua['typed-bakery/shared/recipes']
 
 -- The handler's parameters take their types from `declare event`.
 RegisterNetEvent('bakery:bake', function(flavor, amount)

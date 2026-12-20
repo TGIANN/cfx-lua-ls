@@ -1,4 +1,4 @@
-local __tlua_m = {} __tlua = __tlua or {} __tlua['typed-bakery/server/oven'] = __tlua_m; local flourFor = __tlua['typed-bakery/shared/recipes'].flourFor;
+__tlua = __tlua or {} local __tlua_m = __tlua['typed-bakery/server/oven'] or {} __tlua['typed-bakery/server/oven'] = __tlua_m; local flourFor = __tlua['typed-bakery/shared/recipes'].flourFor
 
 ---The oven: one table with its methods, typed by an interface. A method
 ---the interface does not declare, or a field it lacks, is an error.

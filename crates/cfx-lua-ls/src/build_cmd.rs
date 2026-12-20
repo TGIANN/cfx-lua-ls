@@ -512,7 +512,7 @@ mod tests {
         let lines: Vec<&str> = utils.lines().collect();
         // The six lines and the build note.
         assert_eq!(lines.len(), 7, "{utils:?}");
-        assert_eq!(lines[0].trim_end(), "local __tlua_m = {} __tlua = __tlua or {} __tlua['app/shared/utils'] = __tlua_m;");
+        assert_eq!(lines[0].trim_end(), "__tlua = __tlua or {} local __tlua_m = __tlua['app/shared/utils'] or {} __tlua['app/shared/utils'] = __tlua_m;");
         assert!(lines[1].starts_with("local function getPrice(item)") && lines[1].ends_with(" __tlua_m.getPrice = getPrice;"), "{utils}");
         assert_eq!(lines[2], "local TAX, RATE = 0.18, 2 __tlua_m.TAX = TAX; __tlua_m.RATE = RATE;");
         assert_eq!(lines[3], "local count = 0 __tlua_m.count = count;");
@@ -522,9 +522,10 @@ mod tests {
         let lines: Vec<&str> = shop.lines().collect();
         // The import keeps its four lines.
         assert_eq!(lines.len(), 8, "{shop:?}");
-        assert_eq!(lines[0], "local getPrice, TAX, half = __tlua['app/shared/utils'].getPrice, __tlua['app/shared/utils'].TAX, __tlua['app/shared/utils'].half;");
-        assert_eq!(lines[4], "local u = __tlua['app/shared/utils'];");
-        assert_eq!(lines[6], "print(getPrice(it) * (1 + TAX), __tlua['app/shared/utils'].count, half(4), u.RATE)");
+        // `count` is read through the module's table, kept in a local.
+        assert_eq!(lines[0], "local __utils = __tlua['app/shared/utils'] local getPrice, TAX, half = __tlua['app/shared/utils'].getPrice, __tlua['app/shared/utils'].TAX, __tlua['app/shared/utils'].half");
+        assert_eq!(lines[4], "local u = __tlua['app/shared/utils']");
+        assert_eq!(lines[6], "print(getPrice(it) * (1 + TAX), __utils.count, half(4), u.RATE)");
         // The output runs: the module's table holds the exports.
         let check = |path: &Path| {
             let text = std::fs::read_to_string(path).unwrap();
@@ -609,18 +610,20 @@ mod tests {
         let u = std::fs::read_to_string(app.join("u.lua")).unwrap();
         let lines: Vec<&str> = u.lines().collect();
         assert_eq!(lines[0], "\u{feff}#!/bin/lua", "{u:?}");
-        assert_eq!(lines[1], "local __tlua_m = {} __tlua = __tlua or {} __tlua['it\\'s/u'] = __tlua_m; (print)('start')", "{u:?}");
+        assert_eq!(lines[1], "__tlua = __tlua or {} local __tlua_m = __tlua['it\\'s/u'] or {} __tlua['it\\'s/u'] = __tlua_m; (print)('start')", "{u:?}");
         assert!(lines[5].contains("n += 1 __tlua_m.n = n;"), "{u:?}");
         let m = std::fs::read_to_string(app.join("m.lua")).unwrap();
         let lines: Vec<&str> = m.lines().collect();
         assert_eq!(lines[0], "local A = __tlua['it\\'s/u'].A;", "{m:?}");
+        // A `;` only before a line starting with `(`.
         assert_eq!(lines[3], ";", "{m:?}");
         assert_eq!(lines[5], ";", "{m:?}");
+        assert_eq!(lines[7], "local __u = __tlua['it\\'s/u']", "{m:?}");
         // `n` is read through the module's table: it follows `bump`.
-        assert_eq!(lines[8], "print(__tlua['it\\'s/u'].n)", "{m:?}");
+        assert_eq!(lines[8], "print(__u.n)", "{m:?}");
         let d = std::fs::read_to_string(app.join("d.lua")).unwrap();
         let lines: Vec<&str> = d.lines().collect();
-        assert_eq!(lines[0], "local __tlua_m = {} __tlua = __tlua or {} __tlua['it\\'s/d'] = __tlua_m; -- doubles", "{d:?}");
+        assert_eq!(lines[0], "__tlua = __tlua or {} local __tlua_m = __tlua['it\\'s/d'] or {} __tlua['it\\'s/d'] = __tlua_m; -- doubles", "{d:?}");
         assert_eq!(lines[1], "---@deprecated", "{d:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -648,7 +651,7 @@ mod tests {
         assert!(read("fxmanifest.lua").starts_with("fx_version 'cerulean'"));
         assert!(read("fxmanifest.lua").trim_end().ends_with("-- built from fxmanifest.tlua by cfx-lua-ls"));
         assert!(read("shared/utils.lua").contains("__tlua['app/shared/utils'] = __tlua_m"), "{}", read("shared/utils.lua"));
-        assert!(read("client/main.lua").starts_with("local double = __tlua['app/shared/utils'].double;"), "{}", read("client/main.lua"));
+        assert!(read("client/main.lua").starts_with("local double = __tlua['app/shared/utils'].double\n"), "{}", read("client/main.lua"));
         // Read back as a workspace: nothing reported, the built files stand for nothing.
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let config = crate::config::Diagnostics::default();
