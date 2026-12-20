@@ -112,6 +112,55 @@ pub(crate) fn to_json(f: &Found, base: &Path) -> Value {
     v
 }
 
+/// Diagnostics for an AI agent, in few tokens: by file, errors first, each
+/// with its source line and the fix's text when it has one. `limit` caps the
+/// list; the rest are counted by code.
+pub(crate) fn agent_text(found: &[Found], base: &Path, limit: usize) -> String {
+    use std::fmt::Write;
+    let mut sorted: Vec<&Found> = found.iter().collect();
+    sorted.sort_by(|a, b| (&a.file, a.severity, a.range).cmp(&(&b.file, b.severity, b.range)));
+    let mut out = String::new();
+    let mut file: Option<&Path> = None;
+    let mut lines: Vec<String> = Vec::new();
+    for f in sorted.iter().take(limit) {
+        if file != Some(f.file.as_path()) {
+            file = Some(&f.file);
+            let text = std::fs::read(&f.file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+            lines = text.lines().map(str::to_string).collect();
+            let _ = writeln!(out, "{}", relative(&f.file, base));
+        }
+        let [l, c, ..] = f.range;
+        let _ = writeln!(out, "  {l}:{c} {} [{}] {}", severity_name(f.severity), f.code, f.message);
+        if let Some(src) = lines.get(l as usize - 1).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let src: String = src.chars().take(120).collect();
+            let _ = writeln!(out, "    > {src}");
+        }
+        if let Some((title, edits)) = &f.fix {
+            match edits.as_slice() {
+                [([a, b, c, d], t)] if t.len() <= 120 && !t.contains('\n') => {
+                    let _ = writeln!(out, "    fix: {title}: {a}:{b}-{c}:{d} -> `{t}`");
+                }
+                _ => {
+                    let _ = writeln!(out, "    fix: {title}");
+                }
+            }
+        }
+    }
+    if sorted.len() > limit {
+        let mut counts: Vec<(&str, usize)> = Vec::new();
+        for f in &sorted[limit..] {
+            match counts.iter_mut().find(|(c, _)| *c == f.code) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((&f.code, 1)),
+            }
+        }
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let list: Vec<String> = counts.iter().map(|(c, n)| format!("{c} {n}")).collect();
+        let _ = writeln!(out, "... {} more: {}", sorted.len() - limit, list.join(", "));
+    }
+    out
+}
+
 fn relative(path: &Path, base: &Path) -> String {
     // `./a.lua` (a scan of `.`) is `a.lua`: code scanning resolves it against the repository.
     let p: PathBuf = path.strip_prefix(base).unwrap_or(path).components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
@@ -343,6 +392,7 @@ pub(crate) fn check_cmd(args: &[String]) {
             println!("{}", json!({ "diagnostics": list, "summary": summary }));
         }
         "sarif" => println!("{}", sarif(&found, &base)),
+        "agent" => print!("{}", agent_text(&found, &base, 50)),
         "text" => {
             for f in &found {
                 let [l, c, ..] = f.range;
@@ -484,7 +534,7 @@ fn sarif(found: &[Found], base: &Path) -> Value {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: cfx-lua-ls check <folder-or-file>... [--format text|json|sarif] [--level error|warning|information|hint] [--fail-on error|warning|information|hint] [--all-files] [--fix] [--strict] [--coverage] [--min-coverage <percent>]"
+        "usage: cfx-lua-ls check <folder-or-file>... [--format text|json|sarif|agent] [--level error|warning|information|hint] [--fail-on error|warning|information|hint] [--all-files] [--fix] [--strict] [--coverage] [--min-coverage <percent>]"
     );
     std::process::exit(2);
 }
@@ -573,6 +623,33 @@ fn stream_usage() -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_text_groups_by_file_with_source_and_fix() {
+        let root = std::env::temp_dir().join(format!("cfx-agent-text-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.lua");
+        std::fs::write(&file, "local x = 1\nprint(y)\n").unwrap();
+        let at = |range: Span, severity, code: &str, fix: Option<FoundFix>| Found {
+            file: file.clone(),
+            range,
+            severity,
+            code: code.into(),
+            message: format!("m {code}"),
+            fix,
+        };
+        let found = vec![
+            at([1, 7, 1, 8], Severity::Hint, "unused-local", None),
+            at([2, 7, 2, 8], Severity::Warning, "undefined-global", Some(("Use `x`".into(), vec![([2, 7, 2, 8], "x".into())]))),
+            at([2, 1, 2, 6], Severity::Error, "e3", None),
+        ];
+        let text = agent_text(&found, &root, 2);
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(
+            text,
+            "a.lua\n  2:1 error [e3] m e3\n    > print(y)\n  2:7 warning [undefined-global] m undefined-global\n    > print(y)\n    fix: Use `x`: 2:7-2:8 -> `x`\n... 1 more: unused-local 1\n"
+        );
+    }
 
     #[test]
     fn coverage_counts() {

@@ -101,8 +101,9 @@ pub(crate) fn handle(line: &str) -> Option<Value> {
                 _ => return Some(error(id, -32602, &format!("unknown tool: {name}"))),
             };
             match outcome {
+                // `format: "agent"` text goes out as itself, not escaped in JSON.
                 Ok(v) => json!({
-                    "content": [{ "type": "text", "text": v.to_string() }],
+                    "content": [{ "type": "text", "text": v["agentText"].as_str().map_or_else(|| v.to_string(), str::to_string) }],
                     "structuredContent": v,
                     "isError": false,
                 }),
@@ -132,7 +133,8 @@ fn tools() -> Value {
                     "text": { "type": "string", "description": "Content to check instead of the file on disk (path must be a file)." },
                     "level": level,
                     "limit": { "type": "integer", "description": "Most diagnostics to return (default 100); counts cover all." },
-                    "fix": { "type": "boolean", "description": "Return `fixedText`: the file with all non-overlapping quick fixes applied (not written)." }
+                    "fix": { "type": "boolean", "description": "Return `fixedText`: the file with all non-overlapping quick fixes applied (not written)." },
+                    "format": { "type": "string", "enum": ["json", "agent"], "description": "`agent`: the diagnostics as short text (by file, errors first, each with its source line and fix), in fewer tokens than the JSON list." }
                 },
                 "required": ["path"]
             },
@@ -433,7 +435,12 @@ fn tool_check(args: &Value) -> Result<Value, String> {
         .filter(|f| f.severity <= min)
         .collect();
     let base = if path.is_dir() { path.clone() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
+    let agent = args["format"].as_str() == Some("agent");
+    let text = agent.then(|| check::agent_text(&found, &base, limit));
     let mut out = report(found, &base, limit, files.len());
+    if let Some(t) = text {
+        out = json!({ "agentText": t, "summary": out["summary"].clone() });
+    }
     if args["fix"].as_bool() == Some(true) && path.is_file() {
         let source = read(&path);
         let fixed = check::fix_text(&ws, &path, &source, &config, min);
@@ -870,6 +877,9 @@ mod tests {
         let s = &r["structuredContent"];
         assert_eq!(s["summary"]["byCode"]["undefined-global"], 1, "{s}");
         assert_eq!(s["diagnostics"][0]["file"], "app/s.lua");
+        // `format: "agent"`: short text, sent as itself.
+        let r = call("check", json!({ "path": root.to_string_lossy(), "format": "agent" }));
+        assert_eq!(r["content"][0]["text"], "app/s.lua\n  1:7 warning [undefined-global] Undefined global `Shared`.\n    > print(Shared)\n", "{r}");
         // Unsaved text replaces the file.
         let file = res.join("s.lua");
         let r = call("check", json!({ "path": file.to_string_lossy(), "text": "local x = GetHashKey('a')\nprint(x)\n", "level": "hint", "fix": true }));
