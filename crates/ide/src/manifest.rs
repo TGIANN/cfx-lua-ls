@@ -312,6 +312,10 @@ fn literal(t: &cfx_lua_syntax::SyntaxToken, text: &str) -> Option<String> {
 /// FiveM's manifest globs: `*` within a path segment, `**` across segments,
 /// matched without regard to case (Windows servers).
 pub fn glob(pattern: &str, path: &str) -> bool {
+    // A plain file name (`@ox_lib/init.lua`) needs no matcher.
+    if !pattern.contains(['*', '?']) {
+        return pattern.trim_start_matches("./").eq_ignore_ascii_case(path);
+    }
     let p = pattern.trim_start_matches("./").to_ascii_lowercase();
     let s = path.to_ascii_lowercase();
     glob_bytes(p.as_bytes(), s.as_bytes())
