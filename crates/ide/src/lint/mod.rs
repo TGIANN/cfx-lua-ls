@@ -111,6 +111,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("import-not-found", Some(Severity::Error)),
     ("readonly-import", Some(Severity::Error)),
     ("misplaced-export", Some(Severity::Error)),
+    ("module-global", Some(Severity::Error)),
     ("import-order", Some(Severity::Error)),
     ("too-many-locals", Some(Severity::Error)),
     ("typed-after-untyped", Some(Severity::Error)),
@@ -542,7 +543,7 @@ impl Default for Context<'_> {
         static NO_METHOD: fn(&str, &str, bool) -> Option<Vec<crate::luacats::FunType>> = |_, _, _| None;
         static NO_FIELD: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
-        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), conflicts: Vec::new(), nui_callbacks: Vec::new() };
+        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), globals: Vec::new(), conflicts: Vec::new(), nui_callbacks: Vec::new() };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,

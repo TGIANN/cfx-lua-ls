@@ -1912,11 +1912,24 @@ impl Workspace {
     /// is left out: which one holds is not known.
     pub(crate) fn declared(&self, path: &Path, overlay: &FileApi) -> crate::api::Declared {
         let k = key(path);
-        let all = std::iter::once(&overlay.declared)
-            .chain(self.declaring.iter().filter(|f| **f != k).filter_map(|f| self.files.get(f)).map(|e| &e.api.declared));
+        let resource = self.resource_of(path).map(|(i, _)| i);
+        let all = std::iter::once((true, &overlay.declared)).chain(
+            self.declaring
+                .iter()
+                .filter(|f| **f != k)
+                .filter_map(|f| self.files.get(f).map(|e| (resource.is_some() && e.resource == resource, &e.api.declared))),
+        );
         let mut out = crate::api::Declared::default();
-        let (mut events_off, mut states_off, mut exports_off) = (Vec::new(), Vec::new(), Vec::new());
-        for d in all {
+        let (mut events_off, mut states_off, mut exports_off, mut globals_off) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (own_resource, d) in all {
+            // A global lives in its resource's Lua state.
+            for (n, t, at) in d.globals.iter().filter(|_| own_resource) {
+                match out.globals.iter().find(|(o, ..)| o == n) {
+                    Some((_, u, _)) if u != t => globals_off.push(n.clone()),
+                    Some(_) => {}
+                    None => out.globals.push((n.clone(), t.clone(), *at)),
+                }
+            }
             for (n, f, at) in &d.events {
                 match out.events.iter().find(|(o, ..)| o == n) {
                     Some((_, g, _)) if g != f => events_off.push(n.clone()),
@@ -1942,6 +1955,8 @@ impl Workspace {
         out.conflicts = events_off.iter().map(|n| format!("event {n}")).collect();
         out.conflicts.extend(states_off.iter().map(|(b, n)| format!("state {b}.{n}")));
         out.conflicts.extend(exports_off.iter().map(|(r, n)| format!("export {r}.{n}")));
+        out.conflicts.extend(globals_off.iter().map(|n| format!("global {n}")));
+        out.globals.retain(|(n, ..)| !globals_off.contains(n));
         out.events.retain(|(n, ..)| !events_off.contains(n));
         out.states.retain(|(b, n, _)| !states_off.iter().any(|(ob, o)| ob == b && o == n));
         out.exports.retain(|(r, n, _)| !exports_off.iter().any(|(or, o)| or == r && o == n));
@@ -2894,6 +2909,31 @@ mod tests {
             .filter(|l| codes.contains(&l.code))
             .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code.to_string(), text[l.range].to_string()))
             .collect()
+    }
+
+    #[test]
+    fn declared_globals() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-declglobal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "shop/fxmanifest.lua", "shared_script 'decl.lua'\nserver_script 'server.lua'\n");
+        write(&root, "shop/decl.tlua", "interface Conf { price: integer }\ndeclare global Config: Conf\nConfig = { price = 1 }\n");
+        write(&root, "shop/server.tlua", "local p: string = Config.price\nprint(Config.nope, p)\nUndeclared = 1\nConfig = 5\n");
+        write(&root, "phone/fxmanifest.lua", "client_script 'client.lua'\n");
+        write(&root, "phone/client.tlua", "Config = 1\n");
+        let codes = ["module-global", "assign-type-mismatch", "undefined-field", "declaration-conflict"];
+        let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
+        // The declared name is written and read with its type in the resource;
+        // another name, or the same name in another resource, is a global.
+        assert_eq!(coded(&root, "shop/decl.tlua", &codes), []);
+        assert_eq!(
+            coded(&root, "shop/server.tlua", &codes),
+            [at(1, "assign-type-mismatch", "p: string"), at(2, "undefined-field", "nope"), at(3, "module-global", "Undeclared"), at(4, "assign-type-mismatch", "Config")]
+        );
+        assert_eq!(coded(&root, "phone/client.tlua", &codes), [at(1, "module-global", "Config")]);
+        // Declared twice with different types: an error at both.
+        write(&root, "shop/decl2.tlua", "declare global Config: string\n");
+        assert_eq!(coded(&root, "shop/decl2.tlua", &codes), [at(1, "declaration-conflict", "Config")]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -3897,7 +3937,8 @@ mod tests {
         // Only the reads outside the class tables' own code: a parameter given
         // a cast table is no class table.
         let outside: Vec<(&str, u32)> = text.match_indices("o.nextId").map(|(i, _)| ("invisible", (i + 2) as u32)).collect();
-        let found: Vec<(&str, u32)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, u32::from(l.range.start()))).collect();
+        // (`OvenG21` is a global class table: `module-global` too, not this test's subject.)
+        let found: Vec<(&str, u32)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code != "module-global").map(|l| (l.code, u32::from(l.range.start()))).collect();
         assert_eq!(found, outside);
         std::fs::remove_dir_all(&root).unwrap();
     }

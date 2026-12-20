@@ -611,9 +611,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\nclient_script 'a.lua'\nclient_script 'z.lua'\nclient_script 'b.lua'\n");
         let app = root.join("app");
-        let good = "function Get(): integer return 1 end\n";
+        let good = "export function Get(): integer return 1 end\n";
         write(&app, "a.tlua", good);
-        write(&app, "b.tlua", "local n: integer = Get()\nprint(n)\n");
+        write(&app, "b.tlua", "import { Get } from './a'\nlocal n: integer = Get()\nprint(n)\n");
         write(&app, "c.lua", "---@return integer\nfunction Other() return 1 end\n");
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
         let mut checker = Checker::new(&o);
@@ -628,7 +628,7 @@ mod tests {
             f.set_modified(SystemTime::now() + Duration::from_secs(secs)).unwrap();
         };
         // `a` changes `Get`'s type: `b` no longer builds.
-        touch("a.tlua", "function Get(): string return 'x' end\n", 10);
+        touch("a.tlua", "export function Get(): string return 'x' end\n", 10);
         let broken = w.poll(&o, LuaVersion::Lua54, &mut checker);
         assert_eq!(outcome(&broken, "b.tlua"), Some(true));
         // Mended in `a`, `b` builds again without being touched.
@@ -643,10 +643,10 @@ mod tests {
         // `z` loads before `b` but builds after it (by name) and changes a
         // type `b` reads: `b` fails in the same round, checked against the
         // new `z`.
-        touch("z.tlua", "function Late(): integer return 1 end\n", 50);
-        touch("b.tlua", "local n: integer = Late()\nprint(n)\n", 50);
+        touch("z.tlua", "export function Late(): integer return 1 end\n", 50);
+        touch("b.tlua", "import { Late } from './z'\nlocal n: integer = Late()\nprint(n)\n", 50);
         assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(false));
-        touch("z.tlua", "function Late(): string return '' end\n", 60);
+        touch("z.tlua", "export function Late(): string return '' end\n", 60);
         assert_eq!(outcome(&w.poll(&o, LuaVersion::Lua54, &mut checker), "b.tlua"), Some(true));
         std::fs::remove_dir_all(&root).unwrap();
     }

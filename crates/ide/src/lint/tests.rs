@@ -3942,3 +3942,30 @@ fn typeof_alias_cycle_ends() {
     let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
     assert!(codes_of(&f, "undefined-field").is_empty(), "{f:?}");
 }
+
+/// A `.tlua` file is a module: every global it sets is `module-global`, the
+/// first write of a name offers `local`, `_G.x = v` is one too; plain `.lua`
+/// is left alone.
+#[test]
+fn tlua_sets_no_globals() {
+    let src = "Config = {}\nfunction Helper() end\nfunction Helper2.x() end\nConfig = 2\nA, B = 1, 2\n_G.Shared = 1\nlocal function f() Inner = 1 end\nprint(f)\n";
+    let p = crate::parse_dialect(src, true);
+    assert!(p.errors().is_empty(), "{:?}", p.errors());
+    let n = names(&p, src);
+    let found = lint(&p, src, &n, &Context::default());
+    let hits: Vec<(&str, bool)> = found.iter().filter(|d| d.code == "module-global").map(|d| (&src[d.range], d.fix.is_some())).collect();
+    assert_eq!(hits, [("Config", true), ("Helper", true), ("Config", false), ("A", false), ("B", false), ("_G.Shared", false), ("Inner", true)]);
+    assert!(!found.iter().any(|d| d.code == "lowercase-global"));
+    let fixed: Vec<String> = found
+        .iter()
+        .filter_map(|d| d.fix.as_ref())
+        .map(|f| {
+            let mut out = src.to_string();
+            let (r, t) = &f.edits[0];
+            out.replace_range(usize::from(r.start())..usize::from(r.end()), t);
+            out.lines().find(|l| l.starts_with("local ") && !l.starts_with("local function f")).unwrap_or_else(|| out.lines().nth(6).unwrap()).to_string()
+        })
+        .collect();
+    assert_eq!(fixed, ["local Config = {}", "local function Helper() end", "local function f() local Inner = 1 end"]);
+    assert!(!has(&codes(src), "module-global", "Config"));
+}

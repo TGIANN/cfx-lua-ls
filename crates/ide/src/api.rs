@@ -194,6 +194,9 @@ pub struct Declared {
     /// `declare export 'res'.name(a: T): R`: the resource, the name, the
     /// signature.
     pub exports: Vec<(String, String, crate::luacats::FunType)>,
+    /// `declare global name: T`: the name, its type, where the name starts.
+    /// Seen by the files of the declaring file's resource only (one Lua state).
+    pub globals: Vec<(String, DocType, u32)>,
     /// What is declared twice with different types, as `tlua::declare_key`
     /// names it (`event shop:buy`): left out of the lists above.
     pub conflicts: Vec<String>,
@@ -205,7 +208,7 @@ pub struct Declared {
 
 impl Declared {
     pub fn is_empty(&self) -> bool {
-        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty()
+        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty() && self.globals.is_empty()
     }
 }
 
@@ -2369,6 +2372,13 @@ fn finish(mut b: Builder) -> FileApi {
         .into_iter()
         .filter(|d| d.value != Ref::Unknown || seen.insert((d.owner.clone(), d.path.clone())))
         .collect();
+    // `.tlua` `declare global name: T`: the global has that type, as a
+    // `---@type` above its definition gives it.
+    if b.text.contains("declare") {
+        for (name, ty, at) in crate::tlua::declarations(&b.root).globals {
+            b.api.defs.push(Def { owner: Owner::Global(name), path: Vec::new(), value: Ref::Doc(ty), offset: at, doc: String::new(), cast: true });
+        }
+    }
     b.api.defs.sort_by(|a, b| a.owner.cmp(&b.owner));
     b.api.defs.shrink_to_fit();
     b.api.classes = doc_classes(b.text);

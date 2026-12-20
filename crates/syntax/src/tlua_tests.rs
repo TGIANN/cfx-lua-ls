@@ -245,6 +245,7 @@ fn declarations() {
         ("declare event 'shop:open'()", EVENT_KW),
         ("declare state player.job: { name: string, grade: integer }", STATE_KW),
         ("declare export 'tgiann-shop'.getPrice(item: string): number", EXPORT_KW),
+        ("declare global config: { lang: string }", GLOBAL_KW),
     ] {
         let p = parse_tlua(src);
         assert!(p.errors().is_empty(), "{src:?}: {:?}", p.errors());
@@ -257,7 +258,7 @@ fn declarations() {
     let src = "declare event 'a:b'(\n    a: string,\n    b: integer\n)\ndeclare state global.weather: string\nprint(1)";
     assert_eq!(build(src), "\n\n\n\n\nprint(1)");
     // Without the shape after it, `declare` is a name.
-    for src in ["declare 'x'", "declare event", "declare state = 1", "declare(x)", "declare.event = 1"] {
+    for src in ["declare 'x'", "declare event", "declare state = 1", "declare(x)", "declare.event = 1", "declare global = 1", "declare global x = 1"] {
         assert!(!kinds(src).contains(&DECLARE_STAT), "{src:?}");
     }
     err("declare state player.job");

@@ -39,6 +39,7 @@ const cases = [
   ['export type Id = string', ['export=keyword.control.export', 'type=storage.type.type', 'Id=entity.name.type.alias']],
   ['interface Shop extends Base {', ['interface=storage.type.interface', 'Shop=entity.name.type.interface', 'extends=storage.modifier.extends', 'Base=entity.other.inherited-class']],
   ["declare event 'shop:buy'(item: string)", ['declare=storage.type.declare', 'event=storage.modifier.declare', ':=punctuation.separator.type', 'string=entity.name.type']],
+  ['declare global config: Conf', ['declare=storage.type.declare', 'global=storage.modifier.declare']],
   ["import { a, b as c } from './m'", ['import=keyword.control.import', 'as=keyword.control.import', 'from=keyword.control.import']],
   ['export function buy(s: Shop): boolean return true end', ['export=keyword.control.export', ':=punctuation.separator.type', 'Shop=entity.name.type', ':=punctuation.separator.type', 'boolean=entity.name.type']],
   ['function id<T>(x: T): T return x end', ['<T>=meta.type.parameters', ':=punctuation.separator.type', 'T=entity.name.type', ':=punctuation.separator.type', 'T=entity.name.type']],

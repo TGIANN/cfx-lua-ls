@@ -643,6 +643,8 @@ struct Infer<'a> {
     /// gives `fn` (`Declared::nui_callbacks`).
     decl_nui: HashMap<String, FunType>,
     decl_states: HashMap<(String, String), T>,
+    /// `declare global name: T` in the file's resource.
+    decl_globals: HashMap<String, T>,
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
@@ -1342,6 +1344,7 @@ impl<'a> FileTypes<'a> {
         self.inf.decl_events.extend(d.events.iter().map(|(n, f, _)| (n.clone(), f.clone())));
         self.inf.decl_nui.extend(d.nui_callbacks.iter().cloned());
         self.inf.decl_states.extend(d.states.iter().map(|(b, k, t)| ((b.clone(), k.clone()), t.clone())));
+        self.inf.decl_globals.extend(d.globals.iter().map(|(n, t, _)| (n.clone(), t.clone())));
         self
     }
 
@@ -4974,7 +4977,17 @@ impl<'a> FileTypes<'a> {
             }
             match var.kind() {
                 NAME_EXPR => {
-                    let Some(Target::Decl(d)) = var.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { continue };
+                    let target = var.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target);
+                    // `G = v` with `declare global G: T`.
+                    if target == Some(Target::Global)
+                        && let Some(want) = inf.decl_globals.get(&inf.text[var.text_range()])
+                    {
+                        if let Some((got, want)) = mismatch(value, want, false) {
+                            out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
+                        }
+                        continue;
+                    }
+                    let Some(Target::Decl(d)) = target else { continue };
                     // Only a local whose type a doc comment declares: one typed by its
                     // first value is reused freely (`local found = false`, then
                     // `found = item`), and one declared empty takes every value.
@@ -6654,7 +6667,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), decl_globals: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),

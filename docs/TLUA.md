@@ -502,6 +502,7 @@ declare event 'shop:buy'(item: string, amount: integer)
 declare state player.job: { name: string, grade: integer }
 declare state global.weather: string
 declare export 'tgiann-shop'.getPrice(item: string): number
+declare global config: PhoneConfig
 ```
 
 - **Syntax.** `declare` is a word only at the start of a statement and only in
@@ -551,6 +552,18 @@ declare export 'tgiann-shop'.getPrice(item: string): number
   workspace finds. `fivem/unknown-export` is unchanged: when the resource is
   in the workspace and has no such export the call really fails at run time,
   declared or not.
+- **Globals (2026-12-20).** A `.tlua` file is a module and sets no globals
+  (`module-global`, an error: `X = v`, `function X()`, `_G.X = v`; the first
+  write of a name offers "Make `X` local"). A global that other code reads
+  by name, such as the `config` a library file loaded into the resource
+  reads, is named by `declare global name: T`: the files of the declaring
+  file's resource (one Lua state) may then write it, every write is checked
+  against `T` (`assign-type-mismatch`) and every read has type `T`, as a
+  `---@type` above its definition gives it. Another resource's files do not
+  see it. Declared twice with different types is `declaration-conflict`.
+  Plain `.lua` files keep their globals. Teal's `global` and TypeScript's
+  `declare global` are the models; a Lua 5.5 `global` declaration is
+  accepted as on purpose.
 - **Handlers.** A field of a handler's parameter typed by the declaration
   (`function(item) print(item.nope) end`) is checked against its interface,
   in `.lua` files too.

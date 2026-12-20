@@ -384,6 +384,7 @@ pub(crate) fn declare_key(n: &SyntaxNode) -> Option<(String, crate::TextRange)> 
         EVENT_KW => Some((format!("event {}", string(2)?), span(2, 2)?)),
         STATE_KW => Some((format!("state {}.{}", toks.get(2)?.text(), toks.get(4)?.text()), span(2, 4)?)),
         EXPORT_KW => Some((format!("export {}.{}", string(2)?, toks.get(4)?.text()), span(2, 4)?)),
+        GLOBAL_KW => Some((format!("global {}", toks.get(2)?.text()), span(2, 2)?)),
         _ => None,
     }
 }
@@ -412,6 +413,11 @@ pub(crate) fn declarations(root: &SyntaxNode) -> crate::api::Declared {
             Some(STATE_KW) => {
                 if let (Some(bag), Some(key), Some((ty, _))) = (text(2), text(4), annotation(&n)) {
                     out.states.push((bag, key, ty));
+                }
+            }
+            Some(GLOBAL_KW) => {
+                if let (Some(name), Some((ty, _))) = (toks.get(2).filter(|t| t.kind() == NAME), annotation(&n)) {
+                    out.globals.push((name.text().to_string(), ty, u32::from(name.text_range().start())));
                 }
             }
             _ => {}

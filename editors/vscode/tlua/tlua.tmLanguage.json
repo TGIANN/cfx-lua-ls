@@ -39,7 +39,7 @@
       ]
     },
     "declare": {
-      "match": "^\\s*(declare)\\s+(event|state|export)\\b",
+      "match": "^\\s*(declare)\\s+(event|state|export|global)\\b",
       "captures": {
         "1": { "name": "storage.type.declare.tlua" },
         "2": { "name": "storage.modifier.declare.tlua" }

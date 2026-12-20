@@ -1,6 +1,6 @@
 //! LuaLS's rules (`script/core/diagnostics`), same messages and ranges.
 
-use super::{Linter, Severity, Tag};
+use super::{Fix, Linter, Severity, Tag};
 use crate::library::library;
 use crate::names::{Access, DeclKind, Target, Value};
 use crate::util::trimmed;
@@ -98,6 +98,7 @@ pub(super) fn names(l: &mut Linter) {
         (Vec::new(), Vec::new())
     };
     let envs = !env_locals.is_empty() || !env_sets.is_empty();
+    let mut first_writes: HashSet<&str> = HashSet::new();
     for r in &n.refs {
         if r.target != Target::Global {
             continue;
@@ -121,6 +122,18 @@ pub(super) fn names(l: &mut Linter) {
             }
         }
         if r.access == Access::Write {
+            // module-global: a `.tlua` file is a module and declares no
+            // globals; `_G.x = v` and a Lua 5.5 `global` declaration say it
+            // on purpose. The first write of a name offers `local`.
+            if l.tlua && name != "_ENV" && !n.declared_globals.contains(&r.range) && !l.ctx.declared.globals.iter().any(|(g, ..)| g == name) {
+                let msg = format!("A `.tlua` file declares no globals: make `{name}` `local` (`export` shares it with the resource's modules), or `declare global {name}: T` when other code reads it as a global.");
+                let first_write = first_writes.insert(name);
+                match local_fix(l, r.range).filter(|_| first_write) {
+                    Some(at) => l.push_fix("module-global", r.range, msg, Fix { title: format!("Make `{name}` local"), edits: vec![(TextRange::empty(at), "local ".into())] }),
+                    None => l.push("module-global", r.range, msg),
+                }
+                continue;
+            }
             // lowercase-global; a Lua 5.5 `global` declaration means it.
             let first = name.chars().find(|c| c.is_alphanumeric());
             if first.is_some_and(|c| c.is_lowercase())
@@ -172,6 +185,27 @@ pub(super) fn names(l: &mut Linter) {
             l.push("undefined-global", r.range, msg);
         }
     }
+    // module-global: `_G.x = v` sets a global as well.
+    if l.tlua && l.text.contains("_G") {
+        let sets: Vec<(TextRange, String)> = l
+            .root
+            .descendants()
+            .filter(|s| s.kind() == VAR_LIST)
+            .flat_map(|v| v.children())
+            .filter(|v| v.kind() == INDEX_EXPR)
+            .filter(|v| {
+                v.first_child().is_some_and(|o| {
+                    o.kind() == NAME_EXPR && l.src(o.text_range()) == "_G" && n.refs.iter().any(|r| r.range == o.text_range() && r.target == Target::Global)
+                })
+            })
+            .filter_map(|v| Some((v.text_range(), crate::lint::field_name(&v)?.text().to_string())))
+            .collect();
+        for (range, name) in sets {
+            if !l.ctx.declared.globals.iter().any(|(g, ..)| *g == name) {
+                l.push("module-global", range, format!("A `.tlua` file declares no globals: make `{name}` `local`, or `declare global {name}: T` when other code reads it as a global."));
+            }
+        }
+    }
 }
 
 /// What `_ENV` holds where a global name is used.
@@ -182,6 +216,22 @@ enum Env {
     Class(String, Option<String>),
     /// Anything else (`{}`, a parameter): any name may be there.
     Other,
+}
+
+/// Where `local ` goes to make the global written at `name` a local: before
+/// `function` of `function name()`, or before `name = v` (one target only).
+fn local_fix(l: &Linter, name: TextRange) -> Option<TextSize> {
+    let node = l.root.covering_element(name).into_token()?.parent()?;
+    let parent = node.parent()?;
+    let stat = parent.parent()?;
+    match (node.kind(), parent.kind(), stat.kind()) {
+        (FUNC_NAME, _, _) if node.children_with_tokens().filter(|c| !c.kind().is_trivia()).count() == 1 => {
+            let kw = parent.children_with_tokens().find(|c| c.kind() == FUNCTION_KW)?;
+            (parent.kind() == FUNCTION_STAT).then(|| kw.text_range().start())
+        }
+        (NAME_EXPR, VAR_LIST, ASSIGN_STAT) if parent.children().count() == 1 => trimmed(&parent).map(|r| r.start()),
+        _ => None,
+    }
 }
 
 fn env_at(l: &Linter, at: TextSize, locals: &[usize], sets: &[SyntaxNode]) -> Option<Env> {
