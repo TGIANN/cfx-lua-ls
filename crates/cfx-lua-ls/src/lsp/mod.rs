@@ -160,7 +160,7 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
 }
 
 /// How long after the last edit its diagnostics are computed.
-const DIAGNOSTICS_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
+const DIAGNOSTICS_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// UTF-8 when the client offers it (no conversion), else UTF-16 (the LSP default).
 fn negotiate_encoding(params: &InitializeParams) -> Encoding {
