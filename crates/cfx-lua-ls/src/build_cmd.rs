@@ -512,12 +512,12 @@ mod tests {
         // The server is found from the path, so `@dep/shared.lua` is read.
         assert_eq!(server_root(&app).as_deref(), Some(root.join("resources").as_path()));
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
-        let mut checker = Checker::new(&o);
+        let checker = Checker::new(&o);
         let a = app.join("a.tlua");
         let (errors, silenced) = checker.errors(&a, bad);
         assert_eq!(errors.iter().map(|e| e.code).collect::<Vec<_>>(), ["assign-type-mismatch"]);
         assert_eq!(silenced, 0);
-        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Failed);
+        assert!(build_file(&a, LuaVersion::Lua54, &checker) == Outcome::Failed);
         assert!(!app.join("a.lua").exists());
         // Silenced, it builds and the silenced error is counted.
         let quiet = format!("---@diagnostic disable-next-line: assign-type-mismatch\n{bad}");
@@ -527,7 +527,7 @@ mod tests {
         // Off for the file: types are not checked at build.
         let off = format!("---@tlua nostrict\n{bad}");
         write(&app, "a.tlua", &off);
-        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Built);
+        assert!(build_file(&a, LuaVersion::Lua54, &checker) == Outcome::Built);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -541,14 +541,14 @@ mod tests {
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
         let mut checker = Checker::new(&o);
         let a = app.join("a.tlua");
-        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Built);
+        assert!(build_file(&a, LuaVersion::Lua54, &checker) == Outcome::Built);
         let lua = app.join("a.lua");
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
         std::fs::File::options().write(true).open(&lua).unwrap().set_modified(old).unwrap();
         // The type changes, the Lua does not.
         write(&app, "a.tlua", "local n: integer = 1\nprint(n)\n");
         checker.update(&a, "local n: integer = 1\nprint(n)\n");
-        assert!(build_file(&a, LuaVersion::Lua54, &mut checker) == Outcome::Unchanged);
+        assert!(build_file(&a, LuaVersion::Lua54, &checker) == Outcome::Unchanged);
         let time = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
         assert!(time(&lua) >= time(&a));
         std::fs::remove_dir_all(&root).unwrap();
@@ -571,9 +571,9 @@ mod tests {
             "import {\n    getPrice, TAX,\n    count, Item, half\n} from '../shared/utils'\nimport * as u from '../shared/utils'\nlocal it: Item = { name = 'a', price = 2 }\nprint(getPrice(it) * (1 + TAX), count, half(4), u.RATE)\n",
         );
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
-        let mut checker = Checker::new(&o);
+        let checker = Checker::new(&o);
         for f in ["shared/utils.tlua", "client/shop.tlua"] {
-            assert!(build_file(&app.join(f), LuaVersion::Lua54, &mut checker) == Outcome::Built, "{f}");
+            assert!(build_file(&app.join(f), LuaVersion::Lua54, &checker) == Outcome::Built, "{f}");
         }
         let utils = std::fs::read_to_string(app.join("shared/utils.lua")).unwrap();
         let shop = std::fs::read_to_string(app.join("client/shop.lua")).unwrap();
@@ -671,9 +671,9 @@ mod tests {
         write(&app, ".claude/worktrees/w/u.tlua", "export local A = 1\n");
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
         assert_eq!(files(&o).len(), 3, "{:?}", files(&o));
-        let mut checker = Checker::new(&o);
+        let checker = Checker::new(&o);
         for f in ["u.tlua", "m.tlua", "d.tlua"] {
-            assert!(build_file(&app.join(f), LuaVersion::Lua54, &mut checker) == Outcome::Built, "{f}");
+            assert!(build_file(&app.join(f), LuaVersion::Lua54, &checker) == Outcome::Built, "{f}");
         }
         let u = std::fs::read_to_string(app.join("u.lua")).unwrap();
         let lines: Vec<&str> = u.lines().collect();
@@ -730,7 +730,7 @@ mod tests {
         }
         // A hand-written manifest is never overwritten: it is moved to `src` first.
         write(&app, "fxmanifest.lua", "fx_version 'cerulean'\n");
-        assert!(build_file(&app.join("src/fxmanifest.tlua"), version, &mut checker) == Outcome::Failed);
+        assert!(build_file(&app.join("src/fxmanifest.tlua"), version, &checker) == Outcome::Failed);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
