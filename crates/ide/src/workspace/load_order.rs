@@ -366,6 +366,9 @@ impl Reader<'_> {
 /// Lints per file key: (range, message).
 pub(crate) type Results = HashMap<String, Vec<(TextRange, String)>>;
 
+/// Each file key's place in a resource's load order on a side.
+pub(crate) type Positions = HashMap<String, usize>;
+
 impl Workspace {
     /// The `fivem/load-order` findings of a file, on every side it loads on.
     pub(crate) fn load_order_lints(&self, path: &std::path::Path) -> Vec<(TextRange, String)> {
@@ -395,11 +398,25 @@ impl Workspace {
     /// the script list is computed.
     pub fn load_position(&self, path: &std::path::Path, side: FileSide) -> Option<usize> {
         let (id, _) = self.resource_of(path)?;
+        let slot = (id, side == FileSide::Server);
+        let cached = self.load_positions.lock().ok().and_then(|m| m.get(&slot).cloned());
+        let positions = cached.unwrap_or_else(|| {
+            let p = Arc::new(self.load_positions_of(id, side));
+            if let Ok(mut m) = self.load_positions.lock() {
+                m.insert(slot, p.clone());
+            }
+            p
+        });
+        positions.get(&key(path)).copied()
+    }
+
+    /// Every file's `load_position` in a resource on a side.
+    fn load_positions_of(&self, id: usize, side: FileSide) -> Positions {
+        let mut out = HashMap::new();
         let r = &self.resources[id];
         if r.manifest.dynamic {
-            return None;
+            return out;
         }
-        let target = key(path);
         let m = &r.manifest;
         let lists: [&Vec<String>; 2] = [&m.shared, if side == FileSide::Server { &m.server } else { &m.client }];
         let mut placed: HashSet<&str> = HashSet::new();
@@ -418,13 +435,11 @@ impl Workspace {
             files.sort_by(|a, b| a.1.rel.cmp(&b.1.rel));
             for (f, _) in files {
                 placed.insert(f);
-                if f == target {
-                    return Some(pos);
-                }
+                out.insert(f.to_string(), pos);
                 pos += 1;
             }
         }
-        None
+        out
     }
 
     fn load_order_results(&self, id: usize, side: FileSide) -> Arc<Results> {

@@ -498,7 +498,7 @@ impl<'a> Q<'a> {
         let k = crate::tlua_modules::resolve(&rel, path)?;
         let root = &self.ws.resources[id].root;
         // A project's source sits under `src`: looked up on disk only then.
-        let module = Some(super::key(&root.join(format!("{k}.tlua")))).filter(|m| self.api(m).is_some()).unwrap_or_else(|| super::key(&super::module_file(root, &k)));
+        let module = Some(super::key(&root.join(format!("{k}.tlua")))).filter(|m| self.api(m).is_some()).unwrap_or_else(|| super::key(&self.ws.module_file(root, &k)));
         let (_, d) = self.api(&module)?.exported_locals.iter().find(|(n, _)| n == name)?;
         Some(Base::Local { file: module, decl: *d, side: cx.side })
     }
@@ -2555,6 +2555,9 @@ impl Workspace {
             Some((e.clone(), Some((e, key, 0))))
         });
         for (call, pcalled) in sites.chain(reads) {
+            if self.cancelled() {
+                break;
+            }
             let value_read = call.kind() == INDEX_EXPR;
             let key = match &pcalled {
                 Some((_, key, _)) => key.clone(),

@@ -421,6 +421,24 @@ struct Foreign {
 /// A file, its text and the summary of that text (`Workspace::file_overlay`).
 type Overlay = (PathBuf, std::sync::Arc<str>, std::sync::Arc<FileApi>);
 
+/// Says whether the editor sent something. Only asked, never changed by a
+/// check: a panic in one leaves it whole.
+type Asked = std::sync::Arc<std::panic::AssertUnwindSafe<Box<dyn Fn() -> bool + Send + Sync>>>;
+
+/// What says a long check should stop (the editor sent something), asked only
+/// while `Workspace::cancellable` runs one.
+#[derive(Default, Clone)]
+pub struct Cancel {
+    asked: Option<Asked>,
+    on: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl std::fmt::Debug for Cancel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Cancel")
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Workspace {
     folders: Vec<PathBuf>,
@@ -484,6 +502,13 @@ pub struct Workspace {
     /// `fivem/load-order` results per (resource, server side), built on first use;
     /// reset when a file or a manifest changes.
     load_order: std::sync::Mutex<HashMap<(usize, bool), std::sync::Arc<load_order::Results>>>,
+    /// Each file's place in its resource's load order per (resource, server
+    /// side), built on first use; reset when a manifest changes or a file
+    /// comes or goes.
+    load_positions: std::sync::Mutex<HashMap<(usize, bool), std::sync::Arc<load_order::Positions>>>,
+    /// `module_file` per (resource folder, module key): the disk asked once
+    /// until a file comes or goes.
+    module_files: std::sync::Mutex<HashMap<(PathBuf, String), PathBuf>>,
     /// The exports of modules that import others, typed with those imports
     /// (`Workspace::module_of`), by file key; reset when a file changes.
     modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<TypedModule>>>,
@@ -492,6 +517,8 @@ pub struct Workspace {
     overlay: std::sync::Mutex<Option<Overlay>>,
     /// The plugins in force (`crate::plugin`).
     plugins: std::sync::Arc<crate::plugin::Plugins>,
+    /// When a check run by `cancellable` stops early.
+    cancel: Cancel,
 }
 
 /// A `.ydr`, `.yft` or `.ycd` file a resource streams.
@@ -1135,7 +1162,7 @@ impl Workspace {
             .iter()
             .map(|imp| {
                 let k = crate::tlua_modules::resolve(&rel, &imp.path)?;
-                let file = module_file(&r.root, &k);
+                let file = self.module_file(&r.root, &k);
                 let entry = self.files.get(&key(&file))?;
                 // Case counts, as on a Linux server: on Windows `./Utils` finds
                 // `utils.tlua`, but its table is registered as `utils`.
@@ -1182,10 +1209,16 @@ impl Workspace {
         if let Some(done) = self.modules_typed.lock().unwrap().get(&k) {
             return done.clone();
         }
+        if self.cancelled() {
+            return raw();
+        }
         let parse = crate::parse_dialect(src, true);
         let names = crate::names(&parse, src);
         let imports = crate::tlua_modules::imports(&parse, &names);
         let (_, modules) = self.tlua_imports_in(&entry.path, &imports, Some(&k));
+        if self.cancelled() {
+            return raw();
+        }
         let typed = import_types(&names, src, &imports, &modules);
         // The classes' methods and fields from the workspace (`Ctl.new()` of an
         // imported class table, a library's `Class:new()`), as the module's own
@@ -1202,6 +1235,9 @@ impl Workspace {
         // Other files' functions it reads (`{ find = Ed.find }`), documented
         // returns only.
         let calls = self.ext_calls(&entry.path, None, &entry.api, src, &names, &parse, false);
+        if self.cancelled() {
+            return raw();
+        }
         // Typed in the module's own context, as its own checks type it
         // (`info`'s game, side and bridge).
         let cx = match entry.resource.map(|r| &self.resources[r]) {
@@ -1210,7 +1246,11 @@ impl Workspace {
         };
         let (exports, aliases) = module_exports(&parse, &names, src, &typed, Some((&classes, &class_method, &class_field, &calls)), &entry.api.aliases, &cx);
         let out = std::sync::Arc::new(TypedModule { exports, aliases });
-        self.modules_typed.lock().unwrap().insert(k, out.clone());
+        // Typed with imports cut short: right only for this check, which is
+        // thrown away.
+        if !self.cancelled() {
+            self.modules_typed.lock().unwrap().insert(k, out.clone());
+        }
         out
     }
 
@@ -1230,7 +1270,7 @@ impl Workspace {
             let Some(r) = e.resource.map(|id| &self.resources[id]) else { continue };
             for p in &e.module_deps {
                 if let Some(m) = crate::tlua_modules::resolve(&e.rel, p) {
-                    todo.push(key(&module_file(&r.root, &m)));
+                    todo.push(key(&self.module_file(&r.root, &m)));
                 }
             }
         }
@@ -1306,6 +1346,9 @@ impl Workspace {
         let old = self.files.remove(&k);
         if let Some(old) = &old {
             self.forget(&k, &old.api);
+        } else {
+            self.load_positions = Default::default();
+            self.module_files = Default::default();
         }
         // A file known already keeps its path as the disk gave it: an editor
         // may name it in another case on Windows (`UTILS.tlua`), and the
@@ -1421,6 +1464,8 @@ impl Workspace {
             self.item_index = Default::default();
         }
         let Some(e) = self.files.remove(&k) else { return list };
+        self.load_positions = Default::default();
+        self.module_files = Default::default();
         self.load_order = Default::default();
         self.forget(&k, &e.api);
         if e.items != items::Facts::default() || e.facts.has_items() {
@@ -1611,6 +1656,8 @@ impl Workspace {
             let manifest = Manifest::parse_file(path, &parse, text);
             self.weapon_names = Default::default();
             self.load_order = Default::default();
+            self.load_positions = Default::default();
+            self.module_files = Default::default();
             match self.by_root.get(&key(dir)) {
                 Some(&id) => {
                     let r = &mut self.resources[id];
@@ -1650,6 +1697,9 @@ impl Workspace {
             true
         };
         let s = summarize(path, text);
+        // What typing a module reads of other files: their definitions, not
+        // what they use.
+        let defines_same = self.files.get(&key(path)).is_some_and(|e| e.globals == s.globals && e.escrow == s.escrow && e.api.same_shape(&s.api) && e.module == s.module);
         let changed = self
             .files
             .get(&key(path))
@@ -1663,16 +1713,53 @@ impl Workspace {
                     || !e.load.same_shape(&s.load)
                     || e.module != s.module
             });
+        // An edit that defines nothing new (a function body) leaves the
+        // modules it cannot reach typed: only it and the modules importing
+        // it, directly or not, are typed again.
+        let typed = (defines_same && !replaced).then(|| std::mem::take(&mut *self.modules_typed.lock().unwrap()));
         self.insert(path, s);
+        if let Some(mut typed) = typed {
+            let stale = self.module_importers(&key(path));
+            typed.retain(|k, _| !stale.contains(k));
+            *self.modules_typed.lock().unwrap() = typed;
+        }
         // A Lua item list a JSON plugin names, as the editor has it.
         let list = !self.plugins.data.item_lists.is_empty() && self.update_item_text(path, Some(text));
         changed || list || replaced
     }
 
+    /// The file keys of a module and of the modules of its resource that
+    /// import it, directly or through others.
+    fn module_importers(&self, file: &str) -> HashSet<String> {
+        let mut out = HashSet::from([file.to_string()]);
+        let Some(e) = self.files.get(file) else { return out };
+        let Some(id) = e.resource else { return out };
+        let mut modules = vec![crate::tlua_modules::key_of(&e.rel)];
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for f in &self.resources[id].files {
+                let Some(m) = self.files.get(f) else { continue };
+                if m.module_deps.is_empty() || out.contains(f) {
+                    continue;
+                }
+                let imports = m.module_deps.iter().filter_map(|p| crate::tlua_modules::resolve(&m.rel, p));
+                if imports.into_iter().any(|k| modules.iter().any(|x| x.eq_ignore_ascii_case(&k))) {
+                    out.insert(f.clone());
+                    modules.push(crate::tlua_modules::key_of(&m.rel));
+                    grew = true;
+                }
+            }
+        }
+        out
+    }
+
     /// Scans the folders again, keeping the plugins in force.
     fn rescan(&mut self) {
         let plugins = self.plugins.clone();
+        let cancel = self.cancel.clone();
         *self = Workspace::scan_with(&self.folders, &self.library);
+        self.cancel = cancel;
         let pages = plugins.data.nui_pages != self.plugins.data.nui_pages;
         self.plugins = plugins;
         if !self.plugins.data.item_lists.is_empty() {
@@ -1689,6 +1776,38 @@ impl Workspace {
         for r in &mut self.resources {
             r.nui = nui_of(&r.root, &r.manifest, &pages, &self.page_configs);
         }
+    }
+
+    /// `module_file`, asked of the disk once until a file comes or goes.
+    pub(crate) fn module_file(&self, root: &Path, k: &str) -> PathBuf {
+        let slot = (root.to_path_buf(), k.to_string());
+        if let Some(p) = self.module_files.lock().unwrap().get(&slot) {
+            return p.clone();
+        }
+        let p = module_file(root, k);
+        self.module_files.lock().unwrap().insert(slot, p.clone());
+        p
+    }
+
+    /// Sets what says a check run by `cancellable` should stop.
+    pub fn set_cancel(&mut self, asked: impl Fn() -> bool + Send + Sync + 'static) {
+        self.cancel.asked = Some(std::sync::Arc::new(std::panic::AssertUnwindSafe(Box::new(asked))));
+    }
+
+    /// Runs `f`; `None` when it was told to stop on the way (its result is
+    /// partial and thrown away; nothing partial was cached).
+    pub fn cancellable<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        use std::sync::atomic::Ordering;
+        self.cancel.on.store(true, Ordering::Relaxed);
+        let out = f();
+        let stopped = self.cancelled();
+        self.cancel.on.store(false, Ordering::Relaxed);
+        (!stopped).then_some(out)
+    }
+
+    /// A check run by `cancellable` was told to stop.
+    pub(crate) fn cancelled(&self) -> bool {
+        self.cancel.on.load(std::sync::atomic::Ordering::Relaxed) && self.cancel.asked.as_ref().is_some_and(|a| (a.0)())
     }
 
     /// The plugins in force.
@@ -2694,6 +2813,9 @@ fn lint_file_as(
             file_globals.push(g);
         }
     }
+    if ws.cancelled() {
+        return Vec::new();
+    }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, side, &overlay, &file_globals) };
     // A file of the resource that cannot be read (escrow) may write any of them.
     let globals_only_here = if info.manifest || info.globals_unknown { Vec::new() } else { ws.globals_only_here(path, side, &overlay, &file_globals) };
@@ -2709,6 +2831,9 @@ fn lint_file_as(
     // file's imports and exports.
     let tlua_imports = if parse.is_tlua() { crate::tlua_modules::imports(parse, names) } else { Vec::new() };
     let (_, modules) = if tlua_imports.is_empty() { (None, Vec::new()) } else { ws.tlua_imports(path, &tlua_imports) };
+    if ws.cancelled() {
+        return Vec::new();
+    }
     let ImportTypes { types: import_types, classes: import_classes, type_imports, declared: imported_fields } = import_types(names, text, &tlua_imports, &modules);
     declared_fields.extend(imported_fields);
     // The classes the declarations name (`declare event 'x'(item: Item)`),
@@ -2722,6 +2847,9 @@ fn lint_file_as(
     let classes = ws.visible_classes(path, side, text, &aliases, &calls, &named);
     let far = ws.far_aliases(&aliases, &calls, &named, &classes);
     aliases.extend(far);
+    if ws.cancelled() {
+        return Vec::new();
+    }
     let mut module_problems = Vec::new();
     if parse.is_tlua() {
         module_problems = crate::tlua_modules::problems(parse, names, &tlua_imports, &modules);
@@ -2730,6 +2858,9 @@ fn lint_file_as(
         if locals > 200 {
             module_problems.push((TextRange::empty(0.into()), "too-many-locals", format!("The main chunk declares {locals} locals, over Lua's 200: import whole modules with `import * as m`.")));
         }
+    }
+    if ws.cancelled() {
+        return Vec::new();
     }
     let ctx = Context {
         side: side.unwrap_or(info.side),
@@ -2770,8 +2901,14 @@ fn lint_file_as(
         }
         return lints;
     }
+    if ws.cancelled() {
+        return Vec::new();
+    }
     lints.retain(|l| !(l.code == "unused-local" && type_imports.contains(&l.range)));
     let mut extra = ws.api_lints(path, parse, text, names, &overlay, config, &calls, &globals, &declared_fields, &import_types, &import_classes, side);
+    if ws.cancelled() {
+        return Vec::new();
+    }
     extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
     extra.extend(module_problems.into_iter().filter_map(|(range, code, message)| crate::lint::make(code, range, message, None, config)));
     if !extra.is_empty() {

@@ -2,7 +2,7 @@
 
 use super::convert::{self, Encoding};
 use cfx_lua_ide::{Names, Parse, is_escrow, parse_dialect};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use line_index::LineIndex;
 use lsp_types::TextDocumentContentChangeEvent;
 
@@ -17,13 +17,16 @@ pub(crate) struct Document {
     names: OnceCell<Names>,
     /// A `.tlua` file.
     tlua: bool,
+    /// The lints last published for this text: code actions read them instead
+    /// of checking the file again on every cursor move.
+    pub(crate) lints: RefCell<Option<Vec<cfx_lua_ide::lint::Lint>>>,
 }
 
 impl Document {
     pub(crate) fn new(text: String, version: i32, tlua: bool) -> Self {
         let index = LineIndex::new(&text);
         let parse = (!is_escrow(&text)).then(|| parse_dialect(&text, tlua));
-        Document { text, version, index, parse, names: OnceCell::new(), tlua }
+        Document { text, version, index, parse, names: OnceCell::new(), tlua, lints: RefCell::new(None) }
     }
 
     /// A `.tlua` file: formatted by `cfx_lua_fmt::format_tlua`.

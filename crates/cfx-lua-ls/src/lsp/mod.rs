@@ -81,8 +81,23 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
     eprintln!("cfx-lua-ls: {} resources read in {:.2?}", ws.resource_count(), started.elapsed());
     let diagnostics = crate::config::load(&workspace, None);
     crate::config::use_plugins(&mut ws, &diagnostics);
+    // The editor's messages, read ahead into a queue of their own: a long
+    // check sees that one is waiting (the connection's channel holds none
+    // until it is taken) and stops for it.
+    let (queue, inbox) = crossbeam_channel::unbounded();
+    let reader = connection.receiver.clone();
+    std::thread::spawn(move || {
+        for m in reader {
+            if queue.send(m).is_err() {
+                break;
+            }
+        }
+    });
+    let edits = inbox.clone();
+    ws.set_cancel(move || !edits.is_empty());
     let mut server = Server {
         connection,
+        inbox: inbox.clone(),
         encoding,
         docs: HashMap::new(),
         workspace,
@@ -106,14 +121,14 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
             .unwrap_or(false),
         next_id: 0,
         audited: Vec::new(),
-        pending: None,
+        pending: Vec::new(),
     };
     loop {
         // An edit's diagnostics wait until typing pauses: checking a file can
         // take a second or more in a large resource, and every keystroke's
         // completion would wait behind it.
-        let message = if server.pending.is_some() {
-            match connection.receiver.recv_timeout(DIAGNOSTICS_DELAY) {
+        let message = if !server.pending.is_empty() {
+            match inbox.recv_timeout(DIAGNOSTICS_DELAY) {
                 Ok(m) => m,
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
                     server.publish_pending()?;
@@ -122,14 +137,17 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
                 Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
             }
         } else {
-            match connection.receiver.recv() {
+            match inbox.recv() {
                 Ok(m) => m,
                 Err(_) => break,
             }
         };
         match message {
             Message::Request(req) => {
-                if connection.handle_shutdown(&req)? {
+                if req.method == "shutdown" {
+                    connection.sender.send(Response::new_ok(req.id, ()).into())?;
+                    // The `exit` that follows ends the server.
+                    let _ = inbox.recv_timeout(std::time::Duration::from_secs(30));
                     return Ok(());
                 }
                 server.request(req)?;
@@ -232,6 +250,8 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
 
 struct Server<'c> {
     connection: &'c Connection,
+    /// The editor's messages not handled yet.
+    inbox: crossbeam_channel::Receiver<Message>,
     encoding: Encoding,
     /// Keyed by the URI as the client sent it.
     docs: HashMap<Uri, Document>,
@@ -254,9 +274,9 @@ struct Server<'c> {
     next_id: i32,
     /// Stream files the last `cfx-lua-ls/streamAudit` published findings for.
     audited: Vec<Uri>,
-    /// Edited documents whose diagnostics are not published yet, or every
-    /// open document's (`None` inside) when an edit may change other files'.
-    pending: Option<Option<Vec<Uri>>>,
+    /// Open documents whose diagnostics are not published yet, the one edited
+    /// last first.
+    pending: Vec<Uri>,
 }
 
 impl Server<'_> {
@@ -1036,7 +1056,13 @@ impl Server<'_> {
                 let doc = Document::new(p.text_document.text, p.text_document.version, tlua);
                 let changed = self.track(&p.text_document.uri, &doc.text);
                 self.docs.insert(p.text_document.uri.clone(), doc);
-                self.republish(changed, &p.text_document.uri)?;
+                // The opened file now; the other open files, which it may
+                // change, when the editor is quiet.
+                self.publish(&p.text_document.uri, self.docs.get(&p.text_document.uri))?;
+                if changed {
+                    self.defer(true, p.text_document.uri.clone());
+                    self.pending.retain(|u| *u != p.text_document.uri);
+                }
             }
             DidChangeTextDocument::METHOD => {
                 let p: lsp_types::DidChangeTextDocumentParams = serde_json::from_value(n.params)?;
@@ -1056,7 +1082,9 @@ impl Server<'_> {
                 let library = library_folders(self.client_settings.as_ref(), &self.workspace);
                 if library != self.library {
                     self.library = library;
+                    let edits = self.inbox.clone();
                     self.ws = Workspace::scan_with(&self.workspace, &self.library);
+                    self.ws.set_cancel(move || !edits.is_empty());
                     // Open documents follow the editor, not the disk.
                     for (uri, doc) in &self.docs {
                         if let Some(path) = format::file_path(uri) {
@@ -1194,31 +1222,41 @@ impl Server<'_> {
         self.ws.update(&path, text)
     }
 
-    /// Marks an edited document's diagnostics, or every open document's, to
-    /// be published when typing pauses.
+    /// Marks an edited document's diagnostics, and every open document's when
+    /// `all` (the edit may change other files'), to be published when typing
+    /// pauses: the edited one first.
     fn defer(&mut self, all: bool, uri: Uri) {
-        match &mut self.pending {
-            Some(None) => {}
-            _ if all => self.pending = Some(None),
-            Some(Some(uris)) => {
-                if !uris.contains(&uri) {
-                    uris.push(uri);
+        self.pending.retain(|u| *u != uri);
+        if all {
+            for open in self.docs.keys() {
+                if *open != uri && !self.pending.contains(open) {
+                    self.pending.push(open.clone());
                 }
             }
-            None => self.pending = Some(Some(vec![uri])),
         }
+        self.pending.insert(0, uri);
     }
 
+    /// Publishes the pending diagnostics one document at a time, stopping as
+    /// soon as the editor sends something: a keystroke's completion never
+    /// waits behind other files' checks.
     fn publish_pending(&mut self) -> Result<(), Error> {
-        match self.pending.take() {
-            Some(None) => self.publish_all(),
-            Some(Some(uris)) => uris.iter().try_for_each(|u| self.publish(u, self.docs.get(u))),
-            None => Ok(()),
+        while !self.pending.is_empty() {
+            let uri = self.pending[0].clone();
+            // A check the editor cut short stays first in line.
+            let Some(diagnostics) = self.ws.cancellable(|| self.diagnostics_of(&uri, self.docs.get(&uri))) else {
+                if let Some(d) = self.docs.get(&uri) {
+                    *d.lints.borrow_mut() = None;
+                }
+                break;
+            };
+            self.pending.remove(0);
+            self.send_diagnostics(&uri, self.docs.get(&uri), diagnostics)?;
+            if !self.inbox.is_empty() {
+                break;
+            }
         }
-    }
-
-    fn republish(&self, all: bool, uri: &Uri) -> Result<(), Error> {
-        if all { self.publish_all() } else { self.publish(uri, self.docs.get(uri)) }
+        Ok(())
     }
 
     fn publish_all(&self) -> Result<(), Error> {
@@ -1288,8 +1326,10 @@ impl Server<'_> {
         let uri = &p.text_document.uri;
         let doc = self.docs.get(uri)?;
         let range = convert::text_range(&doc.index, &doc.text, p.range, self.encoding);
-        let lints: Vec<Lint> =
-            self.lints(uri, doc).into_iter().filter(|l| l.range.intersect(range).is_some()).collect();
+        // The lints published for this text; none while its check waits for
+        // typing to pause (the editor asks again when they are published).
+        let published = doc.lints.borrow().clone().unwrap_or_else(|| if self.pending.contains(uri) { Vec::new() } else { self.lints(uri, doc) });
+        let lints: Vec<Lint> = published.into_iter().filter(|l| l.range.intersect(range).is_some()).collect();
         let edit = |edits: Vec<TextEdit>| lsp_types::WorkspaceEdit {
             changes: Some(HashMap::from([(uri.clone(), edits)])),
             ..Default::default()
@@ -1429,8 +1469,20 @@ impl Server<'_> {
     /// (closed file). A `.lua` built from the `.tlua` next to it gets none:
     /// its problems are the source's.
     fn publish(&self, uri: &Uri, doc: Option<&Document>) -> Result<(), Error> {
+        self.send_diagnostics(uri, doc, self.diagnostics_of(uri, doc))
+    }
+
+    fn send_diagnostics(&self, uri: &Uri, doc: Option<&Document>, diagnostics: Vec<lsp_types::Diagnostic>) -> Result<(), Error> {
+        let params = PublishDiagnosticsParams { uri: uri.clone(), diagnostics, version: doc.map(|d| d.version) };
+        let n = Notification::new(PublishDiagnostics::METHOD.into(), params);
+        self.connection.sender.send(Message::Notification(n))?;
+        Ok(())
+    }
+
+    /// A document's diagnostics; its lints are kept for code actions.
+    fn diagnostics_of(&self, uri: &Uri, doc: Option<&Document>) -> Vec<lsp_types::Diagnostic> {
         let built = format::file_path(uri).is_some_and(|p| cfx_lua_ide::workspace::built_from_tlua(&p));
-        let diagnostics = doc
+        doc
             .filter(|_| !built)
             .and_then(|d| d.parse.as_ref().map(|p| (d, p)))
             .map(|(d, p)| {
@@ -1443,13 +1495,11 @@ impl Server<'_> {
                     ..Default::default()
                 });
                 let lints = self.lints(uri, d);
-                syntax.chain(lints.iter().map(|l| self.lint_diagnostic(d, l))).collect()
+                let out = syntax.chain(lints.iter().map(|l| self.lint_diagnostic(d, l))).collect();
+                *d.lints.borrow_mut() = Some(lints);
+                out
             })
-            .unwrap_or_default();
-        let params = PublishDiagnosticsParams { uri: uri.clone(), diagnostics, version: doc.map(|d| d.version) };
-        let n = Notification::new(PublishDiagnostics::METHOD.into(), params);
-        self.connection.sender.send(Message::Notification(n))?;
-        Ok(())
+            .unwrap_or_default()
     }
 }
 
