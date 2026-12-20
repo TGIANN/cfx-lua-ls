@@ -330,6 +330,16 @@ fn is_nil_literal(e: &SyntaxNode) -> bool {
     e.kind() == LITERAL_EXPR && e.first_token().is_some_and(|t| t.kind() == NIL_KW)
 }
 
+/// How code a call runs may reach a local table (`Infer::reachable_table`).
+#[derive(Default)]
+struct Reach {
+    /// Stored elsewhere, or handed on by a function that captures it: any
+    /// field.
+    anywhere: bool,
+    /// The fields functions that capture it write (None: a computed key).
+    fields: Vec<Option<String>>,
+}
+
 /// One field of one local, followed through the statements before a read
 /// (`Infer::field_flow`).
 struct FieldFlow<'i, 'a> {
@@ -724,6 +734,8 @@ struct Infer<'a> {
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
     written: std::cell::OnceCell<std::collections::HashSet<usize>>,
+    /// `Infer::reachable_table`'s answers for the whole file, by local.
+    reach: std::cell::OnceCell<HashMap<usize, Reach>>,
     /// Field writes on a name (`o.f = v`, `o[k] = v`, `function o.f()`), by
     /// field name (`""` for a key that is not a name): the name's reference
     /// and the `INDEX_EXPR` or `FUNC_NAME`.
@@ -6732,6 +6744,7 @@ impl<'a> Infer<'a> {
             path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), cast_names: Default::default(), yields: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
+            reach: std::cell::OnceCell::new(),
             name_field_writes: std::cell::OnceCell::new(),
             table_writes: RefCell::default(),
             local_args: std::cell::OnceCell::new(),
@@ -10982,23 +10995,35 @@ impl<'a> Infer<'a> {
     /// Whether code a call runs may reach local `d` to set its `field`: it is
     /// stored somewhere else (`G = t`, `x.t = t`, `{ t }`, `return t`), or a
     /// function that captures it writes the field (`t.field = v`, `t[k] =
-    /// v`), stores it or hands it on.
+    /// v`), stores it or hands it on. One pass over the file's names, kept.
     fn reachable_table(&self, d: usize, field: &str) -> bool {
-        let at = |r: TextRange| crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent());
-        let fun = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY);
-        let Some(decl) = at(self.names.decls[d].range) else { return true };
-        let home = fun(&decl);
-        let stored = |e: &SyntaxNode| e.parent().is_some_and(|p| matches!(p.kind(), EXPR_LIST | FIELD_NAMED | FIELD_POS | FIELD_INDEXED));
-        let handed = |e: &SyntaxNode| e.parent().is_some_and(|p| p.kind() == ARG_LIST || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(e)));
-        let writes = |e: &SyntaxNode| {
-            e.parent().filter(|i| i.kind() == INDEX_EXPR && i.first_child().as_ref() == Some(e) && i.parent().is_some_and(|l| l.kind() == VAR_LIST)).is_some_and(|i| crate::lint::field_name(&i).is_none_or(|f| f.text() == field))
-        };
-        self.names.refs
-            .iter()
-            .filter(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Read | Access::FieldSet))
-            .filter_map(|r| at(r.range))
-            .filter(|e| e.kind() == NAME_EXPR)
-            .any(|e| stored(&e) || (fun(&e) != home && (writes(&e) || handed(&e))))
+        let reach = self.reach.get_or_init(|| {
+            let at = |r: TextRange| crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent());
+            let fun = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY);
+            let mut out: HashMap<usize, Reach> = HashMap::new();
+            for r in self.names.refs.iter().filter(|r| matches!(r.access, Access::Read | Access::FieldSet)) {
+                let Target::Decl(d) = r.target else { continue };
+                let Some(e) = at(r.range).filter(|e| e.kind() == NAME_EXPR) else { continue };
+                let Some(p) = e.parent() else { continue };
+                if matches!(p.kind(), EXPR_LIST | FIELD_NAMED | FIELD_POS | FIELD_INDEXED) {
+                    out.entry(d).or_default().anywhere = true;
+                    continue;
+                }
+                let home = at(self.names.decls[d].range).and_then(|n| fun(&n));
+                if fun(&e) == home {
+                    continue;
+                }
+                let handed = p.kind() == ARG_LIST || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(&e));
+                if handed {
+                    out.entry(d).or_default().anywhere = true;
+                } else if p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&e) && p.parent().is_some_and(|l| l.kind() == VAR_LIST) {
+                    let f = crate::lint::field_name(&p).map(|f| f.text().to_string());
+                    out.entry(d).or_default().fields.push(f);
+                }
+            }
+            out
+        });
+        reach.get(&d).is_some_and(|r| r.anywhere || r.fields.iter().any(|f| f.as_deref().is_none_or(|f| f == field)))
     }
 
     /// Whether a doc gives type `t` a field `field`: a `---@field` of its
