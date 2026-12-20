@@ -13,8 +13,8 @@ use cfx_lua_syntax::SyntaxKind::*;
 use crate::fx::HashMap;
 use std::sync::OnceLock;
 
-const DICTIONARY: &str = include_str!("../../data/spell/dictionary.txt");
-const LUA_DICTIONARY: &str = include_str!("../../data/spell/lua_dict.txt");
+static DICTIONARY: &str = include_str!("../../data/spell/dictionary.txt");
+static LUA_DICTIONARY: &str = include_str!("../../data/spell/lua_dict.txt");
 
 /// Word -> count, as `SymSpell::LoadWordDictionaryFromBuffer` builds it: a line
 /// is `word [count]`, a repeated word adds its count.
