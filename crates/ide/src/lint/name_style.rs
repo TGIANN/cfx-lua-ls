@@ -11,7 +11,7 @@
 use super::Linter;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Case {
@@ -302,12 +302,12 @@ impl Checker {
         for c in n.children() {
             match c.kind() {
                 FUNCTION_EXPR => {
-                    self.scopes.push(HashSet::new());
+                    self.scopes.push(HashSet::default());
                     self.params(c.children().find(|b| b.kind() == FUNC_BODY));
                     self.scopes.pop();
                 }
                 BLOCK => {
-                    self.scopes.push(HashSet::new());
+                    self.scopes.push(HashSet::default());
                     self.body(&c);
                     self.scopes.pop();
                 }
@@ -353,7 +353,7 @@ impl Checker {
                             self.node(&c);
                         }
                     }
-                    self.scopes.push(HashSet::new());
+                    self.scopes.push(HashSet::default());
                     if stmt.kind() == NUMERIC_FOR_STAT {
                         if let Some(i) = names.first() {
                             self.record(i);
@@ -377,7 +377,7 @@ impl Checker {
                         .unwrap_or_default();
                     let Some(name) = names.last().cloned() else { continue };
                     self.push(Kind::Function, name.clone());
-                    self.scopes.push(HashSet::new());
+                    self.scopes.push(HashSet::default());
                     if names.len() == 1 {
                         self.record(&name);
                     }
@@ -387,7 +387,7 @@ impl Checker {
                 LOCAL_FUNCTION_STAT => {
                     let Some(name) = name_token(&stmt) else { continue };
                     self.push(Kind::LocalFunction, name.clone());
-                    self.scopes.push(HashSet::new());
+                    self.scopes.push(HashSet::default());
                     self.record(&name);
                     self.params(stmt.children().find(|c| c.kind() == FUNC_BODY));
                     self.scopes.pop();
@@ -473,7 +473,7 @@ pub(super) fn run(l: &mut Linter) {
         .filter(|e| e.kind() == NAME_EXPR)
         .and_then(|e| name_token(&e))
         .map(|t| t.text().to_string());
-    let mut c = Checker { scopes: vec![HashSet::new()], module, found: Vec::new() };
+    let mut c = Checker { scopes: vec![HashSet::default()], module, found: Vec::new() };
     c.body(&block);
     let config = &l.ctx.config.name_style;
     for (kind, name) in c.found {

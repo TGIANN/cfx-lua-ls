@@ -5,7 +5,7 @@
 
 use super::Workspace;
 use cfx_lua_assets::game::WeaponKind;
-use std::collections::HashSet;
+use crate::fx::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ impl Workspace {
     pub fn weapon_names(&self) -> Arc<HashSet<String>> {
         self.weapon_names
             .get_or_init(|| {
-                let mut out = HashSet::new();
+                let mut out = HashSet::default();
                 for (_, root, data_files) in self.resource_data_files() {
                     let metas: Vec<&str> = data_files
                         .iter()

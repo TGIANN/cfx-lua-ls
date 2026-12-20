@@ -27,7 +27,7 @@ use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 use rowan::{NodeOrToken, WalkEvent};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -592,7 +592,7 @@ pub(crate) struct Linter<'a> {
     /// The file's types, built on first use and shared by the rules.
     types: std::cell::OnceCell<crate::types::FileTypes<'a>>,
     /// The globals the file assigns, built on first use.
-    global_writes: std::cell::OnceCell<std::collections::HashSet<&'a str>>,
+    global_writes: std::cell::OnceCell<crate::fx::HashSet<&'a str>>,
     /// `Context::defined_elsewhere` by name, asked once.
     elsewhere: std::cell::RefCell<HashMap<String, bool>>,
 }
@@ -896,7 +896,7 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
     let line_starts: Vec<usize> =
         std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
     let line_of = |o: TextSize| line_starts.partition_point(|&s| s <= u32::from(o) as usize) - 1;
-    let mut first = std::collections::HashSet::new();
+    let mut first = crate::fx::HashSet::default();
     // (line, kind, codes); kind: 0 next line, 1 this line, 2 disable from here, 3 enable from here.
     let mut marks: Vec<(usize, u8, Option<Vec<String>>)> = Vec::new();
     for t in parse.syntax().descendants_with_tokens().filter_map(|e| e.into_token()) {

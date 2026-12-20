@@ -8,7 +8,7 @@ use crate::names::DeclKind;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 /// LuaLS's diagnostic codes (`script/proto/diagnostic.lua`).
 pub(crate) const LUALS_CODES: &[&str] = &[
@@ -59,7 +59,7 @@ pub(super) fn run(l: &mut Linter) {
     }
     let groups = super::code_doc_groups(&l.root, l.text);
     // Class -> (field key, its range) over the whole file.
-    let mut fields: HashMap<String, Vec<(String, TextRange)>> = HashMap::new();
+    let mut fields: HashMap<String, Vec<(String, TextRange)>> = HashMap::default();
     for g in &groups {
         group(l, g, &mut fields);
     }

@@ -12,7 +12,7 @@ mod files;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -68,7 +68,7 @@ pub fn file_text(file: usize) -> &'static str {
 pub fn classes() -> &'static HashMap<String, Vec<crate::api::ClassDef>> {
     static CLASSES: OnceLock<HashMap<String, Vec<crate::api::ClassDef>>> = OnceLock::new();
     CLASSES.get_or_init(|| {
-        let mut out: HashMap<String, Vec<crate::api::ClassDef>> = HashMap::new();
+        let mut out: HashMap<String, Vec<crate::api::ClassDef>> = HashMap::default();
         for (_, text) in files::FILES {
             if !text.contains("@class") {
                 continue;
@@ -117,11 +117,11 @@ fn version_has(list: &str, want: (u32, u32)) -> bool {
 /// The members of a library class that a global module table holds
 /// (`---@class tablelib` above `table = {}`: `insert`, `concat`, ...); None
 /// for any other class.
-pub fn module_members(class: &str) -> Option<&'static std::collections::HashSet<String>> {
-    static MODULES: OnceLock<HashMap<String, std::collections::HashSet<String>>> = OnceLock::new();
+pub fn module_members(class: &str) -> Option<&'static crate::fx::HashSet<String>> {
+    static MODULES: OnceLock<HashMap<String, crate::fx::HashSet<String>>> = OnceLock::new();
     MODULES
         .get_or_init(|| {
-            let mut globals: HashMap<String, String> = HashMap::new();
+            let mut globals: HashMap<String, String> = HashMap::default();
             for (_, text) in files::FILES {
                 let mut class: Option<&str> = None;
                 for line in text.lines() {
@@ -146,7 +146,7 @@ pub fn module_members(class: &str) -> Option<&'static std::collections::HashSet<
                 .into_iter()
                 .map(|(c, g)| {
                     let prefix = format!("{g}.");
-                    let mut members: std::collections::HashSet<String> =
+                    let mut members: crate::fx::HashSet<String> =
                         lib.names().filter_map(|(n, _)| n.strip_prefix(&prefix)).filter(|m| !m.contains('.')).map(str::to_string).collect();
                     for def in classes().get(&c).into_iter().flatten() {
                         members.extend(def.fields.iter().map(|f| f.name.clone()));
@@ -165,7 +165,7 @@ pub fn module_members(class: &str) -> Option<&'static std::collections::HashSet<
 pub fn class_members(class: &str) -> Vec<(String, crate::luacats::DocType)> {
     static TABLES: OnceLock<HashMap<String, String>> = OnceLock::new();
     let tables = TABLES.get_or_init(|| {
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         for (_, text) in files::FILES {
             let mut class: Option<&str> = None;
             for line in text.lines() {
@@ -210,10 +210,10 @@ pub fn class_members(class: &str) -> Vec<(String, crate::luacats::DocType)> {
 }
 
 /// Every `---@class`, `---@alias` and `---@enum` name of the library.
-pub fn doc_names() -> &'static std::collections::HashSet<String> {
-    static NAMES: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+pub fn doc_names() -> &'static crate::fx::HashSet<String> {
+    static NAMES: OnceLock<crate::fx::HashSet<String>> = OnceLock::new();
     NAMES.get_or_init(|| {
-        let mut out: std::collections::HashSet<String> = classes().keys().cloned().collect();
+        let mut out: crate::fx::HashSet<String> = classes().keys().cloned().collect();
         for (_, text) in files::FILES {
             if text.contains("@alias") || text.contains("@enum") {
                 out.extend(crate::api::doc_type_names(text));
@@ -234,8 +234,8 @@ pub fn global_class(global: &str) -> Option<String> {
 }
 
 /// Every `---@alias` of the library by name.
-pub fn aliases() -> &'static std::collections::HashMap<String, crate::luacats::DocType> {
-    static ALIASES: OnceLock<std::collections::HashMap<String, crate::luacats::DocType>> = OnceLock::new();
+pub fn aliases() -> &'static crate::fx::HashMap<String, crate::luacats::DocType> {
+    static ALIASES: OnceLock<crate::fx::HashMap<String, crate::luacats::DocType>> = OnceLock::new();
     ALIASES.get_or_init(|| files::FILES.iter().filter(|(_, t)| t.contains("@alias")).flat_map(|(_, t)| crate::types::doc_aliases(t).0).collect())
 }
 
@@ -394,7 +394,7 @@ pub struct NativeFacts {
     /// every build (`SetVehicleEngineHealth`).
     pub enhanced: HashMap<String, Side>,
     /// Client natives FiveM for GTA V Enhanced also has on the server.
-    pub enhanced_server: std::collections::HashSet<String>,
+    pub enhanced_server: crate::fx::HashSet<String>,
     /// By side (client, server): the handle kind (`Ped`, `Vehicle`, `Entity`,
     /// `Player`, ...) of a native's return, then of each parameter.
     pub handles: [HashMap<String, Vec<Option<&'static str>>>; 2],
@@ -440,7 +440,7 @@ fn handle_kind(k: &str) -> Option<&'static str> {
 pub fn native_facts() -> &'static NativeFacts {
     static FACTS: OnceLock<NativeFacts> = OnceLock::new();
     FACTS.get_or_init(|| {
-        let mut f = NativeFacts { renamed: HashMap::new(), enhanced: HashMap::new(), enhanced_server: Default::default(), handles: Default::default(), oal: Default::default() };
+        let mut f = NativeFacts { renamed: HashMap::default(), enhanced: HashMap::default(), enhanced_server: Default::default(), handles: Default::default(), oal: Default::default() };
         for line in include_str!("../../data/native_facts.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = line.split_whitespace();
             if let Some(rest) = line.strip_prefix("oal ") {
@@ -513,7 +513,7 @@ fn build() -> Library {
             .collect();
         handles.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
     });
-    let mut items: HashMap<String, Vec<LibItem>> = HashMap::new();
+    let mut items: HashMap<String, Vec<LibItem>> = HashMap::default();
     for (name, item) in per_file.into_iter().flatten() {
         items.entry(name).or_default().push(item);
     }

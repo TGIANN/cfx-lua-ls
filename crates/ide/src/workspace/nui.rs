@@ -9,7 +9,7 @@
 use super::ts::{Tok, fn_params, matching, next_char, skip_string, skip_template, split_top, string_arg, tokens};
 use crate::luacats::{DocType, Key, Quote, TableField};
 use crate::plugin::NuiPage;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -246,7 +246,7 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
             _ => (Vec::new(), false),
         }
     };
-    let mut callbacks = HashMap::new();
+    let mut callbacks = HashMap::default();
     for (name, t) in members(page.callback_types.as_ref()).0 {
         let DocType::Table(parts) = t else { continue };
         let part = |keys: &[String]| parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone());
@@ -278,7 +278,7 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &
     // that takes it from the package still calls one.
     let package = page.package.as_deref();
     let owned: Vec<&str> = page.other_requests.iter().map(|(r, _)| r.as_str()).filter(|r| texts.iter().any(|(_, t)| own_def(t, r, package))).collect();
-    let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
+    let mut decls: HashMap<String, Option<Decl>> = HashMap::default();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
         let mut own = page.clone();
@@ -286,7 +286,7 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &
         scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
-    let mut types: HashMap<String, Option<(String, DocType)>> = HashMap::new();
+    let mut types: HashMap<String, Option<(String, DocType)>> = HashMap::default();
     for (name, ty) in written {
         let t = ty.filter(|_| out.payload_known).map(|t| {
             let doc = convert(&t, &decls, &mut Vec::new());
@@ -794,7 +794,7 @@ fn strip_comments(s: &str) -> String {
 /// The type declarations of a set of TypeScript sources (a name declared
 /// twice is left out).
 pub(super) fn declarations<'a>(texts: impl IntoIterator<Item = &'a str>) -> HashMap<String, Decl> {
-    let mut decls: HashMap<String, Option<Decl>> = HashMap::new();
+    let mut decls: HashMap<String, Option<Decl>> = HashMap::default();
     for text in texts {
         tokens(text, |t| {
             let Tok::Word { word, end, prev_word, .. } = t else { return };

@@ -4,7 +4,7 @@
 use crate::workspace::locale::{ByLang, Keys, LangKeys, Nesting, add_lang, assignment, index, is_name, merge_langs, rooted_at, table_keys};
 use crate::workspace::Workspace;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 /// What one file adds to its resource's ESX translations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +93,7 @@ pub(super) fn locale_keys(ws: &Workspace, id: usize) -> Option<(HashSet<String>,
     {
         return None;
     }
-    let mut keys = HashSet::new();
+    let mut keys = HashSet::default();
     for (rel, _, f) in ws.resource_facts::<Facts>(id) {
         let f = f.unwrap_or(&DEFAULT);
         keys.extend(f.esx.clone()?);

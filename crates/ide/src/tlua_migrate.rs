@@ -801,7 +801,7 @@ pub fn migrate_classes(files: &[ClassSource]) -> Vec<Result<Option<ClassMigratio
     let writes: Vec<Writes> = tables.iter().map(|t| table_writes(&units, &order, t)).collect();
     // The member names of every class the files declare: the tables', the
     // interfaces'.
-    let mut members: std::collections::HashMap<String, (Vec<String>, Vec<String>)> = std::collections::HashMap::new();
+    let mut members: crate::fx::HashMap<String, (Vec<String>, Vec<String>)> = crate::fx::HashMap::default();
     for u in units.iter().flatten().filter(|u| u.src.tlua) {
         for c in crate::tlua::interfaces(&u.parse.syntax()) {
             let parents = c.parents.clone();
@@ -813,10 +813,10 @@ pub fn migrate_classes(files: &[ClassSource]) -> Vec<Result<Option<ClassMigratio
         names.extend(w.values.iter().chain(&w.functions).map(|(n, _)| n.clone()));
         members.insert(t.name.clone(), (names, t.parent_names.clone()));
     }
-    let inherited = |t: &ClassTable| -> std::collections::HashSet<String> {
-        let mut out = std::collections::HashSet::new();
+    let inherited = |t: &ClassTable| -> crate::fx::HashSet<String> {
+        let mut out = crate::fx::HashSet::default();
         let mut stack = t.parent_names.clone();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -1086,7 +1086,7 @@ fn table_writes(units: &[Option<Unit>], order: &[usize], t: &ClassTable) -> Writ
 
 /// The interface a class table's block becomes, with the statement cast to
 /// it, or why it stays.
-fn interface_text(t: &ClassTable, w: &Writes, inherited: &std::collections::HashSet<String>, units: &[Option<Unit>]) -> Result<String, &'static str> {
+fn interface_text(t: &ClassTable, w: &Writes, inherited: &crate::fx::HashSet<String>, units: &[Option<Unit>]) -> Result<String, &'static str> {
     if let Some(why) = w.keep {
         return Err(why);
     }

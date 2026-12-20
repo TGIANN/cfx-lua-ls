@@ -16,7 +16,7 @@ use crate::manifest::FileSide;
 use crate::workspace::{Workspace, key};
 use crate::{Names, Parse, TextRange, TextSize};
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// What a type-aware reference or rename is about.
@@ -243,7 +243,7 @@ impl<'a> Q<'a> {
                 _ => None,
             })
             .collect();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         let mut out = Vec::new();
         while let Some(a) = todo.pop() {
             if seen.len() >= 64 || !seen.insert(a.clone()) {
@@ -285,7 +285,7 @@ impl<'a> Q<'a> {
 
     fn field_owner(&self, class: &str, field: &str, res: Option<usize>) -> Option<String> {
         let mut todo = std::collections::VecDeque::from([class.to_string()]);
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         while let Some(c) = todo.pop_front() {
             if seen.len() >= 32 || !seen.insert(c.clone()) {
                 continue;
@@ -489,7 +489,7 @@ impl<'a> Q<'a> {
         let args: Vec<SyntaxNode> =
             call.children().find(|c| c.kind() == ARG_LIST).map(|l| l.children().collect()).unwrap_or_default();
         let mut funcs = Vec::new();
-        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::new());
+        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::default());
         let mut out = Vec::new();
         for (f, fcx) in funcs {
             let Some(ret) = f.returns.get(k) else { continue };
@@ -888,7 +888,7 @@ impl Workspace {
         let here = key(path);
         let base = Q::new(self, None);
         // The declaring files each resource sees, once per resource.
-        let mut scopes: HashMap<Option<usize>, Vec<String>> = HashMap::new();
+        let mut scopes: HashMap<Option<usize>, Vec<String>> = HashMap::default();
         let mut scope = |res: Option<usize>| -> Vec<String> {
             scopes
                 .entry(res)

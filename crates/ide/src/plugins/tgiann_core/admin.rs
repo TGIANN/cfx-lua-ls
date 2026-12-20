@@ -46,7 +46,7 @@ pub(super) fn init_defers(root: &Path, entry: &str, side: FileSide) -> Option<(&
 
 /// The paths, relative to the lib, of the modules a state on `side` runs.
 fn module_paths(root: &Path, side: FileSide) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(root.join(ENTRY)) else { return Vec::new() };
+    let Some(text) = crate::plugins::read_text(&root.join(ENTRY)) else { return Vec::new() };
     modules(&text).into_iter().filter(|(s, _)| sees(side, s)).map(|(_, p)| format!("adminPanel/{p}")).collect()
 }
 

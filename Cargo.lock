@@ -55,6 +55,7 @@ dependencies = [
  "rayon",
  "regex",
  "rowan",
+ "rustc-hash",
  "serde_json",
 ]
 

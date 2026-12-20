@@ -11,7 +11,7 @@ use super::query::Cx;
 use crate::api::Owner;
 use crate::manifest::FileSide;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 /// Keys a reader found in one file; `None` when the file sets them in a way
 /// the text does not show.
@@ -145,7 +145,7 @@ pub(crate) fn first_arg(call: &SyntaxNode) -> Option<SyntaxNode> {
 /// Merges the languages of a resource's files; empty with fewer than two
 /// languages or when a file computes a language's name.
 pub(crate) fn merge_langs<'a>(lists: impl Iterator<Item = &'a ByLang>) -> LangKeys {
-    let mut by: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut by: HashMap<String, HashSet<String>> = HashMap::default();
     for list in lists {
         let Some(list) = list else { return Vec::new() };
         for (lang, keys) in list {

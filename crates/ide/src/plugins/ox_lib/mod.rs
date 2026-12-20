@@ -11,7 +11,7 @@ use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
 use crate::plugin::{Plugin, Rule};
 use crate::workspace::query::{Cx, FileCx, Q};
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 pub(crate) struct OxLib;
 

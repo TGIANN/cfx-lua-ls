@@ -7,7 +7,7 @@ use crate::util::trimmed;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 /// The rules that only need the name resolution.
 pub(super) fn names(l: &mut Linter) {
@@ -81,7 +81,7 @@ pub(super) fn names(l: &mut Linter) {
     let lib = library();
     let config_globals = &l.ctx.config.globals;
     // Per name: defined, and the file no script list loads when that file alone defines it.
-    let mut known: HashMap<&str, (bool, Option<String>)> = HashMap::new();
+    let mut known: HashMap<&str, (bool, Option<String>)> = HashMap::default();
     // `_ENV` locals and global `_ENV = v` assignments, found once.
     let (env_locals, env_sets): (Vec<usize>, Vec<SyntaxNode>) = if l.text.contains("_ENV") {
         (
@@ -98,7 +98,7 @@ pub(super) fn names(l: &mut Linter) {
         (Vec::new(), Vec::new())
     };
     let envs = !env_locals.is_empty() || !env_sets.is_empty();
-    let mut first_writes: HashSet<&str> = HashSet::new();
+    let mut first_writes: HashSet<&str> = HashSet::default();
     for r in &n.refs {
         if r.target != Target::Global {
             continue;
@@ -431,7 +431,7 @@ fn balance(l: &mut Linter, stat: &SyntaxNode) {
 }
 
 fn duplicate_index(l: &mut Linter, table: &SyntaxNode) {
-    let mut keys: HashMap<String, Vec<TextRange>> = HashMap::new();
+    let mut keys: HashMap<String, Vec<TextRange>> = HashMap::default();
     let mut order: Vec<String> = Vec::new();
     let mut position = 0;
     for field in table.children() {

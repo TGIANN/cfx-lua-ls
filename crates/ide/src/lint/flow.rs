@@ -7,7 +7,7 @@ use crate::names::{Access, Attrib, DeclKind, Target};
 use crate::util::trimmed;
 use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::SyntaxNode;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 /// `.tlua` local lists (`docs/TLUA.md`, Grammar notes): a type after an
 /// untyped local is not read (`---@type` lists the locals in order), and in
@@ -467,7 +467,7 @@ pub(super) fn duplicate_set_fields(l: &mut Linter) {
         return;
     }
     // (object, field) -> [(name range, top block)]
-    let mut sets: HashMap<(String, String), Vec<(TextRange, TextRange)>> = HashMap::new();
+    let mut sets: HashMap<(String, String), Vec<(TextRange, TextRange)>> = HashMap::default();
     let root = l.root.clone();
     for stat in root.descendants().filter(|s| matches!(s.kind(), FUNCTION_STAT | ASSIGN_STAT)) {
         let target = match stat.kind() {
@@ -763,7 +763,7 @@ pub(super) fn unused_functions(l: &mut Linter) {
         return;
     }
     let by_body: HashMap<TextRange, usize> = funcs.iter().enumerate().map(|(i, f)| (f.1, i)).collect();
-    let mut by_decl: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut by_decl: HashMap<usize, Vec<usize>> = HashMap::default();
     for (i, f) in funcs.iter().enumerate() {
         by_decl.entry(f.2).or_default().push(i);
     }

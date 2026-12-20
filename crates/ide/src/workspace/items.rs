@@ -7,7 +7,7 @@
 use super::locale::{assignment, field_value, index, literal_string};
 use super::{Workspace, key};
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

@@ -5,7 +5,7 @@ use crate::workspace::locale::{ByLang, Keys, LangKeys, Nesting, add_lang, assign
 use crate::manifest::FileSide;
 use crate::workspace::Workspace;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 /// What one file adds to its resource's own translations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,7 +143,7 @@ pub(super) fn own_lang(ws: &Workspace, id: usize) -> Option<OwnLang> {
         return None;
     }
     let facts = ws.resource_facts_with_imports::<Facts>(id);
-    let (mut keys, mut found) = (HashSet::new(), false);
+    let (mut keys, mut found) = (HashSet::default(), false);
     let mut defs = Vec::new();
     for (_, side, f) in &facts {
         let side = *side;

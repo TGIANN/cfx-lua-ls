@@ -124,3 +124,11 @@ pub fn tlua_source_in(root: &std::path::Path, lua: &std::path::Path) -> Option<s
 pub fn is_escrow(text: &str) -> bool {
     text.starts_with("FXAP")
 }
+
+/// The hash maps of the crate: FxHash, as rustc and rust-analyzer use. Keys are
+/// the workspace's own paths and names, so SipHash's resistance to crafted keys
+/// buys nothing and costs a sixth of a check.
+pub mod fx {
+    pub type HashMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<rustc_hash::FxHasher>>;
+    pub type HashSet<T> = std::collections::HashSet<T, std::hash::BuildHasherDefault<rustc_hash::FxHasher>>;
+}

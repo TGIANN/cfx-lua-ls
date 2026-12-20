@@ -4,7 +4,7 @@
 use crate::workspace::locale::{Keys, Nesting, assignment, field_value, first_arg, is_name, method, table_keys};
 use crate::workspace::Workspace;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 /// What one file adds to its resource's qb-core phrases.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,7 @@ impl Facts {
 fn qb_keys(text: &str, root: &SyntaxNode, found: &mut bool) -> Keys {
     // Tables bound to a name in the file, for `phrases = Translations`; `None`
     // marks a name also given something else.
-    let mut tables: HashMap<String, Option<Vec<SyntaxNode>>> = HashMap::new();
+    let mut tables: HashMap<String, Option<Vec<SyntaxNode>>> = HashMap::default();
     let mut bind = |name: String, v: Option<&SyntaxNode>| {
         let e = tables.entry(name).or_insert_with(|| Some(Vec::new()));
         match (e.as_mut(), v.filter(|v| v.kind() == TABLE_EXPR)) {
@@ -97,7 +97,7 @@ pub(super) fn locale_keys(ws: &Workspace, id: usize) -> Option<HashSet<String>> 
     if !ws.loads(id, "@qb-core/shared/locale.lua") || ws.defines(id, "Locale") {
         return None;
     }
-    let (mut keys, mut found) = (HashSet::new(), false);
+    let (mut keys, mut found) = (HashSet::default(), false);
     for (_, _, f) in ws.resource_facts::<Facts>(id) {
         let f = f.unwrap_or(&DEFAULT);
         keys.extend(f.qb.clone()?);

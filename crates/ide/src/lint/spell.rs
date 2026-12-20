@@ -10,7 +10,7 @@
 use super::Linter;
 use crate::TextRange;
 use cfx_lua_syntax::SyntaxKind::*;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::sync::OnceLock;
 
 const DICTIONARY: &str = include_str!("../../data/spell/dictionary.txt");
@@ -21,7 +21,7 @@ const LUA_DICTIONARY: &str = include_str!("../../data/spell/lua_dict.txt");
 fn dictionary() -> &'static HashMap<&'static str, u64> {
     static DICT: OnceLock<HashMap<&'static str, u64>> = OnceLock::new();
     DICT.get_or_init(|| {
-        let mut words: HashMap<&'static str, u64> = HashMap::with_capacity(90_000);
+        let mut words: HashMap<&'static str, u64> = HashMap::with_capacity_and_hasher(90_000, Default::default());
         for line in DICTIONARY.lines().chain(LUA_DICTIONARY.lines()) {
             let mut parts = line.split(' ').filter(|p| !p.is_empty());
             let Some(word) = parts.next() else { continue };

@@ -10,7 +10,7 @@ use crate::plugin::TranslationCall;
 use crate::workspace::query::FileCx;
 use crate::workspace::Workspace;
 use std::any::Any;
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 pub(crate) struct QbCore;
 

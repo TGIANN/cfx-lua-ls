@@ -14,7 +14,7 @@ use crate::names::{DeclKind, Names, Target};
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 /// A value as far as one file can tell.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -47,6 +47,54 @@ pub enum Ref {
     /// A value of a type a doc comment declares (`---@type xPlayer`,
     /// `---@return vector3`, a `---@class` local).
     Doc(DocType),
+}
+
+/// Pairs the locals and table constructors of two versions of a file by
+/// where they are referred to (`FileApi::same_shape`): one declared before
+/// them shifts their numbers, not what they are.
+/// Each number paired one way and the other.
+type Pairs = std::cell::RefCell<(crate::fx::HashMap<u32, u32>, crate::fx::HashMap<u32, u32>)>;
+
+#[derive(Default)]
+struct Renumbered {
+    locals: Pairs,
+    tables: Pairs,
+}
+
+impl Renumbered {
+    fn pair(maps: &Pairs, a: u32, b: u32) -> bool {
+        let (ab, ba) = &mut *maps.borrow_mut();
+        *ab.entry(a).or_insert(b) == b && *ba.entry(b).or_insert(a) == a
+    }
+
+    fn same_local(&self, a: u32, b: u32) -> bool {
+        Self::pair(&self.locals, a, b)
+    }
+
+    fn same_owner(&self, a: &Owner, b: &Owner) -> bool {
+        match (a, b) {
+            (Owner::Local(x), Owner::Local(y)) => self.same_local(*x, *y),
+            (Owner::Table(x), Owner::Table(y)) => Self::pair(&self.tables, *x, *y),
+            _ => a == b,
+        }
+    }
+
+    fn same_opt(&self, a: &Option<Ref>, b: &Option<Ref>) -> bool {
+        match (a, b) {
+            (Some(x), Some(y)) => self.same_ref(x, y),
+            _ => a.is_none() && b.is_none(),
+        }
+    }
+
+    fn same_ref(&self, a: &Ref, b: &Ref) -> bool {
+        match (a, b) {
+            (Ref::Local(x), Ref::Local(y)) => self.same_local(*x, *y),
+            (Ref::Table(x), Ref::Table(y)) => Self::pair(&self.tables, *x, *y),
+            (Ref::Field(x, f), Ref::Field(y, g)) | (Ref::Method(x, f), Ref::Method(y, g)) => f == g && self.same_ref(x, y),
+            (Ref::Call(x), Ref::Call(y)) => self.same_ref(x, y),
+            _ => a == b,
+        }
+    }
 }
 
 /// What a definition is attached to.
@@ -336,18 +384,22 @@ impl FileApi {
         &self.defs[lo..hi]
     }
 
-    /// Equal but for offsets: an edit that moves definitions without changing
-    /// them does not touch other files.
+    /// Equal but for offsets and the numbers of locals and table
+    /// constructors: an edit that moves definitions without changing them,
+    /// or declares a local in a function body before them, does not touch
+    /// other files.
     pub fn same_shape(&self, other: &FileApi) -> bool {
         fn all<T>(a: &[T], b: &[T], eq: impl Fn(&T, &T) -> bool) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| eq(x, y))
         }
+        let ids = Renumbered::default();
+        let refs = |a: &[Ref], b: &[Ref]| all(a, b, |x, y| ids.same_ref(x, y));
         all(&self.defs, &other.defs, |a, b| {
-            a.owner == b.owner && a.path == b.path && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
+            ids.same_owner(&a.owner, &b.owner) && a.path == b.path && ids.same_ref(&a.value, &b.value) && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.funcs, &other.funcs, |a, b| {
             a.params == b.params
                 && a.method == b.method
-                && a.ret == b.ret
+                && ids.same_opt(&a.ret, &b.ret)
                 && a.wrapper == b.wrapper
                 && a.param_types == b.param_types
                 && a.returns == b.returns
@@ -365,26 +417,32 @@ impl FileApi {
                 && a.exact == b.exact
                 && a.partial == b.partial
                 && a.interface == b.interface
-        }) && self.class_binds == other.class_binds && self.cast_binds == other.cast_binds && self.imported == other.imported && self.imported_all == other.imported_all && self.exported_locals == other.exported_locals && self.typeof_binds == other.typeof_binds && self.doc_names == other.doc_names && self.aliases == other.aliases && all(&self.exports, &other.exports, |a, b| {
-            a.name == b.name && a.value == b.value && deprecated(&a.doc) == deprecated(&b.doc)
-        }) && all(&self.export_calls, &other.export_calls, |a, b| {
-            a.callee == b.callee && a.name == b.name && a.value == b.value
-        }) && self.dynamic_export_calls == other.dynamic_export_calls
+        }) && all(&self.class_binds, &other.class_binds, |a, b| ids.same_owner(&a.0, &b.0) && a.1 == b.1)
+            && all(&self.cast_binds, &other.cast_binds, |a, b| ids.same_owner(a, b))
+            && all(&self.imported, &other.imported, |a, b| ids.same_local(a.0, b.0) && a.1 == b.1 && a.2 == b.2)
+            && all(&self.imported_all, &other.imported_all, |a, b| ids.same_local(a.0, b.0) && a.1 == b.1)
+            && all(&self.exported_locals, &other.exported_locals, |a, b| a.0 == b.0 && ids.same_local(a.1, b.1))
+            && all(&self.typeof_binds, &other.typeof_binds, |a, b| ids.same_owner(&a.0, &b.0) && a.1 == b.1)
+            && self.doc_names == other.doc_names
+            && self.aliases == other.aliases
+            && all(&self.exports, &other.exports, |a, b| a.name == b.name && ids.same_ref(&a.value, &b.value) && deprecated(&a.doc) == deprecated(&b.doc))
+            && all(&self.export_calls, &other.export_calls, |a, b| ids.same_ref(&a.callee, &b.callee) && a.name == b.name && ids.same_ref(&a.value, &b.value))
+            && refs(&self.dynamic_export_calls, &other.dynamic_export_calls)
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
-            && self.event_handlers == other.event_handlers
+            && all(&self.event_handlers, &other.event_handlers, |a, b| a.0 == b.0 && ids.same_ref(&a.1, &b.1) && a.2 == b.2)
             && self.state_keys == other.state_keys
             && self.declared == other.declared
             && self.sql_columns == other.sql_columns
             && all(&self.events_triggered, &other.events_triggered, |a, b| a.0 == b.0)
             && self.event_sends == other.event_sends
-            && self.callback_sent == other.callback_sent
+            && all(&self.callback_sent, &other.callback_sent, |a, b| a.0 == b.0 && ids.same_ref(&a.1, &b.1))
             && self.server_bound == other.server_bound
             && self.fired_locally == other.fired_locally
             && self.event_strings == other.event_strings
             && self.name_strings == other.name_strings
-            && self.passed == other.passed
-            && self.ret == other.ret
-            && self.exports_from == other.exports_from
+            && refs(&self.passed, &other.passed)
+            && ids.same_opt(&self.ret, &other.ret)
+            && refs(&self.exports_from, &other.exports_from)
             && self.dynamic_exports == other.dynamic_exports
             && self.export_events == other.export_events
     }
@@ -545,7 +603,7 @@ struct Builder<'a> {
     /// Locals declared in the chunk's own block: only their values are kept
     /// (another file reaches a local only through a module or export that
     /// returns it, and those are nearly always file-level).
-    top: std::collections::HashSet<u32>,
+    top: crate::fx::HashSet<u32>,
     returns: Vec<(TextSize, Ref)>,
     wrappers: Vec<(TextSize, Wrapper)>,
     nui_senders: Vec<(TextSize, Vec<(String, u8)>)>,
@@ -2263,14 +2321,14 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         text,
         names,
         root: root.clone(),
-        typed: HashMap::new(),
-        bound: HashMap::new(),
-        inner: HashMap::new(),
+        typed: HashMap::default(),
+        bound: HashMap::default(),
+        inner: HashMap::default(),
         callback_names: Vec::new(),
-        cb_params: HashMap::new(),
+        cb_params: HashMap::default(),
         api: FileApi::default(),
-        funcs: HashMap::new(),
-        tables: HashMap::new(),
+        funcs: HashMap::default(),
+        tables: HashMap::default(),
         top,
         decls,
         returns: Vec::new(),
@@ -2278,7 +2336,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         nui_senders: Vec::new(),
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
-    let mut name_seen = std::collections::HashSet::new();
+    let mut name_seen = crate::fx::HashSet::default();
     let tlua = parse.is_tlua();
     for e in root.descendants_with_tokens() {
         match e {
@@ -2332,10 +2390,10 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
             }
         }
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = crate::fx::HashSet::default();
     b.api.passed.retain(|r| seen.insert(r.clone()));
     // Event-like strings that are not the name argument of an event call.
-    let calls: std::collections::HashSet<u32> =
+    let calls: crate::fx::HashSet<u32> =
         b.api.events_handled.iter().chain(&b.api.events_triggered).map(|(_, o)| *o).chain(b.callback_names.iter().copied()).collect();
     for (o, s) in event_like {
         if !calls.contains(&o) && !b.api.event_strings.contains(&s) {
@@ -2366,7 +2424,7 @@ fn finish(mut b: Builder) -> FileApi {
         }
     }
     // A field set again to a value the summary cannot follow adds nothing.
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = crate::fx::HashSet::default();
     let defs = std::mem::take(&mut b.api.defs);
     b.api.defs = defs
         .into_iter()
@@ -2430,6 +2488,18 @@ mod tests {
         let mut c = i.clone();
         c.classes[0].interface = false;
         assert!(!i.same_shape(&c));
+    }
+
+    /// A local declared in a function body shifts the numbers of the locals
+    /// after it, not what the file defines; a definition that now refers to
+    /// another local differs.
+    #[test]
+    fn a_local_in_a_body_keeps_the_shape() {
+        let a = api("local function f()\n  return 1\nend\nlocal M = {}\nM.f = f\nM.t = {}\nreturn M\n");
+        let b = api("local function f()\n  local x = {}\n  return 1\nend\nlocal M = {}\nM.f = f\nM.t = {}\nreturn M\n");
+        assert!(a.same_shape(&b));
+        let c = api("local function f()\n  return 1\nend\nlocal M = {}\nlocal g = f\nM.f = M\nM.t = {}\nreturn M\n");
+        assert!(!a.same_shape(&c));
     }
 
     #[test]

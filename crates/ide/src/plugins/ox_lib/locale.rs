@@ -2,7 +2,7 @@
 
 use crate::workspace::Workspace;
 use crate::workspace::query::Cx;
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 /// Every key of the resource's ox_lib locale files (`locales/*.json`,
 /// nested objects flattened with `.` as ox_lib does), or `None` when the
@@ -36,7 +36,7 @@ pub(super) fn locale_keys(ws: &Workspace, cx: &Cx) -> Option<HashSet<String>> {
             }
         }
     }
-    let mut keys = HashSet::new();
+    let mut keys = HashSet::default();
     let mut read = 0;
     for entry in std::fs::read_dir(root.join("locales")).ok()?.flatten() {
         let path = entry.path();

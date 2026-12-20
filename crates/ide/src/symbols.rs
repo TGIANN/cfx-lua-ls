@@ -21,7 +21,7 @@ use crate::util::{if_clauses, statement_function, token, tokens, trimmed};
 use crate::{Parse, TextRange};
 use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use std::collections::HashSet;
+use crate::fx::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymbolKind {
@@ -54,7 +54,7 @@ pub struct DocumentSymbol {
 pub const MAX_TEXT: usize = 120;
 
 pub fn document_symbols(parse: &Parse, text: &str) -> Vec<DocumentSymbol> {
-    let mut b = Builder { text, out: Vec::new(), used: HashSet::new() };
+    let mut b = Builder { text, out: Vec::new(), used: HashSet::default() };
     for node in parse.syntax().descendants() {
         b.node(&node);
     }

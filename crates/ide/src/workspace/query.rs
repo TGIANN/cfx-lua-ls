@@ -12,7 +12,7 @@ use crate::api::{self, Def, FuncDef, Owner, Ref};
 use crate::luacats::{DocType, FunType};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Steps one query may take.
@@ -725,7 +725,7 @@ impl<'a> Q<'a> {
                 }
             }
             // A table two files bind the class to: its writes once.
-            let mut seen = HashSet::new();
+            let mut seen = HashSet::default();
             out.retain(|(d, c)| seen.insert((c.file.clone(), d.offset)));
             return out;
         }
@@ -816,7 +816,7 @@ impl<'a> Q<'a> {
             }
             Ref::Call(callee) => {
                 let mut funcs = Vec::new();
-                self.funcs_of_ref(callee, cx, &mut funcs, &mut HashSet::new());
+                self.funcs_of_ref(callee, cx, &mut funcs, &mut HashSet::default());
                 let found = !funcs.is_empty();
                 for (f, mut fcx) in funcs {
                     // A function of a shared file runs in the caller's state.
@@ -1094,7 +1094,7 @@ impl<'a> Q<'a> {
         let mut vals = Vec::new();
         self.resolve(r, cx, &mut vals);
         let mut members = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for v in vals {
             if let Val::Anchor(a) = v {
                 self.members(&a, &mut members, &mut seen);
@@ -1131,7 +1131,7 @@ impl<'a> Q<'a> {
             return fs.into_iter().filter(|(n, _, _)| n == field).map(|(_, t, _)| (t, cx.clone())).collect();
         }
         let mut todo = vec![name.to_string()];
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         let mut sides = Vec::new();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 32 {
@@ -1201,7 +1201,7 @@ impl<'a> Q<'a> {
         }
         let gives = |funcs: &[(&FuncDef, Cx)]| funcs.iter().any(|(f, _)| !f.method && same(f.param_types.first().and_then(|t| t.as_ref()), f.returns.first()));
         let mut funcs = Vec::new();
-        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::new());
+        self.funcs_of_ref(&callee, cx, &mut funcs, &mut HashSet::default());
         if gives(&funcs) {
             return true;
         }
@@ -1222,14 +1222,14 @@ impl<'a> Q<'a> {
                 }
             }
         }
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         while let Some((c, res, side)) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
             }
             let anchor = Anchor { base: Base::Class { name: c.clone(), res, side }, path: vec![m.to_string()] };
             let mut funcs = Vec::new();
-            self.funcs_of_val(&Val::Anchor(anchor), &mut funcs, &mut HashSet::new());
+            self.funcs_of_val(&Val::Anchor(anchor), &mut funcs, &mut HashSet::default());
             if gives(&funcs) {
                 return true;
             }
@@ -1683,7 +1683,7 @@ impl<'a> Q<'a> {
 
     fn item(&self, m: &Member) -> ApiItem {
         let mut funcs = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for (r, cx) in &m.values {
             self.funcs_of_ref(r, cx, &mut funcs, &mut seen);
             if !funcs.is_empty() {
@@ -1974,7 +1974,7 @@ impl<'a> Q<'a> {
         let mut vals = Vec::new();
         self.resolve(&r, cx, &mut vals);
         let mut members = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for v in vals {
             if let Val::Anchor(a) = v {
                 self.members(&a, &mut members, &mut seen);
@@ -2053,7 +2053,7 @@ impl<'a> Q<'a> {
             let cx0 = Cx { file: f.clone(), res: Some(id), side };
             for callee in &api.dynamic_export_calls {
                 let mut funcs = Vec::new();
-                self.funcs_of_ref(callee, &cx0, &mut funcs, &mut HashSet::new());
+                self.funcs_of_ref(callee, &cx0, &mut funcs, &mut HashSet::default());
                 // A wrapper (or one that cannot be read) registering unknown names.
                 if funcs.is_empty() || funcs.iter().any(|(f, _)| f.wrapper.is_some()) {
                     complete = false;
@@ -2066,7 +2066,7 @@ impl<'a> Q<'a> {
             }
             for c in &api.export_calls {
                 let mut funcs = Vec::new();
-                self.funcs_of_ref(&c.callee, &cx, &mut funcs, &mut HashSet::new());
+                self.funcs_of_ref(&c.callee, &cx, &mut funcs, &mut HashSet::default());
                 let wrapper = funcs.iter().find_map(|(f, _)| f.wrapper.as_ref());
                 let derived = wrapper.is_some_and(|w| w.derived);
                 let ours = match (funcs.is_empty(), wrapper) {
@@ -2104,7 +2104,7 @@ impl<'a> Q<'a> {
                 let mut found = Vec::new();
                 for v in vals {
                     if let Val::Anchor(a) = v {
-                        self.members(&a, &mut found, &mut HashSet::new());
+                        self.members(&a, &mut found, &mut HashSet::default());
                     }
                 }
                 if found.is_empty() {
@@ -2536,7 +2536,7 @@ impl Workspace {
     pub(crate) fn ext_calls(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();
-        let mut tried: HashSet<String> = HashSet::new();
+        let mut tried: HashSet<String> = HashSet::default();
         let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let declared = self.declared(path, overlay);
@@ -2626,7 +2626,7 @@ impl Workspace {
             }
             let r = fields.iter().fold(root, |r, f| Ref::Field(Box::new(r), f.clone()));
             let mut found: Vec<(&FuncDef, Cx)> = Vec::new();
-            q.funcs_of_ref(&r, &cx, &mut found, &mut HashSet::new());
+            q.funcs_of_ref(&r, &cx, &mut found, &mut HashSet::default());
             // The same function reached more than once (`Core` set in a client and a
             // shared file); different functions only when their signatures agree.
             let mut defs: Vec<&(&FuncDef, Cx)> = Vec::new();
@@ -2791,7 +2791,7 @@ impl Workspace {
         }
         // What it returns only when every value the callee may hold is one
         // of the functions found.
-        if funs.iter().any(|g| !g.rets.is_empty()) && !q.funcs_complete(r, cx, &mut HashSet::new()) {
+        if funs.iter().any(|g| !g.rets.is_empty()) && !q.funcs_complete(r, cx, &mut HashSet::default()) {
             for g in &mut funs {
                 g.rets.clear();
             }
@@ -2810,7 +2810,7 @@ impl Workspace {
         q.budget.set(BUDGET);
         let r = Ref::Field(Box::new(Ref::Doc(DocType::Name(class.to_string()))), m.to_string());
         let mut found: Vec<(&FuncDef, Cx)> = Vec::new();
-        q.funcs_of_ref(&r, &cx, &mut found, &mut HashSet::new());
+        q.funcs_of_ref(&r, &cx, &mut found, &mut HashSet::default());
         let mut defs: Vec<&(&FuncDef, Cx)> = Vec::new();
         for d in &found {
             if !defs.iter().any(|e| e.1.file == d.1.file && e.0.offset == d.0.offset) {
@@ -2931,12 +2931,12 @@ impl Workspace {
         if config.game_assets && self.info(path).game != crate::library::Game::Rdr3 {
             crate::assets::lints(self, parse, text, &mut |code, range, message| push(code, range, message, None));
         }
-        let mut arities = ArityCx { known: HashMap::new(), written: HashSet::new() };
+        let mut arities = ArityCx { known: HashMap::default(), written: HashSet::default() };
         // The file's types: built on first use.
         let sql_column = |t: &str, c: &str| self.sql_column(path, t, c);
-        let methods = std::cell::RefCell::new(HashMap::new());
+        let methods = std::cell::RefCell::new(HashMap::default());
         let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, path, side, c, m, call, config.strict);
-        let fields = std::cell::RefCell::new(HashMap::new());
+        let fields = std::cell::RefCell::new(HashMap::default());
         let class_field = |c: &str, f: &str| self.class_field_cached(&fields, path, side, c, f);
         let event_types = SendTypes {
             plain: Default::default(),
@@ -2955,7 +2955,7 @@ impl Workspace {
             fields: &class_field,
         };
         // Functions called here that send the NUI page a message, by callee text.
-        let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::new();
+        let mut nui_senders: HashMap<String, Vec<(String, u8)>> = HashMap::default();
         let mut translations: Option<Option<usize>> = None;
         // Each plugin's own per-file state for `Plugin::translation`.
         let mut translation_state: Vec<Option<Box<dyn std::any::Any>>> = crate::plugins::ALL.iter().map(|_| None).collect();
@@ -3267,7 +3267,7 @@ impl Workspace {
             // names, write (`AdminPanel.schema = x`).
             let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
             let elsewhere: HashSet<&str> = if found.is_empty() && injected.is_empty() {
-                HashSet::new()
+                HashSet::default()
             } else {
                 self.files
                     .iter()
@@ -3417,7 +3417,7 @@ impl Workspace {
             config.package_names.iter().any(|g| if config.lua_name_patterns { crate::luapat::find(n, g) } else { crate::manifest::glob_exact(g, n) })
         };
         let mut todo = vec![class.to_string()];
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -3460,7 +3460,7 @@ impl Workspace {
         let lib = crate::library::library();
         // By chain: the table's field names and what it resolves to.
         type Shape = Option<(Vec<String>, Vec<Anchor>)>;
-        let mut tables: HashMap<String, Shape> = HashMap::new();
+        let mut tables: HashMap<String, Shape> = HashMap::default();
         // The same table seen from another file (a global from another side).
         let same = |a: &Anchor, b: &Anchor| {
             a.path == b.path
@@ -3507,18 +3507,18 @@ impl Workspace {
                 q.resolve(&r, cx, &mut vals);
                 // Only tables: not a function's value, not a doc type; and
                 // every value the chain may hold known (`x = f()` is not).
-                if vals.is_empty() || vals.iter().any(|v| !matches!(v, Val::Anchor(_))) || !q.tables_complete(&r, cx, &mut HashSet::new()) {
+                if vals.is_empty() || vals.iter().any(|v| !matches!(v, Val::Anchor(_))) || !q.tables_complete(&r, cx, &mut HashSet::default()) {
                     return None;
                 }
                 let mut ms = Vec::new();
-                let mut seen = HashSet::new();
+                let mut seen = HashSet::default();
                 for v in &vals {
                     if let Val::Anchor(a) = v {
                         q.members(a, &mut ms, &mut seen);
                     }
                 }
                 // Cut short: the list may miss fields. `[]`: a computed write.
-                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 || vals.iter().any(|v| matches!(v, Val::Anchor(a) if q.computed_write(a, &mut HashSet::new()))) {
+                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 || vals.iter().any(|v| matches!(v, Val::Anchor(a) if q.computed_write(a, &mut HashSet::default()))) {
                     return None;
                 }
                 let anchors: Vec<Anchor> = vals.into_iter().filter_map(|v| if let Val::Anchor(a) = v { Some(a) } else { None }).collect();
@@ -3600,7 +3600,7 @@ impl Workspace {
             }
         }
         // The names other files of the resource use, by the file they reach.
-        let mut seen: HashMap<&str, String> = HashMap::new();
+        let mut seen: HashMap<&str, String> = HashMap::default();
         let others = cx.res.map(|r| self.resources[r].files.as_slice()).unwrap_or_default();
         for f in others.iter().filter(|f| f.as_str() != k) {
             let Some(api) = q.api(f) else { continue };
@@ -3729,7 +3729,7 @@ impl Workspace {
         }
         let r = fields.iter().fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
         let mut found: Vec<(&FuncDef, Cx)> = Vec::new();
-        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::new());
+        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::default());
         let mut arity = None;
         for (f, _) in &found {
             if f.method || !f.overloads.is_empty() {
@@ -3907,7 +3907,7 @@ impl Workspace {
                     })
                     .collect();
                 // Walk the parents; at most 64 classes.
-                let mut seen: HashSet<String> = HashSet::new();
+                let mut seen: HashSet<String> = HashSet::default();
                 let mut stack = direct;
                 let mut circular = false;
                 while let Some(c) = stack.pop() {
@@ -3974,7 +3974,7 @@ impl Workspace {
             "const",
         ];
         let tags: Vec<crate::luacats::DocTag> = crate::lint::code_doc_groups(root, text).into_iter().flat_map(|g| g.tags).collect();
-        let mut generics: HashSet<&str> = HashSet::new();
+        let mut generics: HashSet<&str> = HashSet::default();
         for t in &tags {
             match &t.tag {
                 Tag::Generic { names } => generics.extend(names.iter().map(|(n, _)| n.as_str())),
@@ -4008,7 +4008,7 @@ impl Workspace {
                 Tag::Generic { names } => names.iter().filter_map(|(_, b)| b.as_ref()).for_each(|b| walk(b, &mut used)),
                 _ => {}
             }
-            let mut seen: HashMap<&str, usize> = HashMap::new();
+            let mut seen: HashMap<&str, usize> = HashMap::default();
             for n in used {
                 // The n-th use of a name in the line is its n-th whole-word match.
                 let nth = {
@@ -4087,7 +4087,7 @@ impl Workspace {
         }
         let fold = |n: &str| n.trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`')).to_lowercase();
         let map = handled.get_or_insert_with(|| {
-            let mut m: HashMap<String, Vec<String>> = HashMap::new();
+            let mut m: HashMap<String, Vec<String>> = HashMap::default();
             for n in self.event_handler_files.keys().map(String::as_str).chain(own()).chain(ts_handlers()) {
                 let v = m.entry(fold(n)).or_default();
                 if !v.iter().any(|x| x == n) {
@@ -4937,11 +4937,11 @@ impl Workspace {
         let Some((root, fields)) = crate::assist::chain(text, names, callee) else { return Vec::new() };
         let r = fields.into_iter().fold(root, |r, f| Ref::Field(Box::new(r), f));
         q.budget.set(BUDGET);
-        if !q.funcs_complete(&r, cx, &mut HashSet::new()) {
+        if !q.funcs_complete(&r, cx, &mut HashSet::default()) {
             return Vec::new();
         }
         let mut found = Vec::new();
-        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::new());
+        q.funcs_of_ref(&r, cx, &mut found, &mut HashSet::default());
         let Some((first, _)) = found.first() else { return Vec::new() };
         if found.iter().all(|(f, _)| f.nui == first.nui && !f.method) { first.nui.clone() } else { Vec::new() }
     }
@@ -5039,7 +5039,7 @@ impl Workspace {
         let r = fields.iter().fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
         q.resolve(&r, &cx, &mut vals);
         let mut members = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for v in vals {
             if let Val::Anchor(a) = v {
                 q.members(&a, &mut members, &mut seen);
@@ -5201,7 +5201,7 @@ impl Workspace {
 
     /// Every event name with the number of handlers and of triggers.
     pub fn event_names(&self) -> Vec<(String, usize, usize)> {
-        let mut out: HashMap<&str, (usize, usize)> = HashMap::new();
+        let mut out: HashMap<&str, (usize, usize)> = HashMap::default();
         for e in self.files.values() {
             for (n, _) in &e.api.events_handled {
                 out.entry(n).or_default().0 += 1;
@@ -5252,7 +5252,7 @@ impl Workspace {
 
     /// Event names the workspace registers or triggers, with where.
     pub fn events(&self) -> HashMap<String, Vec<(PathBuf, u32, bool)>> {
-        let mut out: HashMap<String, Vec<(PathBuf, u32, bool)>> = HashMap::new();
+        let mut out: HashMap<String, Vec<(PathBuf, u32, bool)>> = HashMap::default();
         for e in self.files.values() {
             for (n, o) in &e.api.events_handled {
                 out.entry(n.clone()).or_default().push((e.path.clone(), *o, true));

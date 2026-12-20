@@ -75,7 +75,7 @@ struct Cx<'a> {
     text: &'a str,
     /// `decl_all` by local and depth: a local set from itself (`s = s .. x`)
     /// asks for its own values again at each depth.
-    memo: std::cell::RefCell<std::collections::HashMap<(usize, u32), Vec<Lit>>>,
+    memo: std::cell::RefCell<crate::fx::HashMap<(usize, u32), Vec<Lit>>>,
 }
 
 impl<'a> Cx<'a> {

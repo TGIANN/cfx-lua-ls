@@ -14,7 +14,7 @@ use crate::selection::token_at;
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 pub struct Hover {
     pub range: TextRange,
@@ -244,7 +244,7 @@ fn api_completion(item: &ApiItem) -> Completion {
 /// for a literal, Function for a function, else Global. A global missing from
 /// the map is only read here (a word).
 fn global_kinds<'t>(root: &SyntaxNode, text: &'t str) -> HashMap<&'t str, CompletionKind> {
-    let mut out = HashMap::new();
+    let mut out = HashMap::default();
     for st in root.descendants().filter(|s| matches!(s.kind(), ASSIGN_STAT | FUNCTION_STAT)) {
         if st.kind() == FUNCTION_STAT {
             if let Some(n) = st.children().find(|c| c.kind() == FUNC_NAME) {
@@ -1018,7 +1018,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     // The library holds thousands of natives: a plain prefix there, any case.
     let lib_matches = |label: &str| label.as_bytes().get(..prefix.len()).is_some_and(|b| b.eq_ignore_ascii_case(prefix.as_bytes()));
     let mut items: Vec<Completion> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::default();
     let mut push = |items: &mut Vec<Completion>, c: Completion| {
         if seen.insert(c.label.clone()) {
             items.push(c);
@@ -1231,7 +1231,7 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     globals.sort_unstable();
     globals.dedup();
     let root = parse.syntax();
-    let kinds = if globals.is_empty() { HashMap::new() } else { global_kinds(&root, text) };
+    let kinds = if globals.is_empty() { HashMap::default() } else { global_kinds(&root, text) };
     for g in globals {
         let mut kind = kinds.get(g).copied().unwrap_or(CompletionKind::Text);
         // Only read here, defined by another file of the resource (`Config`).

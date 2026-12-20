@@ -15,7 +15,7 @@ use cfx_lua_assets::AssetType;
 use cfx_lua_assets::game::{game, joaat};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
@@ -1082,10 +1082,10 @@ fn model_message(name: &str, suggestion: &str) -> String {
 pub(crate) fn lints(ws: &Workspace, parse: &Parse, text: &str, push: &mut dyn FnMut(&'static str, TextRange, String)) {
     let g = game();
     // A config lists the same names many times: each is looked up once.
-    let mut known_models: HashSet<String> = HashSet::new();
-    let mut model_hints: HashMap<String, Option<String>> = HashMap::new();
+    let mut known_models: HashSet<String> = HashSet::default();
+    let mut model_hints: HashMap<String, Option<String>> = HashMap::default();
     let mut stream_models: Option<Vec<(&str, usize)>> = None;
-    let mut weapon_hints: HashMap<String, Option<String>> = HashMap::new();
+    let mut weapon_hints: HashMap<String, Option<String>> = HashMap::default();
     for a in asset_args(ws.plugins(), parse, text) {
         if a.name.is_empty() || !a.checked {
             continue;

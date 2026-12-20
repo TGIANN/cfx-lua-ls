@@ -10,7 +10,7 @@
 
 use crate::lint::Severity;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 /// The JSON plugin format this build reads.

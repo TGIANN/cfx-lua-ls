@@ -14,7 +14,7 @@ use crate::types::FileTypes;
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::time::{Duration, Instant};
 
 /// Hints given for one range at most.
@@ -60,7 +60,7 @@ pub fn inlay_hints(parse: &Parse, names: &Names, text: &str, range: TextRange, c
         cx,
         types: cx.types(parse, names, text),
         overlay: None,
-        params: HashMap::new(),
+        params: HashMap::default(),
         start: Instant::now(),
         out: Vec::new(),
     };

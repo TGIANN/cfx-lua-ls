@@ -7,7 +7,7 @@
 //! past their first bytes. Results per file are kept by size and modification
 //! time, so a second run reads only what changed.
 
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
@@ -236,7 +236,7 @@ pub fn audit(ws: &Workspace) -> Report {
     // finding per name, on its first file. A `stream_enhanced/` file is the
     // Enhanced copy of its `stream/` namesake, compared only with other
     // `stream_enhanced/` files.
-    let mut by_name: HashMap<(String, bool), Vec<usize>> = HashMap::new();
+    let mut by_name: HashMap<(String, bool), Vec<usize>> = HashMap::default();
     for (i, (path, ..)) in files.iter().enumerate() {
         if let Some(n) = path.file_name() {
             by_name.entry((n.to_string_lossy().to_ascii_lowercase(), enhanced[i])).or_default().push(i);
@@ -287,7 +287,7 @@ fn meta_models(text: &str) -> Vec<&str> {
 
 /// Vehicles a `vehicles.meta` defines with no model to spawn.
 fn vehicles_without_model(ws: &Workspace, files: &[(PathBuf, AssetType, &str)], report: &mut Report) {
-    let models: std::collections::HashSet<String> = files
+    let models: crate::fx::HashSet<String> = files
         .iter()
         .filter(|(_, ty, _)| *ty == AssetType::Yft)
         .filter_map(|(p, ..)| Some(p.file_stem()?.to_string_lossy().to_ascii_lowercase()))

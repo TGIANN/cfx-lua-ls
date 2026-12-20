@@ -21,7 +21,7 @@ use crate::manifest::FileSide;
 use crate::names::{Access, DeclKind, Names, Target};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, TextRange};
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// A global read that raises when the global is nil.
@@ -91,7 +91,7 @@ impl Facts {
         let r = Reader::new(root, text, names);
         let mut facts = Facts::default();
         // Top-level writes.
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for nr in &names.refs {
             if nr.target == Target::Global && nr.access == Access::Write {
                 let name = text[nr.range].to_string();
@@ -106,7 +106,7 @@ impl Facts {
             }
         }
         let block = root.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| root.clone());
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         r.body(&block, &mut facts.top, &mut visited, None);
         // Global functions defined by top-level code.
         let mut walk = block.preorder();
@@ -118,7 +118,7 @@ impl Facts {
                         && let Some(fb) = n.children().find(|c| c.kind() == FUNC_BODY)
                     {
                         let mut body = Body::default();
-                        r.body(&fb, &mut body, &mut HashSet::new(), None);
+                        r.body(&fb, &mut body, &mut HashSet::default(), None);
                         facts.fns.push((path, body));
                     }
                     walk.skip_subtree();
@@ -133,7 +133,7 @@ impl Facts {
                         && let Some(fb) = values[0].children().find(|c| c.kind() == FUNC_BODY)
                     {
                         let mut body = Body::default();
-                        r.body(&fb, &mut body, &mut HashSet::new(), None);
+                        r.body(&fb, &mut body, &mut HashSet::default(), None);
                         facts.fns.push((path, body));
                     }
                     walk.skip_subtree();
@@ -148,7 +148,7 @@ impl Facts {
 
 impl<'a> Reader<'a> {
     fn new(root: &SyntaxNode, text: &'a str, names: &'a Names) -> Reader<'a> {
-        let mut r = Reader { text, names, refs: HashMap::new(), aliases: HashMap::new(), local_fns: HashMap::new() };
+        let mut r = Reader { text, names, refs: HashMap::default(), aliases: HashMap::default(), local_fns: HashMap::default() };
         for (i, nr) in names.refs.iter().enumerate() {
             r.refs.entry(nr.range).or_insert(i);
         }
@@ -201,7 +201,7 @@ impl<'a> Reader<'a> {
     /// there, each body walked once (a work list: a chain of calls needs no
     /// stack).
     fn load_time_reads(&self, scope: &SyntaxNode, out: &mut HashSet<TextRange>) {
-        let mut visited: HashSet<TextRange> = HashSet::new();
+        let mut visited: HashSet<TextRange> = HashSet::default();
         let mut todo = vec![scope.clone()];
         while let Some(scope) = todo.pop() {
             if !visited.insert(scope.text_range()) {
@@ -236,7 +236,7 @@ impl<'a> Reader<'a> {
 pub(crate) fn load_time_reads(root: &SyntaxNode, text: &str, names: &Names) -> HashSet<TextRange> {
     let r = Reader::new(root, text, names);
     let block = root.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| root.clone());
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     r.load_time_reads(&block, &mut out);
     out
 }
@@ -291,7 +291,7 @@ impl Reader<'_> {
         // Per statement directly under the scope's block: names read bare there.
         let block = if scope.kind() == BLOCK { scope.clone() } else { scope.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| scope.clone()) };
         for stat in block.children() {
-            let mut bare: HashSet<String> = HashSet::new();
+            let mut bare: HashSet<String> = HashSet::default();
             let mut reads: Vec<Read> = Vec::new();
             let mut local_calls: Vec<(usize, u32)> = Vec::new();
             let mut walk = stat.preorder();
@@ -412,14 +412,14 @@ impl Workspace {
 
     /// Every file's `load_position` in a resource on a side.
     fn load_positions_of(&self, id: usize, side: FileSide) -> Positions {
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         let r = &self.resources[id];
         if r.manifest.dynamic {
             return out;
         }
         let m = &r.manifest;
         let lists: [&Vec<String>; 2] = [&m.shared, if side == FileSide::Server { &m.server } else { &m.client }];
-        let mut placed: HashSet<&str> = HashSet::new();
+        let mut placed: HashSet<&str> = HashSet::default();
         let mut pos = 0usize;
         for entry in lists.into_iter().flatten() {
             if entry.starts_with('@') {
@@ -455,7 +455,7 @@ impl Workspace {
     }
 
     fn load_order_uncached(&self, r: &Resource, side: FileSide) -> Results {
-        let mut out = Results::new();
+        let mut out = Results::default();
         // A computed script list, or files that cannot be read: the order is not
         // known. (Code a file loads with `load` / `require` runs where that call
         // is, and what it defines is unknown: such globals are not in `defs`, so
@@ -467,9 +467,9 @@ impl Workspace {
         let lists: [&Vec<String>; 2] = [&m.shared, if side == FileSide::Server { &m.server } else { &m.client }];
         // (file key, position) in load order; definitions by position.
         let mut order: Vec<(&str, usize)> = Vec::new();
-        let mut placed: HashSet<&str> = HashSet::new();
+        let mut placed: HashSet<&str> = HashSet::default();
         // name -> (position, offset) of the earliest definition.
-        let mut defs: HashMap<String, (usize, u32)> = HashMap::new();
+        let mut defs: HashMap<String, (usize, u32)> = HashMap::default();
         let def = |defs: &mut HashMap<String, (usize, u32)>, name: &str, at: (usize, u32)| {
             let e = defs.entry(name.to_string()).or_insert(at);
             if at < *e {
@@ -522,7 +522,7 @@ impl Workspace {
         }
         // From the first top-level call of the function on; from the import
         // when no file calls it while loading (it may run from elsewhere).
-        let mut loaded_by: HashMap<String, &'static str> = HashMap::new();
+        let mut loaded_by: HashMap<String, &'static str> = HashMap::default();
         for (call, later, at) in deferred {
             let first = order
                 .iter()
@@ -548,7 +548,7 @@ impl Workspace {
             (p > at.0 || (p == at.0 && off > at.1)).then_some(p)
         };
         // Global functions by path: (file, position, body).
-        let mut fns: HashMap<&str, Vec<(&str, usize, &Body)>> = HashMap::new();
+        let mut fns: HashMap<&str, Vec<(&str, usize, &Body)>> = HashMap::default();
         for &(f, p) in &order {
             for (path, body) in &self.files[f].load.fns {
                 fns.entry(path.as_str()).or_default().push((f, p, body));
@@ -582,7 +582,7 @@ impl Workspace {
             // Functions the top-level code calls run now: follow them.
             // Popped from the end: reversed, the file's first call is followed first.
             let mut queue: Vec<(String, u32)> = facts.top.calls.iter().rev().cloned().collect();
-            let mut seen: HashSet<(String, u32)> = HashSet::new();
+            let mut seen: HashSet<(String, u32)> = HashSet::default();
             let caller_rel = rel_of(f);
             while let Some((path, call_off)) = queue.pop() {
                 if !seen.insert((path.clone(), call_off)) {

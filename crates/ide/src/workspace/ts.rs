@@ -4,7 +4,7 @@
 //! reads calls whose first argument is a string literal.
 
 use crate::manifest::FileSide;
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::path::{Path, PathBuf};
 
 /// One export a TypeScript file registers.
@@ -144,7 +144,7 @@ pub(crate) fn index(root: &Path) -> TsIndex {
     // may declare one of the same name).
     if out.exports.iter().any(|e| e.ret_text.is_some() || e.params.iter().flatten().any(|(_, t, _)| t.is_some())) {
         let decls = super::nui::declarations(texts.iter().map(|(_, t)| t.as_str()));
-        let mut own: HashMap<PathBuf, HashMap<String, super::nui::Decl>> = HashMap::new();
+        let mut own: HashMap<PathBuf, HashMap<String, super::nui::Decl>> = HashMap::default();
         for e in &mut out.exports {
             let decls = match texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| package_imports(t)).filter(|n| n.iter().any(|n| decls.contains_key(n))) {
                 Some(names) => own.entry(e.file.clone()).or_insert_with(|| decls.iter().filter(|(k, _)| !names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()),

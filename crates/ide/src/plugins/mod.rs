@@ -4,6 +4,32 @@
 use crate::plugin::Plugin;
 
 mod ox_lib;
+
+/// The text of a file plugins read from disk while a file is checked (ox_lib's
+/// `require.lua`, tgiann-lib's admin `init.lua`), read once until the
+/// workspace hears it changed (`forget_text`) or scans again.
+pub(crate) fn read_text(path: &std::path::Path) -> Option<std::sync::Arc<str>> {
+    let mut texts = TEXTS.lock().unwrap();
+    texts
+        .get_or_insert_with(Default::default)
+        .entry(path.to_path_buf())
+        .or_insert_with(|| std::fs::read_to_string(path).ok().map(Into::into))
+        .clone()
+}
+
+/// Drops the text `read_text` kept of a file, or of every file.
+pub(crate) fn forget_text(path: Option<&std::path::Path>) {
+    let mut texts = TEXTS.lock().unwrap();
+    match (path, texts.as_mut()) {
+        (Some(p), Some(t)) => {
+            t.remove(p);
+        }
+        (None, _) => *texts = None,
+        _ => {}
+    }
+}
+
+static TEXTS: std::sync::Mutex<Option<crate::fx::HashMap<std::path::PathBuf, Option<std::sync::Arc<str>>>>> = std::sync::Mutex::new(None);
 mod ai_lib;
 mod oxmysql;
 mod es_extended;

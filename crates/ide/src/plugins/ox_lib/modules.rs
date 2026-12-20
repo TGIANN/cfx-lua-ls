@@ -8,7 +8,7 @@ use std::path::Path;
 /// The files ox_lib's `require.lua` loads at start in every resource that loads `init.lua` (`require 'Ox.Class'`
 /// -> `modules/Class.lua`), read from the resource's own `require.lua`; empty when it has none.
 pub(super) fn startup_paths(root: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(root.join("require.lua")) else { return Vec::new() };
+    let Some(text) = crate::plugins::read_text(&root.join("require.lua")) else { return Vec::new() };
     let mut out = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.starts_with("--")) {
         let Some(rest) = line.strip_prefix("require") else { continue };

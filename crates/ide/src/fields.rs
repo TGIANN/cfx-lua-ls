@@ -6,7 +6,7 @@
 
 use crate::names::{DeclKind, Names, Target};
 use cfx_lua_syntax::{Parse, SyntaxKind::*, SyntaxNode, SyntaxToken, TextRange, TextSize};
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Base {

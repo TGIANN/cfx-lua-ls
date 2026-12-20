@@ -210,7 +210,7 @@ fn written_value(root: &SyntaxNode, range: cfx_lua_syntax::TextRange) -> Option<
 }
 
 /// The globals a meta body sets.
-fn written_globals(body: &str) -> std::collections::HashSet<String> {
+fn written_globals(body: &str) -> crate::fx::HashSet<String> {
     let parse = crate::parse_dialect(body, false);
     let names = crate::names(&parse, body);
     crate::workspace::global_writes(&parse, body, &names).into_iter().collect()

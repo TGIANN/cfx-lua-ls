@@ -68,7 +68,7 @@ fn almost_same(input: &str, other: &str) -> bool {
     if ot.starts_with(&me) {
         return true;
     }
-    let mut counts = std::collections::HashMap::new();
+    let mut counts = crate::fx::HashMap::default();
     for c in ot.chars() {
         *counts.entry(c).or_insert(0usize) += 1;
     }
@@ -130,7 +130,7 @@ pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSiz
             // `---@class B : A, Z|`: the parents.
             let own = before.split(|c: char| c == ':' || c.is_whitespace()).find(|s| !s.is_empty()).unwrap_or("");
             // The file's classes, read once.
-            let own_classes: std::collections::HashSet<String> = crate::api::doc_classes(text).into_iter().map(|c| c.name).collect();
+            let own_classes: crate::fx::HashSet<String> = crate::api::doc_classes(text).into_iter().map(|c| c.name).collect();
             before.contains(':').then(|| types(Some(own)).into_iter().filter(|c| c.kind == CompletionKind::Class && class_name(&own_classes, cx, &c.label)).collect())
         }
         "type" | "return" | "see" | "vararg" | "overload" => Some(types(None)),
@@ -309,7 +309,7 @@ fn quote(s: &str, q: char) -> String {
 }
 
 /// Whether `name` is a class (not an alias or enum) for `---@class X: name`.
-fn class_name(own: &std::collections::HashSet<String>, cx: FileCtx, name: &str) -> bool {
+fn class_name(own: &crate::fx::HashSet<String>, cx: FileCtx, name: &str) -> bool {
     own.contains(name)
         || crate::library::classes().contains_key(name)
         || cx.ws.is_some_and(|(ws, _)| ws.has_class(name))
@@ -540,7 +540,7 @@ mod tests {
         };
         let (me, ot) = (input.to_lowercase(), other.to_lowercase());
         let almost = ot.starts_with(&me) || {
-            let mut counts = std::collections::HashMap::new();
+            let mut counts = crate::fx::HashMap::default();
             for c in ot.chars() {
                 *counts.entry(c).or_insert(0usize) += 1;
             }

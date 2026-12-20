@@ -15,7 +15,7 @@ use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 mod hover;
 
@@ -677,16 +677,16 @@ struct Infer<'a> {
     ext_globals: HashMap<String, T>,
     /// The field paths of `ext_globals` a `---@type` or a cast declares
     /// (`Config.mode`), not a written value's type.
-    declared_fields: std::collections::HashSet<String>,
+    declared_fields: crate::fx::HashSet<String>,
     /// The globals no other file writes, whole or a field of (`global_ctor`).
     /// Empty outside a workspace query: there any file may write a global.
-    globals_only_here: std::collections::HashSet<String>,
+    globals_only_here: crate::fx::HashSet<String>,
     /// `.tlua` imports: the type of each imported local, by the start of its
     /// name, from the module that exports it (`with_imports`).
     ext_imports: HashMap<TextSize, T>,
     /// The imported locals that are a class's own table, by the start of the
     /// name (`with_import_classes`): writes on them define the class's fields.
-    import_classes: std::collections::HashSet<TextSize>,
+    import_classes: crate::fx::HashSet<TextSize>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
     /// The methods other files write on a class of `ext_classes`, for a value
@@ -726,14 +726,14 @@ struct Infer<'a> {
     global_marks: std::cell::OnceCell<HashMap<String, GlobalMarks>>,
     /// The names the file's `---@cast` lines cast, found once: a global read
     /// looks for its cast only when one names it.
-    cast_names: std::cell::OnceCell<std::collections::HashSet<String>>,
+    cast_names: std::cell::OnceCell<crate::fx::HashSet<String>>,
     /// The yields (`global_marks`' `YIELDS`) by the start of the function
     /// they run in (none in the main chunk), in order.
     yields: std::cell::OnceCell<HashMap<Option<TextSize>, Vec<TextSize>>>,
     /// `class_var` of every class tagged on a statement, computed once.
     class_vars: std::cell::OnceCell<HashMap<String, String>>,
     /// Locals written after their declaration.
-    written: std::cell::OnceCell<std::collections::HashSet<usize>>,
+    written: std::cell::OnceCell<crate::fx::HashSet<usize>>,
     /// `Infer::reachable_table`'s answers for the whole file, by local.
     reach: std::cell::OnceCell<HashMap<usize, Reach>>,
     /// Field writes on a name (`o.f = v`, `o[k] = v`, `function o.f()`), by
@@ -817,7 +817,7 @@ struct Infer<'a> {
     /// out: (that level, the answer's key).
     provisional: RefCell<Vec<(usize, MemoKey)>>,
     /// The tables whose writes `table_writes` is collecting.
-    collecting: RefCell<std::collections::HashSet<TableId>>,
+    collecting: RefCell<crate::fx::HashSet<TableId>>,
 }
 
 /// The statements of a block from one back to the block's start, for one
@@ -991,7 +991,7 @@ fn field_funs(t: &T) -> Option<Vec<FunType>> {
 /// A type of the library as LuaLS's hover shows it: its aliases expanded
 /// (`hover.expandAlias`), a union's members in LuaLS's order.
 pub(crate) fn lib_hover_view(t: &T) -> String {
-    infer_view(&expand_with(t, &HashMap::new(), 0), 5)
+    infer_view(&expand_with(t, &HashMap::default(), 0), 5)
 }
 
 /// `t` with the aliases of `own` (then the library's) replaced by what they
@@ -1203,7 +1203,7 @@ pub struct FileTypes<'a> {
     /// Locals importing another file's class table, by declaration.
     ext_class_locals: HashMap<usize, String>,
     /// (class, field) another file writes on the class's own table.
-    ext_table_fields: std::collections::HashSet<(String, String)>,
+    ext_table_fields: crate::fx::HashSet<(String, String)>,
 }
 
 /// `.tlua` class tables: the class the first `{ ... } as T` written to a
@@ -1301,11 +1301,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::default(), ext_class_locals: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::new(), ext_class_locals: HashMap::new(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::default(), ext_class_locals: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1946,7 +1946,7 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let mut out = Vec::new();
         inf.choices(want, &mut out, 0);
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         out.retain(|c| seen.insert(c.clone()));
         out
     }
@@ -2503,7 +2503,7 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         let given = given_fields(table)?;
-        let (missing, known): (Vec<String>, std::collections::HashSet<String>) = match non_nil(want.clone()) {
+        let (missing, known): (Vec<String>, crate::fx::HashSet<String>) = match non_nil(want.clone()) {
             T::Name(c) => {
                 if inf.class_def(&c).is_some_and(|d| !d.indexes.is_empty()) {
                     return None;
@@ -2514,7 +2514,7 @@ impl<'a> FileTypes<'a> {
             }
             T::Table(shape) => {
                 let mut missing = Vec::new();
-                let mut known = std::collections::HashSet::new();
+                let mut known = crate::fx::HashSet::default();
                 for f in &shape {
                     let Key::Name(n) = &f.key else { return None };
                     known.insert(n.clone());
@@ -2552,8 +2552,8 @@ impl<'a> FileTypes<'a> {
             t.starts_with("@class") && t.contains("partial") && t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).any(|w| w == class)
         });
         let mut stack = vec![class.clone()];
-        let mut seen = std::collections::HashSet::new();
-        let mut declared = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
+        let mut declared = crate::fx::HashSet::default();
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -2703,7 +2703,7 @@ impl<'a> FileTypes<'a> {
     fn class_field_type(&self, class: &str, field: &str) -> Option<T> {
         let inf = &self.inf;
         let mut stack = vec![class.to_string()];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -2748,7 +2748,7 @@ impl<'a> FileTypes<'a> {
             Node(SyntaxNode),
             Token(SyntaxToken),
         }
-        let mut written: HashMap<&str, Vec<Writer>> = HashMap::new();
+        let mut written: HashMap<&str, Vec<Writer>> = HashMap::default();
         for n in root.descendants() {
             let name = match n.kind() {
                 INDEX_EXPR if n.parent().is_some_and(|p| p.kind() == VAR_LIST) => {
@@ -2778,7 +2778,7 @@ impl<'a> FileTypes<'a> {
         // another table (or on a value of no known type) does not (LuaLS).
         let computed_hides_class = |names: &[String]| computed && computed_types().iter().any(|t| matches!(t, T::Name(c) if names.contains(c)));
         let globals = self.global_classes();
-        let mut chains: HashMap<String, Option<ClassChain>> = HashMap::new();
+        let mut chains: HashMap<String, Option<ClassChain>> = HashMap::default();
         // Whether a write of the name may be on a value of these classes.
         let hidden = |field: &str, names: &[String]| {
             written.get(field).is_some_and(|ws| {
@@ -2926,7 +2926,7 @@ impl<'a> FileTypes<'a> {
 
     /// The `---@enum`s of the file whose table has only named fields: (the
     /// variable's declaration or global name, the enum, its keys).
-    fn enum_fields(&self) -> Vec<(Result<usize, String>, String, std::collections::HashSet<String>)> {
+    fn enum_fields(&self) -> Vec<(Result<usize, String>, String, crate::fx::HashSet<String>)> {
         let inf = &self.inf;
         let mut out = Vec::new();
         for st in inf.root.descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT)) {
@@ -2958,7 +2958,7 @@ impl<'a> FileTypes<'a> {
     }
 
     /// The enum a name reads, with its keys.
-    fn enum_of<'e>(&self, object: &SyntaxNode, enums: &'e [(Result<usize, String>, String, std::collections::HashSet<String>)]) -> Option<(String, &'e std::collections::HashSet<String>)> {
+    fn enum_of<'e>(&self, object: &SyntaxNode, enums: &'e [(Result<usize, String>, String, crate::fx::HashSet<String>)]) -> Option<(String, &'e crate::fx::HashSet<String>)> {
         let inf = &self.inf;
         if object.kind() != NAME_EXPR || enums.is_empty() {
             return None;
@@ -3031,9 +3031,9 @@ impl<'a> FileTypes<'a> {
 
     /// Field names of each class's own table in this file: the constructor
     /// under `---@class C` and the writes on a variable of the class.
-    fn class_table_fields(&self, globals: &HashMap<String, String>) -> HashMap<String, std::collections::HashSet<String>> {
+    fn class_table_fields(&self, globals: &HashMap<String, String>) -> HashMap<String, crate::fx::HashSet<String>> {
         let inf = &self.inf;
-        let mut out: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+        let mut out: HashMap<String, crate::fx::HashSet<String>> = HashMap::default();
         for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
             let Some(class) = class_tag(inf.text, &st) else { continue };
             let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == TABLE_EXPR) else { continue };
@@ -3055,7 +3055,7 @@ impl<'a> FileTypes<'a> {
 
     fn global_classes_inner(&self) -> HashMap<String, String> {
         let inf = &self.inf;
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         for st in inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
             let Some(target) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == NAME_EXPR) else { continue };
             let Some(tok) = target.first_token() else { continue };
@@ -3107,7 +3107,7 @@ impl<'a> FileTypes<'a> {
     /// `Fw.P = {}`): the path, the class.
     fn path_classes(&self) -> HashMap<String, String> {
         let inf = &self.inf;
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         for st in inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
             let Some(target) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == INDEX_EXPR) else { continue };
             if let (Some(path), Some(c)) = (self.name_path(&target), class_tag(inf.text, &st)) {
@@ -3171,7 +3171,7 @@ impl<'a> FileTypes<'a> {
             _ => self.token_class(o, &globals),
         };
         // Names defined on each class's own variable.
-        let mut defined: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+        let mut defined: HashMap<String, crate::fx::HashSet<String>> = HashMap::default();
         for (o, f, _, object) in &writes {
             if let Some(c) = own_class(o, object) {
                 defined.entry(c).or_default().insert(f.text().to_string());
@@ -3337,7 +3337,7 @@ impl<'a> FileTypes<'a> {
     /// that no member has, as LuaLS's inject-field: none if a member is
     /// `table`, `any`, `unknown` or a shape, or a member is no class or
     /// primitive. (Every member's chain, the union's view.)
-    fn union_injected(&self, parts: &[T], field: &str, defined: &HashMap<String, std::collections::HashSet<String>>) -> Option<(Vec<String>, String)> {
+    fn union_injected(&self, parts: &[T], field: &str, defined: &HashMap<String, crate::fx::HashSet<String>>) -> Option<(Vec<String>, String)> {
         let mut chains = Vec::new();
         for p in parts {
             match p {
@@ -3686,7 +3686,7 @@ impl<'a> FileTypes<'a> {
     /// definitions do.
     fn field_owner(&self, class: &str, field: &str, own_table: &dyn Fn(&str, &str) -> bool) -> Option<(String, Option<crate::luacats::Visibility>)> {
         let mut stack = vec![class.to_string()];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -3797,7 +3797,7 @@ impl<'a> FileTypes<'a> {
     fn class_chain(&self, class: &str) -> Option<ClassChain> {
         let inf = &self.inf;
         let mut names = Vec::new();
-        let mut fields = std::collections::HashSet::new();
+        let mut fields = crate::fx::HashSet::default();
         let mut stack = vec![class.to_string()];
         while let Some(c) = stack.pop() {
             if names.contains(&c) {
@@ -4485,7 +4485,7 @@ impl<'a> FileTypes<'a> {
         if keys.is_empty() {
             return None;
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         keys.retain(|k| seen.insert(k.clone()));
         Some(keys)
     }
@@ -4787,7 +4787,7 @@ impl<'a> FileTypes<'a> {
                     // A field of the class or of a parent (`Item: Base`).
                     T::Name(c) | T::Generic(c, _) => {
                         let mut stack = vec![c];
-                        let mut seen = std::collections::HashSet::new();
+                        let mut seen = crate::fx::HashSet::default();
                         while let Some(c) = stack.pop() {
                             if !seen.insert(c.clone()) || seen.len() > 16 {
                                 continue;
@@ -5375,7 +5375,7 @@ impl<'a> FileTypes<'a> {
         self.class_writes.get_or_init(|| {
             let inf = &self.inf;
             let globals = self.globals.get_or_init(|| self.global_classes_inner());
-            let mut out: ClassWrites = HashMap::new();
+            let mut out: ClassWrites = HashMap::default();
             for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
                 let values: Vec<SyntaxNode> = st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 if let Some(class) = class_tag(inf.text, &st)
@@ -5450,7 +5450,7 @@ impl<'a> FileTypes<'a> {
     fn typed_fields(&self) -> &HashMap<String, Vec<(SyntaxNode, T)>> {
         let inf = &self.inf;
         inf.typed_fields.get_or_init(|| {
-            let mut out: HashMap<String, Vec<(SyntaxNode, T)>> = HashMap::new();
+            let mut out: HashMap<String, Vec<(SyntaxNode, T)>> = HashMap::default();
             for stat in inf.root.descendants().filter(|n| n.kind() == ASSIGN_STAT) {
                 // `.tlua`: `M.f = v as T` declares it as a `---@type` does.
                 let cast = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR);
@@ -6273,7 +6273,7 @@ pub(crate) fn file_aliases(root: &SyntaxNode, text: &str) -> Vec<(String, T)> {
 }
 
 fn enum_aliases(root: &SyntaxNode, text: &str) -> HashMap<String, T> {
-    let mut out = HashMap::new();
+    let mut out = HashMap::default();
     if !text.contains("@enum") {
         return out;
     }
@@ -6521,8 +6521,8 @@ fn add_alias(out: &mut HashMap<String, T>, n: String, t: T) {
 }
 
 pub(crate) fn doc_aliases(text: &str) -> (HashMap<String, T>, HashMap<String, Vec<String>>) {
-    let mut out = HashMap::new();
-    let mut gens = HashMap::new();
+    let mut out = HashMap::default();
+    let mut gens = HashMap::default();
     let mut run: Vec<(TextSize, &str)> = Vec::new();
     let mut flush = |run: &mut Vec<(TextSize, &str)>| {
         if run.iter().any(|(_, l)| l.contains("@alias")) {
@@ -6720,7 +6720,7 @@ impl<'a> Infer<'a> {
 
     fn new(root: SyntaxNode, names: &'a Names, text: &'a str) -> Infer<'a> {
         // A class declared in several blocks of the file is one class.
-        let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::new();
+        let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::default();
         let interfaces = if text.contains("interface") { crate::tlua::interfaces(&root) } else { Vec::new() };
         for c in crate::api::doc_classes(text).into_iter().chain(interfaces) {
             match classes.get_mut(&c.name) {
@@ -6746,7 +6746,7 @@ impl<'a> Infer<'a> {
             }
             aliases.insert(n, t);
         }
-        Infer { text, names, root, classes, ext_classes: HashMap::new(), ext_calls: HashMap::new(), decl_events: HashMap::new(), decl_nui: HashMap::new(), decl_states: HashMap::new(), decl_globals: HashMap::new(), ext_globals: HashMap::new(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::new(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::default(), ext_calls: HashMap::default(), decl_events: HashMap::default(), decl_nui: HashMap::default(), decl_states: HashMap::default(), decl_globals: HashMap::default(), ext_globals: HashMap::default(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::default(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
@@ -9158,7 +9158,7 @@ impl<'a> Infer<'a> {
                     return Vec::new();
                 };
                 let args = self.local_args.get_or_init(|| {
-                    let mut out: HashMap<usize, Vec<SyntaxNode>> = HashMap::new();
+                    let mut out: HashMap<usize, Vec<SyntaxNode>> = HashMap::default();
                     for r in &self.names.refs {
                         if let Target::Decl(d) = r.target
                             && let Some(e) = self.root.covering_element(r.range).ancestors().find(|a| a.kind() == NAME_EXPR)
@@ -9317,7 +9317,7 @@ impl<'a> Infer<'a> {
                 if gens.is_empty() || !matches!(e.kind(), FUNCTION_EXPR | NAME_EXPR) {
                     return Some(want);
                 }
-                let mut map = HashMap::new();
+                let mut map = HashMap::default();
                 for (j, a) in args.iter().enumerate() {
                     if j != i
                         && a.kind() != FUNCTION_EXPR
@@ -9367,7 +9367,7 @@ impl<'a> Infer<'a> {
         // arguments bind it (and the object of `obj:f(cb)` a `self: T`);
         // one left unbound is `unknown`.
         if !info.generics.is_empty() && matches!(e.kind(), FUNCTION_EXPR | NAME_EXPR) {
-            let mut map = HashMap::new();
+            let mut map = HashMap::default();
             if call.kind() == METHOD_CALL_EXPR
                 && let Some(Some(sp)) = &info.self_param
             {
@@ -9546,7 +9546,7 @@ impl<'a> Infer<'a> {
             Target::Global => self
                 .class_globals
                 .get_or_init(|| {
-                    let mut out = HashMap::new();
+                    let mut out = HashMap::default();
                     for s in self.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
                         if let Some(v) = s.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child())
                             && class_tag(self.text, &s).is_some()
@@ -9928,7 +9928,7 @@ impl<'a> Infer<'a> {
 
     /// The `i`th value an iterator gives over `state`.
     fn iterate(&self, iter: &Callee, state: &T, i: usize) -> T {
-        let mut map = HashMap::new();
+        let mut map = HashMap::default();
         // Names the iterator's own types leave open bind from the state.
         let mut gens = iter.generics.clone();
         if gens.is_empty() {
@@ -10409,7 +10409,7 @@ impl<'a> Infer<'a> {
     fn fits_interface_walk(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
         let mut unsure = false;
         let mut stack = vec![y.to_string()];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         let (mut fields, mut shared, mut required) = (0, false, false);
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
@@ -10707,7 +10707,7 @@ impl<'a> Infer<'a> {
                 self.class_def(&c)?;
                 let mut out: Vec<TableField> = Vec::new();
                 let mut todo = vec![c];
-                let mut seen = std::collections::HashSet::new();
+                let mut seen = crate::fx::HashSet::default();
                 while let Some(c) = todo.pop() {
                     if !seen.insert(c.clone()) || seen.len() > 16 {
                         continue;
@@ -11079,7 +11079,7 @@ impl<'a> Infer<'a> {
         let reach = self.reach.get_or_init(|| {
             let at = |r: TextRange| crate::util::token_at(&self.root, r.start()).and_then(|t| t.parent());
             let fun = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY);
-            let mut out: HashMap<usize, Reach> = HashMap::new();
+            let mut out: HashMap<usize, Reach> = HashMap::default();
             for r in self.names.refs.iter().filter(|r| matches!(r.access, Access::Read | Access::FieldSet)) {
                 let Target::Decl(d) = r.target else { continue };
                 let Some(e) = at(r.range).filter(|e| e.kind() == NAME_EXPR) else { continue };
@@ -11111,7 +11111,7 @@ impl<'a> Infer<'a> {
         match self.expand_aliases(t, 0) {
             T::Name(c) | T::Generic(c, _) => {
                 let mut stack = vec![c];
-                let mut seen = std::collections::HashSet::new();
+                let mut seen = crate::fx::HashSet::default();
                 while let Some(c) = stack.pop() {
                     if !seen.insert(c.clone()) || seen.len() > 16 {
                         continue;
@@ -11178,7 +11178,7 @@ impl<'a> Infer<'a> {
 
     fn name_field_writes(&self) -> &HashMap<String, Vec<(TextRange, SyntaxNode)>> {
         self.name_field_writes.get_or_init(|| {
-            let mut out: HashMap<String, Vec<(TextRange, SyntaxNode)>> = HashMap::new();
+            let mut out: HashMap<String, Vec<(TextRange, SyntaxNode)>> = HashMap::default();
             for list in self.root.descendants().filter(|n| n.kind() == VAR_LIST) {
                 for v in list.children().filter(|v| v.kind() == INDEX_EXPR) {
                     let Some(object) = v.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()) else { continue };
@@ -11200,7 +11200,7 @@ impl<'a> Infer<'a> {
 
     fn path_writes_map(&self) -> &HashMap<String, Vec<SyntaxNode>> {
         self.path_writes.get_or_init(|| {
-            let mut out: HashMap<String, Vec<SyntaxNode>> = HashMap::new();
+            let mut out: HashMap<String, Vec<SyntaxNode>> = HashMap::default();
             for list in self.root.descendants().filter(|n| n.kind() == VAR_LIST) {
                 for v in list.children().filter(|v| v.kind() == INDEX_EXPR) {
                     if let Some(p) = name_path(self.text, &v) {
@@ -11305,7 +11305,7 @@ impl<'a> Infer<'a> {
     fn class_var(&self, c: &str) -> Option<String> {
         self.class_vars
             .get_or_init(|| {
-                let mut out = HashMap::new();
+                let mut out = HashMap::default();
                 for st in self.root.descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT)) {
                     let Some(class) = class_tag(self.text, &st) else { continue };
                     let Some(first) = st.children().find(|k| matches!(k.kind(), LOCAL_NAME | VAR_LIST)) else { continue };
@@ -11348,7 +11348,7 @@ impl<'a> Infer<'a> {
         };
         let gens: Vec<String> = map.keys().cloned().collect();
         let mut todo = vec![c];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 32 {
                 continue;
@@ -11744,7 +11744,7 @@ impl<'a> Infer<'a> {
     /// so a read costs what the writes before it do, not the file's length.
     fn flow_value(&self, e: &SyntaxNode, g: &str) -> Option<T> {
         let writes = self.global_writes.get_or_init(|| {
-            let mut m: HashMap<String, Vec<TextRange>> = HashMap::new();
+            let mut m: HashMap<String, Vec<TextRange>> = HashMap::default();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write) {
                 m.entry(self.text[r.range].to_string()).or_default().push(r.range);
             }
@@ -12017,7 +12017,7 @@ impl<'a> Infer<'a> {
     /// `Citizen.Await`).
     fn global_marks(&self) -> &HashMap<String, GlobalMarks> {
         self.global_marks.get_or_init(|| {
-            let mut m: HashMap<String, GlobalMarks> = HashMap::new();
+            let mut m: HashMap<String, GlobalMarks> = HashMap::default();
             for r in self.names.refs.iter().filter(|r| r.target == Target::Global) {
                 let at = r.range.start();
                 let name = &self.text[r.range];
@@ -12062,7 +12062,7 @@ impl<'a> Infer<'a> {
         let mut parts: Vec<Cow<[TextSize]>> = [Some(g), g.split_once('.').map(|(h, _)| h)].into_iter().flatten().filter_map(|k| marks.get(k)).map(|o| Cow::Borrowed(o.0.as_slice())).collect();
         if let Some(e) = runtime {
             let yields = self.yields.get_or_init(|| {
-                let mut m: HashMap<Option<TextSize>, Vec<TextSize>> = HashMap::new();
+                let mut m: HashMap<Option<TextSize>, Vec<TextSize>> = HashMap::default();
                 for p in marks.get(YIELDS).map_or(&[][..], |o| &o.0) {
                     let home = crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n));
                     m.entry(home).or_default().push(*p);
@@ -12845,12 +12845,12 @@ impl<'a> Infer<'a> {
                 };
                 let k = &k;
                 // Each class with what its generics stand for (`Bar: Foo<integer>`).
-                let mut todo: Vec<(String, HashMap<String, T>)> = vec![(n.clone(), HashMap::new())];
+                let mut todo: Vec<(String, HashMap<String, T>)> = vec![(n.clone(), HashMap::default())];
                 // A string's members: `---@class stringlib` of this file too.
                 if n == "string" {
-                    todo.push(("stringlib".to_string(), HashMap::new()));
+                    todo.push(("stringlib".to_string(), HashMap::default()));
                 }
-                let mut seen = std::collections::HashSet::new();
+                let mut seen = crate::fx::HashSet::default();
                 let mut chain = Vec::new();
                 // `---@class Wrap<K, V>: { [K]: V }`: what a table type among the
                 // parents gives, when no class on the way declares the field.
@@ -12907,12 +12907,12 @@ impl<'a> Infer<'a> {
                                 let map: HashMap<String, T> = pg.into_iter().zip(args.iter().map(|a| subst(a, &bound, &outer, false))).collect();
                                 todo.push((pn.clone(), map));
                             }
-                            T::Name(pn) => todo.push((pn.clone(), HashMap::new())),
+                            T::Name(pn) => todo.push((pn.clone(), HashMap::default())),
                             _ => {}
                         }
                     }
                     if def.parent_types.is_empty() {
-                        todo.extend(def.parents.iter().map(|p| (p.clone(), HashMap::new())));
+                        todo.extend(def.parents.iter().map(|p| (p.clone(), HashMap::default())));
                     }
                 }
                 // Written on the class's variable, seen through any value of it;
@@ -12981,7 +12981,7 @@ impl<'a> Infer<'a> {
                 && !info.params.is_empty()
             {
                 let first = info.params.remove(0);
-                let mut map = HashMap::new();
+                let mut map = HashMap::default();
                 if let Some(p) = &first {
                     let mut tops = Vec::new();
                     match p {
@@ -13011,7 +13011,7 @@ impl<'a> Infer<'a> {
             if let Some(Some(T::Name(g))) = info.self_param.take()
                 && info.generics.contains(&g)
             {
-                let map: HashMap<String, T> = [(g.clone(), object.clone())].into();
+                let map: HashMap<String, T> = HashMap::from_iter([(g.clone(), object.clone())]);
                 let only = [g.clone()];
                 info.rets = info.rets.iter().map(|r| subst(r, &map, &only, true)).collect();
                 info.generics.retain(|x| *x != g);
@@ -13114,7 +13114,7 @@ impl<'a> Infer<'a> {
                 && let Some(t) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|l| l.first_token()).filter(|t| t.kind() == STRING)
             {
                 let (prefix, g) = c.rsplit_once('`').unwrap_or(("", c.as_str()));
-                let map: HashMap<String, T> = [(g.to_string(), name(&format!("{prefix}{}", crate::util::lua_string(t.text()))))].into();
+                let map: HashMap<String, T> = HashMap::from_iter([(g.to_string(), name(&format!("{prefix}{}", crate::util::lua_string(t.text()))))]);
                 return info.rets.iter().map(|r| subst(r, &map, &info.generics, true)).collect();
             }
             return self.apply(&info, &args);
@@ -13315,7 +13315,7 @@ impl<'a> Infer<'a> {
         }
         // The class's own method first, then its parents'.
         let mut todo = vec![class];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -13480,7 +13480,7 @@ impl<'a> Infer<'a> {
     fn method_by_args(&self, object: &T, m: &str, args: &[SyntaxNode]) -> Option<Callee> {
         let (T::Name(class) | T::Generic(class, _)) = non_nil(object.clone()) else { return None };
         let mut todo = vec![class];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -13520,7 +13520,7 @@ impl<'a> Infer<'a> {
     /// The function written on the variable of a class (or a parent) as `m`.
     fn class_member_body(&self, class: &str, m: &str) -> Option<SyntaxNode> {
         let mut todo = vec![class.to_string()];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -13548,7 +13548,7 @@ impl<'a> Infer<'a> {
     /// A name of a local that a `---@type` / `---@class` declares and nothing
     /// writes again: its type does not depend on the flow.
     /// The locals written after their declaration.
-    fn written_decls(&self) -> &std::collections::HashSet<usize> {
+    fn written_decls(&self) -> &crate::fx::HashSet<usize> {
         self.written.get_or_init(|| {
             self.names
                 .refs
@@ -13671,10 +13671,10 @@ impl<'a> Infer<'a> {
             .collect();
         let gens: Vec<String> = bounds.iter().map(|(g, _)| g.clone()).collect();
         let generic = |ty: T, sig: &[(String, Option<T>, bool)]| -> Option<T> {
-            if gens.is_empty() || subst(&ty, &HashMap::new(), &gens, false) == ty {
+            if gens.is_empty() || subst(&ty, &HashMap::default(), &gens, false) == ty {
                 return Some(ty);
             }
-            let mut map = HashMap::new();
+            let mut map = HashMap::default();
             for (j, a) in args.iter().enumerate() {
                 if j != i
                     && let Some((_, Some(p), _)) = sig.get(j)
@@ -13683,7 +13683,7 @@ impl<'a> Infer<'a> {
                     // (`math.max(s, 1)` with a string `s`: `Number` is the
                     // `1`'s, and `s` is the one that does not fit).
                     let got = self.expr_type(a);
-                    let mut one = HashMap::new();
+                    let mut one = HashMap::default();
                     bind(p, &got, &gens, &mut one);
                     let fits = one.iter().all(|(g, t)| bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.as_ref()).is_none_or(|b| self.cast(t, b, 0) != Some(false)));
                     if fits {
@@ -13695,7 +13695,7 @@ impl<'a> Infer<'a> {
                 T::Name(g) if !map.contains_key(g) => bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.clone()),
                 _ => {
                     // Every generic it names bound (`table.unpack(t)` binds none).
-                    let unbound = gens.iter().any(|g| !map.contains_key(g) && subst(&ty, &HashMap::new(), std::slice::from_ref(g), false) != ty);
+                    let unbound = gens.iter().any(|g| !map.contains_key(g) && subst(&ty, &HashMap::default(), std::slice::from_ref(g), false) != ty);
                     let t = subst(&ty, &map, &gens, true);
                     (!unbound && !has_unknown(&t)).then_some(t)
                 }
@@ -13950,12 +13950,12 @@ impl<'a> Infer<'a> {
 
     fn class_members(&self) -> &HashMap<String, HashMap<String, Vec<SyntaxNode>>> {
         self.class_members.get_or_init(|| {
-            let mut out: HashMap<String, HashMap<String, Vec<SyntaxNode>>> = HashMap::new();
+            let mut out: HashMap<String, HashMap<String, Vec<SyntaxNode>>> = HashMap::default();
             // The variables: a local's declaration, a global's name, or a field
             // of one (`self.Functions = {}`), by `var_path`. A global another
             // file binds to a class (`---@class M` / `M = {}` there) is that
             // class's table here too: `function M:f()` of this file is M's.
-            let mut vars: HashMap<String, String> = HashMap::new();
+            let mut vars: HashMap<String, String> = HashMap::default();
             for (g, t) in &self.ext_globals {
                 if let T::Name(c) = t
                     && (self.ext_classes.contains_key(c) || self.classes.contains_key(c))
@@ -14044,7 +14044,7 @@ impl<'a> Infer<'a> {
         let field = crate::lint::field_name(e)?;
         let T::Name(class) = non_nil(self.expr_type(&object)) else { return None };
         let mut todo = vec![class];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::fx::HashSet::default();
         while let Some(c) = todo.pop() {
             if !seen.insert(c.clone()) || seen.len() > 16 {
                 continue;
@@ -14115,7 +14115,7 @@ impl<'a> Infer<'a> {
 
     fn file_functions(&self) -> &HashMap<String, SyntaxNode> {
         self.functions.get_or_init(|| {
-            let mut out = HashMap::new();
+            let mut out = HashMap::default();
             for s in self.root.descendants().filter(|s| s.kind() == FUNCTION_STAT) {
                 let (Some(fname), Some(body)) = (s.children().find(|c| c.kind() == FUNC_NAME), s.children().find(|c| c.kind() == FUNC_BODY)) else { continue };
                 let key: String = self.text[fname.text_range()].split_whitespace().collect::<String>().replace(':', ".");
@@ -14233,7 +14233,7 @@ impl<'a> Infer<'a> {
         if info.generics.is_empty() {
             return info.rets.clone();
         }
-        let mut map = HashMap::new();
+        let mut map = HashMap::default();
         let mut callbacks = Vec::new();
         for (i, a) in args.iter().enumerate() {
             if let Some(Some(p)) = info.params.get(i) {
@@ -14671,7 +14671,7 @@ fn open_names(t: &T, out: &mut Vec<String>, inf: &Infer) {
 /// A table against a type: the required fields it lacks, its named fields
 /// the type does not have.
 pub(crate) type TableFit = (Vec<String>, Vec<(TextRange, String)>);
-type ClassChain = (Vec<String>, std::collections::HashSet<String>);
+type ClassChain = (Vec<String>, crate::fx::HashSet<String>);
 
 /// `T?`, `T|nil` or `nil`.
 fn maybe_nil(t: &T) -> bool {

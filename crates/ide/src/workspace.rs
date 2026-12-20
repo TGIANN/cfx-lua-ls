@@ -27,7 +27,7 @@ use crate::{Parse, TextRange, is_escrow};
 use cfx_lua_assets::AssetType;
 use cfx_lua_syntax::SyntaxKind::*;
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Globals a file defines: `X = ...`, `function X()`, `_G.X = ...`, `_ENV.X = ...`,
@@ -136,6 +136,25 @@ struct FileEntry {
     module_deps: Vec<String>,
     /// A `---@meta` file: definitions only, never run.
     meta: bool,
+}
+
+/// What other modules are typed against of a file: what it defines.
+#[derive(Debug, Default)]
+struct Defines {
+    globals: HashSet<String>,
+    escrow: bool,
+    api: FileApi,
+    module: Vec<crate::tlua_modules::ModuleExport>,
+}
+
+impl Defines {
+    fn of(e: &FileEntry) -> Defines {
+        Defines { globals: e.globals.clone(), escrow: e.escrow, api: e.api.clone(), module: e.module.clone() }
+    }
+
+    fn same(&self, s: &Summary) -> bool {
+        self.globals == s.globals && self.escrow == s.escrow && self.api.same_shape(&s.api) && self.module == s.module
+    }
 }
 
 #[derive(Debug)]
@@ -371,7 +390,7 @@ fn js_names(text: &str, out: &mut HashSet<String>) {
 fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
     let mut out = Vec::new();
     let mut keys = Vec::new();
-    let mut names_held = HashSet::new();
+    let mut names_held = HashSet::default();
     let mut foreign = false;
     for (list, side) in [(&manifest.client, FileSide::Client), (&manifest.server, FileSide::Server), (&manifest.shared, FileSide::Shared)] {
         // A Lua script the manifest names but the folder lacks: its exports are
@@ -509,6 +528,14 @@ pub struct Workspace {
     /// `module_file` per (resource folder, module key): the disk asked once
     /// until a file comes or goes.
     module_files: std::sync::Mutex<HashMap<(PathBuf, String), PathBuf>>,
+    /// `tlua_source` of the `.lua` files manifests list, kept as `module_files`.
+    tlua_sources: std::sync::Mutex<HashMap<PathBuf, Option<PathBuf>>>,
+    /// The module edited last, while its importers' typed exports wait to be
+    /// confirmed (`Suspect`).
+    suspect: std::sync::Mutex<Option<Suspect>>,
+    /// What the files with syntax errors defined when they last parsed: the
+    /// modules typed meanwhile were typed against it.
+    baselines: HashMap<String, Defines>,
     /// The exports of modules that import others, typed with those imports
     /// (`Workspace::module_of`), by file key; reset when a file changes.
     modules_typed: std::sync::Mutex<HashMap<String, std::sync::Arc<TypedModule>>>,
@@ -726,6 +753,8 @@ struct Summary {
     module_src: Option<std::sync::Arc<str>>,
     module_deps: Vec<String>,
     meta: bool,
+    /// The text has syntax errors (typed half way, most often).
+    broken: bool,
 }
 
 /// The resources `LoadResourceFile('res', ...)` calls name, lowercased; empty when
@@ -756,8 +785,8 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
     }
     if is_escrow(text) {
         return Summary {
-            globals: HashSet::new(),
-            uses: HashSet::new(),
+            globals: HashSet::default(),
+            uses: HashSet::default(),
             escrow: true,
             loader: false,
             runs_from: None,
@@ -769,6 +798,7 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
             module_src: None,
             module_deps: Vec::new(),
             meta: false,
+            broken: false,
         };
     }
     let parse = crate::parse_dialect(text, tlua);
@@ -809,6 +839,7 @@ fn summarize_as(path: &Path, text: &str, tlua: bool) -> Summary {
         module_src,
         module_deps,
         meta: crate::lint::is_meta(text),
+        broken: !parse.errors().is_empty(),
     }
 }
 
@@ -904,8 +935,19 @@ fn module_exports(
 /// methods and fields, other files' function signatures.
 type ModuleContext<'a> = (&'a [crate::api::ClassDef], &'a crate::types::ClassMethod<'a>, &'a crate::types::ClassField<'a>, &'a [(String, Vec<crate::luacats::FunType>)]);
 
+/// An edited module whose importers kept their typed exports: they stay
+/// right while the module types as it did (`before`), which the first one
+/// asked for checks, as TypeScript keeps a file's dependents while its
+/// declaration output is the same.
+#[derive(Debug)]
+struct Suspect {
+    file: String,
+    before: std::sync::Arc<TypedModule>,
+    importers: HashSet<String>,
+}
+
 /// A module typed with its imports (`Workspace::typed_module`).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 struct TypedModule {
     exports: Vec<crate::tlua_modules::ModuleExport>,
     aliases: Vec<(String, crate::luacats::DocType)>,
@@ -924,6 +966,7 @@ impl Workspace {
     /// shadows it nor makes the name a duplicate. Lua files outside a library
     /// resource are left out.
     pub fn scan_with(folders: &[PathBuf], library: &[PathBuf]) -> Workspace {
+        crate::plugins::forget_text(None);
         let mut ws = Workspace { folders: folders.to_vec(), ..Workspace::default() };
         let (mut manifests, mut lua, mut sql, mut pages) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for f in folders {
@@ -1206,6 +1249,7 @@ impl Workspace {
         let raw = || std::sync::Arc::new(TypedModule { exports: entry.module.clone(), aliases: entry.api.aliases.clone() });
         let Some(src) = &entry.module_src else { return raw() };
         let k = key(file);
+        self.confirm_suspect(&k);
         if let Some(done) = self.modules_typed.lock().unwrap().get(&k) {
             return done.clone();
         }
@@ -1223,9 +1267,9 @@ impl Workspace {
         // The classes' methods and fields from the workspace (`Ctl.new()` of an
         // imported class table, a library's `Class:new()`), as the module's own
         // lint reads them on the shared view.
-        let methods = std::cell::RefCell::new(HashMap::new());
+        let methods = std::cell::RefCell::new(HashMap::default());
         let class_method = |c: &str, m: &str, call: bool| self.class_method_cached(&methods, &entry.path, None, c, m, call, false);
-        let fields = std::cell::RefCell::new(HashMap::new());
+        let fields = std::cell::RefCell::new(HashMap::default());
         let class_field = |c: &str, f: &str| self.class_field_cached(&fields, &entry.path, None, c, f);
         let named: Vec<(String, crate::luacats::DocType)> = typed.types.iter().map(|(_, t)| (String::new(), t.clone())).collect();
         // Other files' aliases as written: one whose `typeof` is resolved in
@@ -1257,7 +1301,7 @@ impl Workspace {
     /// Whether the module at file key `from` imports the one at `to`, directly
     /// or through other modules.
     fn module_reaches(&self, from: &str, to: &str) -> bool {
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen: HashSet<String> = HashSet::default();
         let mut todo = vec![from.to_string()];
         while let Some(k) = todo.pop() {
             if k == to {
@@ -1339,9 +1383,10 @@ impl Workspace {
     }
 
     fn insert(&mut self, path: &Path, s: Summary) {
-        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load, module, module_src, module_deps, meta } = s;
+        let Summary { globals, uses, escrow, loader, runs_from, api, facts, items, load, module, module_src, module_deps, meta, broken: _ } = s;
         self.load_order = Default::default();
         self.modules_typed = Default::default();
+        self.suspect = Default::default();
         let k = key(path);
         let old = self.files.remove(&k);
         if let Some(old) = &old {
@@ -1349,6 +1394,7 @@ impl Workspace {
         } else {
             self.load_positions = Default::default();
             self.module_files = Default::default();
+            self.tlua_sources = Default::default();
         }
         // A file known already keeps its path as the disk gave it: an editor
         // may name it in another case on Windows (`UTILS.tlua`), and the
@@ -1450,6 +1496,7 @@ impl Workspace {
     }
 
     fn remove_entry(&mut self, path: &Path) -> bool {
+        crate::plugins::forget_text(Some(path));
         if is_manifest(path) {
             self.rescan();
             return true;
@@ -1466,6 +1513,7 @@ impl Workspace {
         let Some(e) = self.files.remove(&k) else { return list };
         self.load_positions = Default::default();
         self.module_files = Default::default();
+        self.tlua_sources = Default::default();
         self.load_order = Default::default();
         self.forget(&k, &e.api);
         if e.items != items::Facts::default() || e.facts.has_items() {
@@ -1648,6 +1696,7 @@ impl Workspace {
     /// A file's new text (an open document): its globals, or the manifest.
     /// `true` when other files' diagnostics may change (new globals, a manifest).
     pub fn update(&mut self, path: &Path, text: &str) -> bool {
+        crate::plugins::forget_text(Some(path));
         let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         if (name == "fxmanifest.lua" || name == "__resource.lua")
             && let Some(dir) = path.parent()
@@ -1658,6 +1707,7 @@ impl Workspace {
             self.load_order = Default::default();
             self.load_positions = Default::default();
             self.module_files = Default::default();
+            self.tlua_sources = Default::default();
             match self.by_root.get(&key(dir)) {
                 Some(&id) => {
                     let r = &mut self.resources[id];
@@ -1698,8 +1748,21 @@ impl Workspace {
         };
         let s = summarize(path, text);
         // What typing a module reads of other files: their definitions, not
-        // what they use.
-        let defines_same = self.files.get(&key(path)).is_some_and(|e| e.globals == s.globals && e.escrow == s.escrow && e.api.same_shape(&s.api) && e.module == s.module);
+        // what they use. A file typed half way (syntax errors) changes none
+        // of them: the other modules keep seeing what it defined when it last
+        // parsed, as TypeScript keeps a broken file's last declarations, and
+        // once it parses again it is compared with that.
+        let k = key(path);
+        let broken = s.broken && self.files.contains_key(&k);
+        if broken && !self.baselines.contains_key(&k) {
+            let before = self.files.get(&k).map(Defines::of).unwrap_or_default();
+            self.baselines.insert(k.clone(), before);
+        }
+        let defines_same = broken
+            || match self.baselines.remove(&k) {
+                Some(before) => before.same(&s),
+                None => self.files.get(&k).is_some_and(|e| Defines::of(e).same(&s)),
+            };
         let changed = self
             .files
             .get(&key(path))
@@ -1717,21 +1780,82 @@ impl Workspace {
         // modules it cannot reach typed: only it and the modules importing
         // it, directly or not, are typed again.
         let typed = (defines_same && !replaced).then(|| std::mem::take(&mut *self.modules_typed.lock().unwrap()));
+        let suspect = self.suspect.lock().unwrap().take();
         self.insert(path, s);
-        if let Some(mut typed) = typed {
-            let stale = self.module_importers(&key(path));
-            typed.retain(|k, _| !stale.contains(k));
+        match typed {
+            // Every module is typed again, against what the files define now.
+            None => self.baselines.clear(),
+            // The modules keep the file's exports as it last parsed.
+            Some(typed) if broken => {
+                *self.suspect.lock().unwrap() = suspect;
+                *self.modules_typed.lock().unwrap() = typed;
+            }
+            Some(mut typed) => {
+            let mut importers = self.module_importers(&k);
+            importers.remove(&k);
+            // The module's typed exports before this edit: those its importers
+            // were typed against (from an earlier edit still unconfirmed).
+            let before = match suspect {
+                Some(sus) if sus.file == k => Some(sus.before),
+                Some(sus) => {
+                    typed.retain(|f, _| !sus.importers.contains(f));
+                    typed.get(&k).cloned()
+                }
+                None => typed.get(&k).cloned(),
+            };
+            typed.remove(&k);
+            // Not typed: the modules typed meanwhile read its summary (it
+            // imports nothing, or they are in an import cycle with it), which
+            // defines the same. A module leaves the cache only with the
+            // modules importing it.
+            if let Some(before) = before
+                && !importers.is_empty()
+            {
+                *self.suspect.lock().unwrap() = Some(Suspect { file: k, before, importers });
+            }
             *self.modules_typed.lock().unwrap() = typed;
+            }
         }
         // A Lua item list a JSON plugin names, as the editor has it.
         let list = !self.plugins.data.item_lists.is_empty() && self.update_item_text(path, Some(text));
         changed || list || replaced
     }
 
+    /// Before an importer of the module edited last is read from the cache:
+    /// types the module again, and keeps its importers' typed exports when it
+    /// types as before, else drops them.
+    fn confirm_suspect(&self, k: &str) {
+        // Taken out while the module is typed: an import cycle leads back to
+        // its importers, which are read as kept meanwhile.
+        let sus = {
+            let mut held = self.suspect.lock().unwrap();
+            match held.as_ref() {
+                Some(sus) if sus.importers.contains(k) => held.take(),
+                _ => None,
+            }
+        };
+        let Some(sus) = sus else { return };
+        let same = match self.files.get(&sus.file) {
+            Some(entry) => {
+                let now = self.typed_module(&entry.path, entry);
+                if self.cancelled() {
+                    // Typed with imports cut short: decided by a later check.
+                    *self.suspect.lock().unwrap() = Some(sus);
+                    return;
+                }
+                *now == *sus.before
+            }
+            None => false,
+        };
+        if !same {
+            self.modules_typed.lock().unwrap().retain(|f, _| !sus.importers.contains(f));
+        }
+    }
+
     /// The file keys of a module and of the modules of its resource that
     /// import it, directly or through others.
     fn module_importers(&self, file: &str) -> HashSet<String> {
-        let mut out = HashSet::from([file.to_string()]);
+        let mut out = HashSet::from_iter([file.to_string()]);
         let Some(e) = self.files.get(file) else { return out };
         let Some(id) = e.resource else { return out };
         let mut modules = vec![crate::tlua_modules::key_of(&e.rel)];
@@ -2148,7 +2272,7 @@ impl Workspace {
             .filter_map(|f| self.files.get(f))
             .flat_map(|e| e.api.classes.iter().map(|c| c.name.as_str()))
             .collect();
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen: HashSet<String> = HashSet::default();
         let mut out: Vec<crate::api::ClassDef> = Vec::new();
         while let Some((name, far)) = todo.pop() {
             if seen.contains(&name) {
@@ -2380,7 +2504,7 @@ impl Workspace {
     /// define (`Plugin::init_runs`: ox_lib's `Class`, the tgiann-lib admin
     /// lib's modules), for the workspace's copy of the resource.
     fn startup_globals(&self, entry: &str, side: FileSide) -> HashSet<String> {
-        let mut out = HashSet::new();
+        let mut out = HashSet::default();
         let Some((res, file)) = entry[1..].split_once('/') else { return out };
         let Some(&id) = self.by_name.get(&res.to_lowercase()) else { return out };
         let rr = &self.resources[id];
@@ -2422,7 +2546,7 @@ impl Workspace {
         let rr = &self.resources[id];
         if file.contains('*') {
             // A glob over another resource: every matching file.
-            let mut all = HashSet::new();
+            let mut all = HashSet::default();
             for f in &rr.files {
                 if let Some(e) = self.files.get(f)
                     && crate::manifest::glob(file, &e.rel)
@@ -2441,7 +2565,12 @@ impl Workspace {
     /// The file a manifest path names: for `x.lua`, the `x.tlua` it is built
     /// from when there is one.
     fn listed_file(&self, path: &Path) -> Option<&FileEntry> {
-        self.files.get(&key(path)).or_else(|| crate::tlua_source(path).and_then(|t| self.files.get(&key(&t))))
+        self.files.get(&key(path)).or_else(|| {
+            let mut sources = self.tlua_sources.lock().unwrap();
+            let source = sources.entry(path.to_path_buf()).or_insert_with(|| crate::tlua_source(path)).clone();
+            drop(sources);
+            source.and_then(|t| self.files.get(&key(&t)))
+        })
     }
 
     /// Whether another file the file can see defines the global.
@@ -2679,7 +2808,7 @@ impl Workspace {
             }
         };
         let mut files: Option<Vec<String>> = None;
-        let mut imported: HashMap<String, Option<Vec<String>>> = HashMap::new();
+        let mut imported: HashMap<String, Option<Vec<String>>> = HashMap::default();
         for e in &m.entries {
             let v = e.value.trim().trim_start_matches("./");
             if v.is_empty() || v.ends_with('/') || v.contains("://") || v.contains('\\') {
@@ -2791,9 +2920,9 @@ fn lint_file_as(
     let used = |n: &str| ws.used_elsewhere(path, n);
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
-    let methods = std::cell::RefCell::new(HashMap::new());
+    let methods = std::cell::RefCell::new(HashMap::default());
     let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, side, c, m, call, config.strict);
-    let fields = std::cell::RefCell::new(HashMap::new());
+    let fields = std::cell::RefCell::new(HashMap::default());
     let class_field = |c: &str, f: &str| ws.class_field_cached(&fields, path, side, c, f);
     let mut aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
@@ -4534,6 +4663,71 @@ mod tests {
         let config = LintConfig::default();
         let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config.for_file(&p, text)).into_iter().filter(|l| l.code == "missing-fields").map(|l| l.message).collect();
         assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// An edit that changes what a module's export types as reaches the
+    /// modules typed with it, here through another module; edits that type
+    /// it as before leave them right.
+    #[test]
+    fn a_body_edit_that_retypes_an_export_reaches_importers_of_importers() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-suspect-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'b.lua', 'a.lua', 'c.lua' }\n");
+        let b = "local function f() return 1 end\nexport local n = f()\n";
+        write(&root, "app/b.tlua", b);
+        write(&root, "app/a.tlua", "import { n } from './b'\nexport local m = n\n");
+        let c = "import { m } from './a'\nlocal x: string = m\nprint(x)\n";
+        write(&root, "app/c.tlua", c);
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.tlua");
+        let mismatches = |ws: &Workspace| {
+            let p = crate::parse_file(&path, c);
+            let n = crate::names(&p, c);
+            lint_file(ws, &path, &p, c, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").count()
+        };
+        assert_eq!(mismatches(&ws), 1);
+        ws.update(&root.join("app/b.tlua"), "local function f() return 'a' end\nexport local n = f()\n");
+        assert_eq!(mismatches(&ws), 0);
+        // And an edit that types as before keeps them.
+        ws.update(&root.join("app/b.tlua"), "local function f() return 'b' end\nexport local n = f()\n");
+        assert_eq!(mismatches(&ws), 0);
+        ws.update(&root.join("app/b.tlua"), b);
+        assert_eq!(mismatches(&ws), 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// While a module has syntax errors the modules importing it see what it
+    /// exported when it last parsed; once it parses again they see the new.
+    #[test]
+    fn importers_see_a_broken_module_as_it_last_parsed() {
+        let root = std::env::temp_dir().join(format!("cfx-ws-broken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'b.lua', 'a.lua', 'c.lua' }\n");
+        write(&root, "app/b.tlua", "export local n = 1\n");
+        write(&root, "app/a.tlua", "import { n } from './b'\nexport local m = n\n");
+        let c = "import { m } from './a'\nlocal x: string = m\nprint(x)\n";
+        write(&root, "app/c.tlua", c);
+        let mut ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/c.tlua");
+        let b = root.join("app/b.tlua");
+        let mismatches = |ws: &Workspace| {
+            let p = crate::parse_file(&path, c);
+            let n = crate::names(&p, c);
+            lint_file(ws, &path, &p, c, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").count()
+        };
+        assert_eq!(mismatches(&ws), 1);
+        for (text, want) in [
+            ("export local n = \n", 1),
+            ("export local n = 'a'\n", 0),
+            ("export local n = 'a' +\n", 0),
+            ("export local n = 'a'\n", 0),
+            ("export local n = 1 +\n", 0),
+            ("export local n = 1\n", 1),
+        ] {
+            ws.update(&b, text);
+            assert_eq!(mismatches(&ws), want, "{text:?}");
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 
