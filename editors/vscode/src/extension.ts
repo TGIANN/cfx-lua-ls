@@ -1,5 +1,6 @@
-// Starts cfx-lua-ls over stdio for Lua files and restarts it on demand or when the
-// server path setting changes.
+// Starts cfx-lua-ls over stdio for Lua files and restarts it on demand, when the
+// server path setting changes, or when the program at that path is replaced (a
+// new local build: tools/dev-server.sh).
 
 import * as fs from "fs";
 import * as path from "path";
@@ -7,6 +8,8 @@ import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 
 let client: LanguageClient | undefined;
+/// The configured server file being watched for a new build.
+let watched: string | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   context.subscriptions.push(
@@ -53,15 +56,42 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("cfxLuaLs.server.path")) {
+        watchServer(context);
         void restart(context);
       }
     }),
   );
+  watchServer(context);
   await start(context);
 }
 
 export async function deactivate(): Promise<void> {
+  if (watched) {
+    fs.unwatchFile(watched);
+    watched = undefined;
+  }
   await stop();
+}
+
+/// Restarts the server when the program at `cfxLuaLs.server.path` is replaced,
+/// so a local build is in use as soon as it is written. Polled once a second:
+/// a build replaces the file (renamed aside, then copied), which an fs.watch
+/// handle on the old file would not follow.
+function watchServer(context: vscode.ExtensionContext): void {
+  if (watched) {
+    fs.unwatchFile(watched);
+    watched = undefined;
+  }
+  const configured = vscode.workspace.getConfiguration("cfxLuaLs").inspect<string>("server.path")?.globalValue?.trim();
+  if (!configured || !path.isAbsolute(configured)) {
+    return;
+  }
+  watched = configured;
+  fs.watchFile(configured, { interval: 1000 }, (now, before) => {
+    if (now.size > 0 && now.mtimeMs !== before.mtimeMs) {
+      void restart(context).then(() => vscode.window.setStatusBarMessage("cfx-lua-ls: new build, server restarted", 4000));
+    }
+  });
 }
 
 /// An absolute path to the server, or an error to show.
