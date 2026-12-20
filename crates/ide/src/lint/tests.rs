@@ -31,6 +31,28 @@ fn client_ox() -> Context<'static> {
 }
 
 #[test]
+fn undefined_global_names_the_closest_and_never_auto_fixes() {
+    let text = "local p = GetPlayerPedd(-1)\nif p == null then print(this, playerPed) end\n";
+    let p = parse(text);
+    let n = names(&p, text);
+    let lints: Vec<Lint> = lint(&p, text, &n, &Context::default()).into_iter().filter(|l| l.code == "undefined-global").collect();
+    let msgs: Vec<&str> = lints.iter().map(|l| l.message.as_str()).collect();
+    assert_eq!(
+        msgs,
+        [
+            "Undefined global `GetPlayerPedd`. Did you mean `GetPlayerPed`?",
+            "Undefined global `null`. Did you mean `nil`?",
+            "Undefined global `this`. Did you mean `self`?",
+            // A lowercase name is a missing `local`, not the native `PlayerId`.
+            "Undefined global `playerPed`.",
+        ]
+    );
+    assert!(lints[..3].iter().all(|l| l.fix.is_some()));
+    // A guess: the editor offers it, `apply_fixes` leaves it.
+    assert_eq!(apply_fixes(text, &lints), (text.to_string(), 0));
+}
+
+#[test]
 fn documented_functions_of_a_long_file_stay_linear() {
     // Each doc group finds its comment and the code under it by offset: a
     // scan of every statement of the file each time made a file of
@@ -3979,6 +4001,7 @@ fn tlua_sets_no_globals() {
     assert!(!found.iter().any(|d| d.code == "lowercase-global"));
     let fixed: Vec<String> = found
         .iter()
+        .filter(|d| d.code == "module-global")
         .filter_map(|d| d.fix.as_ref())
         .map(|f| {
             let mut out = src.to_string();

@@ -69,7 +69,7 @@ capital first letter) and a `---@field` for each field, typed from its value
 
 | id | flags | level | fix |
 |---|---|---|---|
-| `undefined-global` | a global no visible file defines, not in the library or `diagnostics.globals` | W | |
+| `undefined-global` | a global no visible file defines, not in the library or `diagnostics.globals`; names the closest library or file global (`GetPlayerPedd` → `GetPlayerPed`, `null` → `nil`) | W | editor only (a guess: `--fix` skips it) |
 | `lowercase-global` | a global set with a lower-case name no other file of the resource reads (usually a missing `local`) | I | |
 | `unused-local` | a local, local function or parameter never read; `diagnostics.unusedLocalExclude` globs are skipped, and so is a `.tlua` `export local` / `export function` (its importers read it) | H | |
 | `unused-vararg` | `...` never used | H | |

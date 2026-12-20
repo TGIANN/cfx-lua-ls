@@ -181,8 +181,49 @@ pub(super) fn names(l: &mut Linter) {
             let mut msg = format!("Undefined global `{name}`.");
             if let Some(hint) = crate::plugins::ALL.iter().find_map(|p| p.missing_global_hint(name)) {
                 msg.push_str(hint);
+                l.push("undefined-global", r.range, msg);
+                continue;
             }
-            l.push("undefined-global", r.range, msg);
+            // Another language's word, or a misspelt global: name what Lua or
+            // the workspace has (AI agents write `null`, `GetEntityCoord`).
+            let game = l.ctx.game;
+            let replace = match name {
+                "null" | "undefined" => Some("nil"),
+                "this" => Some("self"),
+                "console" => {
+                    msg.push_str(" Lua prints with `print(...)`.");
+                    None
+                }
+                _ => {
+                    // A name of the same case: a lowercase one is mostly a
+                    // missing `local` (`playerPed`), not a native (`PlayerId`);
+                    // but `Debug` is Lua's `debug`. Short names match by chance:
+                    // one edit from 5 letters, two from 10.
+                    let upper = |s: &str| s.starts_with(|c: char| c.is_ascii_uppercase());
+                    let lower = name.to_ascii_lowercase();
+                    crate::assets::closest(
+                        name,
+                        lib.names()
+                            .filter(|(_, items)| items.iter().any(|i| i.game == crate::library::Game::Any || i.game == game))
+                            .map(|(n, _)| n)
+                            .chain(written.iter().map(String::as_str))
+                            .filter(|c| upper(c) == upper(name) || (c.eq_ignore_ascii_case(name) && !upper(c))),
+                    )
+                    .filter(|c| match crate::assets::within(lower.as_bytes(), c.to_ascii_lowercase().as_bytes(), 2) {
+                        Some(0) => true,
+                        Some(1) => name.len() >= 5,
+                        Some(2) => name.len() >= 10,
+                        _ => false,
+                    })
+                }
+            };
+            match replace {
+                Some(c) => {
+                    msg.push_str(&format!(" Did you mean `{c}`?"));
+                    l.push_fix("undefined-global", r.range, msg, Fix { title: format!("Change to `{c}`"), edits: vec![(r.range, c.to_string())] });
+                }
+                None => l.push("undefined-global", r.range, msg),
+            }
         }
     }
     // module-global: `_G.x = v` sets a global as well.

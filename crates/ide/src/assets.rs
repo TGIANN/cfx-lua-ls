@@ -923,7 +923,7 @@ pub fn drawable_summary(d: &cfx_lua_assets::drawable::Drawable) -> String {
 /// The edit distance of `a` and `b` (bytes, any case) when it is at
 /// most `k`. Stops at the first row past `k`: a scan of the game's 120,000
 /// model names for every unknown name of a long config must stay cheap.
-fn within(a: &[u8], b: &[u8], k: usize) -> Option<usize> {
+pub(crate) fn within(a: &[u8], b: &[u8], k: usize) -> Option<usize> {
     if a.len().abs_diff(b.len()) > k {
         return None;
     }

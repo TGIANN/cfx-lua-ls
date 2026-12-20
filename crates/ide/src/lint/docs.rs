@@ -11,7 +11,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("code-after-break", "Statements after `break` in the same block never run (LuaLS)."),
     (
         "undefined-global",
-        "A global no file of the same resource and side defines, that is not in the library, `diagnostics.globals` or a manifest import. Silent when the resource has escrow files, a dynamic manifest or an import outside the workspace.",
+        "A global no file of the same resource and side defines, that is not in the library, `diagnostics.globals` or a manifest import. Silent when the resource has escrow files, a dynamic manifest or an import outside the workspace. Names the closest global of the library or the file (`GetPlayerPedd` → `GetPlayerPed`, `null` → `nil`, `this` → `self`) with a quick fix that `--fix` never applies.",
     ),
     (
         "lowercase-global",

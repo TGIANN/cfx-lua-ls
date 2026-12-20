@@ -385,6 +385,11 @@ impl LintConfig {
 /// written to it); every other fix leaves a `.tlua` file's types as they are.
 pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type", "table-shape"];
 
+/// Rules whose fix is a guess (the closest name): offered in the editor, never
+/// applied by `apply_fixes` (`check --fix`, MCP `fixedText`), since a global of a
+/// resource outside the workspace would be renamed.
+pub const GUESS_FIX_CODES: &[&str] = &["undefined-global"];
+
 pub const TLUA_STRICT_CODES: &[&str] = &[
     "assign-type-mismatch",
     "cast-local-type",
@@ -780,7 +785,7 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
     let overlaps = |a: TextRange, b: TextRange| a == b || (a.start() < b.end() && b.start() < a.end());
     let mut taken: Vec<(TextRange, &str)> = Vec::new();
     let mut count = 0;
-    for fix in lints.iter().filter_map(|l| l.fix.as_ref()) {
+    for fix in lints.iter().filter(|l| !GUESS_FIX_CODES.contains(&l.code)).filter_map(|l| l.fix.as_ref()) {
         if fix.edits.iter().any(|(r, _)| taken.iter().any(|(t, _)| overlaps(*r, *t))) {
             continue;
         }
