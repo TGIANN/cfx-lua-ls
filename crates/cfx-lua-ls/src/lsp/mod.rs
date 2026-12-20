@@ -1080,7 +1080,19 @@ impl Server<'_> {
                 let hints_before = self.client_settings.as_ref().and_then(|s| s.get("hint")).cloned();
                 self.client_settings = p.settings.get("Lua").cloned();
                 let library = library_folders(self.client_settings.as_ref(), &self.workspace);
-                if library != self.library {
+                if library.starts_with(&self.library) && library != self.library {
+                    // Folders added (the editor sends its settings after the
+                    // first scan): read only those.
+                    let added = library[self.library.len()..].to_vec();
+                    self.library = library;
+                    self.ws.add_library(&added);
+                    for (uri, doc) in &self.docs {
+                        if let Some(path) = format::file_path(uri).filter(|p| added.iter().any(|f| p.starts_with(f))) {
+                            self.ws.ensure(&path);
+                            self.ws.update(&path, &doc.text);
+                        }
+                    }
+                } else if library != self.library {
                     self.library = library;
                     let edits = self.inbox.clone();
                     self.ws = Workspace::scan_with(&self.workspace, &self.library);
