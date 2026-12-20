@@ -654,41 +654,74 @@ fn dir_entries(dir: &Path) -> Vec<std::fs::DirEntry> {
 
 fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
     let project = dir.ancestors().find(|a| dir_has_project(a));
-    walk_in(dir, project, manifests, lua, sql, pages);
+    let found = walk_in(dir, project);
+    manifests.extend(found.manifests);
+    lua.extend(found.lua);
+    sql.extend(found.sql);
+    pages.extend(found.pages);
+}
+
+/// What [`walk`] finds, in the order of the folders' entries.
+#[derive(Default)]
+struct Found {
+    manifests: Vec<PathBuf>,
+    lua: Vec<PathBuf>,
+    sql: Vec<PathBuf>,
+    pages: Vec<PathBuf>,
+}
+
+impl Found {
+    fn append(&mut self, other: Found) {
+        self.manifests.extend(other.manifests);
+        self.lua.extend(other.lua);
+        self.sql.extend(other.sql);
+        self.pages.extend(other.pages);
+    }
 }
 
 /// [`walk`]; `project`: the resource folder of the `.tlua` project the folder
-/// is in, whose `.lua` files may be built from its `src` folder.
-fn walk_in(dir: &Path, project: Option<&Path>, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
+/// is in, whose `.lua` files may be built from its `src` folder. The entries
+/// are read in parallel (each `.lua` file costs a few file checks).
+fn walk_in(dir: &Path, project: Option<&Path>) -> Found {
     let entries = dir_entries(dir);
     let here = entries.iter().any(|e| e.file_name().eq_ignore_ascii_case("fxmanifest.lua")) && dir_has_project(dir);
     let project = if here { Some(dir) } else { project };
-    for entry in entries {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            if !skipped_dir(&name) {
-                walk_in(&path, project, manifests, lua, sql, pages);
+    let parts: Vec<Found> = entries
+        .par_iter()
+        .map(|entry| {
+            let mut found = Found::default();
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                if !skipped_dir(&name) {
+                    found = walk_in(&path, project);
+                }
+            } else if name.eq_ignore_ascii_case("fxmanifest.lua") || name.eq_ignore_ascii_case("__resource.lua") {
+                found.manifests.push(path.clone());
+                found.lua.push(path);
+            } else if name.to_ascii_lowercase().ends_with(".lua") {
+                let built = path.with_extension("tlua").is_file() || project.is_some_and(|r| crate::tlua_source_in(r, &path).is_some());
+                if !built && crate::tlua_meta::absorbed(&path).is_none() {
+                    found.lua.push(path);
+                }
+            } else if crate::is_tlua(&path) {
+                found.lua.push(path);
+            } else if name.to_ascii_lowercase().ends_with(".sql") {
+                // Items ESX resources insert.
+                found.sql.push(path);
+            } else if nui::is_page_config(&name) {
+                // A page project that may build into a resource's `ui_page`.
+                found.pages.push(path);
             }
-        } else if name.eq_ignore_ascii_case("fxmanifest.lua") || name.eq_ignore_ascii_case("__resource.lua") {
-            manifests.push(path.clone());
-            lua.push(path);
-        } else if name.to_ascii_lowercase().ends_with(".lua") {
-            let built = path.with_extension("tlua").is_file() || project.is_some_and(|r| crate::tlua_source_in(r, &path).is_some());
-            if !built && crate::tlua_meta::absorbed(&path).is_none() {
-                lua.push(path);
-            }
-        } else if crate::is_tlua(&path) {
-            lua.push(path);
-        } else if name.to_ascii_lowercase().ends_with(".sql") {
-            // Items ESX resources insert.
-            sql.push(path);
-        } else if nui::is_page_config(&name) {
-            // A page project that may build into a resource's `ui_page`.
-            pages.push(path);
-        }
+            found
+        })
+        .collect();
+    let mut all = Found::default();
+    for part in parts {
+        all.append(part);
     }
+    all
 }
 
 /// What a folder holds on disk: each manifest, Lua, TypeScript and SQL file and
