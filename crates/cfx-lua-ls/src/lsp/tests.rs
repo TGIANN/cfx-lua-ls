@@ -108,6 +108,37 @@ fn open_change_close_publish_diagnostics() {
     c.shutdown(handle);
 }
 
+/// An edit's syntax errors come at once, before the check: with the lints
+/// shown above the edit; the check then sends everything.
+#[test]
+fn syntax_errors_come_before_the_check() {
+    let (c, handle) = Client::start(json!({}));
+    c.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": { "uri": URI, "languageId": "lua", "version": 1, "text": "local a = 1\nprint(1)\nlocal b = 2\n" } }),
+    );
+    let d = c.diagnostics();
+    let lines = |d: &Value| -> Vec<(u64, String)> {
+        d["diagnostics"].as_array().unwrap().iter().map(|x| (x["range"]["start"]["line"].as_u64().unwrap(), x["source"].as_str().unwrap().to_string())).collect()
+    };
+    assert_eq!(lines(&d), [(0, "cfx-lua-ls".to_string()), (2, "cfx-lua-ls".to_string())], "{d}");
+    c.notify(
+        "textDocument/didChange",
+        json!({
+            "textDocument": { "uri": URI, "version": 2 },
+            "contentChanges": [{ "range": { "start": { "line": 1, "character": 8 }, "end": { "line": 1, "character": 8 } }, "text": " +" }]
+        }),
+    );
+    let started = std::time::Instant::now();
+    let d = c.diagnostics();
+    assert!(started.elapsed() < super::DIAGNOSTICS_DELAY, "sent before the check");
+    assert_eq!(lines(&d), [(1, "Lua Syntax Check.".to_string()), (0, "cfx-lua-ls".to_string())], "{d}");
+    let d = c.diagnostics();
+    let all = lines(&d);
+    assert!(all.contains(&(1, "Lua Syntax Check.".to_string())) && all.contains(&(2, "cfx-lua-ls".to_string())), "{d}");
+    c.shutdown(handle);
+}
+
 #[test]
 fn utf8_positions_when_the_client_offers_them() {
     let (mut c, handle) = Client::start(json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } }));

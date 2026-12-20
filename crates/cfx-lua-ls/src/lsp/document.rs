@@ -20,13 +20,18 @@ pub(crate) struct Document {
     /// The lints last published for this text: code actions read them instead
     /// of checking the file again on every cursor move.
     pub(crate) lints: RefCell<Option<Vec<cfx_lua_ide::lint::Lint>>>,
+    /// What the editor shows: the syntax errors and the lints last sent.
+    pub(crate) shown: RefCell<(Vec<lsp_types::Diagnostic>, Vec<lsp_types::Diagnostic>)>,
+    /// Where the edits since the last full check start: lints after it may
+    /// have moved.
+    pub(crate) edited_from: std::cell::Cell<Option<lsp_types::Position>>,
 }
 
 impl Document {
     pub(crate) fn new(text: String, version: i32, tlua: bool) -> Self {
         let index = LineIndex::new(&text);
         let parse = (!is_escrow(&text)).then(|| parse_dialect(&text, tlua));
-        Document { text, version, index, parse, names: OnceCell::new(), tlua, lints: RefCell::new(None) }
+        Document { text, version, index, parse, names: OnceCell::new(), tlua, lints: RefCell::new(None), shown: RefCell::default(), edited_from: std::cell::Cell::new(None) }
     }
 
     /// A `.tlua` file: formatted by `cfx_lua_fmt::format_tlua`.
@@ -43,7 +48,10 @@ impl Document {
     /// Applies the changes in order, each to the text the previous one produced,
     /// then parses again.
     pub(crate) fn change(&mut self, changes: Vec<TextDocumentContentChangeEvent>, version: i32, enc: Encoding) {
+        let mut from = self.edited_from.get();
         for change in changes {
+            let start = change.range.map_or(lsp_types::Position::new(0, 0), |r| r.start);
+            from = Some(from.map_or(start, |f| f.min(start)));
             match change.range {
                 None => self.text = change.text,
                 Some(range) => {
@@ -53,7 +61,10 @@ impl Document {
                 }
             }
         }
+        let shown = std::mem::take(&mut self.shown);
         *self = Document::new(std::mem::take(&mut self.text), version, self.tlua);
+        self.shown = shown;
+        self.edited_from.set(from);
     }
 }
 

@@ -39,6 +39,9 @@ use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
+/// A document's syntax errors and lints, as sent.
+type Diagnostics = (Vec<lsp_types::Diagnostic>, Vec<lsp_types::Diagnostic>);
+
 /// LuaLS's `source` for syntax errors, so both servers' diagnostics look alike.
 const SYNTAX_SOURCE: &str = "Lua Syntax Check.";
 const LINT_SOURCE: &str = "cfx-lua-ls";
@@ -1071,6 +1074,7 @@ impl Server<'_> {
                     doc.change(p.content_changes, p.text_document.version, self.encoding);
                     let text = doc.text.clone();
                     let changed = self.track(&uri, &text);
+                    self.publish_syntax(&uri)?;
                     self.defer(changed, uri);
                 }
             }
@@ -1263,7 +1267,7 @@ impl Server<'_> {
                 break;
             };
             self.pending.remove(0);
-            self.send_diagnostics(&uri, self.docs.get(&uri), diagnostics)?;
+            self.show(&uri, self.docs.get(&uri), diagnostics)?;
             if !self.inbox.is_empty() {
                 break;
             }
@@ -1481,7 +1485,18 @@ impl Server<'_> {
     /// (closed file). A `.lua` built from the `.tlua` next to it gets none:
     /// its problems are the source's.
     fn publish(&self, uri: &Uri, doc: Option<&Document>) -> Result<(), Error> {
-        self.send_diagnostics(uri, doc, self.diagnostics_of(uri, doc))
+        self.show(uri, doc, self.diagnostics_of(uri, doc))
+    }
+
+    /// Sends a document's checked diagnostics (syntax errors, lints) and keeps
+    /// them as what the editor shows.
+    fn show(&self, uri: &Uri, doc: Option<&Document>, (syntax, lints): Diagnostics) -> Result<(), Error> {
+        let all = syntax.iter().chain(&lints).cloned().collect();
+        if let Some(d) = doc {
+            *d.shown.borrow_mut() = (syntax, lints);
+            d.edited_from.set(None);
+        }
+        self.send_diagnostics(uri, doc, all)
     }
 
     fn send_diagnostics(&self, uri: &Uri, doc: Option<&Document>, diagnostics: Vec<lsp_types::Diagnostic>) -> Result<(), Error> {
@@ -1491,25 +1506,50 @@ impl Server<'_> {
         Ok(())
     }
 
+    /// A document's syntax errors (none for a file built from `.tlua`).
+    fn syntax_of(&self, uri: &Uri, d: &Document) -> Option<Vec<lsp_types::Diagnostic>> {
+        let p = d.parse.as_ref()?;
+        if format::file_path(uri).is_some_and(|p| cfx_lua_ide::workspace::built_from_tlua(&p)) {
+            return None;
+        }
+        let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| lsp_types::Diagnostic {
+            range: convert::range(&d.index, diag.range, self.encoding),
+            severity: Some(DiagnosticSeverity::ERROR),
+            code: Some(NumberOrString::String(diag.code)),
+            source: Some(SYNTAX_SOURCE.into()),
+            message: diag.message,
+            ..Default::default()
+        });
+        Some(syntax.collect())
+    }
+
+    /// An edit's syntax errors shown at once, as TypeScript sends syntax
+    /// before semantic diagnostics: when they changed, they go with the lints
+    /// shown before the edit (the ones after it wait for the check, which
+    /// may have moved them).
+    fn publish_syntax(&self, uri: &Uri) -> Result<(), Error> {
+        let Some(d) = self.docs.get(uri) else { return Ok(()) };
+        let Some(syntax) = self.syntax_of(uri, d) else { return Ok(()) };
+        let mut shown = d.shown.borrow_mut();
+        if syntax == shown.0 {
+            return Ok(());
+        }
+        let from = d.edited_from.get().unwrap_or_default();
+        shown.1.retain(|l| l.range.end < from);
+        shown.0 = syntax;
+        let all = shown.0.iter().chain(&shown.1).cloned().collect();
+        drop(shown);
+        self.send_diagnostics(uri, Some(d), all)
+    }
+
     /// A document's diagnostics; its lints are kept for code actions.
-    fn diagnostics_of(&self, uri: &Uri, doc: Option<&Document>) -> Vec<lsp_types::Diagnostic> {
-        let built = format::file_path(uri).is_some_and(|p| cfx_lua_ide::workspace::built_from_tlua(&p));
-        doc
-            .filter(|_| !built)
-            .and_then(|d| d.parse.as_ref().map(|p| (d, p)))
-            .map(|(d, p)| {
-                let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| lsp_types::Diagnostic {
-                    range: convert::range(&d.index, diag.range, self.encoding),
-                    severity: Some(DiagnosticSeverity::ERROR),
-                    code: Some(NumberOrString::String(diag.code)),
-                    source: Some(SYNTAX_SOURCE.into()),
-                    message: diag.message,
-                    ..Default::default()
-                });
+    fn diagnostics_of(&self, uri: &Uri, doc: Option<&Document>) -> Diagnostics {
+        doc.and_then(|d| self.syntax_of(uri, d).map(|s| (d, s)))
+            .map(|(d, syntax)| {
                 let lints = self.lints(uri, d);
-                let out = syntax.chain(lints.iter().map(|l| self.lint_diagnostic(d, l))).collect();
+                let shown = lints.iter().map(|l| self.lint_diagnostic(d, l)).collect();
                 *d.lints.borrow_mut() = Some(lints);
-                out
+                (syntax, shown)
             })
             .unwrap_or_default()
     }
