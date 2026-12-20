@@ -60,6 +60,12 @@
       "explorer.fileNesting.expand": false,
       "explorer.fileNesting.patterns": {
         "*.tlua": "${capture}.lua"
+      },
+      "[lua]": {
+        "editor.defaultFormatter": "tgiann.cfx-lua-ls"
+      },
+      "[tlua]": {
+        "editor.defaultFormatter": "tgiann.cfx-lua-ls"
       }
     },
     "languages": [
