@@ -587,6 +587,55 @@ fn built_lua_gets_no_diagnostics() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// A saved `.tlua` is built at once; a module whose build changes builds its
+/// importers again (an export it now assigns again is read through its table).
+#[test]
+fn a_saved_tlua_is_built_with_its_importers() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-save-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let res = root.join("app");
+    std::fs::create_dir_all(&res).unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "server_scripts { 'b.lua', 'a.lua' }\n").unwrap();
+    std::fs::write(res.join("b.tlua"), "export local n = 0\n").unwrap();
+    std::fs::write(res.join("a.tlua"), "import { n } from './b'\nprint(n)\n").unwrap();
+    let to_uri = |p: &std::path::Path| {
+        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
+    };
+    let (c, handle) =
+        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
+    let b = to_uri(&res.join("b.tlua"));
+    // The log line of each file written, until `want` were seen.
+    let built = |want: usize| {
+        let mut seen = Vec::new();
+        while seen.len() < want {
+            if let Message::Notification(n) = c.recv()
+                && n.method == "window/logMessage"
+            {
+                seen.push(n.params["message"].as_str().unwrap_or_default().to_string());
+            }
+        }
+        seen
+    };
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": b, "languageId": "tlua", "version": 1, "text": "export local n = 0\n" } }));
+    c.notify("textDocument/didSave", json!({ "textDocument": { "uri": b } }));
+    let seen = built(2);
+    assert!(seen.iter().any(|m| m.starts_with("built") && m.ends_with("b.lua")), "{seen:?}");
+    assert!(seen.iter().any(|m| m.starts_with("built") && m.ends_with("a.lua")), "{seen:?}");
+    assert!(std::fs::read_to_string(res.join("a.lua")).unwrap().starts_with("local n = __tlua['app/b'].n\n"));
+    // `n` now changes after its first value: `a` reads it through the table.
+    let live = "export local n = 0\nexport function bump(): nil n = n + 1 end\n";
+    std::fs::write(res.join("b.tlua"), live).unwrap();
+    c.notify("textDocument/didChange", json!({ "textDocument": { "uri": b, "version": 2 }, "contentChanges": [{ "text": live }] }));
+    c.notify("textDocument/didSave", json!({ "textDocument": { "uri": b } }));
+    let seen = built(2);
+    assert!(seen.iter().any(|m| m.ends_with("a.lua")), "{seen:?}");
+    let a = std::fs::read_to_string(res.join("a.lua")).unwrap();
+    assert!(a.contains("print(__b.n)"), "{a}");
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// A `.tlua` `declare event`: hover on the event's name shows it, definition
 /// jumps to it.
 #[test]

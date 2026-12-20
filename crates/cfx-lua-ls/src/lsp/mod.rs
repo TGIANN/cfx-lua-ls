@@ -17,7 +17,7 @@ use document::Document;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{
     DidChangeConfiguration, DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
-    Notification as _, PublishDiagnostics,
+    DidSaveTextDocument, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, Completion, DocumentHighlightRequest, HoverRequest, SignatureHelpRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting, GotoDefinition,
@@ -30,7 +30,7 @@ use lsp_types::{
     NumberOrString, OneOf, PositionEncodingKind, PublishDiagnosticsParams, SelectionRange, SelectionRangeParams,
     SelectionRangeProviderCapability, SemanticTokens, SemanticTokensFullOptions, SemanticTokensOptions,
     SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo, SymbolKind,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri,
 };
 use cfx_lua_ide::lint::{Lint, Severity, Tag};
 use cfx_lua_ide::workspace::Workspace;
@@ -165,6 +165,8 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Options(TextDocumentSyncOptions {
             open_close: Some(true),
             change: Some(TextDocumentSyncKind::INCREMENTAL),
+            // A saved `.tlua` is built (`Lua.cfx.buildOnSave`).
+            save: Some(TextDocumentSyncSaveOptions::Supported(true)),
             ..Default::default()
         })),
         document_symbol_provider: Some(OneOf::Left(true)),
@@ -1084,6 +1086,15 @@ impl Server<'_> {
                     self.publish_all()?;
                 }
             }
+            DidSaveTextDocument::METHOD => {
+                let p: lsp_types::DidSaveTextDocumentParams = serde_json::from_value(n.params)?;
+                if let Some(path) = format::file_path(&p.text_document.uri)
+                    && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tlua"))
+                    && self.build_on_save()
+                {
+                    self.build_saved(&path)?;
+                }
+            }
             DidCloseTextDocument::METHOD => {
                 let p: lsp_types::DidCloseTextDocumentParams = serde_json::from_value(n.params)?;
                 self.docs.remove(&p.text_document.uri);
@@ -1097,6 +1108,55 @@ impl Server<'_> {
                 }
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// `Lua.cfx.buildOnSave`, on unless the client turns it off.
+    fn build_on_save(&self) -> bool {
+        self.client_settings.as_ref().and_then(|s| s.get("cfx")?.get("buildOnSave")?.as_bool()).unwrap_or(true)
+    }
+
+    /// Builds a saved `.tlua` as `cfx-lua-ls build` does, against the index
+    /// the editor already holds, then the files whose build reads it (a
+    /// project manifest's resource, a module's importers) when its own build
+    /// changed. Those are built without their strict errors stopping them:
+    /// their code did not change, only what they import. Each written file
+    /// goes to the log; a saved file that is not built is shown with why.
+    fn build_saved(&mut self, path: &std::path::Path) -> Result<(), Error> {
+        use crate::build_cmd::{Ctx, Log, Outcome};
+        let version = self.diagnostics.lint.lua_version;
+        let mut log = Log::default();
+        let saved = crate::build_cmd::build_into(path, version, &Ctx { ws: &self.ws, config: &self.diagnostics }, &mut log, true);
+        let mut done = vec![(path.to_path_buf(), saved, log)];
+        if saved == Outcome::Built {
+            // A project's manifest: the index reads the one just built before
+            // its files are built in its new order.
+            let output = cfx_lua_ide::tlua_output(path);
+            if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua"))
+                && let Ok(text) = std::fs::read_to_string(&output)
+            {
+                self.ws.update(&output, &text);
+            }
+            let others = crate::build_cmd::dependents(path);
+            done.extend(crate::build_cmd::build_files(others, version, &Ctx { ws: &self.ws, config: &self.diagnostics }, false));
+        }
+        for (file, outcome, log) in done {
+            let text = match outcome {
+                Outcome::Built => format!("built {}", cfx_lua_ide::tlua_output(&file).display()),
+                Outcome::Failed => format!("not built: {}", log.err.trim_end()),
+                Outcome::Unchanged => continue,
+            };
+            let failed_save = outcome == Outcome::Failed && file == path;
+            let typ = if failed_save { lsp_types::MessageType::WARNING } else { lsp_types::MessageType::INFO };
+            let n = Notification::new(LogMessage::METHOD.into(), lsp_types::LogMessageParams { typ, message: text.clone() });
+            self.connection.sender.send(Message::Notification(n))?;
+            if failed_save {
+                let first = text.lines().next().unwrap_or_default().to_string();
+                let message = format!("cfx-lua-ls: {} was not built ({first}). Fix the errors in Problems, then save again.", file.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
+                let n = Notification::new(ShowMessage::METHOD.into(), lsp_types::ShowMessageParams { typ, message });
+                self.connection.sender.send(Message::Notification(n))?;
+            }
         }
         Ok(())
     }

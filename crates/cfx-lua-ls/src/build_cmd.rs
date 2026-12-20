@@ -107,9 +107,6 @@ impl Checker {
         Checker { ws, config }
     }
 
-    /// The errors that stop the build of a `.tlua` file under the strict
-    /// profile (none with it off), and how many errors its `---@diagnostic`
-    /// lines silence.
     /// Puts a file's text into the index (by absolute path, as the roots'
     /// files are held).
     fn update(&mut self, path: &Path, text: &str) -> PathBuf {
@@ -118,7 +115,27 @@ impl Checker {
         abs
     }
 
-    /// Against the index as loaded: the build reads the file from the disk
+    /// What the build checks against.
+    fn ctx(&self) -> Ctx<'_> {
+        Ctx { ws: &self.ws, config: &self.config }
+    }
+
+    fn version(&self, o: &Options) -> LuaVersion {
+        o.version.unwrap_or(self.config.lint.lua_version)
+    }
+}
+
+/// What a build checks a file against: the index and the settings (the
+/// build's own, or the editor's when the language server builds on save).
+pub(crate) struct Ctx<'a> {
+    pub(crate) ws: &'a Workspace,
+    pub(crate) config: &'a crate::config::Diagnostics,
+}
+
+impl Ctx<'_> {
+    /// The errors that stop the build of a `.tlua` file under the strict
+    /// profile (none with it off), and how many errors its `---@diagnostic`
+    /// lines silence. Against the index as loaded: the build reads the file from the disk
     /// the index was read from (`watch` puts a changed file in first). An
     /// update would drop the resource's cached module types and load order
     /// for the next file, which made a build of many files quadratic.
@@ -132,7 +149,7 @@ impl Checker {
             }
             let names = cfx_lua_ide::names(&parse, text);
             Some(
-                lint_file(&self.ws, path, &parse, text, &names, &self.config.lint)
+                lint_file(self.ws, path, &parse, text, &names, &self.config.lint)
                     .into_iter()
                     .filter(|l| l.severity == Severity::Error && !matches!(l.code, "import-not-found" | "readonly-import" | "misplaced-export" | "import-order" | "too-many-locals"))
                     .collect(),
@@ -178,10 +195,6 @@ impl Checker {
         };
         Ok(tm::build_edits(parse, names, &key, &imports, &modules))
     }
-
-    fn version(&self, o: &Options) -> LuaVersion {
-        o.version.unwrap_or(self.config.lint.lua_version)
-    }
 }
 
 fn collect_tlua(path: &Path, out: &mut Vec<PathBuf>) {
@@ -221,8 +234,8 @@ fn files(o: &Options) -> Vec<PathBuf> {
     out
 }
 
-#[derive(PartialEq)]
-enum Outcome {
+#[derive(PartialEq, Clone, Copy)]
+pub(crate) enum Outcome {
     Built,
     Unchanged,
     Failed,
@@ -243,7 +256,7 @@ fn line_col(text: &str, offset: usize) -> (usize, usize) {
 
 fn build_file(path: &Path, version: LuaVersion, checker: &Checker) -> Outcome {
     let mut log = Log::default();
-    let r = build_into(path, version, checker, &mut log);
+    let r = build_into(path, version, &checker.ctx(), &mut log, true);
     log.flush();
     r
 }
@@ -251,9 +264,9 @@ fn build_file(path: &Path, version: LuaVersion, checker: &Checker) -> Outcome {
 /// What one file's build prints, kept to print at once: files are built in
 /// parallel and their lines must not mix.
 #[derive(Default)]
-struct Log {
-    out: String,
-    err: String,
+pub(crate) struct Log {
+    pub(crate) out: String,
+    pub(crate) err: String,
 }
 
 impl Log {
@@ -263,7 +276,9 @@ impl Log {
     }
 }
 
-fn build_into(path: &Path, version: LuaVersion, checker: &Checker, log: &mut Log) -> Outcome {
+/// One file's build. `strict`: its strict errors stop it (off for a file
+/// built again only because a module it imports changed: its own code did not).
+pub(crate) fn build_into(path: &Path, version: LuaVersion, ctx: &Ctx, log: &mut Log, strict: bool) -> Outcome {
     let text = match std::fs::read(path).map(String::from_utf8) {
         Ok(Ok(t)) => t,
         Ok(Err(_)) => {
@@ -284,7 +299,7 @@ fn build_into(path: &Path, version: LuaVersion, checker: &Checker, log: &mut Log
         }
         return Outcome::Failed;
     }
-    let (errors, silenced) = checker.errors(path, &text);
+    let (errors, silenced) = if strict { ctx.errors(path, &text) } else { (Vec::new(), 0) };
     if silenced > 0 {
         let _ = writeln!(log.out, "{}: {silenced} strict error{} silenced by ---@diagnostic", path.display(), if silenced == 1 { "" } else { "s" });
     }
@@ -296,7 +311,7 @@ fn build_into(path: &Path, version: LuaVersion, checker: &Checker, log: &mut Log
         return Outcome::Failed;
     }
     let names = cfx_lua_ide::names(&parse, &text);
-    let edits = match checker.modules(path, &text, &parse, &names) {
+    let edits = match ctx.modules(path, &text, &parse, &names) {
         Ok(edits) => edits,
         Err(problems) => {
             for (r, msg) in problems {
@@ -373,6 +388,58 @@ fn build_all(o: &Options, version: LuaVersion, checker: &mut Checker, skip: &[Pa
     out
 }
 
+/// Builds files in parallel against one index; each file's lines kept in its
+/// log. `strict` as `build_into`.
+pub(crate) fn build_files(files: Vec<PathBuf>, version: LuaVersion, ctx: &Ctx, strict: bool) -> Vec<(PathBuf, Outcome, Log)> {
+    files
+        .into_par_iter()
+        .map(|p| {
+            let mut log = Log::default();
+            let r = build_into(&p, version, ctx, &mut log, strict);
+            (p, r, log)
+        })
+        .collect()
+}
+
+/// The folder of a `.tlua`'s resource, the folder its imports are relative to
+/// (a project's `src`, else the resource folder) and its path there.
+fn module_place(path: &Path) -> Option<(PathBuf, PathBuf, String)> {
+    if let Some((root, rel)) = cfx_lua_ide::project_split(path) {
+        let src = root.join(cfx_lua_ide::PROJECT_SRC);
+        return Some((root, src, rel.to_string_lossy().replace('\\', "/")));
+    }
+    let root = path.ancestors().skip(1).find(|d| d.join("fxmanifest.lua").is_file())?;
+    Some((root.to_path_buf(), root.to_path_buf(), path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/")))
+}
+
+/// The `.tlua` files whose build reads a saved one: every file of its resource
+/// for a project's manifest (the load order decides how imports read), the
+/// files importing it for a module.
+pub(crate) fn dependents(path: &Path) -> Vec<PathBuf> {
+    use cfx_lua_ide::tlua_modules as tm;
+    let Some((_, dir, rel)) = module_place(path) else { return Vec::new() };
+    let manifest = |p: &Path| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua"));
+    let mut files = Vec::new();
+    collect_tlua(&dir, &mut files);
+    files.retain(|f| f != path && !manifest(f));
+    if manifest(path) {
+        return files;
+    }
+    let key = tm::key_of(&rel);
+    files
+        .into_par_iter()
+        .filter(|f| {
+            let (Ok(text), Some(from)) = (std::fs::read_to_string(f), f.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().replace('\\', "/"))) else { return false };
+            if !text.contains("import") {
+                return false;
+            }
+            let parse = cfx_lua_ide::parse_file(f, &text);
+            let names = cfx_lua_ide::names(&parse, &text);
+            tm::imports(&parse, &names).iter().any(|i| tm::resolve(&from, &i.path).is_some_and(|k| k.eq_ignore_ascii_case(&key)))
+        })
+        .collect()
+}
+
 /// Builds files in parallel against one index, printing each file's lines
 /// together, in the files' order.
 fn build_many(files: Vec<PathBuf>, version: LuaVersion, checker: &Checker) -> Vec<(PathBuf, Outcome)> {
@@ -380,7 +447,7 @@ fn build_many(files: Vec<PathBuf>, version: LuaVersion, checker: &Checker) -> Ve
         .into_par_iter()
         .map(|p| {
             let mut log = Log::default();
-            let r = build_into(&p, version, checker, &mut log);
+            let r = build_into(&p, version, &checker.ctx(), &mut log, true);
             (p, r, log)
         })
         .collect();
@@ -514,14 +581,14 @@ mod tests {
         let o = Options { paths: vec![app.clone()], version: None, roots: Vec::new() };
         let checker = Checker::new(&o);
         let a = app.join("a.tlua");
-        let (errors, silenced) = checker.errors(&a, bad);
+        let (errors, silenced) = checker.ctx().errors(&a, bad);
         assert_eq!(errors.iter().map(|e| e.code).collect::<Vec<_>>(), ["assign-type-mismatch"]);
         assert_eq!(silenced, 0);
         assert!(build_file(&a, LuaVersion::Lua54, &checker) == Outcome::Failed);
         assert!(!app.join("a.lua").exists());
         // Silenced, it builds and the silenced error is counted.
         let quiet = format!("---@diagnostic disable-next-line: assign-type-mismatch\n{bad}");
-        let (errors, silenced) = checker.errors(&a, &quiet);
+        let (errors, silenced) = checker.ctx().errors(&a, &quiet);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(silenced, 1);
         // Off for the file: types are not checked at build.
@@ -611,7 +678,7 @@ mod tests {
             let path = app.join("client/shop.tlua");
             let parse = cfx_lua_syntax::parse_tlua(shop);
             let names = cfx_lua_ide::names(&parse, shop);
-            checker.modules(&path, shop, &parse, &names).err().unwrap_or_default().into_iter().map(|(_, m)| m).collect()
+            checker.ctx().modules(&path, shop, &parse, &names).err().unwrap_or_default().into_iter().map(|(_, m)| m).collect()
         };
         // An unknown name and a write to an import.
         let msgs = errors("shared_script 'shared/utils.lua'\nclient_script 'client/shop.lua'\n", "import { getPrice, nope } from '../shared/utils'\ngetPrice = nil\n");
@@ -645,7 +712,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let parse = cfx_lua_syntax::parse_tlua(&text);
         let names = cfx_lua_ide::names(&parse, &text);
-        let msgs: Vec<String> = checker.modules(&path, &text, &parse, &names).unwrap_err().into_iter().map(|(_, m)| m).collect();
+        let msgs: Vec<String> = checker.ctx().modules(&path, &text, &parse, &names).unwrap_err().into_iter().map(|(_, m)| m).collect();
         assert!(msgs.iter().any(|m| m.contains("loads after this file on the client side")), "{msgs:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }

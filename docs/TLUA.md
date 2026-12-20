@@ -332,6 +332,15 @@ phase T1 proves the rest.
   workspace ignores a `.lua` that has a `.tlua` next to it, so definitions are
   not counted twice (in T1 `check` still reads the built file). Such a `.lua` reports no diagnostics, in the editor or in
   `check`: its problems are the source's.
+- The language server builds a `.tlua` when the editor saves it
+  (`Lua.cfx.buildOnSave`, on by default), with the build's rules, against
+  the index it already holds: a file is written in milliseconds. When the
+  saved file's build changed, the files whose build reads it are built
+  with it: a module's importers (an export now assigned again is read
+  through the table), every file of a project for its `fxmanifest.tlua`
+  (the load order). Those are built without their strict errors stopping
+  them, their code did not change. A saved file with errors is not
+  written; the editor says so. `watch` stays for building outside an editor.
 - `watch` polls the modification times of the `.tlua` and `.lua` files under its paths
   every 300 ms; point it at a resource, not a whole server. Every changed
   file, `.tlua` too, is read into the index before anything is built, so a
