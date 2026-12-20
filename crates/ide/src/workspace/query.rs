@@ -192,6 +192,10 @@ pub(crate) struct Q<'a> {
     exports: RefCell<HashMap<String, Option<Rc<RawExports>>>>,
     /// The classes `---@class` binds to a global, local or table.
     bound: RefCell<HashMap<Base, Rc<Vec<Base>>>>,
+    /// `importers` by module file and exported local.
+    importers: RefCell<HashMap<(String, u32), Importers<'a>>>,
+    /// Each state file's first position in `state_files`.
+    state_pos: RefCell<HashMap<(Option<usize>, FileSide), StatePos<'a>>>,
 }
 
 /// A resource's exports before they are shown: resource, members, the side
@@ -200,6 +204,9 @@ pub(crate) type RawExports = (usize, Vec<Member>, Vec<FileSide>, bool);
 
 /// The files whose globals a Lua state sees.
 type StateFiles<'a> = Rc<Vec<&'a str>>;
+type StatePos<'a> = Rc<HashMap<&'a str, usize>>;
+/// The files importing a module's local, with the local each declares.
+type Importers<'a> = Vec<(&'a str, u32)>;
 
 /// `Workspace::class_method` answers of one file, by (class, method).
 pub(crate) type MethodMemo = HashMap<(String, String, bool), Option<Vec<FunType>>>;
@@ -462,6 +469,8 @@ impl<'a> Q<'a> {
             states: RefCell::default(),
             exports: RefCell::default(),
             bound: RefCell::default(),
+            importers: RefCell::default(),
+            state_pos: RefCell::default(),
         }
     }
 
@@ -506,6 +515,15 @@ impl<'a> Q<'a> {
     /// The files of `file`'s resource that import its exported local `decl`,
     /// with the local each import declares (`import { M } from './m'`).
     fn importers(&self, file: &str, decl: u32) -> Vec<(&'a str, u32)> {
+        if let Some(v) = self.importers.borrow().get(&(file.to_string(), decl)) {
+            return v.clone();
+        }
+        let v = self.importers_uncached(file, decl);
+        self.importers.borrow_mut().insert((file.to_string(), decl), v.clone());
+        v
+    }
+
+    fn importers_uncached(&self, file: &str, decl: u32) -> Vec<(&'a str, u32)> {
         let Some(name) = self.api(file).and_then(|a| a.exported_locals.iter().find(|(_, d)| *d == decl)).map(|(n, _)| n.as_str()) else { return Vec::new() };
         let Some((id, module)) = self.entry(file).and_then(|e| Some((e.resource?, crate::tlua_modules::key_of(&e.rel)))) else { return Vec::new() };
         let mut out = Vec::new();
@@ -594,6 +612,20 @@ impl<'a> Q<'a> {
         v
     }
 
+    fn state_pos(&self, res: Option<usize>, side: FileSide, files: &[&'a str]) -> StatePos<'a> {
+        self.state_pos
+            .borrow_mut()
+            .entry((res, side))
+            .or_insert_with(|| {
+                let mut pos: HashMap<&'a str, usize> = HashMap::default();
+                for (i, f) in files.iter().enumerate() {
+                    pos.entry(*f).or_insert(i);
+                }
+                Rc::new(pos)
+            })
+            .clone()
+    }
+
     fn state_files_uncached(&self, res: Option<usize>, side: FileSide) -> Vec<&'a str> {
         let ws = self.ws;
         let Some(id) = res else {
@@ -651,11 +683,22 @@ impl<'a> Q<'a> {
                 // entry may be older than its overlay.
                 let owners = self.ws.global_owners.get(name.as_str());
                 let edited = self.overlay.map(|o| o.0);
-                let mut out: Vec<(&str, Cx)> = files
-                    .iter()
-                    .filter(|f| all || owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f))
-                    .map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side }))
-                    .collect();
+                let mut out: Vec<(&str, Cx)> = match owners {
+                    // Few owners: look them up instead of walking every file.
+                    Some(o) if !all && o.len() < files.len() => {
+                        let pos = self.state_pos(*res, *side, &files);
+                        let mut hits: Vec<(usize, &'a str)> =
+                            o.iter().map(String::as_str).chain(edited).filter_map(|f| pos.get_key_value(f).map(|(k, i)| (*i, *k))).collect();
+                        hits.sort_unstable();
+                        hits.dedup();
+                        hits.into_iter().map(|(_, f)| (f, Cx { file: f.to_string(), res: *res, side: *side })).collect()
+                    }
+                    _ => files
+                        .iter()
+                        .filter(|f| all || owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f))
+                        .map(|f| (*f, Cx { file: f.to_string(), res: *res, side: *side }))
+                        .collect(),
+                };
                 // The file being edited, before the index has it (a new, unsaved file).
                 if let Some((k, _)) = self.overlay
                     && !self.ws.files.contains_key(k)
