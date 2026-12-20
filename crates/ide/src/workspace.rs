@@ -4289,8 +4289,10 @@ mod tests {
         };
         let (order, edits) = lint(text);
         assert_eq!(order, 0);
-        let reads: Vec<&str> = edits.iter().map(|(_, s)| s.as_str()).filter(|s| s.contains("'app/b'")).collect();
-        assert_eq!(reads, ["__tlua['app/b'].B"], "{edits:?}");
+        // The import makes the table (b has not loaded) and keeps it in a
+        // local; a use reads one field of it.
+        let built: Vec<&str> = edits.iter().map(|(_, s)| s.as_str()).filter(|s| s.contains("__b")).collect();
+        assert_eq!(built, ["__tlua = __tlua or {} local __b = __tlua['app/b'] or {} __tlua['app/b'] = __b", "__b.B"], "{edits:?}");
         assert!(edits.iter().all(|(_, s)| !s.starts_with("local B")), "{edits:?}");
         let (order, _) = lint("import { B } from './b'\nprint(B)\n");
         assert_eq!(order, 1);
@@ -4378,6 +4380,26 @@ mod tests {
 
     /// A `.tlua` interface's `fun` member is called from another resource
     /// through a global another file sets, as a `---@class`'s `---@field` is.
+    #[test]
+    fn interface_member_written_by_an_importer_in_a_project() {
+        // `src/` layout: the importer's module path names `src/m.tlua`.
+        let root = std::env::temp_dir().join(format!("cfx-ws-project-iface-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root, "app/fxmanifest.lua", "server_scripts { 'm.lua', 'b.lua' }\n");
+        write(&root, "app/src/fxmanifest.tlua", "server_scripts { 'm.lua', 'b.lua' }\n");
+        let text = "interface M50 { a: fun(): integer, b: fun(): integer }\nexport local M50 = {} as M50\nfunction M50.a(): integer return 1 end\n";
+        write(&root, "app/src/m.tlua", text);
+        write(&root, "app/src/b.tlua", "import { M50 } from './m'\nfunction M50.b(): integer return 2 end\n");
+        let ws = Workspace::scan(std::slice::from_ref(&root));
+        let path = root.join("app/src/m.tlua");
+        let p = crate::parse_file(&path, text);
+        let n = crate::names(&p, text);
+        let config = LintConfig::default();
+        let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config.for_file(&p, text)).into_iter().filter(|l| l.code == "missing-fields").map(|l| l.message).collect();
+        assert!(found.is_empty(), "{found:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn interface_member_through_a_global_of_another_resource() {
         let root = std::env::temp_dir().join(format!("cfx-ws-iface-member-{}", std::process::id()));

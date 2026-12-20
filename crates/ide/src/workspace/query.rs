@@ -496,7 +496,9 @@ impl<'a> Q<'a> {
     fn module_local(&self, cx: &Cx, path: &str, name: &str) -> Option<Base> {
         let (id, rel) = self.ws.files.get(cx.file.as_str()).and_then(|e| Some((e.resource?, e.rel.clone())))?;
         let k = crate::tlua_modules::resolve(&rel, path)?;
-        let module = super::key(&self.ws.resources[id].root.join(format!("{k}.tlua")));
+        let root = &self.ws.resources[id].root;
+        // A project's source sits under `src`: looked up on disk only then.
+        let module = Some(super::key(&root.join(format!("{k}.tlua")))).filter(|m| self.api(m).is_some()).unwrap_or_else(|| super::key(&super::module_file(root, &k)));
         let (_, d) = self.api(&module)?.exported_locals.iter().find(|(n, _)| n == name)?;
         Some(Base::Local { file: module, decl: *d, side: cx.side })
     }
@@ -505,13 +507,12 @@ impl<'a> Q<'a> {
     /// with the local each import declares (`import { M } from './m'`).
     fn importers(&self, file: &str, decl: u32) -> Vec<(&'a str, u32)> {
         let Some(name) = self.api(file).and_then(|a| a.exported_locals.iter().find(|(_, d)| *d == decl)).map(|(n, _)| n.as_str()) else { return Vec::new() };
-        let Some(id) = self.entry(file).and_then(|e| e.resource) else { return Vec::new() };
-        let root = &self.ws.resources[id].root;
+        let Some((id, module)) = self.entry(file).and_then(|e| Some((e.resource?, crate::tlua_modules::key_of(&e.rel)))) else { return Vec::new() };
         let mut out = Vec::new();
         for (f, rel) in self.resource_files(id) {
             let Some(api) = self.api(f) else { continue };
             for (d, path, item) in &api.imported {
-                if item == name && crate::tlua_modules::resolve(rel, path).is_some_and(|k| super::key(&root.join(format!("{k}.tlua"))) == file) {
+                if item == name && crate::tlua_modules::resolve(rel, path).is_some_and(|k| k.eq_ignore_ascii_case(&module)) {
                     out.push((f, *d));
                 }
             }
@@ -522,13 +523,12 @@ impl<'a> Q<'a> {
     /// The files that `import * as m` the module `file`, with `m`'s
     /// declaration in each.
     fn namespace_importers(&self, file: &str) -> Vec<(&'a str, u32)> {
-        let Some(id) = self.entry(file).and_then(|e| e.resource) else { return Vec::new() };
-        let root = &self.ws.resources[id].root;
+        let Some((id, module)) = self.entry(file).and_then(|e| Some((e.resource?, crate::tlua_modules::key_of(&e.rel)))) else { return Vec::new() };
         let mut out = Vec::new();
         for (f, rel) in self.resource_files(id) {
             let Some(api) = self.api(f) else { continue };
             for (d, path) in &api.imported_all {
-                if crate::tlua_modules::resolve(rel, path).is_some_and(|k| super::key(&root.join(format!("{k}.tlua"))) == file) {
+                if crate::tlua_modules::resolve(rel, path).is_some_and(|k| k.eq_ignore_ascii_case(&module)) {
                     out.push((f, *d));
                 }
             }
