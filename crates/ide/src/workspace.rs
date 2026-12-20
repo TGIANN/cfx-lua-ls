@@ -2414,8 +2414,18 @@ impl Workspace {
     }
 
     fn class_in_files(&self, res: usize, name: &str, keep: impl Fn(&FileEntry) -> bool) -> Option<crate::api::ClassDef> {
+        // The files declaring the name (`classes`), in the resource's order:
+        // its declarations merge in that order.
+        let files = &self.resources[res].files;
+        let mut homes: Vec<(usize, &FileEntry)> = self
+            .classes
+            .get(name)?
+            .iter()
+            .filter_map(|f| self.files.get(f).filter(|e| e.resource == Some(res)).and_then(|e| Some((files.iter().position(|g| g == f)?, e))))
+            .collect();
+        homes.sort_by_key(|(at, _)| *at);
         let mut found: Option<crate::api::ClassDef> = None;
-        for e in self.resources[res].files.iter().filter_map(|f| self.files.get(f)).filter(|e| keep(e)) {
+        for e in homes.into_iter().map(|(_, e)| e).filter(|e| keep(e)) {
             for c in e.api.classes.iter().filter(|c| c.name == name) {
                 match found.as_mut() {
                     Some(have) => merge_class(have, c),
