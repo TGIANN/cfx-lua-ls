@@ -145,9 +145,24 @@ fn classify(t: &SyntaxToken, out: &mut Vec<HighlightToken>) {
                 let tag = tag + range.start();
                 push(TextRange::new(range.start(), tag.start()), TokenType::Comment, 0);
                 push(tag, TokenType::Keyword, modifier::DOCUMENTATION);
+                let (pieces, desc) = crate::luacats::line_pieces(t.text(), range.start());
+                for (r, piece) in pieces {
+                    use crate::luacats::DocPiece as D;
+                    let (ty, m) = match piece {
+                        D::Type => (TokenType::Type, 0),
+                        D::TypeDecl => (TokenType::Type, modifier::DECLARATION),
+                        D::Param => (TokenType::Parameter, 0),
+                        D::Field => (TokenType::Property, 0),
+                        D::Keyword => (TokenType::Keyword, 0),
+                        D::Str => (TokenType::String, 0),
+                        D::Num => (TokenType::Number, 0),
+                        D::Punct => (TokenType::Operator, 0),
+                    };
+                    push(r, ty, m);
+                }
                 // The description is plain text: without a token the editor's grammar
                 // reads it as more type and colours `QBCore's (or Qbox's)` as a string.
-                if let Some(desc) = crate::luacats::line_description(t.text(), range.start()) {
+                if let Some(desc) = desc {
                     push(desc, TokenType::Comment, 0);
                 }
             }
@@ -454,6 +469,28 @@ mod tests {
         let all = tokens(t);
         let comments: Vec<_> = all.iter().filter(|(_, ty, _)| *ty == TokenType::Comment).map(|(s, _, _)| s.as_str()).collect();
         assert_eq!(comments, ["---", "QBCore's (or Qbox's) core object", "---", "it worked", "---", "the name", "---", "---", "the callback"]);
+        let toks = semantic_tokens(&parse(t));
+        assert!(toks.windows(2).all(|w| w[0].range.end() <= w[1].range.start()));
+    }
+
+    #[test]
+    fn doc_types_are_coloured_piece_by_piece() {
+        // The type text gets tokens of its own, so the editor's grammar does
+        // not read `(fun())[]` as one string.
+        let t = "---@type (fun())[]\n---@param cb fun(x: integer): 'a'|'b' the callback\n---@class (exact) Shop : Base\nlocal y\n";
+        let all: Vec<(String, TokenType)> = tokens(t).into_iter().map(|(s, ty, _)| (s, ty)).collect();
+        let want = |s: &str, ty| assert!(all.contains(&(s.to_string(), ty)), "{s}: {all:?}");
+        want("fun", TokenType::Keyword);
+        want("(", TokenType::Operator);
+        want("[]", TokenType::Operator);
+        want("cb", TokenType::Parameter);
+        want("x", TokenType::Parameter);
+        want("integer", TokenType::Type);
+        want("'a'", TokenType::String);
+        want("exact", TokenType::Keyword);
+        want("Shop", TokenType::Type);
+        want("Base", TokenType::Type);
+        want("the callback", TokenType::Comment);
         let toks = semantic_tokens(&parse(t));
         assert!(toks.windows(2).all(|w| w[0].range.end() <= w[1].range.start()));
     }

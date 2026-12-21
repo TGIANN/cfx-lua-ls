@@ -1020,16 +1020,77 @@ fn desc_range(p: &P, at: TextSize) -> Option<TextRange> {
         .then(|| TextRange::new(at + TextSize::from((start + lead) as u32), at + TextSize::from((start + end) as u32)))
 }
 
-/// The description range of one doc comment line (`---@param x T text`), the
-/// whole comment token at `at`. Only one-line tags: a type left open for the
-/// next lines gives `None`.
-pub fn line_description(comment: &str, at: TextSize) -> Option<TextRange> {
-    let rest = comment.strip_prefix("---")?;
+/// What a piece of a doc line's type text is, for the editor's colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocPiece {
+    /// A type name (`string`, `Item`).
+    Type,
+    /// The class, alias or enum the tag declares.
+    TypeDecl,
+    /// The parameter a `---@param` names, or a parameter in `fun(x: T)`.
+    Param,
+    /// The field a `---@field` names, or a key in `{ a: T }`.
+    Field,
+    /// `fun`, `typeof`, `(exact)`, `(partial)`.
+    Keyword,
+    Str,
+    Num,
+    /// Brackets, `|`, `:`, `,`, `?`.
+    Punct,
+}
+
+/// The pieces of a one-line doc tag's type text (`---@type (fun())[]`), the
+/// whole comment token at `at`, in order, and its description
+/// (`---@param x T text`: `text`); the tag is not among them. Without them the
+/// editor's grammar colours the type, and it reads `(fun())[]` as one string.
+pub fn line_pieces(comment: &str, at: TextSize) -> (Vec<(TextRange, DocPiece)>, Option<TextRange>) {
+    let Some(rest) = comment.strip_prefix("---") else { return (Vec::new(), None) };
     if open_brackets(rest) > 0 {
-        return None;
+        return (Vec::new(), None);
     }
-    let mut errors = Vec::new();
-    parse_line(rest, at + TextSize::from(3), &mut errors)?.desc
+    let Some(tag) = parse_line(rest, at + TextSize::from(3), &mut Vec::new()) else { return (Vec::new(), None) };
+    if matches!(tag.tag, Tag::Other(_) | Tag::Diagnostic(_) | Tag::Module(_) | Tag::Visibility(_)) {
+        return (Vec::new(), tag.desc);
+    }
+    let trimmed = rest.trim_start();
+    let mut from = 3 + rest.len() - trimmed.len() + 1;
+    if let Some(name) = trimmed.strip_prefix('@') {
+        from += name.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+    }
+    let end = tag.desc.map_or(comment.len(), |d| usize::from(d.start() - at));
+    let lexed = lex(&comment[from..]);
+    let mut out = Vec::new();
+    for (k, (t, s, e)) in lexed.toks.iter().enumerate() {
+        if from + s >= end {
+            break;
+        }
+        let range = TextRange::new(at + TextSize::from((from + s) as u32), at + TextSize::from((from + e) as u32));
+        let next_colon = matches!(lexed.toks.get(k + 1), Some((Tok::Sym(":" | "?"), ..)));
+        let in_parens = k > 0 && matches!(lexed.toks.get(k - 1), Some((Tok::Sym("("), ..)));
+        let piece = if tag.types.contains(&range) {
+            DocPiece::Type
+        } else if tag.name == Some(range) {
+            match tag.tag {
+                Tag::Param { .. } => DocPiece::Param,
+                Tag::Field { .. } => DocPiece::Field,
+                Tag::Class { .. } | Tag::Alias { .. } | Tag::Enum { .. } => DocPiece::TypeDecl,
+                _ => DocPiece::Param,
+            }
+        } else {
+            match t {
+                Tok::Name(n) if n == "fun" || n == "typeof" => DocPiece::Keyword,
+                Tok::Name(n) if in_parens && matches!(n.as_str(), "exact" | "partial" | "key") => DocPiece::Keyword,
+                Tok::Name(_) if next_colon => DocPiece::Param,
+                Tok::Name(_) => DocPiece::Type,
+                Tok::Str(..) => DocPiece::Str,
+                Tok::Int(_) => DocPiece::Num,
+                Tok::Code(_) => continue,
+                Tok::Sym(_) => DocPiece::Punct,
+            }
+        };
+        out.push((range, piece));
+    }
+    (out, tag.desc)
 }
 
 /// The ranges of the tokens `p` read as type names; `at`: where its text starts.
