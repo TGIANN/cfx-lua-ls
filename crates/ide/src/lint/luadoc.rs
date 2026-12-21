@@ -48,12 +48,6 @@ const OPERATORS: &[&str] =
     &["add", "band", "bnot", "bor", "bxor", "call", "concat", "div", "idiv", "len", "mod", "mul", "pow", "sar", "shl", "shr", "sub", "unm"];
 
 pub(super) fn run(l: &mut Linter) {
-    // `.tlua`: a function's own `): R` is checked as its `---@return` lines.
-    for body in l.root.descendants().filter(|n| l.tlua && n.kind() == FUNC_BODY).collect::<Vec<_>>() {
-        if let Some(Tag::Return { rets, .. }) = crate::tlua::function_tags(&body).into_iter().find(|t| matches!(t, Tag::Return { .. })) {
-            check_returns(l, &body, &rets, false);
-        }
-    }
     if !l.text.contains("---") {
         return;
     }
@@ -156,7 +150,7 @@ fn required(r: &crate::luacats::FunRet) -> bool {
         match t {
             DocType::Optional(_) => true,
             DocType::Name(n) => matches!(n.as_str(), "nil" | "any" | "unknown" | "void"),
-            // `.tlua` `asserts v is T`: returns nothing.
+            // `asserts v is T`: returns nothing.
             DocType::Generic(n, _) => n == crate::luacats::OP_ASSERTS,
             DocType::Union(ps) => ps.iter().any(nil_able),
             _ => false,
@@ -200,10 +194,6 @@ fn returns(l: &mut Linter, g: &DocGroup) {
         return;
     }
     let Some(body) = bound_function(l, g) else { return };
-    // An inline return type wins (checked in `run`).
-    if body.children().any(|c| c.kind() == TYPE_ANNOT) {
-        return;
-    }
     // `---@overload`s may return other types.
     let overloaded = g.tags.iter().any(|t| matches!(t.tag, Tag::Overload(..)));
     check_returns(l, &body, &rets, overloaded);
@@ -348,7 +338,7 @@ fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
 
 /// LuaLS's `missing-return` test: every path returns or raises, a loop or
 /// `do` whose body has a `return` counting as one. Looser than
-/// `util::end_unreachable`, which the nil decisions of `.tlua` read.
+/// `util::end_unreachable`.
 fn returns_always(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,

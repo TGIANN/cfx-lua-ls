@@ -1,7 +1,7 @@
 //! An open document: its text, version and tree. Escrow files keep no tree.
 
 use super::convert::{self, Encoding};
-use cfx_lua_ide::{Names, Parse, is_escrow, parse_dialect};
+use cfx_lua_ide::{Names, Parse, is_escrow, parse};
 use std::cell::{OnceCell, RefCell};
 use line_index::LineIndex;
 use lsp_types::TextDocumentContentChangeEvent;
@@ -15,8 +15,6 @@ pub(crate) struct Document {
     pub(crate) parse: Option<Parse>,
     /// Name resolution, made on the first request that needs it.
     names: OnceCell<Names>,
-    /// A `.tlua` file.
-    tlua: bool,
     /// The lints last published for this text: code actions read them instead
     /// of checking the file again on every cursor move.
     pub(crate) lints: RefCell<Option<Vec<cfx_lua_ide::lint::Lint>>>,
@@ -28,15 +26,10 @@ pub(crate) struct Document {
 }
 
 impl Document {
-    pub(crate) fn new(text: String, version: i32, tlua: bool) -> Self {
+    pub(crate) fn new(text: String, version: i32) -> Self {
         let index = LineIndex::new(&text);
-        let parse = (!is_escrow(&text)).then(|| parse_dialect(&text, tlua));
-        Document { text, version, index, parse, names: OnceCell::new(), tlua, lints: RefCell::new(None), shown: RefCell::default(), edited_from: std::cell::Cell::new(None) }
-    }
-
-    /// A `.tlua` file: formatted by `cfx_lua_fmt::format_tlua`.
-    pub(crate) fn is_tlua(&self) -> bool {
-        self.tlua
+        let parse = (!is_escrow(&text)).then(|| parse(&text));
+        Document { text, version, index, parse, names: OnceCell::new(), lints: RefCell::new(None), shown: RefCell::default(), edited_from: std::cell::Cell::new(None) }
     }
 
     /// `None` for an escrow file.
@@ -62,7 +55,7 @@ impl Document {
             }
         }
         let shown = std::mem::take(&mut self.shown);
-        *self = Document::new(std::mem::take(&mut self.text), version, self.tlua);
+        *self = Document::new(std::mem::take(&mut self.text), version);
         self.shown = shown;
         self.edited_from.set(from);
     }
@@ -83,7 +76,7 @@ mod tests {
 
     #[test]
     fn batched_edits_apply_in_order() {
-        let mut doc = Document::new("local a😀 = 1\r\nprint(a)\r\n".into(), 1, false);
+        let mut doc = Document::new("local a😀 = 1\r\nprint(a)\r\n".into(), 1);
         doc.change(
             vec![
                 edit(0, 6, 0, 9, "b"),     // "a😀" -> "b" (UTF-16: a + 2 units)
@@ -100,7 +93,7 @@ mod tests {
 
     #[test]
     fn escrow_files_get_no_tree() {
-        let doc = Document::new("FXAP\u{1}\u{2}garbage".into(), 1, false);
+        let doc = Document::new("FXAP\u{1}\u{2}garbage".into(), 1);
         assert!(doc.parse.is_none());
     }
 }

@@ -102,6 +102,34 @@ rest stay warnings:
 }
 ```
 
+### `"cfx.strict": "full"`
+
+Everything `true` turns on, plus the strict profile, as `tsc --strict`
+checks a TypeScript project: the type checks (`assign-type-mismatch`,
+`param-type-mismatch`, `need-check-nil`, `undefined-field`, ... the
+`STRICT_CODES` list in `crates/ide/src/lint/mod.rs`) are errors, and
+
+- `implicit-any`: a parameter nothing types (no `---@param`, no `fun(...)`
+  it is passed as, no class method it overrides);
+- `missing-return-type`: a function that returns a value without
+  `---@return` (its quick fix writes the inferred list);
+- `table-shape`: a local made from a table constructor with no type gets a
+  field later (`local t = {}` then `t.x = 1`); its fix writes the
+  `---@type` the writes give. A list only appended to is an array of what it
+  gets;
+- `undeclared-event`: an event of a namespace the workspace declares with
+  `---@event ns:x fun(...)` that is not one of them.
+
+The FiveM declaration tags type what crosses files and resources, for every
+file of the workspace: `---@event shop:buy fun(item: string, amount: integer)`
+types a net event's handlers and triggers, `---@state player.job { name:
+string }` a state bag key (`player`, `entity` or `global`), `---@export
+shop.getPrice fun(item: string): number` an export. A value cast at the end of
+its line is written `local row = rows[1] --@as Row`, as `--[[@as Row]]`.
+
+`examples/resources/strict-bakery` is a resource in this mode, with a
+mistakes file showing each strict check.
+
 ## `cfx.noUncheckedIndexedAccess`
 
 `true` makes `local v = map[k]` and `v = map[k]` (a key that is not a

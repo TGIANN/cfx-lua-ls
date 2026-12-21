@@ -36,8 +36,6 @@ fn global_names(l: &mut Linter) {
         .descendants_with_tokens()
         .filter_map(|e| e.into_token())
         .filter(|t| t.kind() == NAME && t.text() == "global")
-        // `.tlua` syntax the build deletes (`declare state global.k: T`).
-        .filter(|t| !t.parent_ancestors().any(|a| a.kind().is_erased()))
         .collect();
     for t in tokens {
         let r = t.text_range();

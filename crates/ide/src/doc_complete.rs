@@ -101,11 +101,6 @@ fn item(label: impl Into<String>, kind: CompletionKind) -> Completion {
 /// doc comment where nothing applies.
 pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx) -> Option<Vec<Completion>> {
     let root = parse.syntax();
-    if parse.is_tlua()
-        && let Some(items) = inline_type(&root, text, offset, cx)
-    {
-        return Some(items);
-    }
     let tok = token_at(&root, offset).left_biased().filter(|t| t.kind() == COMMENT && t.text_range().start() < offset)?;
     let start = usize::from(tok.text_range().start());
     let line = &text[start..usize::from(offset)];
@@ -125,7 +120,7 @@ pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSiz
     let word = &rest[rest.len() - word_len..];
     let before = rest[..rest.len() - word_len].trim_start();
     let word_range = TextRange::new(offset - TextSize::from(word_len as u32), offset);
-    let types = |exclude: Option<&str>| type_names(&root, text, cx, word, word_range, exclude);
+    let types = |exclude: Option<&str>| type_names(text, cx, word, word_range, exclude);
     match tag {
         "class" => {
             // `---@class B : A, Z|`: the parents.
@@ -238,7 +233,7 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
         }
     }
     let probe = format!("{}{PROBE}{}", &text[..end], &text[end..]);
-    let parse = crate::parse_dialect(&probe, parse.is_tlua());
+    let parse = crate::parse(&probe);
     let tok = token_at(&parse.syntax(), offset).right_biased().filter(|t| t.kind() == NAME && t.text().ends_with(PROBE))?;
     let e = tok.parent().filter(|p| p.kind() == NAME_EXPR)?;
     let names = crate::names::names(&parse, &probe);
@@ -317,50 +312,9 @@ fn class_name(own: &crate::fx::HashSet<String>, cx: FileCtx, name: &str) -> bool
 }
 
 /// Class, alias and enum names: the file's, the workspace's and the library's.
-/// The type names at a position of an inline type (`.tlua`): in a type name,
-/// or before one is typed after the `:` of an annotation or field, `as`,
-/// `extends`, `|`, `<` or a `,` of type arguments.
-fn inline_type(root: &SyntaxNode, text: &str, offset: TextSize, cx: FileCtx) -> Option<Vec<Completion>> {
-    let tok = root.token_at_offset(offset).left_biased()?;
-    let range = if tok.kind() == NAME
-        && let Some(name) = tok.parent().filter(|p| p.kind() == TYPE_NAME)
-    {
-        TextRange::new(name.text_range().start(), offset)
-    } else {
-        let mut prev = Some(tok);
-        while let Some(t) = prev.as_ref().filter(|t| t.kind().is_trivia()) {
-            prev = cfx_lua_syntax::prev_token(t);
-        }
-        let prev = prev?;
-        let in_type = |k| {
-            matches!(
-                k,
-                TYPE_ANNOT | TYPE_FIELD | TYPE_FUN_PARAM | TYPE_RETURNS | AS_TYPE | CAST_EXPR | SATISFIES_EXPR | TYPE_UNION | TYPE_ARGS | INTERFACE_EXTENDS | GENERIC_PARAM
-            )
-        };
-        let opens = matches!(prev.kind(), COLON | AS_KW | EXTENDS_KW | PIPE | LT | COMMA);
-        if !opens || !prev.parent().is_some_and(|p| in_type(p.kind())) || prev.text_range().end() > offset {
-            return None;
-        }
-        TextRange::empty(offset)
-    };
-    let word = &text[range];
-    let mut items = type_names(root, text, cx, word, range, None);
-    let generics: BTreeSet<String> = crate::tlua::generic_names(root).into_iter().filter(|g| matchkey(word, g)).collect();
-    items.extend(generics.into_iter().map(|g| item(g, CompletionKind::Class)));
-    Some(items)
-}
-
-fn type_names(root: &SyntaxNode, text: &str, cx: FileCtx, word: &str, range: TextRange, exclude: Option<&str>) -> Vec<Completion> {
+fn type_names(text: &str, cx: FileCtx, word: &str, range: TextRange, exclude: Option<&str>) -> Vec<Completion> {
     let mut all: BTreeSet<String> = BTreeSet::new();
     all.extend(crate::api::doc_classes(text).into_iter().map(|c| c.name));
-    // `.tlua`: the file's interfaces and `type` aliases.
-    if text.contains("interface") {
-        all.extend(crate::tlua::interfaces(root).into_iter().map(|c| c.name));
-    }
-    if text.contains("type") {
-        all.extend(crate::tlua::type_aliases(root).into_iter().map(|(n, ..)| n));
-    }
     for line in text.lines() {
         let t = line.trim_start();
         for tag in ["---@alias", "---@enum"] {
@@ -494,32 +448,6 @@ pub(crate) fn doc_lines(parse: &Parse, names: &Names, text: &str, body: &SyntaxN
 #[cfg(test)]
 mod tests {
     use super::matchkey;
-
-    /// The type names `inline_type` offers at `$` (of `Rec`, `T` and
-    /// `string`), `None` where the position is not in a type.
-    fn inline(src: &str) -> Option<Vec<String>> {
-        let at = src.find('$').unwrap();
-        let text = src.replacen('$', "", 1);
-        let p = crate::parse_dialect(&text, true);
-        let cx = crate::FileCtx::plain(crate::library::Game::Gta5, crate::manifest::FileSide::Unknown);
-        let items = super::inline_type(&p.syntax(), &text, crate::TextSize::from(at as u32), cx)?;
-        Some(items.into_iter().map(|c| c.label).filter(|l| matches!(l.as_str(), "Rec" | "T" | "string")).collect())
-    }
-
-    #[test]
-    fn inline_type_names() {
-        let rec = "interface Rec { a: integer }\n";
-        let all = Some(vec!["Rec".to_string(), "string".to_string()]);
-        for at in ["local y = r as $", "local y = r as $\nprint(y)", "local function h(r: $) end", "local x: string | $", "local x: table<string, $>", "interface B extends $ {}", "interface C {\n    b: $\n}", "local function h(r: Rec): $ end"] {
-            assert_eq!(inline(&format!("{rec}{at}\n")), all, "{at}");
-        }
-        assert_eq!(inline(&format!("{rec}local function h(r: Re$) end\n")), Some(vec!["Rec".to_string()]));
-        assert_eq!(inline(&format!("{rec}local function h<T>(r: $) end\n")), Some(vec!["Rec".to_string(), "string".to_string(), "T".to_string()]));
-        // Code, not a type.
-        for at in ["local o = {}\no:$", "local o = { k = $ }", "print($)"] {
-            assert_eq!(inline(&format!("{rec}{at}\n")), None, "{at}");
-        }
-    }
 
     /// The match as first written (allocating), to check the faster one
     /// against.

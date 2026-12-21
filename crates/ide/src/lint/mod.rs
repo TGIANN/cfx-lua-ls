@@ -16,7 +16,7 @@ mod spell;
 mod signature;
 mod style;
 mod suggest;
-pub use suggest::{add_missing_members, generate_class, generate_doc, suggestions};
+pub use suggest::{generate_class, generate_doc, suggestions};
 
 pub use docs::{RULE_DOCS, describe};
 
@@ -108,18 +108,9 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("unknown-cast-variable", Some(Severity::Warning)),
     ("unknown-diag-code", Some(Severity::Warning)),
     ("unused-expect-error", Some(Severity::Warning)),
-    ("import-not-found", Some(Severity::Error)),
-    ("readonly-import", Some(Severity::Error)),
-    ("misplaced-export", Some(Severity::Error)),
-    ("module-global", Some(Severity::Error)),
     ("table-shape", None),
-    ("import-order", Some(Severity::Error)),
-    ("too-many-locals", Some(Severity::Error)),
-    ("typed-after-untyped", Some(Severity::Error)),
     ("flow-budget", Some(Severity::Information)),
     ("undeclared-event", Some(Severity::Error)),
-    ("declaration-conflict", Some(Severity::Error)),
-    ("fun-return-local", Some(Severity::Warning)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),
@@ -277,8 +268,7 @@ pub use spell::spell_suggest;
 /// the other rules.
 pub fn codestyle(parse: &Parse, text: &str, style: &cfx_lua_fmt::Style, config: &LintConfig) -> Vec<Lint> {
     let Some(severity) = config.severity_of("codestyle-check", None) else { return Vec::new() };
-    // `.tlua`: the Lua's style; the types are as written (`docs/TLUA.md`).
-    let found = if parse.is_tlua() { cfx_lua_fmt::diagnose_tlua(text, style) } else { cfx_lua_fmt::diagnose(text, style) };
+    let found = cfx_lua_fmt::diagnose(text, style);
     let lints = found
         .into_iter()
         .map(|d| Lint {
@@ -349,12 +339,10 @@ pub struct LintConfig {
     /// fields, a field only some classes of a union have, fields of basic
     /// types on any value).
     pub strict: bool,
-    /// `tlua.strict: false`: `.tlua` files are checked as `.lua` files.
-    pub tlua_nostrict: bool,
     /// `cfx.strict: "full"`: every file under the strict profile.
     pub full_strict: bool,
-    /// The `.tlua` strict profile is on for this file (`for_file`).
-    pub tlua_profile: bool,
+    /// The strict profile is on for this file (`for_file`).
+    pub strict_profile: bool,
     /// `diagnostics.unusedLocalExclude`: globs of locals never unused.
     pub unused_local_exclude: Vec<String>,
     /// `runtime.special`: a name that behaves as a builtin (`xx.assert` as
@@ -379,12 +367,9 @@ impl LintConfig {
     }
 }
 
-/// The codes the `.tlua` strict profile makes errors: what TypeScript reports
-/// as type errors. A build stops on them; `---@diagnostic expect-error`
-/// counts them.
-/// `.tlua` rules whose fix writes a type (`missing-return-type`: the
+/// Strict profile rules whose fix writes a type (`missing-return-type`: the
 /// inferred return list; `table-shape`: a table local's type from what is
-/// written to it); every other fix leaves a `.tlua` file's types as they are.
+/// written to it).
 pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type", "table-shape"];
 
 /// Rules whose fix is a guess (the closest name): offered in the editor, never
@@ -392,7 +377,9 @@ pub const TYPE_FIX_CODES: &[&str] = &["missing-return-type", "table-shape"];
 /// resource outside the workspace would be renamed.
 pub const GUESS_FIX_CODES: &[&str] = &["undefined-global"];
 
-pub const TLUA_STRICT_CODES: &[&str] = &[
+/// The codes the strict profile (`cfx.strict: "full"`) makes errors: what
+/// TypeScript reports as type errors; `---@diagnostic expect-error` counts them.
+pub const STRICT_CODES: &[&str] = &[
     "assign-type-mismatch",
     "cast-local-type",
     "cast-type-mismatch",
@@ -418,21 +405,9 @@ pub const TLUA_STRICT_CODES: &[&str] = &[
     "unused-expect-error",
 ];
 
-/// A `---@meta` file: the tag on the first line, or on the second after a
-/// `---@tlua` line (which must be the first).
+/// A `---@meta` file: the tag on the first line.
 pub(crate) fn is_meta(text: &str) -> bool {
-    let mut lines = text.lines();
-    let first = lines.next().unwrap_or("");
-    let line = if first.trim_start().starts_with("---@tlua") { lines.next().unwrap_or("") } else { first };
-    line.starts_with("---@meta")
-}
-
-/// `---@tlua nostrict` on the first line: the file is checked as a `.lua` file.
-pub fn tlua_nostrict(text: &str) -> bool {
-    text.lines().next().is_some_and(|l| {
-        let rest = l.trim().strip_prefix("---@tlua").unwrap_or("");
-        rest.split_whitespace().next() == Some("nostrict")
-    })
+    text.starts_with("---@meta")
 }
 
 impl LintConfig {
@@ -447,19 +422,17 @@ impl LintConfig {
         }
     }
 
-    /// The configuration a file is checked with: the `.tlua` strict profile
-    /// (`docs/TLUA.md`) for a `.tlua` file unless `tlua.strict: false` or
-    /// `---@tlua nostrict` turns it off, this one otherwise.
-    pub fn for_file(&self, parse: &Parse, text: &str) -> std::borrow::Cow<'_, LintConfig> {
-        let tlua = parse.is_tlua() && !self.tlua_nostrict && !tlua_nostrict(text);
-        if !tlua && !self.full_strict {
+    /// The configuration a file is checked with: the strict profile under
+    /// `cfx.strict: "full"`, this one otherwise.
+    pub fn for_file(&self) -> std::borrow::Cow<'_, LintConfig> {
+        if !self.full_strict {
             return std::borrow::Cow::Borrowed(self);
         }
         let mut c = self.clone();
         c.make_strict(true);
         c.check_table_shape = true;
-        c.tlua_profile = true;
-        for code in TLUA_STRICT_CODES {
+        c.strict_profile = true;
+        for code in STRICT_CODES {
             if !c.disable.contains(*code) && c.severity.get(*code) != Some(&None) {
                 c.severity.insert(code.to_string(), Some(Severity::Error));
             }
@@ -535,12 +508,7 @@ pub struct Context<'a> {
     /// The globals the file uses that no other file writes (see
     /// `FileTypes::with_globals_only_here`).
     pub globals_only_here: &'a [String],
-    /// `.tlua` imports: each imported local's type, by the start of its name.
-    pub imports: &'a [(crate::TextSize, crate::luacats::DocType)],
-    /// The imported locals that are a class's own table (a `---@class` table
-    /// a module exports), by the start of the name.
-    pub import_classes: &'a [crate::TextSize],
-    /// The workspace's `.tlua` `declare` statements.
+    /// The workspace's `---@event`, `---@state` and `---@export` declarations.
     pub declared: &'a crate::api::Declared,
     pub config: &'a LintConfig,
 }
@@ -576,8 +544,6 @@ impl Default for Context<'_> {
             globals: &[],
             declared_fields: &[],
             globals_only_here: &[],
-            imports: &[],
-            import_classes: &[],
             declared: &DECLARED,
             config: CONFIG.get_or_init(LintConfig::default),
         }
@@ -587,8 +553,6 @@ impl Default for Context<'_> {
 /// The walk state the rules share.
 pub(crate) struct Linter<'a> {
     pub(crate) text: &'a str,
-    /// A `.tlua` file.
-    pub(crate) tlua: bool,
     pub(crate) root: SyntaxNode,
     pub(crate) names: &'a Names,
     pub(crate) ctx: &'a Context<'a>,
@@ -673,7 +637,7 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_bridge(self.ctx.bridge).with_game(self.ctx.game).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_imports(self.ctx.imports).with_import_classes(self.ctx.import_classes).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_bridge(self.ctx.bridge).with_game(self.ctx.game).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
         })
     }
 
@@ -807,7 +771,7 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
 pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint> {
     let refs = names.refs.iter().map(|r| (r.range.start(), (r.target, r.access))).collect();
     let root = parse.syntax();
-    let mut l = Linter { text, tlua: parse.is_tlua(), root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
+    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);

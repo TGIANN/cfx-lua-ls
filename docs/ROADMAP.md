@@ -780,7 +780,11 @@ error ("invalid UTF-8 code").
     (every 3rd resource), 0 panics, 8.6 min; again with the coded kind
     decoded: the same counts, 0 panics, 8.3 min.
 
-- [x] **9. Typed CfxLua (`.tlua`):** CfxLua with inline LuaCATS types, erased by
+- [x] **9. Typed CfxLua (`.tlua`):** removed 2026-12-21 (owner decision): plain
+  `.lua` with `"cfx.strict": "full"` replaces it; what it added that `.lua` can
+  use moved over (the strict profile, `---@event` / `---@state` / `---@export`,
+  `--@as T`, `table-shape`, `implicit-any`, `missing-return-type`). The notes
+  below are its history. CfxLua with inline LuaCATS types, erased by
   `cfx-lua-ls build` to line-preserving CfxLua, checked by the engine under a
   strict profile (spec: `docs/TLUA.md`). Steps T0-T6 there.
   - [x] T0: spec, tag histogram of the tgiann pack, contextual-word collisions

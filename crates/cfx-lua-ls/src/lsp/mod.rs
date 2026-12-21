@@ -17,7 +17,7 @@ use document::Document;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{
     DidChangeConfiguration, DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
-    DidSaveTextDocument, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
+    Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
     CodeActionRequest, Completion, DocumentHighlightRequest, HoverRequest, SignatureHelpRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting, GotoDefinition,
@@ -30,7 +30,7 @@ use lsp_types::{
     NumberOrString, OneOf, PositionEncodingKind, PublishDiagnosticsParams, SelectionRange, SelectionRangeParams,
     SelectionRangeProviderCapability, SemanticTokens, SemanticTokensFullOptions, SemanticTokensOptions,
     SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo, SymbolKind,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri,
 };
 use cfx_lua_ide::lint::{Lint, Severity, Tag};
 use cfx_lua_ide::workspace::Workspace;
@@ -234,8 +234,6 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Options(TextDocumentSyncOptions {
             open_close: Some(true),
             change: Some(TextDocumentSyncKind::INCREMENTAL),
-            // A saved `.tlua` is built (`Lua.cfx.buildOnSave`).
-            save: Some(TextDocumentSyncSaveOptions::Supported(true)),
             ..Default::default()
         })),
         document_symbol_provider: Some(OneOf::Left(true)),
@@ -589,7 +587,7 @@ impl Server<'_> {
                 range: Some(convert::range(&doc.index, n.range, self.encoding)),
             });
         }
-        // An event name a `.tlua` file declares: the declaration.
+        // An event name a `---@event` declares: the declaration.
         if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset)
             && let Some((_, _, decl)) = self.ws.event_declaration(&ev.name)
         {
@@ -771,8 +769,6 @@ impl Server<'_> {
             by_file.entry(f.as_path()).or_default().push(*o);
         }
         for (file, offsets) in by_file {
-            // An escrowed script read as its meta file: the offsets are in that.
-            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             let Ok(bytes) = std::fs::read(file) else { continue };
             let text = String::from_utf8_lossy(&bytes);
             let index = line_index::LineIndex::new(&text);
@@ -797,9 +793,8 @@ impl Server<'_> {
         }
         let mut out = Vec::new();
         for (file, symbols) in by_file {
-            let file = &cfx_lua_ide::tlua_meta::shown_file(file);
             // The open document's text over the file on disk.
-            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| &p == file)).map(|(_, d)| d.text.clone());
+            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)).map(|(_, d)| d.text.clone());
             let text = match open {
                 Some(t) => t,
                 None => match std::fs::read(file) {
@@ -901,7 +896,6 @@ impl Server<'_> {
         }
         // Defined in another file or resource.
         let (file, at) = cfx_lua_ide::api_definition(doc.parse.as_ref()?, names, &doc.text, offset, &self.ws, &path)?;
-        let file = cfx_lua_ide::tlua_meta::shown_file(&file);
         let text = String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned();
         let index = line_index::LineIndex::new(&text);
         let at = cfx_lua_ide::TextSize::from(at);
@@ -974,19 +968,13 @@ impl Server<'_> {
         if let Some((_, d)) = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)) {
             return Some(d.text.clone());
         }
-        // An escrowed script read as its meta file.
-        if let Some(text) = cfx_lua_ide::tlua_meta::indexed_text(file) {
-            return Some(text);
-        }
         std::fs::read(file).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
     fn ranges_locations(&self, found: cfx_lua_ide::workspace::FileRanges) -> Vec<lsp_types::Location> {
         let mut out = Vec::new();
         for (file, ranges) in found {
-            // An escrowed script's ranges are in its meta file, at the same lines.
-            let shown = cfx_lua_ide::tlua_meta::shown_file(&file);
-            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&shown)) else { continue };
+            let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&file)) else { continue };
             let index = line_index::LineIndex::new(&text);
             out.extend(ranges.into_iter().map(|r| lsp_types::Location { uri: uri.clone(), range: convert::range(&index, r, self.encoding) }));
         }
@@ -1022,8 +1010,7 @@ impl Server<'_> {
         // A class, alias or field by type, across the workspace.
         if let Some((path, target)) = self.type_target(&p.text_document_position) {
             let found = self.ws.type_rename(&path, &target, &p.new_name, &|f| self.text_of(f))?;
-            // Not an escrowed script, nor the meta file `meta` writes for it.
-            let edits = found.into_iter().filter(|(file, _)| cfx_lua_ide::tlua_meta::shown_file(file) == *file).filter_map(|(file, ranges)| {
+            let edits = found.into_iter().filter_map(|(file, ranges)| {
                 let (text, uri) = (self.text_of(&file)?, format::file_uri(&file)?);
                 let index = line_index::LineIndex::new(&text);
                 let edits: Vec<TextEdit> =
@@ -1042,13 +1029,12 @@ impl Server<'_> {
     }
 
     /// One edit over the whole text, or `null` when nothing changes, formatting is
-    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow. A
-    /// `.tlua` file's types stay as written.
+    /// off (`Lua.format.enable`), or the file has syntax errors or is escrow.
     fn formatting(&self, p: &DocumentFormattingParams) -> Option<Vec<TextEdit>> {
         let uri = &p.text_document.uri;
         let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
-        let text = if doc.is_tlua() { cfx_lua_fmt::format_tlua(&doc.text, &style)? } else { cfx_lua_fmt::format(&doc.text, &style)? };
+        let text = cfx_lua_fmt::format(&doc.text, &style)?;
         if text == doc.text {
             return None;
         }
@@ -1063,11 +1049,7 @@ impl Server<'_> {
         let doc = self.docs.get(uri).filter(|d| self.format.enable && d.parse.is_some())?;
         let style = format::style(uri, &self.format, &self.workspace, &p.options);
         let (start, end) = (p.range.start.line as usize, p.range.end.line as usize);
-        let edit = if doc.is_tlua() {
-            cfx_lua_fmt::format_range_tlua(&doc.text, &style, start, end)?
-        } else {
-            cfx_lua_fmt::format_range(&doc.text, &style, start, end)?
-        };
+        let edit = cfx_lua_fmt::format_range(&doc.text, &style, start, end)?;
         let doc_end = convert::position(&doc.index, doc.index.len(), self.encoding);
         let next_line = u32::try_from(edit.end_line + 1).unwrap_or(u32::MAX);
         let end = if next_line > doc_end.line { doc_end } else { lsp_types::Position::new(next_line, 0) };
@@ -1115,8 +1097,7 @@ impl Server<'_> {
                     // The folder's own `.luarc.json` / `.cfx-lua-ls.json`.
                     self.reload_config()?;
                 }
-                let tlua = p.text_document.uri.path().as_str().to_ascii_lowercase().ends_with(".tlua");
-                let doc = Document::new(p.text_document.text, p.text_document.version, tlua);
+                let doc = Document::new(p.text_document.text, p.text_document.version);
                 let changed = self.track(&p.text_document.uri, &doc.text);
                 self.docs.insert(p.text_document.uri.clone(), doc);
                 // The opened file now; the other open files, which it may
@@ -1206,15 +1187,6 @@ impl Server<'_> {
                     self.publish_all()?;
                 }
             }
-            DidSaveTextDocument::METHOD => {
-                let p: lsp_types::DidSaveTextDocumentParams = serde_json::from_value(n.params)?;
-                if let Some(path) = format::file_path(&p.text_document.uri)
-                    && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tlua"))
-                    && self.build_on_save()
-                {
-                    self.build_saved(&path)?;
-                }
-            }
             DidCloseTextDocument::METHOD => {
                 let p: lsp_types::DidCloseTextDocumentParams = serde_json::from_value(n.params)?;
                 self.docs.remove(&p.text_document.uri);
@@ -1228,55 +1200,6 @@ impl Server<'_> {
                 }
             }
             _ => {}
-        }
-        Ok(())
-    }
-
-    /// `Lua.cfx.buildOnSave`, on unless the client turns it off.
-    fn build_on_save(&self) -> bool {
-        self.client_settings.as_ref().and_then(|s| s.get("cfx")?.get("buildOnSave")?.as_bool()).unwrap_or(true)
-    }
-
-    /// Builds a saved `.tlua` as `cfx-lua-ls build` does, against the index
-    /// the editor already holds, then the files whose build reads it (a
-    /// project manifest's resource, a module's importers) when its own build
-    /// changed. Those are built without their strict errors stopping them:
-    /// their code did not change, only what they import. Each written file
-    /// goes to the log; a saved file that is not built is shown with why.
-    fn build_saved(&mut self, path: &std::path::Path) -> Result<(), Error> {
-        use crate::build_cmd::{Ctx, Log, Outcome};
-        let version = self.diagnostics.lint.lua_version;
-        let mut log = Log::default();
-        let saved = crate::build_cmd::build_into(path, version, &Ctx { ws: &self.ws, config: &self.diagnostics }, &mut log, true);
-        let mut done = vec![(path.to_path_buf(), saved, log)];
-        if saved == Outcome::Built {
-            // A project's manifest: the index reads the one just built before
-            // its files are built in its new order.
-            let output = cfx_lua_ide::tlua_output(path);
-            if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fxmanifest.tlua"))
-                && let Ok(text) = std::fs::read_to_string(&output)
-            {
-                self.ws.update(&output, &text);
-            }
-            let others = crate::build_cmd::dependents(path);
-            done.extend(crate::build_cmd::build_files(others, version, &Ctx { ws: &self.ws, config: &self.diagnostics }, false));
-        }
-        for (file, outcome, log) in done {
-            let text = match outcome {
-                Outcome::Built => format!("built {}", cfx_lua_ide::tlua_output(&file).display()),
-                Outcome::Failed => format!("not built: {}", log.err.trim_end()),
-                Outcome::Unchanged => continue,
-            };
-            let failed_save = outcome == Outcome::Failed && file == path;
-            let typ = if failed_save { lsp_types::MessageType::WARNING } else { lsp_types::MessageType::INFO };
-            let n = Notification::new(LogMessage::METHOD.into(), lsp_types::LogMessageParams { typ, message: text.clone() });
-            self.connection.sender.send(Message::Notification(n))?;
-            if failed_save {
-                let first = text.lines().next().unwrap_or_default().to_string();
-                let message = format!("cfx-lua-ls: {} was not built ({first}). Fix the errors in Problems, then save again.", file.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
-                let n = Notification::new(ShowMessage::METHOD.into(), lsp_types::ShowMessageParams { typ, message });
-                self.connection.sender.send(Message::Notification(n))?;
-            }
         }
         Ok(())
     }
@@ -1441,12 +1364,10 @@ impl Server<'_> {
             }
         }
         // On an undocumented function's header: its doc block, typed from the file.
-        // On the name of an undocumented table constructor: its class. On
-        // `{...} as T` (`.tlua`): the members of `T` it lacks.
+        // On the name of an undocumented table constructor: its class.
         if let (Some(parse), Some(names)) = (doc.parse.as_ref(), doc.names())
             && let Some(fix) = cfx_lua_ide::lint::generate_doc(parse, names, &doc.text, range.start(), &cx)
                 .or_else(|| cfx_lua_ide::lint::generate_class(parse, names, &doc.text, range.start(), &cx))
-                .or_else(|| cfx_lua_ide::lint::add_missing_members(parse, &doc.text, range.start()))
         {
             let edits = fix
                 .edits
@@ -1533,8 +1454,7 @@ impl Server<'_> {
     }
 
     /// Sends the document's syntax and lint diagnostics; `None` clears them
-    /// (closed file). A `.lua` built from the `.tlua` next to it gets none:
-    /// its problems are the source's.
+    /// (closed file).
     fn publish(&self, uri: &Uri, doc: Option<&Document>) -> Result<(), Error> {
         self.show(uri, doc, self.diagnostics_of(uri, doc))
     }
@@ -1557,12 +1477,9 @@ impl Server<'_> {
         Ok(())
     }
 
-    /// A document's syntax errors (none for a file built from `.tlua`).
-    fn syntax_of(&self, uri: &Uri, d: &Document) -> Option<Vec<lsp_types::Diagnostic>> {
+    /// A document's syntax errors.
+    fn syntax_of(&self, d: &Document) -> Option<Vec<lsp_types::Diagnostic>> {
         let p = d.parse.as_ref()?;
-        if format::file_path(uri).is_some_and(|p| cfx_lua_ide::workspace::built_from_tlua(&p)) {
-            return None;
-        }
         let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| lsp_types::Diagnostic {
             range: convert::range(&d.index, diag.range, self.encoding),
             severity: Some(DiagnosticSeverity::ERROR),
@@ -1580,7 +1497,7 @@ impl Server<'_> {
     /// may have moved them).
     fn publish_syntax(&self, uri: &Uri) -> Result<(), Error> {
         let Some(d) = self.docs.get(uri) else { return Ok(()) };
-        let Some(syntax) = self.syntax_of(uri, d) else { return Ok(()) };
+        let Some(syntax) = self.syntax_of(d) else { return Ok(()) };
         let mut shown = d.shown.borrow_mut();
         if syntax == shown.0 {
             return Ok(());
@@ -1595,7 +1512,7 @@ impl Server<'_> {
 
     /// A document's diagnostics; its lints are kept for code actions.
     fn diagnostics_of(&self, uri: &Uri, doc: Option<&Document>) -> Diagnostics {
-        doc.and_then(|d| self.syntax_of(uri, d).map(|s| (d, s)))
+        doc.and_then(|d| self.syntax_of(d).map(|s| (d, s)))
             .map(|(d, syntax)| {
                 let lints = self.lints(uri, d);
                 let shown = lints.iter().map(|l| self.lint_diagnostic(d, l)).collect();

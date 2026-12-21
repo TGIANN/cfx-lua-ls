@@ -2,9 +2,8 @@ fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
 
-description 'cfx-lua-ls example: a bakery written in typed CfxLua (.tlua)'
+description 'cfx-lua-ls example: a bakery in strict CfxLua (cfx.strict "full")'
 
--- The manifest lists the built .lua files; each sits next to its .tlua.
 shared_scripts {
     'shared/types.lua',
     'shared/recipes.lua',

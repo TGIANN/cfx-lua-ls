@@ -385,14 +385,6 @@ impl Walk<'_> {
                 }
                 self.names.refs.push(NameRef { range, target, access });
             }
-            // `.tlua` `import { a, b as c }`, `import * as m`: the last name of
-            // an item is the local it declares.
-            IMPORT_ITEM => {
-                if parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).last().as_ref() == Some(t) {
-                    let owner = parent.parent().map_or(parent.text_range(), |s| s.text_range());
-                    self.declare(text, range, DeclKind::Local, None, Value::None, owner);
-                }
-            }
             GLOBAL_NAME => {
                 self.names.declared_globals.push(range);
                 self.names.refs.push(NameRef { range, target: Target::Global, access: Access::Write });
@@ -407,11 +399,6 @@ impl Walk<'_> {
                 }
                 let single = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).count() == 1;
                 let access = if single { Access::Write } else { Access::FieldSet };
-                // `.tlua` `export function f`: a local function of the module.
-                if single && let Some(stat) = parent.parent().filter(|stat| child_token(stat, EXPORT_KW).is_some()) {
-                    self.declare(text, range, DeclKind::LocalFunction, None, Value::Function, stat.text_range());
-                    return;
-                }
                 if parent.parent().is_some_and(|stat| child_token(&stat, GLOBAL_KW).is_some()) {
                     // `global function f`: a declaration, in scope for its own body.
                     self.names.declared_globals.push(range);
@@ -430,13 +417,6 @@ impl Walk<'_> {
     }
 }
 
-/// A `.tlua` module's export: a local or local function its own `export`
-/// statement declares (`export local x`, `export function f`), not a name
-/// declared inside it.
-pub(crate) fn exported(root: &SyntaxNode, decl: &Decl) -> bool {
-    matches!(decl.kind, DeclKind::Local | DeclKind::LocalFunction)
-        && root.covering_element(decl.owner).into_node().is_some_and(|s| s.text_range() == decl.owner && child_token(&s, EXPORT_KW).is_some())
-}
 
 fn child_token(n: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
     n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == kind)

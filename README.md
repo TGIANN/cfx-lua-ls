@@ -29,8 +29,8 @@
 ![A server event handler in VS Code: cfx-lua-ls flags a value joined into an SQL query and a client value passed to AddItem unchecked](docs/images/security.png)
 
 Examples: [`examples/`](examples/README.md) has two small resources, one in
-typed `.tlua` and one in `.lua` with LuaCATS, plus a mistakes file per
-dialect that shows each check firing.
+`.lua` with LuaCATS and one in strict mode (`"cfx.strict": "full"`), each
+with a mistakes file that shows every check firing.
 
 ## Why cfx-lua-ls
 
@@ -80,7 +80,7 @@ in the same workspace, or every problem shows twice.
 [State bags](#state-bags) ·
 [Natives](#natives) ·
 [Types](#types-close-to-typescript) ·
-[169 rules](#169-rules)
+[160 rules](#160-rules)
 
 ### Your workspace is the library
 
@@ -224,7 +224,7 @@ and they work the way TypeScript's `strict` does:
 |---|---|
 | `strictNullChecks` | a value that may be nil is checked before `x.y`, `x + 1`, `#x`, `x < 1` and `..`: `tonumber(s)`, `s:find(p)`, a database row, `pcall`'s second value |
 | narrowing (`if (x)`, `typeof x === 'number'`, `===`) | `if x`, `type(x) == 'number'`, `x == 'a'`, early `return`s, `x = x or {}`; values of `s:find(p)` narrow together |
-| type predicates (`x is number`) | inferred: `function IsFiniteNumber(v) return type(v) == 'number' and ... end` narrows its argument, from any file; or declared: `---@return TypeGuard<T>`, `.tlua` `(v: any): v is T` and `asserts v is T` |
+| type predicates (`x is number`) | inferred: `function IsFiniteNumber(v) return type(v) == 'number' and ... end` narrows its argument, from any file; or declared: `---@return TypeGuard<T>` |
 | `noUncheckedIndexedAccess` | `"cfx.noUncheckedIndexedAccess": true`: `map[k]` may be nil |
 | operator type errors | `#5`, `{} + 1`, `'a' < 1`, concatenating a table (`type/bad-operand`) |
 | excess and misspelt properties | a field a table built in place never gets (`Shop.opne` on `{ open = false }`), `.w` on a `vector3` |
@@ -233,7 +233,7 @@ and they work the way TypeScript's `strict` does:
 | unreachable code | after `do return end`, an `if` whose every branch returns, `error()` |
 | `noImplicitAny` | `no-unknown`: a value whose type cannot be inferred |
 
-TypeScript's type operators work in every mode, in `---@` types and in `.tlua`: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>` and the other utility types, `readonly` fields and `as const`; `.tlua` adds `satisfies`, `x!` and `v is T` predicates. The full list, with what is left out and why, is in [docs/TLUA.md](docs/TLUA.md#typescript-parity).
+TypeScript's type operators work in every mode, in `---@` types: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>` and the other utility types, `readonly` fields and `as const` (`local t = { ... } --@as const`).
 
 Some mistakes are caught in every mode: a comparison that can never hold
 (`kind == 'bike'` where `kind` is `'car'|'boat'`, `type(x) == 'tabel'`), and
@@ -246,33 +246,33 @@ function (typed from the file), **Generate class** on a table constructor, and
 `---@field`, `---@cast` or `if not x then return end` for the findings they
 answer. A mistyped type name (`---@param ok booleanab`) gets a "did you mean".
 
-#### Typed CfxLua (`.tlua`)
+#### Strict mode (`"cfx.strict": "full"`)
 
-`.tlua` is to CfxLua what TypeScript is to JavaScript: the same code with the
-types inline, built to plain `.lua` that FiveM runs, with nothing but the types
-taken out (lines stay where they were).
+The same `.lua` files, checked as `tsc --strict` checks TypeScript: every
+parameter and every function that returns a value has a type (`---@param`,
+`---@return`), a table's shape is fixed where it is made, and type mistakes
+are errors. Net events, state bags and exports are typed once for the whole
+workspace:
 
 ```lua
-interface Item { name: string, price: number }
+---@event shop:buy fun(item: string, amount: integer)
+---@state player.job { name: string, grade: integer }
+---@export shop.getPrice fun(item: string): number
 
-local function buy(item: Item, amount: integer): boolean
-    return amount > 0 and item.price > 0
-end
-
-exports('buy', buy)
+-- `item` and `amount` take their types from `---@event`.
+RegisterNetEvent('shop:buy', function(item, amount)
+    local price = exports.shop:getPrice(item) --@as integer
+    print(price * amount)
+end)
 ```
 
-`.tlua` files are checked in the strict profile (turn it off per file with
-`---@tlua nostrict`), get completion, hover, formatting and the quick fixes
-above in their inline form, and can `import` from other files. On the command
-line, `cfx-lua-ls build` / `watch` write the `.lua` files, `migrate` turns a
-`.lua` file's `---@` comments into a `.tlua`, and `meta` writes the `---@meta`
-files that keep a resource's types in an escrow upload. The full spec is in
-[docs/TLUA.md](docs/TLUA.md).
+A value is cast at the end of its line with `--@as T` (as `--[[@as T]]`).
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#cfxstrict-full) and
+[`examples/resources/strict-bakery`](examples/resources/strict-bakery).
 
-### 169 rules
+### 160 rules
 
-Every LuaLS diagnostic, plus 106 of its own, reported as you type:
+Every LuaLS diagnostic, plus 97 of its own, reported as you type:
 
 ![In a server event handler, passing the client's price into exports.ox_inventory:AddItem is flagged at once, with the reason on hover and in the Problems panel](docs/images/security.gif)
 
@@ -436,9 +436,8 @@ natives, exports and events instead of guessing them.
 ```
 
 The plugin ([editors/claude-code](editors/claude-code)) runs the language
-server for `.lua` and `.tlua` files, so Claude sees each file's problems right
-after it edits it, and the MCP tools below, and adds a FiveM Lua and `.tlua`
-writing guide (the `fivem-lua` skill). It takes `.lua` files over from the
+server for `.lua` files, so Claude sees each file's problems right after it
+edits it, and the MCP tools below, and adds a FiveM Lua writing guide (the `fivem-lua` skill). It takes `.lua` files over from the
 `lua-lsp` plugin: the first server registered for an extension wins, so
 uninstall `lua-lsp` to be sure. Without the plugin, add the MCP server alone:
 

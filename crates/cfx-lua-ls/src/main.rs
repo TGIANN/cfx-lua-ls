@@ -1,17 +1,12 @@
 //! cfx-lua-ls command line: `lsp` runs the language server on stdio, `check`
 //! prints diagnostics for folders, `stream` audits stream folders, `mcp` serves AI agents (Model Context Protocol), `parse` checks the parser against real resources,
-//! `build` / `watch` turn `.tlua` files into CfxLua, `agents` writes the guide for AI agents.
+//! `format` formats files, `agents` writes the guide for AI agents.
 
 mod agents_cmd;
-mod build_cmd;
-mod eject_cmd;
 mod format_cmd;
 mod check;
 mod config;
 mod lsp;
-mod manifest_order;
-mod meta_cmd;
-mod migrate_cmd;
 mod mcp;
 mod parse_cmd;
 
@@ -47,30 +42,10 @@ fn main() {
         }
         Some("mcp") => big_stack(mcp::run_stdio),
         Some("parse") if args.len() > 1 => parse_cmd::parse_cmd(&args[1..]),
-        Some("build") => {
-            let rest = args[1..].to_vec();
-            big_stack(move || build_cmd::build_cmd(&rest));
-        }
-        Some("watch") => {
-            let rest = args[1..].to_vec();
-            big_stack(move || build_cmd::watch_cmd(&rest));
-        }
-        Some("migrate") => {
-            let rest = args[1..].to_vec();
-            big_stack(move || migrate_cmd::migrate_cmd(&rest));
-        }
-        Some("meta") => {
-            let rest = args[1..].to_vec();
-            big_stack(move || meta_cmd::meta_cmd(&rest));
-        }
         Some("agents") => agents_cmd::agents_cmd(&args[1..]),
         Some("format") => std::process::exit(format_cmd::format_cmd(&args[1..])),
-        Some("eject") => {
-            let rest = args[1..].to_vec();
-            big_stack(move || eject_cmd::eject_cmd(&rest));
-        }
         _ => {
-            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls build|watch [--lua 5.4|5.5] [--root <folder>]... <file-or-folder>... | cfx-lua-ls migrate [--dry-run] <file-or-folder>... | cfx-lua-ls meta <folder>... | cfx-lua-ls agents <folder> | cfx-lua-ls format <file.lua>... | --hook");
+            eprintln!("usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls agents <folder> | cfx-lua-ls format <file.lua>... | --hook");
             std::process::exit(2);
         }
     }

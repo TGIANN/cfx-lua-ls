@@ -72,7 +72,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ("redundant-return-value", "A `return` with more values than the function's `---@return` lines give (LuaLS)."),
     (
         "redundant-parameter",
-        "More arguments than any definition of the function takes (a `:` call counts `self`). Functions of the caller's own resource (a `.tlua` import is the module's function) and the Lua library only (the library's definition of a shadowed global counts too); silent when a definition takes `...`, has `---@overload` or `---@type`, is not a plain function, or is a local assigned again (LuaLS).",
+        "More arguments than any definition of the function takes (a `:` call counts `self`). Functions of the caller's own resource and the Lua library only (the library's definition of a shadowed global counts too); silent when a definition takes `...`, has `---@overload` or `---@type`, is not a plain function, or is a local assigned again (LuaLS).",
     ),
     (
         "missing-parameter",
@@ -109,7 +109,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "invisible",
-        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it; in `.tlua` a `local` or global first written `{ ... } as T`; a method on a class table another file of the resource makes), or a `---@field protected` one outside the class and its subclasses. The class may be declared in any file, as in LuaLS; `Lua.doc.privateName` / `protectedName` patterns are not read.",
+        "A `---@field private` field read or written outside its class (the class's own variable, `self` in its methods, a function stored on it; a method on a class table another file of the resource makes), or a `---@field protected` one outside the class and its subclasses. The class may be declared in any file, as in LuaLS; `Lua.doc.privateName` / `protectedName` patterns are not read.",
     ),
     (
         "await-in-sync",
@@ -121,7 +121,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "cast-type-mismatch",
-        "`---@cast x T` (without `+` / `-`) on a local or parameter whose doc comment declares a type `T` does not fit, as LuaLS's `canCastType` (a subclass or one member of a union fits: `---@type string|boolean`, then `---@cast x number` does not). Locals typed only by their values are not checked. In `.tlua`, `v as T` is also checked: an error when neither `v`'s type fits `T` nor `T` fits it (TypeScript's TS2352: `5 as string`, a literal outside a literal union), each entry of a table constructor against `T`'s field; `as const` is not checked. The `.tlua` strict profile makes it an error.",
+        "`---@cast x T` (without `+` / `-`) on a local or parameter whose doc comment declares a type `T` does not fit, as LuaLS's `canCastType` (a subclass or one member of a union fits: `---@type string|boolean`, then `---@cast x number` does not). Locals typed only by their values are not checked. The strict profile makes it an error.",
     ),
     (
         "global-in-nil-env",
@@ -133,7 +133,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "incomplete-signature-doc",
-        "Off by default, as in LuaLS. A function with some `---@param` / `---@return` lines that leaves out a parameter (not `self` or `_`) or a returned value. A `.tlua` file under the strict profile gets `implicit-any` and `missing-return-type` instead.",
+        "Off by default, as in LuaLS. A function with some `---@param` / `---@return` lines that leaves out a parameter (not `self` or `_`) or a returned value. Under the strict profile (`cfx.strict: \"full\"`) a file gets `implicit-any` and `missing-return-type` instead.",
     ),
     (
         "missing-global-doc",
@@ -157,24 +157,15 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     (
         "implicit-any",
-        "`.tlua` strict profile only (TypeScript's `noImplicitAny`): a parameter nothing types: no `: T` of its own, no `---@param` (`---@vararg T` for `...`), no `---@type fun(...)` or `---@overload` on its function, no parent class method it overrides, and no `fun(...)` its function is passed as (a local function passed by name too): a documented function's, a library function's (the `---@overload` the arguments pick: `AddEventHandler('onResourceStop', function(name) end)`; a `---@generic` bound by the other arguments: `table.sort(xs, function(a, b) end)`), a native's callback (`RegisterCommand`, `AddStateBagChangeHandler`), a plugin's (`lib.callback.register`, `lib.onCache`), or a field of the class a table is given as (`__index` of `setmetatable`). An untyped `...` gives nothing: a net event's arguments come from a client and are typed by hand. `_` and an untyped `...` are reported too, as TypeScript does (7006, 7019): write `_: any`, `...: T`.",
+        "Strict profile only (`cfx.strict: \"full\"`, TypeScript's `noImplicitAny`): a parameter nothing types: no `---@param` (`---@vararg T` for `...`), no `---@type fun(...)` or `---@overload` on its function, no parent class method it overrides, and no `fun(...)` its function is passed as (a local function passed by name too): a documented function's, a library function's (the `---@overload` the arguments pick: `AddEventHandler('onResourceStop', function(name) end)`; a `---@generic` bound by the other arguments: `table.sort(xs, function(a, b) end)`), a native's callback (`RegisterCommand`, `AddStateBagChangeHandler`), a plugin's (`lib.callback.register`, `lib.onCache`), or a field of the class a table is given as (`__index` of `setmetatable`). An untyped `...` gives nothing: a net event's arguments come from a client and are typed by hand. `_` and an untyped `...` are reported too, as TypeScript does (7006, 7019): write `---@param _ any`, `---@param ... T`.",
     ),
     (
         "missing-return-type",
-        "`.tlua` strict profile only: a function that returns a value and declares no return type (`): T`, `---@return`, `---@type fun(...)` or `---@overload` on it) and is not passed or put where a `fun(...)` type is expected (a callback, a local function passed by name, `local f: fun(): number = function`, a field of a typed table), nor a method its class types (a `fun` field, a parent's method that declares its returns). TypeScript infers such a return; `.tlua` asks for it, so a function's signature is written once and checked in every caller. The quick fix (and `check --fix`) writes the inferred list when every value of it is known and not `any`, each nil-able when the end of the body can be reached; none for `return ...`.",
+        "Strict profile only: a function that returns a value and declares no return type (`---@return`, `---@type fun(...)` or `---@overload` on it) and is not passed or put where a `fun(...)` type is expected (a callback, a local function passed by name, a local under `---@type fun(): number`, a field of a typed table), nor a method its class types (a `fun` field, a parent's method that declares its returns). TypeScript infers such a return; the strict profile asks for it, so a function's signature is written once and checked in every caller. The quick fix (and `check --fix`) writes the inferred list when every value of it is known and not `any`, each nil-able when the end of the body can be reached; none for `return ...`.",
     ),
-    ("import-not-found", "A `.tlua` `import` whose path names no `.tlua` file of the resource (relative to the importing file: `./x`, `../shared/x`), or a name the module does not export."),
-    ("readonly-import", "A `.tlua` imported name assigned: an import is read-only, as in TypeScript; the module may export a function that sets it."),
-    ("table-shape", "`.tlua` under the strict profile: a local made from a table constructor with no type gets a field the constructor does not list, or an element / computed key when it lists none (`local t = {}` then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)`). The table's type is fixed where it is made, as a TypeScript object literal's: list the field or type the local (`local t: Item[] = {}`); the fix writes the type the writes give. `function t.f()` stays allowed."),
-    ("module-global", "A `.tlua` file sets a global (`X = v`, `function X()`, `_G.X = v`): a `.tlua` file is a module, so it uses `local` and shares with `export`. A global other code reads (a library's `config`) is named by `declare global X: T`; a Lua 5.5 `global` declaration is one on purpose too."),
-    ("misplaced-export", "A `.tlua` `export` or `import` inside a function or block, or `export function` on a field or method (`export function M.f`): only a plain name at the top of a module."),
-    ("import-order", "A `.tlua` import of a module that does not run before the importing file on a side the file runs on: not listed for that side, or listed after it (two modules importing each other is one). Modules load in fxmanifest.lua order."),
-    ("declaration-conflict", "`.tlua`: a `declare event`, `declare state`, `declare export` or `declare global` whose name another declaration in the workspace (for a global: in its resource) gives another type. Neither is used: the events, states or exports of that name are checked as if undeclared."),
-    ("undeclared-event", "`.tlua`, strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`declare event 'ns:x'(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked."),
+    ("table-shape", "Strict profile: a local made from a table constructor with no type gets a field the constructor does not list, or an element / computed key when it lists none (`local t = {}` then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)`). The table's type is fixed where it is made, as a TypeScript object literal's: list the field or type the local (`---@type Item[]` above `local t = {}`); the fix writes the type the writes give. `function t.f()` stays allowed."),
+    ("undeclared-event", "Strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`---@event ns:x fun(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked."),
     ("flow-budget", "A check skipped because following the flow (the narrowing of `if x then`, `x and x.y`, `assert(x)`) to it took too long: each read and each check has a budget of 20,000 statements walked back, a file 4,000,000 in all (obfuscated one-line files). Shown once a file, at the first such place; no error is reported there instead of a wrong one."),
-    ("typed-after-untyped", "A `.tlua` local list with a typed local after an untyped one (`local a, b: T`): a local list is typed only up to its first local without a type, so the later type would be dropped."),
-    ("fun-return-local", "A `.tlua` local list where a local whose name looks like a type (capitalised, or a built-in type name) follows a local typed `fun(...): R`: the `fun` type returns one value there, so `local f: fun(): A, B = g` declares `B` as a second local. `(fun(): A, B)` gives two returns."),
-    ("too-many-locals", "A `.tlua` file whose main chunk declares more than Lua's 200 locals, imports counted: `import * as m` takes one for a whole module."),
     ("unused-expect-error", "`---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included."),
     (
         "name-style-check",
@@ -394,7 +385,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Off by default (several hundred hits per server, mostly loops that run once). `math.floor(x)` (math, string, table, utf8, bit32) called in a `for` loop that never waits: the global and the field are looked up on every iteration; `local floor = math.floor` before the loop. Once per name and loop.",
     ),
     ("perf/runtime-load", "`load` / `loadstring` compiles code at run time."),
-    ("type/readonly-write", "`t.x = v` where `x` is a `readonly` field of `t`'s type (`.tlua` `readonly x: T`, `{ readonly x: T }`, `Readonly<T>`). The function that makes the table may fill it: a write through a local of the same function set to a `setmetatable` call, or to a table constructor that does not set that field, is not reported. TypeScript's read-only property."),
+    ("type/readonly-write", "`t.x = v` where `x` is a `readonly` field of `t`'s type (`{ readonly x: T }`, `Readonly<T>`). The function that makes the table may fill it: a write through a local of the same function set to a `setmetatable` call, or to a table constructor that does not set that field, is not reported. TypeScript's read-only property."),
     ("type/no-overlap", "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\"), and a value an earlier test of the same never-written local already ruled out (`elseif kind == 'car'` after `if kind == 'car'`)."),
     ("type/bad-operand", "An operand Lua raises an error on: `'x' .. ok` with a boolean, `#n` with a number, `true + 1`, `n < '3'` (a value whose type is sure; with `cfx.strict` also a string in arithmetic)."),
     ("type/and-falsy-or", "`c and nil or b` (or `and false`): the `and` side is never truthy, so the expression is always `b`, whatever `c` is. The `a and x or y` idiom needs a truthy `x`; use an `if`."),

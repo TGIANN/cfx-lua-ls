@@ -43,7 +43,7 @@ struct Scan {
 
 impl Scan {
     fn new(path: &Path, text: String) -> Scan {
-        let parse = crate::parse_file(path, &text);
+        let parse = crate::parse(&text);
         Scan::with_parse(path, text, parse)
     }
 
@@ -133,10 +133,6 @@ fn field_sites(scan: &Scan, name: &str) -> Vec<(TextRange, Holder)> {
             }
         }
     }
-    // An interface member (`.tlua`).
-    for (k, owner) in crate::tlua::interface_members(&root, name) {
-        out.push((k.text_range(), Holder::Class(owner)));
-    }
     out
 }
 
@@ -178,10 +174,6 @@ fn doc_name_sites(parse: &crate::Parse, text: &str, name: &str) -> Vec<(TextRang
                 out.push((r, false));
             }
         }
-    }
-    // Inline types, `interface` and `type` (`.tlua`).
-    if parse.is_tlua() {
-        out.extend(crate::tlua::type_name_sites(&root).into_iter().filter(|(_, n, _)| n == name).map(|(r, _, d)| (r, d)));
     }
     out.sort_by_key(|(r, _)| r.start());
     out.dedup();
@@ -557,8 +549,8 @@ fn escapes(scan: &Scan, d: u32) -> bool {
 }
 
 /// Whether the global `g` is handed on anywhere in the text (as `escapes`).
-fn global_escapes_in(path: &Path, text: &str, g: &str) -> bool {
-    let parse = crate::parse_file(path, text);
+fn global_escapes_in(text: &str, g: &str) -> bool {
+    let parse = crate::parse(text);
     let names = crate::names(&parse, text);
     let root = parse.syntax();
     names
@@ -668,12 +660,6 @@ fn table_ref(scan: &Scan, table: &SyntaxNode) -> Option<Ref> {
 fn doc_name_at(parse: &crate::Parse, text: &str, offset: TextSize) -> Option<Option<(String, TextRange)>> {
     let at = |r: &TextRange| r.contains_inclusive(offset);
     let root = parse.syntax();
-    // An inline type name, or the name an `interface` or `type` declares.
-    if parse.is_tlua()
-        && let Some((r, name, _)) = crate::tlua::type_name_sites(&root).into_iter().find(|(r, ..)| at(r))
-    {
-        return Some((!builtin_type(&name)).then_some((name, r)));
-    }
     // A doc name.
     if root.token_at_offset(offset).any(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT)) {
         for g in crate::lint::code_doc_groups(&root, text) {
@@ -721,7 +707,7 @@ impl Workspace {
     /// `type_target` and the range of the name at `offset` (a string key's
     /// content).
     pub fn type_target_at(&self, path: &Path, text: &str, offset: TextSize) -> Option<(TypeTarget, TextRange)> {
-        let parse = crate::parse_file(path, text);
+        let parse = crate::parse(text);
         if let Some(found) = doc_name_at(&parse, text, offset) {
             return found.map(|(name, r)| (TypeTarget::DocName(name), r));
         }
@@ -761,7 +747,7 @@ impl Workspace {
         for f in q.doc_name_files(&name, res) {
             let Some(p) = self.files.get(f).map(|e| e.path.clone()) else { continue };
             let Some(text) = (if key(&p) == key(path) { Some(text.to_string()) } else { text_of(&p) }) else { continue };
-            let ranges: Vec<TextRange> = doc_name_sites(&crate::parse_file(&p, &text), &text, &name).into_iter().filter(|(_, d)| *d).map(|(r, _)| r).collect();
+            let ranges: Vec<TextRange> = doc_name_sites(&crate::parse(&text), &text, &name).into_iter().filter(|(_, d)| *d).map(|(r, _)| r).collect();
             if !ranges.is_empty() {
                 out.push((p, ranges));
             }
@@ -781,7 +767,7 @@ impl Workspace {
         let f = q.doc_name_files(&name, res).into_iter().next()?;
         let p = self.files.get(f)?.path.clone();
         let decl = if key(&p) == key(path) { text.to_string() } else { text_of(&p)? };
-        Some((range, crate::assist::type_name_markdown(&crate::parse_file(&p, &decl).syntax(), &decl, &name)?))
+        Some((range, crate::assist::type_name_markdown(&decl, &name)?))
     }
 
     /// Every place naming the target, in the files that see the same
@@ -936,7 +922,7 @@ impl Workspace {
                 .iter()
                 .chain(texts.iter())
                 .filter(|(_, _, r)| naming.contains(r))
-                .any(|(p, t, _)| has_word(t, g) && global_escapes_in(p, t, g));
+                .any(|(_, t, _)| has_word(t, g) && global_escapes_in(t, g));
             escaping.borrow_mut().insert(g.to_string(), e);
             e
         };
@@ -1223,44 +1209,4 @@ print(Config.speed)
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    #[test]
-    fn tlua_type_names_across_files() {
-        let root = std::env::temp_dir().join(format!("cfx-tlua-typenames-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        write(&root, "r/fxmanifest.lua", "server_scripts { 'type.lua', 'use.lua', 'old.lua' }\n");
-        write(&root, "r/type.tlua", "interface Rec {\n    a: integer\n}\ntype Id = string\n");
-        write(
-            &root,
-            "r/use.tlua",
-            "local function f(r: Rec, id: Id): Rec\n    print(r.a, id)\n    return r\nend\nlocal list: Rec[] = {}\nlocal m: table<Id, Rec>? = nil\nlocal it: Ns.Item? = nil\nreturn f, list, m, it\n",
-        );
-        write(&root, "r/old.lua", "---@class Ns.Item\n---@param r Rec\nlocal function g(r) return r.a end\nreturn g\n");
-        let ws = Workspace::scan(std::slice::from_ref(&root));
-        let (ty, us) = (root.join("r/type.tlua"), root.join("r/use.tlua"));
-        let use_text = read(&us).unwrap();
-        let rec = at(&us, "Rec,");
-        let pair = |f: &str, s: &str| (f.to_string(), s.to_string());
-        assert_eq!(found(&root, &ws.type_definition(&us, &crate::parse_file(&us, &use_text), &use_text, rec, &read)), [pair("r/type.tlua", "Rec")]);
-        assert_eq!(ws.type_hover(&us, &crate::parse_file(&us, &use_text), &use_text, rec, &read).unwrap().1, "```lua\n(class) Rec\n```");
-        assert_eq!(ws.type_hover(&us, &crate::parse_file(&us, &use_text), &use_text, at(&us, "Id)"), &read).unwrap().1, "```lua\n(alias) Id Expand to string\n```");
-        // Where it is declared: no hover from the declaring file's copy.
-        assert_eq!(ws.type_hover(&ty, &crate::parse_file(&ty, &read(&ty).unwrap()), &read(&ty).unwrap(), at(&ty, "Rec"), &read), None);
-        let target = ws.type_target(&us, &use_text, rec).unwrap();
-        let mut all = vec![pair("r/old.lua", "Rec"), pair("r/type.tlua", "Rec")];
-        all.extend(std::iter::repeat_n(pair("r/use.tlua", "Rec"), 4));
-        assert_eq!(found(&root, &ws.type_references(&us, &target, &read)), all);
-        assert_eq!(found(&root, &ws.type_rename(&us, &target, "Row", &read).unwrap()), all);
-        // In composite types, and a dotted name.
-        let id = ws.type_target(&us, &use_text, at(&us, "Id,")).unwrap();
-        assert_eq!(found(&root, &ws.type_references(&us, &id, &read)), [pair("r/type.tlua", "Id"), pair("r/use.tlua", "Id"), pair("r/use.tlua", "Id")]);
-        let item = ws.type_target(&us, &use_text, at(&us, "Item")).unwrap();
-        assert_eq!(found(&root, &ws.type_references(&us, &item, &read)), [pair("r/old.lua", "Ns.Item"), pair("r/use.tlua", "Ns.Item")]);
-        assert_eq!(found(&root, &ws.type_definition(&us, &crate::parse_file(&us, &use_text), &use_text, at(&us, "Item"), &read)), [pair("r/old.lua", "Ns.Item")]);
-        // An interface member is a class field.
-        let member = ws.type_target(&ty, &read(&ty).unwrap(), at(&ty, "a:")).unwrap();
-        assert_eq!(member, TypeTarget::Field { owner: "Rec".into(), name: "a".into() });
-        let all = [pair("r/old.lua", "a"), pair("r/type.tlua", "a"), pair("r/use.tlua", "a")];
-        assert_eq!(found(&root, &ws.type_rename(&ty, &member, "b", &read).unwrap()), all);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
 }

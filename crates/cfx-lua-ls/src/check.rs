@@ -43,10 +43,10 @@ pub(crate) fn span(index: &LineIndex, text: &str, r: TextRange) -> Span {
 
 /// Syntax errors and lint results for one file's text.
 pub(crate) fn diagnose(ws: &Workspace, path: &Path, text: &str, config: &crate::config::Diagnostics) -> Vec<Found> {
-    if cfx_lua_ide::is_escrow(text) || cfx_lua_ide::workspace::built_from_tlua(path) {
+    if cfx_lua_ide::is_escrow(text){
         return Vec::new();
     }
-    let parse = cfx_lua_ide::parse_file(path, text);
+    let parse = cfx_lua_ide::parse(text);
     let index = LineIndex::new(text);
     let mut out: Vec<Found> = cfx_lua_ide::syntax_diagnostics(&parse, config.lint.lua_version)
         .into_iter()
@@ -261,10 +261,10 @@ pub(crate) fn fix_text(
     config: &crate::config::Diagnostics,
     min: Severity,
 ) -> Option<(String, usize)> {
-    if !config.enable || cfx_lua_ide::is_escrow(text) || cfx_lua_ide::workspace::built_from_tlua(path) {
+    if !config.enable || cfx_lua_ide::is_escrow(text){
         return None;
     }
-    let parse = cfx_lua_ide::parse_file(path, text);
+    let parse = cfx_lua_ide::parse(text);
     if !parse.errors_in(config.lint.lua_version).is_empty() {
         return None;
     }
@@ -272,16 +272,6 @@ pub(crate) fn fix_text(
     let lints: Vec<Lint> =
         lint_file(ws, path, &parse, text, &names, &config.lint).into_iter().filter(|l| l.severity <= min).collect();
     let (out, n) = cfx_lua_ide::lint::apply_fixes(text, &lints);
-    // A fix never lands in a `.tlua` type (those rules skip type syntax), but
-    // for the rules that write one: a result that no longer parses, or whose
-    // types changed otherwise, is not written.
-    if parse.is_tlua() {
-        let typing: Vec<Lint> = lints.iter().filter(|l| cfx_lua_ide::lint::TYPE_FIX_CODES.contains(&l.code)).cloned().collect();
-        let (typed, _) = cfx_lua_ide::lint::apply_fixes(text, &typing);
-        if !cfx_lua_ide::parse_file(path, &out).errors_in(config.lint.lua_version).is_empty() || cfx_lua_fmt::tlua_types(&typed) != cfx_lua_fmt::tlua_types(&out) {
-            return None;
-        }
-    }
     (n > 0).then_some((out, n))
 }
 
@@ -367,7 +357,7 @@ pub(crate) fn check_cmd(args: &[String]) {
         .par_iter()
         .map(|f| {
             let text = std::fs::read(f).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-            let locals = if coverage { typed_locals(f, &text) } else { 0 };
+            let locals = if coverage { typed_locals(&text) } else { 0 };
             (diagnose(&ws, f, &text, &config), locals)
         })
         .collect();
@@ -435,11 +425,11 @@ pub(crate) fn check_cmd(args: &[String]) {
 }
 
 /// The locals `no-unknown` looks at (not `_`): what the coverage counts.
-fn typed_locals(path: &Path, text: &str) -> usize {
+fn typed_locals(text: &str) -> usize {
     if cfx_lua_ide::is_escrow(text) {
         return 0;
     }
-    let parse = cfx_lua_ide::parse_file(path, text);
+    let parse = cfx_lua_ide::parse(text);
     let names = cfx_lua_ide::names(&parse, text);
     names.decls.iter().filter(|d| matches!(d.kind, cfx_lua_ide::DeclKind::Local | cfx_lua_ide::DeclKind::ForVar) && d.name != "_").count()
 }
@@ -606,13 +596,10 @@ pub(crate) fn stream_cmd(args: &[String]) {
     }
 }
 
-/// Whether `check` lints the file without `--all-files`: one a manifest loads,
-/// one named on the command line, or a `.tlua` of a resource, whose types and
-/// declarations are the resource's even when no manifest line loads its build
-/// (`types/events.tlua`).
+/// Whether `check` lints the file without `--all-files`: one a manifest loads
+/// or one named on the command line.
 fn checked(ws: &Workspace, f: &Path, paths: &[PathBuf]) -> bool {
-    let info = ws.info(f);
-    paths.iter().any(|p| p == f) || info.loaded || (cfx_lua_ide::is_tlua(f) && info.resource.is_some())
+    paths.iter().any(|p| p == f) || ws.info(f).loaded
 }
 
 fn stream_usage() -> ! {
@@ -654,7 +641,7 @@ mod tests {
     #[test]
     fn coverage_counts() {
         // Locals and loop variables, not `_`, parameters or local functions.
-        assert_eq!(typed_locals(Path::new("a.lua"), "local a, _ = 1, 2\nfor i = 1, 2 do end\nlocal function f(p) local b = p end\n"), 3);
+        assert_eq!(typed_locals("local a, _ = 1, 2\nfor i = 1, 2 do end\nlocal function f(p) local b = p end\n"), 3);
         let c = Coverage { locals: 8, unknown: 2, resources: Vec::new() };
         assert_eq!(c.percent(), 75.0);
         assert_eq!(Coverage { locals: 0, unknown: 0, resources: Vec::new() }.percent(), 100.0);
@@ -681,10 +668,10 @@ mod tests {
         std::fs::write(lib.join("init.lua"), "---@param cb fun(source: number)\nfunction Lib1Add(cb) end\n").unwrap();
         std::fs::write(app.join("fxmanifest.lua"), "server_scripts { '@lib1/init.lua', 's.lua' }\n").unwrap();
         let text = "Lib1Add(function(source) print(source + 1) end)\n";
-        std::fs::write(app.join("s.tlua"), text).unwrap();
+        std::fs::write(app.join("s.lua"), text).unwrap();
         let mut config = crate::config::Diagnostics::default();
-        crate::config::apply(&mut config, &json!({ "cfx.strict": true }));
-        let codes = |ws: &Workspace| diagnose(ws, &app.join("s.tlua"), text, &config).into_iter().map(|f| f.code).collect::<Vec<_>>();
+        crate::config::apply(&mut config, &json!({ "cfx.strict": "full" }));
+        let codes = |ws: &Workspace| diagnose(ws, &app.join("s.lua"), text, &config).into_iter().map(|f| f.code).collect::<Vec<_>>();
         // Without the library the callback's parameter has no type.
         assert!(codes(&Workspace::scan(std::slice::from_ref(&app))).iter().any(|c| c == "implicit-any"));
         let (ws, files) = load(std::slice::from_ref(&app));
@@ -698,38 +685,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A `.tlua` of a resource no manifest line loads is checked (its types are
-    /// the resource's); an unloaded `.lua` is still left out.
-    #[test]
-    fn unloaded_tlua_of_a_resource_is_checked() {
-        let root = std::env::temp_dir().join(format!("cfx-check-unloaded-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("app/types")).unwrap();
-        std::fs::write(root.join("app/fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
-        std::fs::write(root.join("app/c.lua"), "print(1)\n").unwrap();
-        std::fs::write(root.join("app/types/t.tlua"), "interface A {\n    x: number\n}\n").unwrap();
-        std::fs::write(root.join("app/notes.lua"), "print(2)\n").unwrap();
-        let paths = vec![root.clone()];
-        let (ws, files) = load(&paths);
-        let mut kept: Vec<String> = files.iter().filter(|f| checked(&ws, f, &paths)).filter_map(|f| f.file_name()?.to_str().map(str::to_string)).collect();
-        kept.sort();
-        assert_eq!(kept, ["c.lua", "fxmanifest.lua", "t.tlua"]);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn fixes_reach_tlua_files() {
-        let root = std::env::temp_dir().join(format!("cfx-fix-tlua-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("app")).unwrap();
-        std::fs::write(root.join("app/fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
-        let path = root.join("app/c.tlua");
-        let text = "local function f(name: `T`): integer return 1 end\nCitizen.Wait(0)\nprint(f, `adder`)\n";
-        std::fs::write(&path, text).unwrap();
-        let ws = Workspace::scan(std::slice::from_ref(&root));
-        let (out, _) = fix_text(&ws, &path, text, &crate::config::Diagnostics::default(), Severity::Hint).unwrap();
-        // The type's backtick name stays; the code's hash and `Citizen.` are fixed.
-        assert_eq!(out, "local function f(name: `T`): integer return 1 end\nWait(0)\nprint(f, joaat(\"adder\"))\n");
-        let _ = std::fs::remove_dir_all(&root);
-    }
 }

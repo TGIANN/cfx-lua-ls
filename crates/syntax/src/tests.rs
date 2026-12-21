@@ -88,8 +88,6 @@ fn other_languages_operators_are_one_error_each() {
         assert!(p.errors()[0].message.contains(msg), "{src}: {:?}", p.errors());
         assert_eq!(p.syntax().text().to_string(), src, "tree is not lossless");
     }
-    // `.tlua` keeps `x!`.
-    assert!(crate::parse_tlua("local x: number? = nil\nprint(x!)").errors().is_empty());
 }
 
 #[test]

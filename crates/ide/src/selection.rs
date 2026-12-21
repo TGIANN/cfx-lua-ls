@@ -127,18 +127,11 @@ mod tests {
         selection_ranges(&parse, TextSize::from(at as u32)).iter().map(|&r| text[r].to_string()).collect()
     }
 
-    /// G6: every offset of a file has a token, next to an empty node too (the
-    /// body of `): end`, a missing type after `:`).
+    /// G6: every offset of a file has a token, next to an empty node too.
     #[test]
     fn a_token_at_every_offset() {
-        for (text, tlua) in [
-            ("local function f(): end\n", true),
-            ("local function f(a:) end\n", true),
-            ("local x: = 1\nlocal y = x as \n", true),
-            ("function f() end\nlocal t = {}\nif x then else end\n", false),
-            ("while true do end for i = 1, 2 do end repeat until x\n", false),
-        ] {
-            let p = crate::parse_dialect(text, tlua);
+        for text in ["function f() end\nlocal t = {}\nif x then else end\n", "while true do end for i = 1, 2 do end repeat until x\n", "local function f(a,) end\n"] {
+            let p = crate::parse(text);
             let root = p.syntax();
             for at in 0..=text.len() {
                 let found = token_at(&root, TextSize::from(at as u32));

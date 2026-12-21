@@ -998,13 +998,8 @@ f(); g()
     let f = codes(src);
     assert_eq!(only(&f, "need-check-nil"), ["b", "c"], "{f:?}");
     let strict = LintConfig { strict: true, ..Default::default() };
-    let f = checked_as("a.lua", src, &strict, FileSide::Shared);
+    let f = checked(src, &strict, FileSide::Shared);
     assert_eq!(codes_of(&f, "need-check-nil"), ["a", "b", "c"], "{f:?}");
-    // `.tlua`: its strict profile checks it, `---@tlua nostrict` does not.
-    let tsrc = "local function f(a: table?)\n    a.x = 1\nend\nf()\n";
-    assert_eq!(codes_of(&checked_as("a.tlua", tsrc, &LintConfig::default(), FileSide::Shared), "need-check-nil"), ["a"]);
-    let off = format!("---@tlua nostrict\n{tsrc}");
-    assert!(codes_of(&checked_as("a.tlua", &off, &LintConfig::default(), FileSide::Shared), "need-check-nil").is_empty());
 }
 
 #[test]
@@ -1014,7 +1009,7 @@ fn library_function_kept_in_a_local_calls_like_it() {
     // writes one of its values does not leave a nil behind.
     let src = "local GetEntityMatrix = GetEntityMatrix\nlocal f, right = GetEntityMatrix(1)\nif f then right = vector3(1.0, 0.0, 0.0) end\nlocal r = norm(right) * 2.0\nprint(r)\n";
     let strict = LintConfig { strict: true, ..Default::default() };
-    let f = checked_as("a.lua", src, &strict, FileSide::Client);
+    let f = checked(src, &strict, FileSide::Client);
     assert!(codes_of(&f, "need-check-nil").is_empty(), "{f:?}");
     let src = "local M = GetEntityMatrix\nlocal f, right = M(1)\n";
     let p = parse(src);
@@ -1380,108 +1375,6 @@ local cfg <const> = { on = true }
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
 }
 
-/// `.tlua`: a method or field the interface lacks is added to it; a cast or
-/// typed constructor gets the members it lacks.
-#[test]
-fn tlua_interface_quick_fixes() {
-    let src = "interface Shop {
-    id: integer,
-}
-interface Item { name: string, price: number, tag?: string }
-interface Base { kind: 'a' | 'b' }
-interface Car extends Base { wheels: integer }
-local shop: Shop = { id = 1 }
-function shop:buy(n: integer, note?: string): boolean return n > 0 end
-shop.count = 3
-local a = {} as Item
-local b = { name = 'x' } as Item
-local c: Item = {
-    name = 'x'
-}
-local d = {} as Car
-print(shop, a, b, c, d)
-";
-    let p = crate::parse_dialect(src, true);
-    assert!(p.errors().is_empty(), "{:?}", p.errors());
-    let n = names(&p, src);
-    let apply = |fix: crate::lint::Fix| {
-        let mut out = src.to_string();
-        let mut edits = fix.edits.clone();
-        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
-        for (r, t) in edits {
-            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
-        }
-        assert!(crate::parse_dialect(&out, true).errors().is_empty(), "{out}");
-        out
-    };
-    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
-    let lint = |code: &'static str, range: TextRange, message: &str| crate::lint::Lint { range, code, message: message.into(), severity: Severity::Error, tag: None, fix: None };
-    // The method, typed from its header; the field, from its value.
-    let buy = TextRange::at(at("buy("), TextSize::from(3));
-    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", buy, "`Shop` has no field `buy`: declare it in `Shop`."), &cx());
-    assert_eq!(fixes[0].title, "Add `buy` to interface `Shop`");
-    assert!(apply(fixes[0].clone()).starts_with("interface Shop {\n    id: integer,\n    buy: fun(self: Shop, n: integer, note?: string): boolean,\n}\n"));
-    let count = TextRange::at(at("count"), TextSize::from(5));
-    let fixes = super::suggestions(&p, &n, src, &lint("inject-field", count, "`Shop` has no field `count`: declare it in `Shop`."), &cx());
-    assert!(apply(fixes[0].clone()).contains("    count: integer,\n}"), "{fixes:?}");
-    // Casts and a typed local: the required members it lacks, in order.
-    let fix = super::add_missing_members(&p, src, at("{} as Item")).expect("a");
-    assert_eq!(fix.title, "Add the missing members of `Item`");
-    assert!(apply(fix).contains("local a = { name = '', price = 0 } as Item"));
-    assert!(apply(super::add_missing_members(&p, src, at("{ name = 'x' } as")).expect("b")).contains("local b = { name = 'x', price = 0 } as Item"));
-    let missing = TextRange::at(at("{\n    name = 'x'"), TextSize::from(1));
-    let fixes = super::suggestions(&p, &n, src, &lint("missing-fields", missing, "Missing required fields in type `Item`: `price`"), &cx());
-    assert!(apply(fixes[0].clone()).contains("local c: Item = {\n    name = 'x',\n    price = 0,\n}"), "{fixes:?}");
-    // A parent's members too; a literal type's value.
-    assert!(apply(super::add_missing_members(&p, src, at("{} as Car")).expect("d")).contains("local d = { wheels = 0, kind = 'a' } as Car"));
-    // Nothing to add, or not on a cast.
-    assert!(super::add_missing_members(&p, src, at("{ id = 1 }")).is_none());
-    assert!(super::add_missing_members(&p, src, at("print")).is_none());
-}
-
-/// `.tlua`: the types go inline; an `interface` in place of a `---@class`.
-#[test]
-fn tlua_generates_inline_types() {
-    let src = "local shopItem = { name = 'water', price = 10 }
-local typed: Shop = { a = 1 }
-local function add(a, b) return a + b end
-print(add(1, 2))
-local function half(a: number, b) return a end
-print(half(1, 'x'))
-local function done(a: number): number return a end
-function f()
-    Settings = { debug = false }
-end
-";
-    let p = crate::parse_dialect(src, true);
-    assert!(p.errors().is_empty(), "{:?}", p.errors());
-    let n = names(&p, src);
-    let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
-    let apply = |fix: crate::lint::Fix| {
-        let mut out = src.to_string();
-        let mut edits = fix.edits.clone();
-        edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start()));
-        for (r, t) in edits {
-            out.replace_range(usize::from(r.start())..usize::from(r.end()), &t);
-        }
-        out
-    };
-    let fix = super::generate_class(&p, &n, src, at("shopItem"), &cx()).expect("an interface for shopItem");
-    assert_eq!(fix.title, "Generate interface ShopItem");
-    assert!(apply(fix).starts_with("interface ShopItem {\n    name: string\n    price: integer\n}\nlocal shopItem: ShopItem = {"));
-    assert!(super::generate_class(&p, &n, src, at("typed"), &cx()).is_none());
-    let fix = super::generate_class(&p, &n, src, at("Settings"), &cx()).expect("Settings");
-    assert!(apply(fix).contains("    interface Settings {\n        debug: boolean\n    }\n    Settings = { debug = false } as Settings\n"));
-    let fix = super::generate_doc(&p, &n, src, at("add(a"), &cx()).expect("types for add");
-    assert_eq!(fix.title, "Add types");
-    assert!(apply(fix).contains("local function add(a: integer, b: integer): integer return"));
-    let fix = super::generate_doc(&p, &n, src, at("half(a"), &cx()).expect("types for half");
-    assert!(apply(fix).contains("local function half(a: number, b: string): number return"));
-    assert!(super::generate_doc(&p, &n, src, at("done(a"), &cx()).is_none());
-    // What it writes is `.tlua` without errors.
-    let out = apply(super::generate_doc(&p, &n, src, at("add(a"), &cx()).unwrap());
-    assert!(crate::parse_dialect(&out, true).errors().is_empty());
-}
 
 #[test]
 fn unchecked_framework_players() {
@@ -2986,401 +2879,25 @@ fn loops_over_a_library_iterator() {
     assert!(only(&f, "no-unknown").is_empty(), "{f:?}");
 }
 
-/// A file named `a.tlua` (or `a.lua`), checked with the configuration
-/// `for_file` gives it.
-fn checked_as(file: &str, text: &str, base: &LintConfig, side: FileSide) -> Vec<(&'static str, String, Severity)> {
-    let p = crate::parse_file(std::path::Path::new(file), text);
+/// A file checked with the configuration `for_file` gives it.
+fn checked(text: &str, base: &LintConfig, side: FileSide) -> Vec<(&'static str, String, Severity)> {
+    let p = crate::parse(text);
     let n = names(&p, text);
-    let config = base.for_file(&p, text);
+    let config = base.for_file();
     let ctx = Context { side, config: &config, ..Context::default() };
     lint(&p, text, &n, &ctx).into_iter().map(|d| (d.code, text[d.range].to_string(), d.severity)).collect()
-}
-
-/// `.tlua` strict profile: every function that returns a value declares
-/// its returns, unless a `fun(...)` type where it is passed or put does; the
-/// fix writes the inferred list when it is fully known.
-#[test]
-fn tlua_missing_return_type() {
-    let base = LintConfig::default();
-    let src = "local function a()\n    return 1\nend\nlocal function b(x: number)\n    return x\nend\nlocal function c(...)\n    return ...\nend\nlocal M = {}\nfunction M.d(x: string)\n    return x\nend\nfunction M:e()\n    return self\nend\nlocal f = function(x: number)\n    return x > 1\nend\nlocal t = { g = function() return 'x' end }\nlocal function typed(): number\n    return 1\nend\n---@return number\nlocal function doc()\n    return 1\nend\nlocal function silent(x: number)\n    print(x)\n    return\nend\nlocal cb: fun(): number = function() return 1 end\nlocal s: string[] = {}\ntable.sort(s, function(p, q) return p < q end)\nprint(a, b, c, M, f, t, typed, doc, silent, cb)\n";
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    assert_eq!(codes_of(&f, "missing-return-type"), ["a", "b", "c", "M.d", "M:e", "function", "function"], "{f:?}");
-    let msgs: Vec<String> = {
-        let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
-        let n = names(&p, src);
-        let config = base.for_file(&p, src);
-        let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
-        lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").map(|l| l.message).collect()
-    };
-    assert!(msgs[5].starts_with("Function `f` ") && msgs[6].starts_with("Function `g` "), "{msgs:?}");
-    assert!(f.iter().filter(|(c, _, _)| *c == "missing-return-type").all(|(_, _, s)| *s == Severity::Error));
-    // Plain `.lua` and a file out of the profile are not asked.
-    assert!(codes_of(&checked_as("a.lua", src.split("local function typed").next().unwrap(), &base, FileSide::Shared), "missing-return-type").is_empty());
-    // In the profile this rule and `implicit-any` own a signature: LuaLS's
-    // `incomplete-signature-doc` would report the same functions again, and
-    // `return log(x)` of a function that returns nothing as a value.
-    let mut docs = base.clone();
-    docs.severity.insert("incomplete-signature-doc".into(), Some(Severity::Warning));
-    let early = "local function log(x: string)\n    print(x)\nend\nlocal function f(x: number)\n    if x > 1 then return log('x') end\n    print(x)\nend\nprint(f)\n";
-    assert!(codes_of(&checked_as("a.tlua", early, &docs, FileSide::Shared), "incomplete-signature-doc").is_empty());
-    assert!(codes_of(&checked_as("a.tlua", early, &docs, FileSide::Shared), "missing-return-type").is_empty());
-    assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "missing-return-type").is_empty());
-    // The fix: the inferred list, literals widened; none for `...`.
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
-    let n = names(&p, src);
-    let config = base.for_file(&p, src);
-    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
-    let fixes: Vec<Lint> = lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").collect();
-    let fixed = apply_fixes(src, &fixes).0;
-    for line in ["local function a(): integer", "local function b(x: number): number", "local function c(...)\n", "function M.d(x: string): string", "local f = function(x: number): boolean", "g = function(): string return"] {
-        assert!(fixed.contains(line), "{line}\n{fixed}");
-    }
-}
-
-/// What else gives a signature its types: `---@vararg`, the class field or
-/// parent method a method fills, the `fun(...)` a local function is passed
-/// as by name. The fix counts the end of the body (nil) and leaves `...`.
-#[test]
-fn tlua_missing_return_type_given_elsewhere() {
-    let base = LintConfig::default();
-    let src = "---@vararg number\nlocal function v(...)\n    print(...)\nend\n---@class Base\n---@field size fun(self: Base): number\nlocal Base = {}\nfunction Base:size()\n    return 1\nend\n---@class Shape\nlocal Shape = {}\n---@return string\nfunction Shape:name() return 'shape' end\n---@class Box : Shape\nlocal Box = {}\nfunction Box:name() return 'box' end\nlocal function work(cb: fun(p: string, q: string): boolean)\n    print(cb)\nend\nlocal function less(p: string, q: string)\n    return p < q\nend\nwork(less)\nlocal function m(x: number)\n    if x > 1 then return x end\nend\nlocal function r(...: number)\n    return ...\nend\nprint(v, Base, Box, m, r)\n";
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
-    assert_eq!(codes_of(&f, "missing-return-type"), ["m", "r"], "{f:?}");
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
-    let n = names(&p, src);
-    let config = base.for_file(&p, src);
-    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
-    let fixes: Vec<Lint> = lint(&p, src, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").collect();
-    let fixed = apply_fixes(src, &fixes).0;
-    assert!(fixed.contains("local function m(x: number): number?\n") && fixed.contains("local function r(...: number)\n"), "{fixed}");
-    // The end of the body is reached only when nothing returns before it: a
-    // loop may run no time, a `while true` may break.
-    let ends = "local function two(): (integer, string)\n    return 1, 'a'\nend\nlocal function p(x: boolean)\n    if x then return two() end\nend\nlocal function q(t: number[])\n    for _, v in ipairs(t) do\n        return v\n    end\nend\nlocal function w(ready: boolean)\n    while true do\n        if ready then break end\n        return 1\n    end\nend\nlocal function e(x: boolean)\n    if x then return 1 end\n    error('no')\nend\nlocal function r(t: number[])\n    repeat\n        return t[1]\n    until true\nend\nlocal function rb(t: number[])\n    repeat\n        if #t == 0 then break end\n        return t[1]\n    until true\nend\nlocal function g(t: number[])\n    while true do\n        if #t == 0 then goto out end\n        return t[1]\n    end\n    ::out::\nend\nlocal function c(t: number[])\n    while true do\n        if #t == 0 then goto continue end\n        do return t[1] end\n        ::continue::\n    end\nend\nlocal function o(t: number[])\n    while true do\n        for _ = 1, 2 do\n            ::out::\n        end\n        if #t == 0 then goto out end\n        do return t[1] end\n    end\n    ::out::\nend\nprint(p, q, w, e, r, rb, g, c, o)\n";
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), ends);
-    let n = names(&p, ends);
-    let config = base.for_file(&p, ends);
-    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
-    let fixes: Vec<Lint> = lint(&p, ends, &n, &ctx).into_iter().filter(|l| l.code == "missing-return-type").collect();
-    let fixed = apply_fixes(ends, &fixes).0;
-    for line in [
-        "local function p(x: boolean): integer?, string?\n",
-        "local function q(t: number[]): number?\n",
-        "local function w(ready: boolean): integer?\n",
-        "local function e(x: boolean): integer\n",
-        "local function r(t: number[]): number\n",
-        "local function rb(t: number[]): number?\n",
-        "local function g(t: number[]): number?\n",
-        "local function c(t: number[]): number\n",
-        "local function o(t: number[]): number?\n",
-    ] {
-        assert!(fixed.contains(line), "{line}\n{fixed}");
-    }
 }
 
 fn codes_of(f: &[(&'static str, String, Severity)], code: &str) -> Vec<String> {
     f.iter().filter(|(c, _, _)| *c == code).map(|(_, t, _)| t.clone()).collect()
 }
 
-#[test]
-fn tlua_strict_profile() {
-    let base = LintConfig::default();
-    let src = "local n: integer = tonumber('1')\n";
-    // `.tlua`: strict, the profile's codes are errors.
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    assert!(f.iter().any(|(c, _, s)| *c == "assign-type-mismatch" && *s == Severity::Error), "{f:?}");
-    // Off per file, per project, and never on `.lua`.
-    let off = format!("---@tlua nostrict\n{src}");
-    assert!(codes_of(&checked_as("a.tlua", &off, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
-    let project = LintConfig { tlua_nostrict: true, ..Default::default() };
-    assert!(codes_of(&checked_as("a.tlua", src, &project, FileSide::Shared), "assign-type-mismatch").is_empty());
-    let lua = "---@type integer\nlocal n = tonumber('1')\nlocal function f(x) return x end\n";
-    let f = checked_as("a.lua", lua, &base, FileSide::Shared);
-    assert!(codes_of(&f, "implicit-any").is_empty() && f.iter().all(|(_, _, s)| *s != Severity::Error), "{f:?}");
-    // A code the project turns off stays off.
-    let mut quiet = LintConfig::default();
-    quiet.disable.insert("assign-type-mismatch".into());
-    assert!(codes_of(&checked_as("a.tlua", src, &quiet, FileSide::Shared), "assign-type-mismatch").is_empty());
-}
-
-/// `.tlua`: an inline type documents its parameter or return, beside the
-/// `---@param` lines a description keeps as comments.
-#[test]
-fn tlua_inline_types_complete_the_signature() {
-    let mut base = LintConfig::default();
-    base.severity.insert("incomplete-signature-doc".into(), Some(Severity::Warning));
-    base.severity.insert("missing-global-doc".into(), Some(Severity::Warning));
-    let src = "---@tlua nostrict\n---@param a number the first\nlocal function f(a, b: string): number, string?\n    return a, b\nend\n---@param a number the first\nlocal function g(a, b)\n    return a\nend\nlocal function h(n: number)\n    return n\nend\nprint(f(1, 'x'), g(1, 2), h(1), function(a, b: number) return a end)\nfunction G(): number\n    error('x')\nend\n";
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    // A function with inline types and no `---` line is checked as a documented
-    // one; a callback, which `.lua` cannot document, is not checked.
-    assert_eq!(codes_of(&f, "incomplete-signature-doc"), ["b", "a", "n"], "{f:?}");
-    // An inline return type is its comment.
-    assert!(codes_of(&f, "missing-global-doc").is_empty(), "{f:?}");
-}
-
-/// `.tlua`: a function given as an argument checks its returns against its
-/// own `): R`, as a `local function` does.
-#[test]
-fn tlua_callback_return_type_is_checked() {
-    let src = "interface Page {\n    hasMore: boolean\n}\nlocal function reg(name: string, cb: fun(source: integer, raw: any): any) end\nreg('x', function(source: integer, raw: any): Page\n    return { hasMore = 1 }\nend)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["hasMore"], "{f:?}");
-}
-
-/// `v as T` where neither fits the other is an error (TypeScript's 2352), a
-/// constructor's entries each against `T`'s member; a literal outside a
-/// literal union too, which TypeScript lets through. A missing field is not
-/// (a cast may start a table filled later).
-#[test]
-fn tlua_cast_of_an_unrelated_value_is_an_error() {
-    let src = "type Plan = 'premium'|'verified'
-interface Meta { category: string, size: number }
-local a = 5 as string
-local b = 'nonee' as Plan
-local c = { 'premium', 'verifed' } as Plan[]
-local d = { phone = 5 } as table<string, string>
-local e = { phone = { category = 'x', size = 'big' } } as table<string, Meta>
-local s: string = tostring(a)
-local ok1 = s as Plan
-local ok2 = { category = 'x' } as Meta
-local ok3 = nil as string?
-local ok4 = {} as Meta
-local ok5 = { 'premium' } as Plan[]
-print(a, b, c, d, e, ok1, ok2, ok3, ok4, ok5)
-";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "cast-type-mismatch"), ["5", "'nonee'", "'verifed'", "5", "'big'"], "{f:?}");
-}
-
-/// A name declared both as a `---@class` and an `interface` in one file is
-/// an interface: a value of another class with its fields fits it.
-#[test]
-fn tlua_class_and_interface_of_one_name_merge_as_an_interface() {
-    let src = "---@class Item\n---@field name string\n\ninterface Item { price: number }\ninterface Other { name: string, price: number }\nlocal o: Other = { name = 'a', price = 1 }\nlocal i: Item = o\nprint(i)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
-}
-
-/// `function M.a.b()` writes `b` on `M.a`, not `a` on `M`: `typeof M`
-/// does not make `a` that function.
-#[test]
-fn tlua_typeof_skips_a_function_named_deeper() {
-    let src = "local M = { n = 1 }\nfunction M.a.b(x: number): number return x end\ntype MT = typeof M\nlocal m: MT = M\nlocal q: string = m.a\nprint(q)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
-}
-
 /// A map's value read by a name (`t.a`) is checked as `t["a"]` is.
 #[test]
 fn map_value_read_by_name_is_checked() {
     let src = "---@type table<string, number>\nlocal t = {}\nlocal a = t.a\n---@type string\nlocal b = t.b\n---@type string\nlocal c = t['c']\nprint(a, b, c)\n";
-    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    let f = checked(src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["b", "c"], "{f:?}");
-}
-
-/// A field written with a cast (`M.list = {} as T`) takes only `T` later,
-/// as one with a `---@type` above it does.
-#[test]
-fn tlua_field_typed_by_a_cast_checks_later_writes() {
-    let src = "---@class Plans\nlocal Plans = {}\nPlans.list = {} as string[]\n---@type string[]\nPlans.tags = {}\nlocal function reset()\n    Plans.list = 5\n    Plans.tags = 5\nend\nreset()\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Plans.list", "Plans.tags"], "{f:?}");
-    // A read elsewhere keeps the declared type, the bad write left out.
-    let src = "---@class Plans\nlocal Plans = {}\nPlans.list = {} as string[]\nAddEventHandler('x', function()\n    for _, p in ipairs(Plans.list) do\n        print(p)\n    end\nend)\nPlans.list = 5\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
-    assert!(codes_of(&f, "param-type-mismatch").is_empty(), "{f:?}");
-    // `as const`: the literal it holds, as TypeScript gives it.
-    let src = "---@class Plans\nlocal Plans = {}\nPlans.k = 1 as const\nlocal function reset()\n    Plans.k = 2\nend\nreset()\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Plans.k"], "{f:?}");
-}
-
-#[test]
-fn tlua_non_null_assertion() {
-    let base = LintConfig::default();
-    let src = "local function find(): string?\n    return nil\nend\nlocal a: string = find()\nlocal b: string = find()!\nlocal c = find()!:upper()\nlocal d = find():upper()\nprint(a, b, c, d)\n";
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    // `x!` takes nil away, as `---@cast x -?` does: only `a` and `d` stay.
-    assert_eq!(f.iter().filter(|(c, _, _)| *c == "assign-type-mismatch").count(), 1, "{f:?}");
-    assert_eq!(codes_of(&f, "need-check-nil").len(), 1, "{f:?}");
-}
-
-#[test]
-fn tlua_satisfies() {
-    let base = LintConfig::default();
-    let src = "interface Conf {\n    name: string\n    count: integer\n}\nlocal ok = { name = 'a', count = 1 } satisfies Conf\nlocal bad = { name = 'a', count = 'x' } satisfies Conf\nlocal short = { name = 'a' } satisfies Conf\nlocal n = 5 satisfies string\nlocal cb = function(c) return c.name end satisfies fun(c: Conf): string\nprint(ok.count, bad, short, n, cb)\n";
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 2, "{f:?}");
-    assert_eq!(codes_of(&f, "missing-fields").len(), 1, "{f:?}");
-    // The callback's `c` is a `Conf`: no implicit any, no unknown field.
-    assert!(codes_of(&f, "implicit-any").is_empty() && codes_of(&f, "undefined-field").is_empty(), "{f:?}");
-}
-
-#[test]
-fn type_predicates() {
-    let tlua = "---@tlua nostrict\ninterface Item {\n    name: string\n}\nlocal function isItem(v: any): v is Item\n    return type(v) == 'table'\nend\nlocal function second(a: any, v: string | integer): v is integer\n    return a ~= nil and math.type(v) == 'integer'\nend\nlocal function use(x: Item | string, y: string | integer)\n    if isItem(x) then\n        local n: integer = x.name\n        print(n)\n    else\n        local s: integer = x\n        print(s)\n    end\n    if second(1, y) then\n        local z: string = y\n        print(z)\n    end\nend\nprint(use)\n";
-    // `string` in both branches of `x`, `integer` for `y`: each narrowed.
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), tlua);
-    let base = LintConfig::default();
-    let config = base.for_file(&p, tlua);
-    let ctx = Context { side: FileSide::Shared, config: &config, ..Context::default() };
-    let got: Vec<String> = lint(&p, tlua, &names(&p, tlua), &ctx).into_iter().filter(|d| d.code == "assign-type-mismatch").map(|d| d.message).collect();
-    assert_eq!(got, ["Cannot assign `string` to `integer`.", "Cannot assign `string` to `integer`.", "Cannot assign `integer` to `string`."]);
-    // `asserts v is T`: the argument after the call; no return needed.
-    let asserts = "---@tlua nostrict\ninterface Item {\n    name: string\n}\nlocal function assertItem(v: any): asserts v is Item\n    if type(v) ~= 'table' then error('no') end\nend\nlocal function use(x: Item | string)\n    assertItem(x)\n    local n: integer = x.name\n    print(n)\nend\nprint(use)\n";
-    let f = checked_as("a.tlua", asserts, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["n: integer"], "{f:?}");
-    assert!(codes_of(&f, "missing-return").is_empty(), "{f:?}");
-    // EmmyLua's `TypeGuard<T>`, of the first parameter.
-    let lua = codes("---@class Car\n---@field speed number\n\n---@param v any\n---@return TypeGuard<Car>\nlocal function isCar(v)\n    return type(v) == 'table'\nend\n---@param x Car|string\nlocal function drive(x)\n    if isCar(x) then\n        ---@type string\n        local s = x.speed\n        print(s)\n    end\nend\nprint(drive)\n");
-    assert_eq!(only(&lua, "assign-type-mismatch"), ["s"]);
-    // `v is T` takes `T` away in the false branch, as TypeScript does.
-    let tlua = "---@tlua nostrict\nlocal function isA(v: any): v is 'a'\n    return v == 'a'\nend\nlocal function f(x: 'a' | 'b')\n    if not isA(x) then\n        local t: 'b' = x\n        print(t)\n    end\nend\nprint(f)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
-    assert!(only(&lua, "undefined-doc-name").is_empty());
-}
-
-#[test]
-fn typeof_types() {
-    let tlua = "---@tlua nostrict\nlocal Defaults = { name = 'shop', price = 5, sub = { deep = true } }\nConfig = { radius = 2.5 }\nlocal function apply(c: typeof Defaults)\n    local n: boolean = c.price\n    print(n)\nend\nlocal s: typeof Defaults.sub = { deep = 1 }\nlocal g: typeof Config = { radius = 'far' }\nprint(apply, s, g)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
-    // Read by the type: not unused.
-    assert!(codes_of(&f, "unused-local").is_empty(), "{f:?}");
-    let lua = codes("local Shop = { open = true, slots = 4 }\n---@param s typeof Shop\nlocal function f(s)\n    ---@type string\n    local x = s.slots\n    print(x)\nend\nprint(f)\n");
-    assert_eq!(only(&lua, "assign-type-mismatch"), ["x"]);
-    assert!(only(&lua, "undefined-doc-name").is_empty() && only(&lua, "unused-local").is_empty());
-}
-
-#[test]
-fn never_and_void() {
-    // What an exhaustive check leaves is `never`; a member it misses is not.
-    let tlua = "---@tlua nostrict\nlocal function all(v: 'a' | 'b'): number\n    if v == 'a' then return 1 elseif v == 'b' then return 2 end\n    local n: never = v\n    return n\nend\nlocal function some(v: 'a' | 'b'): number\n    if v == 'a' then return 1 end\n    local n: never = v\n    return n\nend\nlocal function fail(msg: string): never\n    error(msg)\nend\nlocal function done(): void\n    return 1\nend\nlocal x: string = fail('x')\nprint(all, some, done, x)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 1, "{f:?}");
-    assert_eq!(codes_of(&f, "return-type-mismatch").len(), 1, "{f:?}");
-}
-
-#[test]
-fn as_const() {
-    // A literal, readonly shape: the `keyof typeof` enum of TypeScript.
-    let tlua = "---@tlua nostrict\nlocal Kinds = { car = 'car', boat = 'boat' } as const\nlocal k: typeof Kinds.car = 'bike'\nlocal all: (typeof Kinds)[keyof typeof Kinds] = 'plane'\nlocal ok: (typeof Kinds)[keyof typeof Kinds] = 'boat'\nKinds.car = 'x'\nlocal Pair = { 1, 'a' } as const\nlocal p: typeof Pair = { 1, 'b' }\nprint(k, all, ok, p)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
-    assert_eq!(codes_of(&f, "type/readonly-write").len(), 1, "{f:?}");
-    assert!(codes_of(&f, "undefined-doc-name").is_empty(), "{f:?}");
-    let lua = codes("local Modes = { fast = 1, slow = 2 } --[[@as const]]\n---@type typeof Modes.fast\nlocal m = 3\nModes.slow = 5\nprint(m)\n");
-    assert_eq!(only(&lua, "assign-type-mismatch"), ["m"]);
-    assert_eq!(only(&lua, "type/readonly-write"), ["Modes.slow"]);
-}
-
-#[test]
-fn readonly_fields() {
-    let tlua = "interface Account {\n    readonly id: integer\n    balance: number\n}\nlocal Account = {}\nAccount.__index = Account\nfunction Account.new(id: integer): Account\n    local self = setmetatable({}, Account) as Account\n    self.id = id\n    self.balance = 0\n    return self\nend\nfunction Account.make(id: integer): Account\n    local self: Account = setmetatable({}, Account)\n    self.id = id\n    return self\nend\nlocal a = Account.new(1)\na.balance = 5\na.id = 2\nlocal p: { readonly x: number, y: number } = { x = 1, y = 2 }\np.x = 3\np.y = 4\nlocal cfg: { readonly: boolean } = { readonly = true }\ncfg.readonly = false\nprint(a, p, cfg)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    // The constructors fill `id` (typed or not); `a.id` and `p.x` are
-    // writes, errors under the strict profile.
-    let ro: Vec<_> = f.iter().filter(|(c, _, _)| *c == "type/readonly-write").collect();
-    assert_eq!(ro.len(), 2, "{f:?}");
-    assert!(ro.iter().all(|(_, _, s)| *s == Severity::Error), "{f:?}");
-    let lua = codes("---@class Item\n---@field count integer\n\n---@param it Readonly<Item>\nlocal function use(it)\n    it.count = 1\nend\n---@type { readonly id: integer, n: integer }\nlocal t = { id = 1, n = 1 }\nt.id = 2\nt.n = 2\nprint(use, t)\n");
-    assert_eq!(only(&lua, "type/readonly-write"), ["it.count", "t.id"]);
-}
-
-#[test]
-fn tlua_implicit_any() {
-    let base = LintConfig::default();
-    let src = r#"local function f(x, _, ...) return x end
----@param y integer
-local function g(y) return y end
-local function h(z: any) return z end
-AddEventHandler('onResourceStop', function(res) end)
-AddEventHandler('my:event', function(a) end)
-RegisterNetEvent('my:net', function(b) end)
-RegisterNUICallback('ui', function(body, cb) end)
-local t = setmetatable({}, { __index = function(o, k) return rawget(o, k) end })
-local function r(...: string) return ... end
-local function u(_: any, ...: any) end
----@param ... number
-local function v(...) end
----@type fun(_, ...)
-local w = function(_, ...) end
-"#;
-    let f = checked_as("a.tlua", src, &base, FileSide::Client);
-    // The event names no type: what arrives is typed by hand. `_` and `...`
-    // are parameters too (TypeScript's 7006 and 7019); a `fun(...)` type
-    // gives an untyped `...` nothing, as a native's callback does.
-    assert_eq!(codes_of(&f, "implicit-any"), ["x", "_", "...", "a", "b", "..."], "{f:?}");
-}
-
-#[test]
-fn tlua_context_types_callbacks() {
-    let base = LintConfig::default();
-    let src = r#"interface Foo { n: integer }
-local xs: Foo[] = {}
-table.sort(xs, function(a, b)
-    local s: string = a.n
-    return a.n < b.n
-end)
-AddEventHandler('onResourceStop', function(res)
-    local n: integer = res
-end)
-lib.callback.register('cb', function(source, id: number)
-    local s: string = source
-end)
-"#;
-    let f = checked_as("a.tlua", src, &base, FileSide::Server);
-    // `a` is a `Foo`, `res` a string, `source` an integer.
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string", "n: integer", "s: string"], "{f:?}");
-    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
-    // On the client the handler takes only what the server sends.
-    let f = checked_as("a.tlua", "lib.callback.register('cb', function(v) end)\n", &base, FileSide::Client);
-    assert_eq!(codes_of(&f, "implicit-any"), ["v"], "{f:?}");
-}
-
-#[test]
-fn tlua_library_types_a_callback_given_by_name() {
-    // A local function given by name to a library function (`table.sort`)
-    // or a system's (`lib.callback.register`) takes the callback type as
-    // one written in place does.
-    let src = r#"interface Foo { n: integer }
-local xs: Foo[] = {}
-local function less(a, b)
-    local s: string = a.n
-    return a.n < b.n
-end
-table.sort(xs, less)
-local function onStop(res)
-    local n: integer = res
-end
-AddEventHandler('onResourceStop', onStop)
-local function handle(source, id: number)
-    local s: string = source
-end
-lib.callback.register('cb', handle)
-"#;
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
-    assert!(codes_of(&f, "implicit-any").is_empty() && codes_of(&f, "missing-return-type").is_empty(), "{f:?}");
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string", "n: integer", "s: string"], "{f:?}");
-}
-
-#[test]
-fn tlua_method_member_types_a_callback() {
-    // `obj:m(cb)` on a value of an interface whose member is a `fun(self, ...)`
-    // and whose methods are written in another file: the member types `cb`
-    // past the object, as `obj.m(obj, cb)` does.
-    let src = r#"interface Mgr { track: fun(self: Mgr, key: string, onChange?: fun(veh: integer, value: any)) }
-local m = {} as Mgr
-m:track("a", function(veh, value)
-    local s: string = veh
-    print(value)
-end)
-"#;
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Client);
-    assert!(codes_of(&f, "implicit-any").is_empty(), "{f:?}");
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["s: string"], "{f:?}");
 }
 
 #[test]
@@ -3405,24 +2922,13 @@ local h = {
 }
 
 #[test]
-fn exported_locals_are_used() {
-    // An export is for the importers: not unused in its own module.
-    // Only the names the `export` statement declares: a parameter or loop
-    // variable inside an exported function is still unused.
-    let src = "export local Db = {}\nfunction Db.save() end\nexport function double(n: integer): integer return n * 2 end\nlocal kept = {}\nfunction kept.f() end\nexport function g(unused: integer) for i = 1, 2 do print(1) end end\nexport local h = function(b: integer) end\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Server);
-    assert_eq!(codes_of(&f, "unused-local"), ["kept", "kept", "unused", "i", "b"], "{f:?}");
-    assert!(codes_of(&f, "unused-function").is_empty(), "{f:?}");
-}
-
-#[test]
 fn method_overload_of_the_file_picks_the_return() {
     // `reg:get(1, 'special')` on a `function Reg:get()` of this file with an
     // `---@overload fun(self: Reg, id, kind: 'special'): Special?`.
     let src = "---@class Base\n---@class Special : Base\n\n---@class Reg\nlocal Reg = {}\n\n---@overload fun(self: Reg, id: number, kind: 'special'): Special?\n---@param id number\n---@param kind? string\n---@return Base?\nfunction Reg:get(id, kind) return nil end\n\n---@param s Special\nlocal function use(s) return s end\n\nlocal function f()\n    local a = Reg:get(1, 'special')\n    if a then use(a) end\n    local b = Reg:get(1, 'other')\n    if b then use(b) end\nend\nreturn f\n";
     let mut config = LintConfig { strict: true, ..LintConfig::default() };
     config.make_strict(false);
-    let f = checked_as("a.lua", src, &config, FileSide::Shared);
+    let f = checked(src, &config, FileSide::Shared);
     assert_eq!(codes_of(&f, "param-type-mismatch"), ["b"], "{f:?}");
 }
 
@@ -3433,7 +2939,7 @@ fn table_built_in_steps_fits_a_class() {
     let src = "---@class Entry\n---@field id number\n---@field name string\n\n---@param e Entry\nlocal function use(e) return e.id end\n\nlocal function a()\n    local ea = { name = 'x' }\n    ea.id = 5\n    use(ea)\nend\n\nlocal function b()\n    local eb = { name = 'x' }\n    use(eb)\n    eb.id = 5\nend\n\nlocal function c()\n    local ec = { name = 'x' }\n    ec.id = 'five'\n    use(ec)\nend\n\nlocal function d()\n    local ed = { name = 'x' }\n    local function later() ed.id = 5 end\n    later()\n    use(ed)\nend\n\nlocal function e(ok)\n    local ee = { name = 'x' }\n    if ok then ee.id = 5 end\n    use(ee)\nend\n\nlocal function g(ok)\n    local eg = { name = 'x' }\n    if ok then eg.id = 5 else use(eg) end\nend\n\nlocal function h(ok)\n    local eh = { name = 'x' }\n    eh.id = 5\n    if ok then use(eh) end\nend\n\nlocal function i()\n    local ei = { name = 'x' }\n    do ei.id = 5 end\n    use(ei)\nend\n\nlocal function j()\n    local ej = { name = 'x' }\n    repeat ej.id = 5 until use(ej)\nend\n\nlocal function k(skip)\n    local ek = { name = 'x' }\n    repeat\n        if skip then goto continue end\n        ek.id = 5\n        ::continue::\n    until use(ek)\nend\n\nlocal function l(list)\n    local el = { name = 'x' }\n    for _, v in ipairs(list) do\n        if not v then goto continue end\n        print(v)\n        ::continue::\n    end\n    el.id = 5\n    use(el)\nend\n\nlocal function m()\n    local em = { name = 'x' }\n    local f = function(list) for _, v in ipairs(list) do if not v then goto skip end ::skip:: end end\n    em.id = 5\n    use(em)\n    return f\nend\n\nlocal function n(list)\n    local en = { name = 'x' }\n    for _, v in ipairs(list) do\n        if not v then goto continue end\n        ::continue::\n    end\n    en.id = 5\n    for _, v in ipairs(list) do\n        if not v then goto continue end\n        ::continue::\n    end\n    use(en)\nend\nreturn a, b, c, d, e, g, h, i, j, k, l, m, n\n";
     let mut config = LintConfig { strict: true, ..LintConfig::default() };
     config.make_strict(false);
-    let f = checked_as("a.lua", src, &config, FileSide::Shared);
+    let f = checked(src, &config, FileSide::Shared);
     // `b` writes it after the call, `c` a string, `d` in another function, `e`
     // in a branch that may not run, `g` in another branch; `h` before a branch,
     // `i` in a `do` block and `j` in a `repeat` body before its `until` fit; in
@@ -3445,74 +2951,9 @@ fn table_built_in_steps_fits_a_class() {
 }
 
 #[test]
-fn exported_function_returns_in_its_own_module() {
-    // `export function f(): T` called in its own module returns `T`, as a
-    // `local function` does.
-    let src = "export function get(name: string): integer return #name end\nlocal function use()\n    local n: string = get('x')\n    return n\nend\nuse()\n";
-    let mut config = LintConfig { strict: true, ..LintConfig::default() };
-    config.make_strict(false);
-    let f = checked_as("a.tlua", src, &config, FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["n: string"], "{f:?}");
-    assert!(codes_of(&f, "no-unknown").is_empty(), "{f:?}");
-}
-
-#[test]
-fn tlua_local_lists() {
-    let src = "local a: string, b, c: number = 'x', 1, 2\nlocal f: fun(): string, Item = print, 1\nlocal g: (fun(): string, number) = print\nlocal h: fun(): string, count = print, 1\nlocal i: string, j: number = 'x', 1\nprint(a, b, c, f, Item, g, h, count, i, j)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    // The type after an untyped local; a capitalised local after a `fun`
-    // type (a lower-case one is a plain second local); parentheses and
-    // fully typed lists are fine.
-    assert_eq!(codes_of(&f, "typed-after-untyped"), [": number"], "{f:?}");
-    assert_eq!(codes_of(&f, "fun-return-local"), ["Item"], "{f:?}");
-    // `.lua` has no inline types.
-    assert!(codes_of(&checked_as("a.lua", "local a, B = 1, 2\nprint(a, B)\n", &LintConfig::default(), FileSide::Shared), "fun-return-local").is_empty());
-}
-
-#[test]
-fn typed_callback_argument_against_its_parameter() {
-    let src = r#"interface Foo { n: integer }
-local xs: Foo[] = {}
-table.sort(xs, function(a: string, b: string): boolean return a < b end)
-table.sort(xs, function(a: Foo, b: Foo): boolean return a.n < b.n end)
----@generic Item
----@param list Item[]
----@param each fun(item: Item): boolean
-local function every(list, each) for _, v in ipairs(list) do if not each(v) then return false end end return true end
-every(xs, function(item: Foo): boolean return item.n > 0 end)
-every(xs, function(item: string): boolean return item ~= '' end)
-"#;
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    // An inline callback that takes what the call passes is fine; one that does
-    // not is a wrong argument, as a named function there is.
-    assert_eq!(codes_of(&f, "param-type-mismatch"), ["function", "function"], "{f:?}");
-    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
-}
-
-#[test]
 fn function_signature_against_its_target() {
-    let src = r#"interface Shop { buy: fun(self: Shop, name: string): boolean }
-local Shop = {} as Shop
-function Shop:buy(name: integer): boolean return name > 0 end
-function Shop.buy(self, name: string): string return name end
-Shop.buy = function(self, n: integer): boolean return n > 0 end
-local a: Shop = { buy = function(self, n: string): string return n end }
-local f: fun(a: string): boolean = function(a: integer): boolean return a > 0 end
-local k: fun(a: string) = function(a: string, b: integer) print(a, b) end
-function Shop:buy(name: string): boolean return name ~= '' end
-function Shop:buy(name: string | integer): boolean return name ~= '' end
-function Shop:buy(): boolean return true end
-function Shop:buy(name?: string): boolean return name ~= nil end
-local g: fun(a: string, ...: any) = function(a: string, b: integer) print(a, b) end
-local h: fun(a: string) = function(a: string, b?: integer) print(a, b) end
-print(a, f, k, g, h)
-"#;
     let base = LintConfig::default();
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
-    // Wrong parameter, wrong return, a parameter the target never passes;
-    // fewer parameters, a wider or optional one, `...` in the target are fine.
-    assert_eq!(codes_of(&f, "assign-type-mismatch"), ["Shop:buy", "Shop.buy", "function", "function", "function", "function"], "{f:?}");
-    // `.lua`: LuaLS checks none of them; with `cfx.strict` they are checked,
+    // LuaLS checks none of them; with `cfx.strict` they are checked,
     // `x?: T` taking the `T?` its field passes.
     let lua = r#"---@class Lang
 ---@field t fun(self: Lang, key: string, subs: table<string, any>?): string
@@ -3526,9 +2967,9 @@ function Lang:t(key, subs) return tostring(key) .. tostring(subs) end
 ---@return string
 function Lang:t(key, subs) return key .. tostring(subs) end
 "#;
-    assert!(codes_of(&checked_as("a.lua", lua, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
+    assert!(codes_of(&checked(lua, &base, FileSide::Shared), "assign-type-mismatch").is_empty());
     let strict = LintConfig { strict: true, ..Default::default() };
-    assert_eq!(codes_of(&checked_as("a.lua", lua, &strict, FileSide::Shared), "assign-type-mismatch"), ["Lang:t"]);
+    assert_eq!(codes_of(&checked(lua, &strict, FileSide::Shared), "assign-type-mismatch"), ["Lang:t"]);
 }
 
 #[test]
@@ -3545,7 +2986,7 @@ Shop3.buy = function(self, n)
     return x > 0 and y > 0
 end
 "#;
-    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    let f = checked(src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["x", "y"], "{f:?}");
 }
 
@@ -3557,12 +2998,13 @@ reg(function(source, args)
     args = table.concat(args, ' ')
 end)
 "#;
-    // LuaLS: the parameter takes any value, with `cfx.strict` too; `.tlua` holds it to `string[]`.
+    // LuaLS: the parameter takes any value, with `cfx.strict` too; the strict profile holds it to `string[]`.
     let base = LintConfig::default();
-    assert!(codes_of(&checked_as("a.lua", src, &base, FileSide::Shared), "cast-local-type").is_empty());
+    assert!(codes_of(&checked(src, &base, FileSide::Shared), "cast-local-type").is_empty());
     let strict = LintConfig { strict: true, ..Default::default() };
-    assert!(codes_of(&checked_as("a.lua", src, &strict, FileSide::Shared), "cast-local-type").is_empty());
-    assert_eq!(codes_of(&checked_as("a.tlua", src, &base, FileSide::Shared), "cast-local-type"), ["args"]);
+    assert!(codes_of(&checked(src, &strict, FileSide::Shared), "cast-local-type").is_empty());
+    let full = LintConfig { full_strict: true, ..Default::default() };
+    assert_eq!(codes_of(&checked(src, &full, FileSide::Shared), "cast-local-type"), ["args"]);
 }
 
 #[test]
@@ -3662,64 +3104,12 @@ fn type_operators_and_utility_types() {
 }
 
 #[test]
-fn tlua_type_operators_match_doc_types() {
-    // The `.tlua` spellings give the same findings, at the same values.
-    let src = "---@tlua nostrict\ninterface Item {\n    name: string\n    count: integer\n}\nlocal function f(p: Partial<Item>)\n    local p1: boolean = p.count\n    print(p1)\nend\nlocal k1: keyof Item = 'nmae'\nlocal k2: keyof Item = 'name'\nlocal i1: Item['count'] = 'x'\nlocal a1: Item & { extra: boolean } = { name = 'a', count = 1, extra = 1 }\nlocal r1: Record<'a' | 'b', number> = { a = 1, b = 'x' }\nlocal e1: Exclude<'a' | 'b', 'a'> = 'a'\nlocal t1: ReturnType<fun(): integer> = 'x'\nprint(f, k1, k2, i1, a1, r1, e1, t1)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    let at = |code: &str| f.iter().filter(|(c, _, _)| *c == code).count();
-    assert_eq!(at("assign-type-mismatch"), 7, "{f:?}");
-    assert_eq!(at("undefined-doc-name"), 0, "{f:?}");
-}
-
-#[test]
-fn typeof_cycles_end() {
-    // A doc `typeof` of the local it types, and two locals naming each other.
-    let f = codes("---@type typeof x\nlocal x = {}\nprint(x.y)\n---@type typeof b\nlocal a = {}\n---@type typeof a\nlocal b = {}\nprint(a.z, b.z)\n");
-    assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
-    let tlua = "---@tlua nostrict\n---@type typeof Cfg\nlocal Cfg = { a = 1 }\nlocal y: typeof Cfg = { a = 2 }\nprint(Cfg, y)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert!(codes_of(&f, "assign-type-mismatch").is_empty(), "{f:?}");
-}
-
-#[test]
-fn erased_wrappers_pass_every_value() {
-    // `f()!`, `f() satisfies T`: the build writes `f()`, every value goes on.
-    let tlua = "---@tlua nostrict\nlocal function f(): string?, integer\n    return 'a', 1\nend\nlocal a, b = f()!\nlocal function h(x: string, y: integer) print(x, y) end\nh(f()!)\nlocal function r(): string, integer\n    return f()!\nend\nprint(a, b, r)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    for code in ["unbalanced-assignments", "missing-parameter", "missing-return-value"] {
-        assert!(codes_of(&f, code).is_empty(), "{code}: {f:?}");
-    }
-    // The wrapper types the first value; the others keep the call's types.
-    let typed = "---@tlua nostrict\nlocal function f(): string?, integer\n    return 'a', 1\nend\nlocal function t(x: string, y: integer) print(x, y) end\nlocal a, b = f()!\nlocal c, d = f() satisfies string?\nlocal e, g = f() as string\nt(a, b)\nt(e, d)\nt(e, g)\nt(f()!)\nt(f() as string)\nlocal function u(y: string) print(y) end\nu(b)\nprint(c)\nlocal function it(): (fun(): integer) return function() return 1 end end\nfor q in it() as any do u(q) end\nfor q in it()! do u(q) end\n";
-    let f = checked_as("a.tlua", typed, &LintConfig::default(), FileSide::Shared);
-    // `u(b)` and the `!` loop; `as any` gives the iterator its own type.
-    assert_eq!(codes_of(&f, "param-type-mismatch").len(), 2, "{f:?}");
-    // Assigned: `!` and `satisfies` keep the call's type (`!` without `nil`).
-    let assigned = "local function g(): integer return 1 end\nlocal function m(): string? return nil end\nlocal a: string = g()!\nlocal b: string = g() satisfies integer\nlocal c: string = m()!\nprint(a, b, c)\n";
-    let f = checked_as("a.tlua", assigned, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 2, "{f:?}");
-}
-
-#[test]
 fn void_function_types_take_any_return() {
     // TypeScript: a `void` function type takes a function returning a value;
     // a function declared `void` itself may not return one.
     let f = codes("---@param cb fun(): void\nlocal function run(cb) cb() end\n---@return boolean\nlocal function rb() return true end\nrun(rb)\n---@type fun(a: integer): void\nlocal f2 = function(a) return a end\n---@return void\nlocal function own() return 1 end\nprint(f2, own)\n");
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
     assert_eq!(only(&f, "return-type-mismatch"), ["1"], "{f:?}");
-}
-
-#[test]
-fn typeof_a_function_is_its_signature() {
-    let tlua = "---@tlua nostrict\nlocal function rt(): integer return 1 end\nlocal rt2 = function(): integer return 1 end\nfunction Grt(): integer return 1 end\nlocal a: ReturnType<typeof rt> = 'x'\nlocal b: ReturnType<typeof rt2> = 'x'\nlocal c: ReturnType<typeof Grt> = 'x'\nlocal d: ReturnType<typeof rt> = 2\nprint(a, b, c, d)\n";
-    let f = checked_as("a.tlua", tlua, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "assign-type-mismatch").len(), 3, "{f:?}");
-    // Read only by `typeof`: used.
-    let lua = codes("---@return integer\nlocal function rt() return 1 end\n---@type ReturnType<typeof rt>\nlocal a = 2\nprint(a)\n");
-    assert!(only(&lua, "unused-local").is_empty() && only(&lua, "unused-function").is_empty(), "{lua:?}");
-    // A plain comment is not a type: its `typeof` reads nothing.
-    let plain = codes("-- port of: typeof data === 'object'\nlocal data = 1\n");
-    assert_eq!(only(&plain, "unused-local"), ["data"], "{plain:?}");
 }
 
 #[test]
@@ -3943,33 +3333,12 @@ print(u, Gs, h, g)
     assert_eq!(only(&f, "assign-type-mismatch"), ["h.name"], "{f:?}");
 }
 
-/// A table built in steps from `{}` is closed like a constructor of named
-/// fields: its keys are the names written. A computed write, a call that may
-/// add keys, or no named key at all leaves it open.
-#[test]
-fn table_built_in_steps_is_closed() {
-    let src = "local M = {}\nM.x = 1\nfunction M.f(): integer return 1 end\nlocal k = 'z'\nlocal T = {}\nT.a = 1\nT[k] = 1\nlocal U = {}\nU.a = 1\ntable.insert(U, 1)\nlocal V = {}\nprint(M.nope, M.x, T.z, U.z, V.z)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert_eq!(codes_of(&f, "undefined-field"), ["nope"], "{f:?}");
-}
-
-/// What `function M:m()` writes on `self` by name is a key of `M`; a
-/// computed write on `self`, or `self` passed on, leaves `M` open.
-#[test]
-fn self_writes_in_methods_are_keys() {
-    let src = "local M = {}\nfunction M:start() self.running = true end\nlocal N = { a = 1 }\nfunction N:start() self.on = true end\nlocal k = 'z'\nlocal O = { a = 1 }\nfunction O:set() self[k] = 1 end\nlocal P = { a = 1 }\nfunction P:go() return self end\nlocal Q = { sub = {} }\nfunction Q.sub:go() self.shadow = 1 end\nlocal R = { a = 1 }\nprint(setmetatable({}, R), json.encode(R), msgpack.pack(R))\nTriggerEvent('e', R)\nTriggerClientEvent('e', -1, R)\nTriggerServerEvent('e', R)\nlocal T = { a = 1 }\nsetmetatable(T, {})\nlocal U = { a = 1 }\nlocal function TriggerEvent2(t: table): nil print(t) end\nlocal tostring = TriggerEvent2\ntostring(U)\nprint(M.running, N.on, N.off, O.z, P.z, Q.shadow, R.z, T.z, U.z)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    // `self` of `Q.sub:go` is `Q.sub`; `R` only read or sent; `T` gets a
-    // metatable; `U` given to a local named `tostring`.
-    assert_eq!(codes_of(&f, "undefined-field"), ["off", "shadow", "z"], "{f:?}");
-}
-
 /// A field write with its own `---@type` declares the field: it is not
 /// checked against another declaration of it.
 #[test]
 fn a_typed_field_write_declares_itself() {
     let src = "local S = {}\n---@type string\nS.mode = 'a'\n---@type integer\nS.mode = 1\nS.mode = true\nprint(S)\n";
-    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    let f = checked(src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "assign-type-mismatch"), ["S.mode"], "{f:?}");
 }
 
@@ -3978,51 +3347,15 @@ fn a_typed_field_write_declares_itself() {
 #[test]
 fn function_statement_on_a_callback_parameter() {
     let src = "---@param f fun(name: string)\nlocal function on(f) f('x') end\non(function(name) function name() end end)\n---@param s string\nlocal function g(s) function s() end end\nprint(g)\n";
-    let f = checked_as("a.lua", src, &LintConfig::default(), FileSide::Shared);
+    let f = checked(src, &LintConfig::default(), FileSide::Shared);
     assert_eq!(codes_of(&f, "cast-local-type"), ["s"], "{f:?}");
 }
 
-/// An alias naming itself through `typeof` ends (`type A = typeof a` with
-/// `local a: A`) and says nothing.
-#[test]
-fn typeof_alias_cycle_ends() {
-    let src = "type A = typeof a\nlocal a: A = {}\nprint(a.x)\n";
-    let f = checked_as("a.tlua", src, &LintConfig::default(), FileSide::Shared);
-    assert!(codes_of(&f, "undefined-field").is_empty(), "{f:?}");
-}
 
-/// A `.tlua` file is a module: every global it sets is `module-global`, the
-/// first write of a name offers `local`, `_G.x = v` is one too; plain `.lua`
-/// is left alone.
-#[test]
-fn tlua_sets_no_globals() {
-    let src = "Config = {}\nfunction Helper() end\nfunction Helper2.x() end\nConfig = 2\nA, B = 1, 2\n_G.Shared = 1\nlocal function f() Inner = 1 end\nprint(f)\n";
-    let p = crate::parse_dialect(src, true);
-    assert!(p.errors().is_empty(), "{:?}", p.errors());
-    let n = names(&p, src);
-    let found = lint(&p, src, &n, &Context::default());
-    let hits: Vec<(&str, bool)> = found.iter().filter(|d| d.code == "module-global").map(|d| (&src[d.range], d.fix.is_some())).collect();
-    assert_eq!(hits, [("Config", true), ("Helper", true), ("Config", false), ("A", false), ("B", false), ("_G.Shared", false), ("Inner", true)]);
-    assert!(!found.iter().any(|d| d.code == "lowercase-global"));
-    let fixed: Vec<String> = found
-        .iter()
-        .filter(|d| d.code == "module-global")
-        .filter_map(|d| d.fix.as_ref())
-        .map(|f| {
-            let mut out = src.to_string();
-            let (r, t) = &f.edits[0];
-            out.replace_range(usize::from(r.start())..usize::from(r.end()), t);
-            out.lines().find(|l| l.starts_with("local ") && !l.starts_with("local function f")).unwrap_or_else(|| out.lines().nth(6).unwrap()).to_string()
-        })
-        .collect();
-    assert_eq!(fixed, ["local Config = {}", "local function Helper() end", "local function f() local Inner = 1 end"]);
-    assert!(!has(&codes(src), "module-global", "Config"));
-}
-
-/// `.tlua` strict profile: a table local's type is fixed where it is made;
+/// Strict profile: a table local's type is fixed where it is made;
 /// functions put in it stay allowed; the fix writes what the writes give.
 #[test]
-fn tlua_table_shape() {
+fn strict_table_shape() {
     let src = r#"local t = {}
 t.x = 1
 t.y = 'a'
@@ -4039,7 +3372,8 @@ local m = {}
 m['k' .. 1] = 2
 local arr = { 1, 2 }
 arr[#arr + 1] = 3
-local typed: { x: integer } = { x = 1 }
+---@type { x: integer }
+local typed = { x = 1 }
 local M = {}
 function M.f() end
 local function g() end
@@ -4050,37 +3384,41 @@ local unknown = {}
 unknown[#unknown + 1] = { a = 1 }
 print(t, o, list, m, arr, typed, M, unknown)
 "#;
-    let base = LintConfig::default();
-    let f = checked_as("a.tlua", src, &base, FileSide::Shared);
+    let full = LintConfig { full_strict: true, ..Default::default() };
+    let f = checked(src, &full, FileSide::Shared);
     // `list` and `unknown`, only appended to, are TypeScript's evolving arrays.
     assert_eq!(codes_of(&f, "table-shape"), ["x", "y", "b", "m['k' .. 1]"], "{f:?}");
     assert!(f.iter().filter(|(c, ..)| *c == "table-shape").all(|(_, _, s)| *s == Severity::Error));
-    // The fixes, once per local.
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), src);
-    let n = names(&p, src);
-    let config = base.for_file(&p, src);
-    let ctx = Context { config: &config, ..Context::default() };
-    let fixes: Vec<String> = lint(&p, src, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").filter_map(|d| d.fix).map(|f| f.edits[0].1.clone()).collect();
-    assert_eq!(fixes, [": { x?: integer, y?: string }", ": { a: integer, b?: boolean }", ": table<string, integer>"]);
+    // The fixes, once per local: a `---@type` line above it.
+    let fixes = |src: &str| -> Vec<(String, Option<String>)> {
+        let p = crate::parse(src);
+        let n = names(&p, src);
+        let config = full.for_file();
+        let ctx = Context { config: &config, ..Context::default() };
+        lint(&p, src, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").map(|d| (src[d.range].to_string(), d.fix.map(|f| f.edits[0].1.clone()))).collect()
+    };
+    let fix = |t: &str| Some(format!("---@type {t}\n"));
+    assert_eq!(
+        fixes(src),
+        [
+            ("x".to_string(), fix("{ x?: integer, y?: string }")),
+            ("y".to_string(), None),
+            ("b".to_string(), fix("{ a: integer, b?: boolean }")),
+            ("m['k' .. 1]".to_string(), fix("table<string, integer>")),
+        ]
+    );
     // An evolving array is `E[]`, E what its appends give; written another
     // way too, it is reported.
-    let evolving = "local list = {}\nlist[#list + 1] = 1\ntable.insert(list, 2.5)\nlocal function f(s: string): string return s end\nprint(f(list[1]))\nlocal mixed = {}\nmixed[#mixed + 1] = 1\nmixed.n = 2\nprint(mixed)\nlocal byIndex = {}\nfor i = 1, 3 do byIndex[i] = tostring(i) end\nprint(f(byIndex[1]))\nlocal byName = {}\nbyName['a' .. 1] = 1\nprint(byName)\nlocal first: string[], second = {}, {}\nsecond[#second + 1] = 1\nprint(first, second)\n";
-    let f = checked_as("a.tlua", evolving, &base, FileSide::Shared);
+    let evolving = "local list = {}\nlist[#list + 1] = 1\ntable.insert(list, 2.5)\n---@param s string\n---@return string\nlocal function f(s) return s end\nprint(f(list[1]))\nlocal mixed = {}\nmixed[#mixed + 1] = 1\nmixed.n = 2\nprint(mixed)\nlocal byIndex = {}\nfor i = 1, 3 do byIndex[i] = tostring(i) end\nprint(f(byIndex[1]))\nlocal byName = {}\nbyName['a' .. 1] = 1\nprint(byName)\n";
+    let f = checked(evolving, &full, FileSide::Shared);
     assert_eq!(codes_of(&f, "param-type-mismatch"), ["list[1]"], "{f:?}");
     assert_eq!(codes_of(&f, "table-shape"), ["mixed[#mixed + 1]", "n", "byName['a' .. 1]"], "{f:?}");
-    // No fix where the type would break other code: after an untyped local
-    // of its list (`typed-after-untyped`), or for a table its functions are
-    // put in (the type would have to list them).
-    let src2 = "local a, b = 1, {}\nb.x = 1\nlocal M = { n = 1 }\nM.k = 2\nfunction M.f() end\nprint(a, b, M)\n";
-    let p = crate::parse_file(std::path::Path::new("a.tlua"), src2);
-    let n = names(&p, src2);
-    let config = base.for_file(&p, src2);
-    let ctx = Context { config: &config, ..Context::default() };
-    let found: Vec<(String, bool)> = lint(&p, src2, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").map(|d| (src2[d.range].to_string(), d.fix.is_some())).collect();
-    assert_eq!(found, [("x".to_string(), false), ("k".to_string(), false)]);
-    // Off without the profile, and in `.lua`.
-    assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "table-shape").is_empty());
-    assert!(codes_of(&checked_as("a.lua", "local t = {}\nt.x = 1\nprint(t)\n", &base, FileSide::Shared), "table-shape").is_empty());
+    // No fix for a table its functions are put in (the type would have to
+    // list them).
+    let src2 = "local M = { n = 1 }\nM.k = 2\nfunction M.f() end\nprint(M)\n";
+    assert_eq!(fixes(src2), [("k".to_string(), None)]);
+    // Off without the profile.
+    assert!(codes_of(&checked(src, &LintConfig::default(), FileSide::Shared), "table-shape").is_empty());
 }
 
 #[test]

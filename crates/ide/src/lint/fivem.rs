@@ -110,8 +110,7 @@ pub(super) fn is_event_handler(l: &Linter, body: &SyntaxNode) -> bool {
 }
 
 pub(super) fn token(l: &mut Linter, t: &SyntaxToken) {
-    // A `.tlua` type's backtick name (`` `T` ``) is no hash.
-    if t.kind() == HASH_STRING && !t.parent_ancestors().any(|a| a.kind().is_erased()) {
+    if t.kind() == HASH_STRING {
         let s = l.src(t.text_range());
         let inner = s.trim_matches('`');
         let fix = Fix { title: format!("Use joaat(\"{inner}\")"), edits: vec![(t.text_range(), format!("joaat(\"{inner}\")"))] };

@@ -184,9 +184,6 @@ pub struct ClassDef {
     pub exact: bool,
     /// `---@class (partial) Name: Parent`: the parent's fields are not required.
     pub partial: bool,
-    /// A `.tlua` `interface`: a shape, which a class value with its fields
-    /// fits (TypeScript's structural check); a `---@class` stays nominal.
-    pub interface: bool,
     pub offset: u32,
 }
 
@@ -229,8 +226,8 @@ pub struct EventSend {
     pub spread: bool,
 }
 
-/// The `.tlua` `declare` statements of a file (`docs/TLUA.md`, "FiveM
-/// declarations"): types only, for the whole workspace.
+/// The FiveM declaration tags of a file (`---@event`, `---@state`,
+/// `---@export`): types only, for the whole workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Declared {
     /// `declare event 'name'(a: T)`: the name, its parameters, where the
@@ -245,12 +242,12 @@ pub struct Declared {
     /// `declare global name: T`: the name, its type, where the name starts.
     /// Seen by the files of the declaring file's resource only (one Lua state).
     pub globals: Vec<(String, DocType, u32)>,
-    /// What is declared twice with different types, as `tlua::declare_key`
-    /// names it (`event shop:buy`): left out of the lists above.
+    /// What is declared twice with different types (`event shop:buy`): left
+    /// out of the lists above.
     pub conflicts: Vec<String>,
     /// The NUI callbacks the resource's page requests, as the handler's
     /// signature (`function(data: D, cb: fun(reply: R))`): set for a client
-    /// file from the page's types, not from a `declare`.
+    /// file from the page's types, not from a tag.
     pub nui_callbacks: Vec<(String, crate::luacats::FunType)>,
 }
 
@@ -330,30 +327,13 @@ pub struct FileApi {
     /// Values a `---@class` comment names (`---@class xPlayer` above
     /// `local self = {}`): what is set on them belongs to the class.
     pub class_binds: Vec<(Owner, String)>,
-    /// The owners of `class_binds` a `.tlua` `{ ... } as T` binds, not a
-    /// `---@class`: a write on them defines no field (an interface is closed),
-    /// and the file is not one of the class's (`Workspace::classes`): those
-    /// declare it.
-    pub cast_binds: Vec<Owner>,
-    /// `C = Class('C') as C` (a plugin's class constructor cast to its
-    /// interface), by owner: the class table its methods are written on, for
-    /// `invisible` (whose code `function C:m()` is). Its other rules come from
-    /// the cast type the local or global takes.
-    pub made_classes: Vec<(Owner, String)>,
     /// `---@alias` and `---@enum` names of the file.
     pub doc_names: Vec<String>,
     /// What each `---@alias` and `---@enum` of the file stands for.
     pub aliases: Vec<(String, DocType)>,
-    /// `.tlua` `declare` statements.
+    /// `---@event`, `---@state` and `---@export` tags.
     pub declared: Declared,
-    /// `.tlua` `import { a } from 'x'`: the local it declares, the path as
-    /// written and the exported name.
-    pub imported: Vec<(u32, String, String)>,
-    /// `.tlua` `import * as m from 'x'`: the local `m` and the path as written.
-    pub imported_all: Vec<(u32, String)>,
-    /// `.tlua` `export local` / `export function`: the name and its local.
-    pub exported_locals: Vec<(String, u32)>,
-    /// `.tlua` `type X = typeof v`: the value `v` (a local outside any
+    /// `---@alias X typeof v`: the value `v` (a local outside any
     /// function, else a global) and `X`, so what reads a value through `X`
     /// reaches `v`.
     pub typeof_binds: Vec<(Owner, String)>,
@@ -416,12 +396,7 @@ impl FileApi {
                 && a.generics == b.generics
                 && a.exact == b.exact
                 && a.partial == b.partial
-                && a.interface == b.interface
         }) && all(&self.class_binds, &other.class_binds, |a, b| ids.same_owner(&a.0, &b.0) && a.1 == b.1)
-            && all(&self.cast_binds, &other.cast_binds, |a, b| ids.same_owner(a, b))
-            && all(&self.imported, &other.imported, |a, b| ids.same_local(a.0, b.0) && a.1 == b.1 && a.2 == b.2)
-            && all(&self.imported_all, &other.imported_all, |a, b| ids.same_local(a.0, b.0) && a.1 == b.1)
-            && all(&self.exported_locals, &other.exported_locals, |a, b| a.0 == b.0 && ids.same_local(a.1, b.1))
             && all(&self.typeof_binds, &other.typeof_binds, |a, b| ids.same_owner(&a.0, &b.0) && a.1 == b.1)
             && self.doc_names == other.doc_names
             && self.aliases == other.aliases
@@ -515,7 +490,7 @@ pub fn doc_classes(text: &str) -> Vec<ClassDef> {
                                 _ => None,
                             })
                             .collect();
-                        out.push(ClassDef { name, parents, parent_types, fields: Vec::new(), operators: Vec::new(), indexes: Vec::new(), generics, exact, partial, interface: false, offset });
+                        out.push(ClassDef { name, parents, parent_types, fields: Vec::new(), operators: Vec::new(), indexes: Vec::new(), generics, exact, partial, offset });
                         cur = Some(out.len() - 1);
                     }
                     Tag::Operator { op, param, ret: Some(ret) } => {
@@ -607,8 +582,6 @@ struct Builder<'a> {
     returns: Vec<(TextSize, Ref)>,
     wrappers: Vec<(TextSize, Wrapper)>,
     nui_senders: Vec<(TextSize, Vec<(String, u8)>)>,
-    /// The file is `.tlua`.
-    tlua: bool,
     /// Locals with a declared type (`---@type`, `---@param`).
     typed: HashMap<u32, DocType>,
     /// Locals a `---@class` comment names.
@@ -635,57 +608,20 @@ pub(crate) fn leading_doc(text: &str, owner: TextRange) -> String {
         .join("\n")
 }
 
-/// The type a cast gives a value (`v --[[@as T]]`, `.tlua` `v as T`), unless
-/// it says less than the value (`as table`, `as any`), as for `---@type`.
+/// The type a cast gives a value (`v --@as T`, `v --[[@as T]]`), unless it
+/// says less than the value (`as table`, `as any`), as for `---@type`.
 fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
-    let t = match e.kind() {
-        CAST_EXPR => e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
-        _ => crate::types::cast_after(e),
-    };
+    let t = crate::types::cast_after(e);
     // `as const`: the literal shape, when the value is written with literals.
     if t.as_ref().is_some_and(|t| *t == crate::luacats::DocType::Name("const".to_string())) {
-        let value = if e.kind() == CAST_EXPR { e.first_child()? } else { e.clone() };
-        return crate::types::const_literal_shape(&value, 0);
+        return crate::types::const_literal_shape(e, 0);
     }
     t.filter(strong_type)
 }
 
-/// The value a class table is made of: a table constructor, or a call a
-/// plugin says makes one (ox_lib's `Class('C')`).
-pub(crate) fn class_table_value(e: &SyntaxNode) -> bool {
-    match e.kind() {
-        TABLE_EXPR => true,
-        CALL_EXPR => e.first_child().is_some_and(|c| {
-            let callee: String = c.text().to_string().split_whitespace().collect();
-            crate::plugins::ALL.iter().any(|p| p.class_constructor(&callee))
-        }),
-        _ => false,
-    }
-}
 
-/// `{ ... } as T`: `T`, the class the table is (the class table an
-/// interface's methods sit on), as `crate::types` reads it in the file.
-fn cast_table_class(e: &SyntaxNode) -> Option<String> {
-    if e.kind() != CAST_EXPR || e.first_child().is_none_or(|c| c.kind() != TABLE_EXPR) {
-        return None;
-    }
-    cast_name(e)
-}
 
-/// `Class('C') as T` (a call a plugin says makes a class table): `T`.
-fn made_class(e: &SyntaxNode) -> Option<String> {
-    if e.kind() != CAST_EXPR || e.first_child().is_none_or(|c| c.kind() != CALL_EXPR || !class_table_value(&c)) {
-        return None;
-    }
-    cast_name(e)
-}
 
-fn cast_name(e: &SyntaxNode) -> Option<String> {
-    match e.children().find(|c| c.kind() == AS_TYPE)?.first_child().and_then(|t| crate::tlua::doc_type(&t))? {
-        DocType::Name(n) if n != "const" => Some(n),
-        _ => None,
-    }
-}
 
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {
     (t.kind() == STRING).then(|| crate::util::unquote(&text[t.text_range()]).map(str::to_string)).flatten()
@@ -761,7 +697,7 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     fn kind(v: &SyntaxNode) -> Option<&'static str> {
         let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
         Some(match v.kind() {
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => kind(&v.first_child()?)?,
+            PAREN_EXPR => kind(&v.first_child()?)?,
             TABLE_EXPR => "table",
             LITERAL_EXPR => match v.first_token()?.kind() {
                 NIL_KW => "nil",
@@ -1036,12 +972,6 @@ impl Builder<'_> {
             nui: Vec::new(),
         });
         self.funcs.insert(body.text_range().start(), i);
-        // `.tlua`: a function's own annotations type it wherever it is (an
-        // export, a handler, a table field); a doc block read later adds to them.
-        let inline = crate::tlua::function_tags(body);
-        if !inline.is_empty() {
-            self.func_tags(i, &inline);
-        }
         i
     }
 
@@ -1059,9 +989,6 @@ impl Builder<'_> {
             return Ref::Unknown;
         }
         match e.kind() {
-            // `v as T`: what `v` is (a definition takes the cast, `cast_value`);
-            // `v!` and `v satisfies T` too.
-            CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().map(|c| self.reference(&c, depth + 1)).unwrap_or(Ref::Unknown),
             NAME_EXPR => {
                 let Some(t) = e.first_token() else { return Ref::Unknown };
                 match name_target(self.names, t.text_range()) {
@@ -1235,29 +1162,17 @@ impl Builder<'_> {
                 if let Some(d0) = locals.first().and_then(|t| self.decls.get(&t.text_range().start()).copied()) {
                     self.declare(d0, &tags);
                 }
-                for (i, (t, v)) in locals.iter().zip(values.iter()).enumerate() {
+                for (t, v) in locals.iter().zip(values.iter()) {
                     let Some(&d) = self.decls.get(&t.text_range().start()) else { continue };
                     let mut value = self.reference(v, 0);
-                    // `local C = Class('C') as C`: the local is declared a `C`,
-                    // as by `local C: C` (a cast table keeps its fields, a
-                    // `require` its module).
-                    let inner = if v.kind() == CAST_EXPR { v.first_child() } else { Some(v.clone()) };
+                    // `local C = Class('C') --@as C`: the local is declared a
+                    // `C` (a cast table keeps its fields, a `require` its module).
                     if !self.typed.contains_key(&d)
                         && !matches!(value, Ref::Require(_))
-                        && inner.is_some_and(|c| c.kind() != TABLE_EXPR)
+                        && v.kind() != TABLE_EXPR
                         && let Some(t) = cast_type(v)
                     {
                         self.typed.insert(d, t);
-                    }
-                    if i == 0
-                        && let Some(c) = cast_table_class(v)
-                    {
-                        self.bind_cast_table(Owner::Local(d), &value, c);
-                    }
-                    if i == 0
-                        && let Some(c) = made_class(v)
-                    {
-                        self.api.made_classes.push((Owner::Local(d), c));
                     }
                     if let (Some(c), Ref::Table(i)) = (self.bound.get(&d), &value) {
                         self.api.class_binds.push((Owner::Table(*i), c.clone()));
@@ -1327,7 +1242,6 @@ impl Builder<'_> {
                 if parts.len() > MAX_DEPTH {
                     return;
                 }
-                // A `.tlua` `export function f` declares the local `f`.
                 let Some(owner) = self.owner_of(first).or_else(|| self.decls.get(&first.text_range().start()).map(|&d| Owner::Local(d))) else {
                     return;
                 };
@@ -1386,27 +1300,6 @@ impl Builder<'_> {
                     if i == 0 {
                         if let Some(f) = values.first().and_then(|v| self.func_of(v)) {
                             self.func_tags(f, &tags);
-                        }
-                        // Under a `---@class` the comment binds it (an open class).
-                        let own = crate::luacats::own(&tags).is_some_and(|o| matches!(o, crate::luacats::Own::Class(_)));
-                        if path.is_empty()
-                            && !own
-                            && t.kind() == NAME_EXPR
-                            && let Some(c) = values.first().and_then(cast_table_class)
-                            && match &owner {
-                                Owner::Global(_) => true,
-                                Owner::Local(d) => self.names.decls.get(*d as usize).is_some_and(|x| x.kind == DeclKind::Local),
-                                _ => false,
-                            }
-                        {
-                            self.bind_cast_table(owner.clone(), &value, c);
-                        }
-                        if path.is_empty()
-                            && !own
-                            && let Owner::Global(_) = &owner
-                            && let Some(c) = values.first().and_then(made_class)
-                        {
-                            self.api.made_classes.push((owner.clone(), c));
                         }
                         if path.is_empty()
                             && let Some(crate::luacats::Own::Class(name)) = crate::luacats::own(&tags)
@@ -1475,7 +1368,7 @@ impl Builder<'_> {
                     && let Some(body) = v.children().find(|c| c.kind() == FUNC_BODY)
                 {
                     let f = self.func(&body, false, v.text_range().start());
-                    let tags = crate::tlua::with_body(self.stat_tags(n), &body);
+                    let tags = self.stat_tags(n);
                     self.func_tags(f, &tags);
                 }
             }
@@ -1551,25 +1444,9 @@ impl Builder<'_> {
                 _ => break,
             }
         }
-        let tags = if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() };
-        // `.tlua`: the statement's inline types.
-        crate::tlua::merge(tags, n)
+        if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() }
     }
 
-    /// The first `{ ... } as T` written to a local or a global makes it the
-    /// class table of `T`, as a `---@class` above it does: another file
-    /// reaches `T`'s members through it.
-    fn bind_cast_table(&mut self, owner: Owner, value: &Ref, class: String) {
-        if self.api.class_binds.iter().any(|(o, _)| *o == owner) {
-            return;
-        }
-        if let Ref::Table(id) = value {
-            self.api.class_binds.push((Owner::Table(*id), class.clone()));
-            self.api.cast_binds.push(Owner::Table(*id));
-        }
-        self.api.cast_binds.push(owner.clone());
-        self.api.class_binds.push((owner, class));
-    }
 
     /// A local's `---@class` or `---@type`.
     fn declare(&mut self, d: u32, tags: &[Tag]) {
@@ -2229,30 +2106,9 @@ pub fn file_api(parse: &Parse, text: &str, names: &Names) -> FileApi {
     with_modules(finish(build(parse, text, names, false)), parse, names)
 }
 
-/// A `.tlua` module's links: the locals its imports declare and the locals
-/// it exports, so a value read through an import is the module's own local.
+/// `---@alias X typeof v`: `v`'s owner, so what reads a value through `X`
+/// reaches `v`.
 fn with_modules(mut api: FileApi, parse: &Parse, names: &Names) -> FileApi {
-    if !parse.is_tlua() {
-        return api;
-    }
-    for imp in crate::tlua_modules::imports(parse, names) {
-        if imp.all {
-            if let Some(d) = imp.items.first().and_then(|i| i.decl) {
-                api.imported_all.push((d as u32, imp.path.clone()));
-            }
-            continue;
-        }
-        for item in &imp.items {
-            if let Some(d) = item.decl {
-                api.imported.push((d as u32, imp.path.clone(), item.name.clone()));
-            }
-        }
-    }
-    for e in crate::tlua_modules::exports(parse, names).into_iter().filter(|e| !e.is_type) {
-        if let Some(d) = e.decl {
-            api.exported_locals.push((e.name, d as u32));
-        }
-    }
     let root = parse.syntax();
     for (alias, t) in &api.aliases {
         let DocType::Generic(op, args) = t else { continue };
@@ -2300,23 +2156,15 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         .find(|c| c.kind() == BLOCK)
         .into_iter()
         .flat_map(|b| b.children())
-        .filter(|s| {
-            matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT)
-                || s.kind() == FUNCTION_STAT && s.children_with_tokens().any(|e| e.kind() == EXPORT_KW)
-        })
+        .filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT))
         .flat_map(|s| {
-            // `local a, b` names, the name of `local function f` or of a
-            // `.tlua` `export function f`.
+            // `local a, b` names, the name of `local function f`.
             let names: Vec<SyntaxToken> = match s.kind() {
                 LOCAL_STAT => s.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).collect(),
-                FUNCTION_STAT => s.children().find(|c| c.kind() == FUNC_NAME).and_then(|n| n.first_token()).into_iter().collect(),
                 _ => s.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).take(1).collect(),
             };
             names.into_iter().filter_map(|t| decls.get(&t.text_range().start()).copied()).collect::<Vec<_>>()
         })
-        // A `.tlua` import is a file-level local too (`function M:f()` on
-        // an imported class table adds to it, as on its global).
-        .chain(crate::tlua_modules::imports(parse, names).into_iter().flat_map(|i| i.items).filter_map(|i| i.decl).map(|d| d as u32))
         .collect()
     };
     let mut b = Builder {
@@ -2336,16 +2184,11 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         returns: Vec::new(),
         wrappers: Vec::new(),
         nui_senders: Vec::new(),
-        tlua: parse.is_tlua(),
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
     let mut name_seen = crate::fx::HashSet::default();
-    let tlua = parse.is_tlua();
     for e in root.descendants_with_tokens() {
         match e {
-            // `.tlua` types are no values: `declare event 'a:b'(...)` names no
-            // event the code passes around, a `'a' | 'b'` type no string key.
-            rowan::NodeOrToken::Token(t) if tlua && matches!(t.kind(), STRING | LONG_STRING) && t.parent_ancestors().any(|a| a.kind().is_erased()) => {}
             rowan::NodeOrToken::Node(n) => {
                 if let Some(k) = state_writes(text, &n, |o| state_bag_like(text, names, &root, o)).filter(|k| !b.api.state_keys.contains(k)) {
                     b.api.state_keys.push(k);
@@ -2433,32 +2276,14 @@ fn finish(mut b: Builder) -> FileApi {
         .into_iter()
         .filter(|d| d.value != Ref::Unknown || seen.insert((d.owner.clone(), d.path.clone())))
         .collect();
-    // `.tlua` `declare global name: T`: the global has that type, as a
-    // `---@type` above its definition gives it.
-    if b.text.contains("declare") {
-        for (name, ty, at) in crate::tlua::declarations(&b.root).globals {
-            b.api.defs.push(Def { owner: Owner::Global(name), path: Vec::new(), value: Ref::Doc(ty), offset: at, doc: String::new(), cast: true });
-        }
-    }
     b.api.defs.sort_by(|a, b| a.owner.cmp(&b.owner));
     b.api.defs.shrink_to_fit();
     b.api.classes = doc_classes(b.text);
     b.api.doc_names = doc_type_names(b.text);
-    // `.tlua`: `interface` and `type`.
-    if b.text.contains("interface") {
-        b.api.classes.extend(crate::tlua::interfaces(&b.root));
-    }
-    if b.text.contains("type") {
-        b.api.doc_names.extend(crate::tlua::type_aliases(&b.root).into_iter().map(|(n, ..)| n));
-    }
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
-    // `.tlua` `declare`: a declared state key counts as set.
-    // `.lua`: `---@event`, `---@state`, `---@export` tags.
-
-    let tlua = b.tlua;
-    let tags = !tlua && (b.text.contains("---@event") || b.text.contains("---@state") || b.text.contains("---@export"));
-    if (tlua && b.text.contains("declare")) || tags {
-        b.api.declared = if tags { crate::luacats::fivem_declarations(b.text) } else { crate::tlua::declarations(&b.root) };
+    // `---@event`, `---@state`, `---@export` tags; a declared state key counts as set.
+    if b.text.contains("---@event") || b.text.contains("---@state") || b.text.contains("---@export") {
+        b.api.declared = crate::luacats::fivem_declarations(b.text);
         for (_, key, _) in &b.api.declared.states {
             if !b.api.state_keys.contains(key) {
                 b.api.state_keys.push(key.clone());
@@ -2482,20 +2307,6 @@ mod tests {
         file_api(&p, text, &n)
     }
 
-    /// An `interface` and an exact `---@class` with the same fields differ:
-    /// one fits by shape, the other by name, so dependents are checked again.
-    #[test]
-    fn an_interface_is_another_shape_than_an_exact_class() {
-        let tapi = |text: &str| {
-            let p = cfx_lua_syntax::parse_tlua(text);
-            let n = crate::names(&p, text);
-            file_api(&p, text, &n)
-        };
-        let i = tapi("interface X { a: number }\n");
-        let mut c = i.clone();
-        c.classes[0].interface = false;
-        assert!(!i.same_shape(&c));
-    }
 
     /// A local declared in a function body shifts the numbers of the locals
     /// after it, not what the file defines; a definition that now refers to

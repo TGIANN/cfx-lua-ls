@@ -236,8 +236,7 @@ impl<'a> Hints<'a> {
         }
         for (i, l) in locals.iter().enumerate() {
             let Some(tok) = l.first_token() else { continue };
-            // `.tlua`: `local x: T` says it inline.
-            if tok.text() == "_" || l.children().any(|c| c.kind() == TYPE_ANNOT) {
+            if tok.text() == "_" {
                 continue;
             }
             // Literals, tables and functions show their type.

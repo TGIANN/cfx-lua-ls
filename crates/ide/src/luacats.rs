@@ -1267,7 +1267,7 @@ pub fn parse_block(text: &str, start: TextSize) -> (Vec<DocTag>, Vec<DocError>) 
 /// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
 /// `table<K, V>`, `{ a: T }`).
 /// The FiveM declaration tags of a `.lua` file, anywhere in it: types only,
-/// for the whole workspace, as `.tlua`'s `declare` statements were.
+/// for the whole workspace.
 /// `---@event shop:buy fun(item: string, amount: integer)`,
 /// `---@state player.job { name: string, grade: integer }` (bag `player`,
 /// `entity` or `global`), `---@export tgiann-shop.getPrice fun(item: string): number`.
@@ -1335,10 +1335,10 @@ pub const OP_INDEX: &str = "@index";
 /// A `readonly` field's type: the type itself to every reader, a write is
 /// reported.
 pub const OP_READONLY: &str = "@readonly";
-/// `.tlua` `v is T`: the index of the parameter, then `T`. A `boolean` to
+/// `v is T`: the index of the parameter, then `T`. A `boolean` to
 /// every reader; a test of a call narrows the argument.
 pub const OP_IS: &str = "@is";
-/// `.tlua` `asserts v is T`: as `OP_IS`, of a function that returns when `v`
+/// `asserts v is T`: as `OP_IS`, of a function that returns when `v`
 /// is a `T` (and returns nothing).
 pub const OP_ASSERTS: &str = "@asserts";
 

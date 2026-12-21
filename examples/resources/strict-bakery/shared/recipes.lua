@@ -1,8 +1,7 @@
--- A module: the files that use it import its exports by name. The build
--- resolves the imports, so nothing is loaded at run time.
+-- Shared by both sides: a global table of functions.
 
 ---Every flavor, a tuple of literals.
-export local FLAVORS = { 'plain', 'sesame', 'chocolate' } as const
+FLAVORS = { 'plain', 'sesame', 'chocolate' } --@as const
 
 ---Grams of flour per flavor.
 local RECIPES = {
@@ -12,36 +11,46 @@ local RECIPES = {
 }
 
 ---The recipe table's own type: { plain: integer, sesame: integer, chocolate: integer }.
-export type Recipes = typeof RECIPES
+---@alias RecipeTable typeof RECIPES
+
+Recipes = {}
 
 ---Flour for one loaf.
-export function flourFor(flavor: Flavor): number
+---@param flavor Flavor
+---@return number
+function Recipes.flourFor(flavor)
     return RECIPES[flavor]
 end
 
 ---Is `v` a flavor? A call in a condition narrows `v`.
-export function isFlavor(v: any): v is Flavor
+---@param v any
+---@return TypeGuard<Flavor>
+function Recipes.isFlavor(v)
     return v == 'plain' or v == 'sesame' or v == 'chocolate'
 end
 
----Stops unless `v` is a loaf; after the call `v` is a Loaf.
-export function assertLoaf(v: any): asserts v is Loaf
-    assert(type(v) == 'table' and math.type(v.id) == 'integer', 'not a loaf')
-end
-
 ---The first item of a list.
-export function first<T>(list: T[]): T?
+---@generic T
+---@param list T[]
+---@return T?
+function Recipes.first(list)
     return list[1]
 end
 
 ---The heavier of two loaves, of any loaf type.
-export function heavier<T: Loaf>(a: T, b: T): T
+---@generic T: Loaf
+---@param a T
+---@param b T
+---@return T
+function Recipes.heavier(a, b)
     if a.weight >= b.weight then return a end
     return b
 end
 
 ---Adds up any number of weights.
-export function total(...: number): number
+---@param ... number
+---@return number
+function Recipes.total(...)
     local sum = 0.0
     for i = 1, select('#', ...) do
         sum += select(i, ...)
@@ -50,9 +59,12 @@ export function total(...: number): number
 end
 
 ---The loaves of a list one by one.
-export function each<T>(list: T[]): fun(): T?
+---@generic T
+---@param list T[]
+---@return fun(): T?
+function Recipes.each(list)
     local i = 0
-    return function(): T?
+    return function()
         i += 1
         return list[i]
     end

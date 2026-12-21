@@ -7,15 +7,12 @@
 //! (`Parse::errors_in`).
 
 mod build;
-mod erase;
 mod grammar;
 mod kind;
 pub mod lexer;
 mod parser;
-mod tlua_grammar;
 mod validate;
 
-pub use erase::{erase, erase_with};
 pub use kind::{CfxLua, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 pub use parser::Only;
 pub use rowan::{GreenNode, TextRange, TextSize};
@@ -50,8 +47,6 @@ pub struct Parse {
     errors55: Vec<SyntaxError>,
     /// Deeper than `DEEP_TREE`: dropped iteratively (see `Drop`).
     deep: bool,
-    /// Read as `.tlua` (`parse_tlua`).
-    tlua: bool,
 }
 
 /// rowan frees a green tree recursively, one stack frame per level. Long
@@ -95,19 +90,12 @@ impl Parse {
         }
     }
 
-    /// Read as `.tlua`: a text derived from the file (a probe, a copy with a
-    /// line added) is parsed in the same dialect with `parse_dialect`.
-    pub fn is_tlua(&self) -> bool {
-        self.tlua
-    }
-
     /// Indented tree dump, used by tests.
     pub fn debug_tree(&self) -> String {
         format!("{:#?}", self.syntax())
     }
 }
 
-/// Parse a `.lua` file.
 /// The token before `t`, across empty nodes (rowan's `prev_token` stops at one:
 /// the empty body of `function f(): end`).
 pub fn prev_token(t: &SyntaxToken) -> Option<SyntaxToken> {
@@ -165,63 +153,25 @@ pub fn next_token(t: &SyntaxToken) -> Option<SyntaxToken> {
     }
 }
 
+/// Parse a `.lua` file.
 pub fn parse(text: &str) -> Parse {
-    parse_as(text, false)
-}
-
-/// Parse a `.tlua` file: CfxLua with inline types (`docs/TLUA.md`).
-pub fn parse_tlua(text: &str) -> Parse {
-    parse_as(text, true)
-}
-
-/// `parse_tlua` when `tlua`, else `parse`.
-pub fn parse_dialect(text: &str, tlua: bool) -> Parse {
-    parse_as(text, tlua)
-}
-
-fn parse_as(text: &str, tlua: bool) -> Parse {
-    let (mut tokens, mut lex_errors) = lexer::tokenize(text);
-    // `.tlua`: `x!` (a `!` is no CfxLua symbol, so this takes no Lua away; the
-    // lexer reads it as a mistaken `not`).
-    if tlua && text.contains('!') {
-        let mut at = 0usize;
-        for t in tokens.iter_mut() {
-            let len = usize::from(t.len);
-            if t.kind == SyntaxKind::NOT_KW && &text[at..at + len] == "!" {
-                t.kind = SyntaxKind::BANG;
-                lex_errors.retain(|e| usize::from(e.range.start()) != at);
-            }
-            at += len;
-        }
-    }
-    // The non-trivia tokens: kind, index in `tokens`, the word it is, and (`.tlua`)
-    // whether a line break comes before it.
+    let (mut tokens, lex_errors) = lexer::tokenize(text);
+    // The non-trivia tokens: kind, index in `tokens`, the word it is.
     let mut kinds = Vec::with_capacity(tokens.len());
     let mut index = Vec::with_capacity(tokens.len());
     let mut words = Vec::with_capacity(tokens.len());
-    let mut newline_before = Vec::new();
-    let mut line_break = false;
     let mut offset = 0usize;
     for (i, t) in tokens.iter().enumerate() {
         let len = usize::from(t.len);
-        if t.kind.is_trivia() {
-            line_break |= tlua && text[offset..offset + len].contains(['\n', '\r']);
-        } else {
+        if !t.kind.is_trivia() {
             kinds.push(t.kind);
             index.push(i);
-            let word = if t.kind == SyntaxKind::NAME { parser::Word::of(&text[offset..offset + len], tlua) } else { parser::Word::None };
-            words.push(word);
-            if tlua {
-                newline_before.push(std::mem::take(&mut line_break));
-            }
+            words.push(if t.kind == SyntaxKind::NAME { parser::Word::of(&text[offset..offset + len]) } else { parser::Word::None });
         }
         offset += len;
     }
-    let mut p = parser::Parser::new(kinds, words, newline_before, tlua);
+    let mut p = parser::Parser::new(kinds, words);
     grammar::source_file(&mut p);
-    if !p.splits.is_empty() {
-        (tokens, index) = split_tokens(&tokens, &p.tokens, &p.splits);
-    }
     let globals = p.remaps.iter().any(|&(_, kind)| kind == SyntaxKind::GLOBAL_KW);
     for &(pos, kind) in &p.remaps {
         tokens[index[pos]].kind = kind;
@@ -232,42 +182,8 @@ fn parse_as(text: &str, tlua: bool) -> Parse {
     errors.sort_by_key(|e| e.range.start());
     let errors55 = errors.iter().filter(|e| e.only != Only::Lua54).cloned().collect();
     errors.retain(|e| e.only != Only::Lua55);
-    Parse { green, errors, errors55, deep: depth > DEEP_TREE, tlua }
-}
-
-/// The lexer's tokens with the ones the parser split (`>>` closing two generic
-/// lists) cut in pieces, and the new index of each non-trivia token. `kinds` is
-/// the parser's token list after the splits; `splits` holds, for each split, the
-/// index of the original non-trivia token.
-fn split_tokens(tokens: &[lexer::Token], kinds: &[SyntaxKind], splits: &[usize]) -> (Vec<lexer::Token>, Vec<usize>) {
-    let mut out = Vec::with_capacity(tokens.len() + splits.len());
-    let mut index = Vec::with_capacity(kinds.len());
-    let (mut real, mut at, mut s) = (0usize, 0usize, 0usize);
-    for t in tokens {
-        if t.kind.is_trivia() {
-            out.push(*t);
-            continue;
-        }
-        let mut cuts = 0u32;
-        while splits.get(s) == Some(&real) {
-            cuts += 1;
-            s += 1;
-        }
-        // Every piece but the last is one `>`.
-        for _ in 0..cuts {
-            index.push(out.len());
-            out.push(lexer::Token { kind: kinds[at], len: TextSize::from(1) });
-            at += 1;
-        }
-        index.push(out.len());
-        out.push(lexer::Token { kind: kinds[at], len: t.len - TextSize::from(cuts) });
-        at += 1;
-        real += 1;
-    }
-    (out, index)
+    Parse { green, errors, errors55, deep: depth > DEEP_TREE }
 }
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod tlua_tests;

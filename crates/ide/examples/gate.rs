@@ -18,8 +18,6 @@
 //!   `.` / `:`: the slowest first call, and the ten slowest asked again warm,
 //!   five times each: the highest median of those is the gate's number (a
 //!   first call also pays for caches and for whatever else the machine runs).
-//! - `.tlua` type names: definition, hover and references at the first use of
-//!   each name in a file; every range inside its file.
 //!
 //! Prints the failures, the counts and the time each feature took (parsing excluded).
 
@@ -40,7 +38,7 @@ fn collect(path: &Path, out: &mut Vec<PathBuf>) {
             if !matches!(entry.file_name().to_str(), Some("node_modules" | ".git" | "stream")) {
                 collect(&p, out);
             }
-        } else if p.extension().is_some_and(|e| e == "lua" || e == "tlua") {
+        } else if p.extension().is_some_and(|e| e == "lua") {
             out.push(p);
         }
     }
@@ -100,17 +98,13 @@ fn main() {
     let (mut ws_calls, mut ws_spent, mut ws_slowest, mut ws_hits) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()), 0usize);
     let mut ws_top: Vec<(Duration, PathBuf, usize)> = Vec::new();
     let (mut inlay_count, mut inlay_spent, mut inlay_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
-    let (mut type_calls, mut type_spent, mut type_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
-    let mut type_quick = (Duration::ZERO, String::new());
-    let mut unresolved = std::collections::BTreeSet::new();
-    let read = |f: &Path| std::fs::read_to_string(f).ok();
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
         if is_escrow(&text) {
             continue;
         }
         checked += 1;
-        let p = cfx_lua_ide::parse_file(path, &text);
+        let p = cfx_lua_ide::parse(&text);
         let t = Instant::now();
         let syms = document_symbols(&p, &text);
         spent += t.elapsed();
@@ -274,49 +268,12 @@ fn main() {
                 bad.push(format!("{}: inlay hints at {start}", path.display()));
             }
         }
-        // `.tlua` type names, the first use of each.
-        let mut seen = std::collections::HashSet::new();
-        for tok in p.syntax().descendants_with_tokens().filter_map(|e| e.into_token()) {
-            if tok.kind() != cfx_lua_syntax::SyntaxKind::NAME
-                || !tok.parent().is_some_and(|n| n.kind() == cfx_lua_syntax::SyntaxKind::TYPE_NAME)
-                || !seen.insert(tok.text().to_string())
-            {
-                continue;
-            }
-            let at = tok.text_range().start();
-            let t = Instant::now();
-            let defs = ws.type_definition(path, &p, &text, at, &read);
-            let h = ws.type_hover(path, &p, &text, at, &read);
-            let e = t.elapsed();
-            if e > type_quick.0 {
-                type_quick = (e, format!("{}:{}", path.display(), u32::from(at)));
-            }
-            let refs = ws.type_target(path, &text, at).map(|target| ws.type_references(path, &target, &read)).unwrap_or_default();
-            let e = t.elapsed();
-            type_calls += 1;
-            type_spent += e;
-            if e > type_slowest.0 {
-                type_slowest = (e, format!("{}:{}", path.display(), u32::from(at)));
-            }
-            if defs.is_empty() {
-                unresolved.insert(tok.text().to_string());
-            }
-            let outside = defs.iter().chain(refs.iter()).any(|(f, rs)| read(f).is_none_or(|ft| rs.iter().any(|r| r.end() > TextSize::of(&ft))));
-            if outside || h.is_some_and(|(r, m)| !r.contains_inclusive(at) || m.is_empty()) {
-                bad.push(format!("{}: type name {} at {at:?}", path.display(), tok.text()));
-            }
-        }
     }
-    println!("type names declared in no file (the library's, or undefined): {unresolved:?}");
-    println!(
-        "type names: {type_calls} names in {type_spent:?}, slowest {:?} at {}; definition + hover slowest {:?} at {}",
-        type_slowest.0, type_slowest.1, type_quick.0, type_quick.1
-    );
     println!("workspace features: {ws_calls} positions in {ws_spent:?}, {ws_hits} hovers from other files, slowest {:?} at {}", ws_slowest.0, ws_slowest.1);
     let mut warm = (Duration::ZERO, String::new());
     for (_, path, i) in &ws_top {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
-        let p = cfx_lua_ide::parse_file(path, &text);
+        let p = cfx_lua_ide::parse(&text);
         let n = names(&p, &text);
         let info = ws.info(path);
         let cx = FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) };

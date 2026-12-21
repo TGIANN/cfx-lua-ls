@@ -1,31 +1,37 @@
-local OvenState, fail, log = __tlua['typed-bakery/server/oven'].OvenState, __tlua['typed-bakery/server/oven'].fail, __tlua['typed-bakery/server/oven'].log
-local recipes = __tlua['typed-bakery/shared/recipes']
-
--- The handler's parameters take their types from `declare event`.
+-- The handler's parameters take their types from `---@event`.
 RegisterNetEvent('bakery:bake', function(flavor, amount)
     local src = source
     -- A client sends anything: check what it sent. `isFlavor` narrows.
-    if not recipes.isFlavor(flavor) or math.type(amount) ~= 'integer' then return end
+    if not Recipes.isFlavor(flavor) or math.type(amount) ~= 'integer' then return end
+    ---@type Loaf[]
     local baked = {}
     for _ = 1, math.min(amount, 4) do
         baked[#baked + 1] = OvenState:bake(flavor)
     end
     TriggerClientEvent('bakery:baked', src, baked)
-    log(('%d loaves for %d'):format(#baked, src))
+    Log(('%d loaves for %d'):format(#baked, src))
 end)
 
--- Checked against `declare export`.
-exports('loafCount', function()
+-- Checked against `---@export`.
+---@return integer
+local function loafCount()
     return OvenState:count()
-end)
+end
+exports('loafCount', loafCount)
 
--- State bags: reads and writes are checked against `declare state`.
+-- State bags: reads and writes are checked against `---@state`.
 AddEventHandler('playerJoining', function()
     Player(source).state:set('apron', false, true)
 end)
 GlobalState.ovenHot = true
 
----Checked against the interface; the value keeps its own literal types.
+-- A `do` block keeps its locals to itself.
+do
+    local hot = GlobalState.ovenHot
+    Log(hot and 'oven hot' or 'oven cold')
+end
+
+---@type BakeryConfig
 local config = {
     open = true,
     hours = { from = 6, to = 22 },
@@ -33,25 +39,34 @@ local config = {
 }
 
 ---The price of the first loaf of a box.
+---@param box Box<PricedLoaf[]>
+---@return number
 local function priceOfBox(box)
-    local loaf = recipes.first(box.item)
+    local loaf = Recipes.first(box.item)
     if not loaf then return 0 end
     return loaf.price
 end
 
 ---A loaf taken from the oven; a missing one stops the caller.
+---@param id integer
+---@return number
 local function weightOf(id)
     local loaf = OvenState:take(id)
-    if not loaf then return fail('no loaf ' .. id) end
+    if not loaf then return Fail('no loaf ' .. id) end
     return loaf.weight
 end
 
----`x!` takes nil away from a value the code knows is there.
+---The first slot, which the caller knows is filled: `--@as` says so.
+---@param tray Tray
+---@return number
 local function firstWeight(tray)
-    return tray[1].weight
+    local loaf = tray[1] --@as Loaf
+    return loaf.weight
 end
 
 ---Each kind of request handled: no path reaches the end.
+---@param req Request
+---@return string
 local function answer(req)
     if req.kind == 'buy' then
         return ('one %s loaf'):format(req.flavor)
@@ -60,19 +75,15 @@ local function answer(req)
 end
 
 ---A loaf as the client shows it.
+---@param loaf Loaf
+---@return LoafView
 local function view(loaf)
     return { flavor = loaf.flavor, weight = loaf.weight }
 end
 
----The heavier of two loaves, by a weigher given as a value.
-local weigh = function(loaf)
-    return loaf.weight, nil
-end
-
--- An export of this resource, typed by `declare export`.
+-- An export of this resource, typed by `---@export`.
 RegisterCommand('loaves', function()
-    print(('%d loaves'):format(exports['typed-bakery']:loafCount()))
+    print(('%d loaves'):format(exports['strict-bakery']:loafCount()))
 end, true)
 
-print(priceOfBox, weightOf, firstWeight, answer, view, weigh, recipes.total(1, 2, 3), recipes.heavier)
--- built from main.tlua by cfx-lua-ls
+print(priceOfBox, weightOf, firstWeight, answer, view, Recipes.total(1, 2, 3), Recipes.heavier)

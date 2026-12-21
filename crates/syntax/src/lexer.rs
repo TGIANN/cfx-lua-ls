@@ -187,7 +187,6 @@ impl Lexer<'_> {
                 b'|' => self.foreign(start, 2, OR_KW, "`||` is not Lua: write `or`"),
                 _ => self.op(1, PIPE),
             },
-            // `.tlua` reads a lone `!` as `x!` (see `parse_as`).
             b'!' => match self.peek(1) {
                 b'=' => self.foreign(start, 2, NEQ, "`!=` is not Lua: write `~=`"),
                 _ => self.foreign(start, 1, NOT_KW, "`!` is not Lua: write `not`"),

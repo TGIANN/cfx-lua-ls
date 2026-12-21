@@ -18,14 +18,14 @@ pub(super) fn run(l: &mut Linter) {
     global_element(l);
     no_unknown(l);
     let root = l.root.clone();
-    // The `.tlua` strict profile asks for every signature itself
+    // The strict profile asks for every signature itself
     // (`implicit-any`, `missing-return-type`).
-    let profile = l.ctx.config.tlua_profile;
+    let profile = l.ctx.config.strict_profile;
     for body in root.descendants().filter(|b| b.kind() == FUNC_BODY && !profile) {
         let Some(holder) = body.parent() else { continue };
         let docs = docs_of(l, &holder);
         let tagged = docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
-        if tagged || (inline_typed(&body) && doc_stat(&holder).is_some()) {
+        if tagged {
             check(l, &body, &holder, docs.as_deref(), None);
         }
     }
@@ -56,12 +56,6 @@ fn doc_stat(holder: &SyntaxNode) -> Option<SyntaxNode> {
     }
 }
 
-/// `.tlua`: a parameter or the return of the function has an inline type.
-fn inline_typed(body: &SyntaxNode) -> bool {
-    body.children().any(|c| c.kind() == TYPE_ANNOT)
-        || body.children().find(|c| c.kind() == PARAM_LIST).is_some_and(|p| p.children().any(|c| c.kind() == PARAM && c.children().any(|t| t.kind() == TYPE_ANNOT)))
-}
-
 /// The doc comment tags (`---` lines) of a function: above its statement, or
 /// above `local f = function` / `F = function`; None when it has no `---` line.
 fn docs_of(l: &Linter, holder: &SyntaxNode) -> Option<Vec<Tag>> {
@@ -86,21 +80,17 @@ fn docs_of(l: &Linter, holder: &SyntaxNode) -> Option<Vec<Tag>> {
 
 /// Reports the parameters without `---@param` and the returned values past
 /// the `---@return` count; with `missing`, also a function with neither
-/// parameters, returns nor docs. In `.tlua` an inline type documents its
-/// parameter or return as the tag does. `missing`: (code, kind of function,
-/// name).
+/// parameters, returns nor docs. `missing`: (code, kind of function, name).
 fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[Tag]>, missing: Option<(&'static str, &str, String)>) {
     let params: Vec<SyntaxNode> = body.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.children().filter(|c| c.kind() == PARAM).collect()).unwrap_or_default();
     let returns: Vec<SyntaxNode> =
         body.descendants().filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)).collect();
     let documented = |p: &str| docs.is_some_and(|d| d.iter().any(|t| matches!(t, Tag::Param { name, .. } if name == p)));
-    let inline_returns = body.children().find(|c| c.kind() == TYPE_ANNOT).map_or(0, |a| a.children().count());
-    let return_count: usize = inline_returns + docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
+    let return_count: usize = docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
     if let Some((code, kind, name)) = &missing
         && params.is_empty()
         && returns.is_empty()
         && docs.is_none()
-        && !inline_typed(body)
     {
         // Without the comments before it; a local function's range starts at
         // `function`, as in LuaLS.
@@ -115,7 +105,7 @@ fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[
     for param in &params {
         let Some(p) = param.first_token() else { continue };
         let pname = p.text();
-        if pname == "self" || pname == "_" || documented(pname) || param.children().any(|c| c.kind() == TYPE_ANNOT) {
+        if pname == "self" || pname == "_" || documented(pname) {
             continue;
         }
         match &missing {

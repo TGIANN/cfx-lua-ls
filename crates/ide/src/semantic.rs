@@ -230,15 +230,6 @@ fn name_role(t: &SyntaxToken, parent: &SyntaxNode) -> Option<(TokenType, u32)> {
         }
         GOTO_STAT => (TokenType::Struct, 0),
         LABEL_STAT => (TokenType::Struct, DECLARATION),
-        // `.tlua` types.
-        TYPE_NAME => (TokenType::Type, 0),
-        GENERIC_PARAM => (TokenType::TypeParameter, DECLARATION),
-        TYPE_ALIAS_STAT => (TokenType::Type, DECLARATION),
-        INTERFACE_STAT => (TokenType::Interface, DECLARATION),
-        // `private x: T`: the visibility, then the key.
-        TYPE_FIELD if next_real_sibling(t).is_some_and(|n| n.kind() == NAME) => (TokenType::Keyword, 0),
-        TYPE_FIELD => (TokenType::Property, DECLARATION),
-        TYPE_FUN_PARAM => (TokenType::Parameter, DECLARATION),
         _ => return None,
     })
 }
@@ -383,23 +374,6 @@ mod tests {
 
     fn of(text: &str, piece: &str) -> Vec<(TokenType, u32)> {
         tokens(text).into_iter().filter(|(s, _, _)| s == piece).map(|(_, t, m)| (t, m)).collect()
-    }
-
-    #[test]
-    fn tlua_types() {
-        let text = "interface Box<T> extends Base {\n    private id: integer\n    get: fun(n: T): string\n}\ntype Id = string\nlocal b: Box<Id>? = nil\n";
-        let p = crate::parse_dialect(text, true);
-        let toks: Vec<(String, TokenType, u32)> = semantic_tokens(&p).iter().map(|t| (text[t.range].to_string(), t.ty, t.modifiers)).collect();
-        let of = |piece: &str| toks.iter().filter(|(s, ..)| s == piece).map(|(_, t, m)| (*t, *m)).collect::<Vec<_>>();
-        assert_eq!(of("interface"), [(TokenType::Keyword, 0)]);
-        assert_eq!(of("Box"), [(TokenType::Interface, DECLARATION), (TokenType::Type, 0)]);
-        assert_eq!(of("T"), [(TokenType::TypeParameter, DECLARATION), (TokenType::Type, 0)]);
-        assert_eq!(of("Base"), [(TokenType::Type, 0)]);
-        assert_eq!(of("private"), [(TokenType::Keyword, 0)]);
-        assert_eq!(of("id"), [(TokenType::Property, DECLARATION)]);
-        assert_eq!(of("n"), [(TokenType::Parameter, DECLARATION)]);
-        assert_eq!(of("Id"), [(TokenType::Type, DECLARATION), (TokenType::Type, 0)]);
-        assert_eq!(of("b"), [(TokenType::Variable, DECLARATION)]);
     }
 
     #[test]

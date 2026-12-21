@@ -386,31 +386,6 @@ fn formatting_the_whole_document() {
 }
 
 #[test]
-fn tlua_documents() {
-    const TLUA: &str = "file:///c%3A/res/client.tlua";
-    let (mut c, handle) = Client::start(json!({}));
-    let text = "local function buy(item: string, n: integer): boolean return #item > n end\nlocal ok: boolean = buy('a', 'two')\n";
-    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": TLUA, "languageId": "tlua", "version": 1, "text": text } }));
-    let d = c.diagnostics();
-    let codes: Vec<&str> = d["diagnostics"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
-    // No syntax error; the inline types are checked.
-    assert!(codes.contains(&"param-type-mismatch") && codes.iter().all(|c| !c.starts_with("miss") && !c.starts_with("unexpect")), "{d}");
-    let h = c.request("textDocument/hover", json!({ "textDocument": { "uri": TLUA }, "position": { "line": 1, "character": 22 } }));
-    assert!(h.to_string().contains("item: string"), "{h}");
-    // Formatted: the Lua around the types; the types as written.
-    let res = c.request("textDocument/formatting", json!({ "textDocument": { "uri": TLUA }, "options": OPTIONS() }));
-    assert_eq!(res, Value::Null, "already formatted");
-    let messy = "local  ok:boolean=buy( 'a' ,1 )\n";
-    c.notify("textDocument/didChange", json!({ "textDocument": { "uri": TLUA, "version": 2 }, "contentChanges": [{ "text": messy }] }));
-    let _ = c.diagnostics();
-    let res = c.request("textDocument/formatting", json!({ "textDocument": { "uri": TLUA }, "options": OPTIONS() }));
-    assert_eq!(res[0]["newText"], "local ok:boolean = buy('a', 1)\n", "{res}");
-    let res = c.request("textDocument/rangeFormatting", json!({ "textDocument": { "uri": TLUA }, "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } }, "options": OPTIONS() }));
-    assert_eq!(res[0]["newText"], "local ok:boolean = buy('a', 1)\n", "{res}");
-    c.shutdown(handle);
-}
-
-#[test]
 fn formatting_a_range() {
     let (mut c, handle) = Client::start(json!({}));
     open(&c, URI, "local  a=1\nlocal  b=2\nlocal  c=3");
@@ -587,95 +562,14 @@ fn event_names_across_resources() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// A `.lua` built from the `.tlua` next to it is build output: opening it
-/// reports nothing (its problems are the source's), a plain `.lua` still does.
-#[test]
-fn built_lua_gets_no_diagnostics() {
-    let root = std::env::temp_dir().join(format!("cfx-lua-ls-builtlua-{}", std::process::id()));
-    let res = root.join("app");
-    std::fs::create_dir_all(&res).unwrap();
-    std::fs::write(res.join("fxmanifest.lua"), "client_script 'a.lua'\nclient_script 'b.lua'\n").unwrap();
-    std::fs::write(res.join("a.tlua"), "local x: integer = 1\nprint(x)\n").unwrap();
-    let to_uri = |p: &std::path::Path| {
-        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
-        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
-    };
-    let (c, handle) =
-        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
-    let bad = "local x = = 1\nprint(undefinedThing)\n";
-    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": to_uri(&res.join("a.lua")), "languageId": "lua", "version": 1, "text": bad } }));
-    assert_eq!(c.diagnostics()["diagnostics"], json!([]));
-    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": to_uri(&res.join("b.lua")), "languageId": "lua", "version": 1, "text": bad } }));
-    let b = to_uri(&res.join("b.lua"));
-    let d = loop {
-        let d = c.diagnostics();
-        if d["uri"] == b.as_str() {
-            break d;
-        }
-    };
-    assert!(!d["diagnostics"].as_array().unwrap().is_empty(), "{d:?}");
-    c.shutdown(handle);
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
-/// A saved `.tlua` is built at once; a module whose build changes builds its
-/// importers again (an export it now assigns again is read through its table).
-#[test]
-fn a_saved_tlua_is_built_with_its_importers() {
-    let root = std::env::temp_dir().join(format!("cfx-lua-ls-save-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let res = root.join("app");
-    std::fs::create_dir_all(&res).unwrap();
-    std::fs::write(res.join("fxmanifest.lua"), "server_scripts { 'b.lua', 'a.lua' }\n").unwrap();
-    std::fs::write(res.join("b.tlua"), "export local n = 0\n").unwrap();
-    std::fs::write(res.join("a.tlua"), "import { n } from './b'\nprint(n)\n").unwrap();
-    let to_uri = |p: &std::path::Path| {
-        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
-        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
-    };
-    let (c, handle) =
-        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
-    let b = to_uri(&res.join("b.tlua"));
-    // The log line of each file written, until `want` were seen.
-    let built = |want: usize| {
-        let mut seen = Vec::new();
-        while seen.len() < want {
-            if let Message::Notification(n) = c.recv()
-                && n.method == "window/logMessage"
-            {
-                seen.push(n.params["message"].as_str().unwrap_or_default().to_string());
-            }
-        }
-        seen
-    };
-    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": b, "languageId": "tlua", "version": 1, "text": "export local n = 0\n" } }));
-    c.notify("textDocument/didSave", json!({ "textDocument": { "uri": b } }));
-    let seen = built(2);
-    assert!(seen.iter().any(|m| m.starts_with("built") && m.ends_with("b.lua")), "{seen:?}");
-    assert!(seen.iter().any(|m| m.starts_with("built") && m.ends_with("a.lua")), "{seen:?}");
-    assert!(std::fs::read_to_string(res.join("a.lua")).unwrap().starts_with("local n = __tlua['app/b'].n\n"));
-    // `n` now changes after its first value: `a` reads it through the table.
-    let live = "export local n = 0\nexport function bump(): nil n = n + 1 end\n";
-    std::fs::write(res.join("b.tlua"), live).unwrap();
-    c.notify("textDocument/didChange", json!({ "textDocument": { "uri": b, "version": 2 }, "contentChanges": [{ "text": live }] }));
-    c.notify("textDocument/didSave", json!({ "textDocument": { "uri": b } }));
-    let seen = built(2);
-    assert!(seen.iter().any(|m| m.ends_with("a.lua")), "{seen:?}");
-    let a = std::fs::read_to_string(res.join("a.lua")).unwrap();
-    assert!(a.contains("print(__b.n)"), "{a}");
-    c.shutdown(handle);
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
-/// A `.tlua` `declare event`: hover on the event's name shows it, definition
-/// jumps to it.
+/// A `---@event`: hover on the event's name shows it, definition jumps to it.
 #[test]
 fn declared_event_hover_and_definition() {
     let root = std::env::temp_dir().join(format!("cfx-lua-ls-declev-{}", std::process::id()));
     let res = root.join("app");
     std::fs::create_dir_all(&res).unwrap();
     std::fs::write(res.join("fxmanifest.lua"), "shared_script 'decl.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n").unwrap();
-    std::fs::write(res.join("decl.tlua"), "-- events\ndeclare event 'app:buy'(item: string, amount?: integer)\n").unwrap();
+    std::fs::write(res.join("decl.lua"), "-- events\n---@event app:buy fun(item: string, amount?: integer)\n").unwrap();
     std::fs::write(res.join("server.lua"), "RegisterNetEvent('app:buy', function(item, amount) end)\n").unwrap();
     let to_uri = |p: &std::path::Path| {
         let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
@@ -687,12 +581,12 @@ fn declared_event_hover_and_definition() {
     c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": "TriggerServerEvent('app:buy', 'x')\n" } }));
     let at = json!({ "textDocument": { "uri": file }, "position": { "line": 0, "character": 23 } });
     let hover = c.request("textDocument/hover", at.clone());
-    assert_eq!(hover["contents"]["value"], "```lua\ndeclare event 'app:buy'(item: string, amount?: integer)\n```", "{hover:?}");
+    assert_eq!(hover["contents"]["value"], "```lua\n---@event app:buy fun(item: string, amount?: integer)\n```", "{hover:?}");
     let def = c.request("textDocument/definition", at);
     let def = def.as_array().unwrap();
     assert_eq!(def.len(), 1, "{def:?}");
-    assert!(def[0]["uri"].as_str().unwrap().ends_with("app/decl.tlua"), "{def:?}");
-    assert_eq!((def[0]["range"]["start"]["line"].clone(), def[0]["range"]["start"]["character"].clone()), (json!(1), json!(14)));
+    assert!(def[0]["uri"].as_str().unwrap().ends_with("app/decl.lua"), "{def:?}");
+    assert_eq!((def[0]["range"]["start"]["line"].clone(), def[0]["range"]["start"]["character"].clone()), (json!(1), json!(10)));
     c.shutdown(handle);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -782,55 +676,6 @@ local r = aiLib.triggerServerCallback('app:shop', {})
     let def = c.request("textDocument/definition", json!({ "textDocument": { "uri": client }, "position": { "line": 1, "character": 42 } }));
     let def = def.as_array().unwrap();
     assert!(def.iter().any(|d| d["uri"].as_str().unwrap().ends_with("money.ts") && d["range"]["start"]["line"] == 5), "{def:?}");
-    c.shutdown(handle);
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
-/// An escrowed script read as the meta file `cfx-lua-ls meta` wrote: go to
-/// definition opens the meta file; a rename edits neither.
-#[test]
-fn escrowed_script_read_as_its_meta_file() {
-    let root = std::env::temp_dir().join(format!("cfx-lua-ls-meta-{}", std::process::id()));
-    let (lib, app) = (root.join("lib"), root.join("app"));
-    std::fs::create_dir_all(lib.join("types/server")).unwrap();
-    std::fs::create_dir_all(lib.join("server")).unwrap();
-    std::fs::create_dir_all(&app).unwrap();
-    std::fs::write(lib.join("fxmanifest.lua"), "server_script 'server/main.lua'\n").unwrap();
-    std::fs::write(lib.join("server/main.lua"), "FXAP\u{1}\u{2}").unwrap();
-    let meta = format!(
-        "---@meta\n{}\n\n---@class (exact) Order\n---@field item string\n\n---@param order Order\n---@return boolean\nexports('buy', function(order) end)\n",
-        cfx_lua_ide::tlua_meta::MARKER
-    );
-    std::fs::write(lib.join("types/server/main.d.lua"), &meta).unwrap();
-    std::fs::write(app.join("fxmanifest.lua"), "server_script 'main.lua'\ndependency 'lib'\n").unwrap();
-    std::fs::write(app.join("main.lua"), "").unwrap();
-    let to_uri = |p: &std::path::Path| {
-        let s = p.to_string_lossy().replace('\\', "/").replace(' ', "%20");
-        if s.starts_with('/') { format!("file://{s}") } else { format!("file:///{s}") }
-    };
-    let file = to_uri(&app.join("main.lua"));
-    let meta_uri = to_uri(&lib.join("types/server/main.d.lua"));
-    let escrowed = to_uri(&lib.join("server/main.lua"));
-    let (mut c, handle) = Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": to_uri(&root), "name": "w" }] }));
-    let text = "---@type Order\nlocal o = { item = 'a' }\nprint(exports.lib:buy(o))\n";
-    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": file, "languageId": "lua", "version": 1, "text": text } }));
-    let _ = c.diagnostics();
-    let at = |line: u32, character: u32| json!({ "textDocument": { "uri": file }, "position": { "line": line, "character": character } });
-    // The export: the line of `exports('buy', ...)` in the meta file.
-    let def = c.request("textDocument/definition", at(2, 19));
-    let def = if def.is_array() { def[0].clone() } else { def };
-    assert_eq!(def["uri"], json!(meta_uri), "{def}");
-    assert_eq!(def["range"]["start"]["line"], 8, "{def}");
-    // The class: its `---@class` line.
-    let def = c.request("textDocument/definition", at(0, 11));
-    let def = if def.is_array() { def[0].clone() } else { def };
-    assert_eq!(def["uri"], json!(meta_uri), "{def}");
-    assert_eq!(def["range"]["start"]["line"], 3, "{def}");
-    let mut rename = at(0, 11);
-    rename["newName"] = json!("Purchase");
-    let edit = c.request("textDocument/rename", rename);
-    assert!(edit["changes"].get(&escrowed).is_none() && edit["changes"].get(&meta_uri).is_none(), "{edit}");
-    assert!(edit["changes"].get(&file).is_some(), "{edit}");
     c.shutdown(handle);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -1607,19 +1452,14 @@ fn game_references_hover_and_completion() {
 }
 
 #[test]
-fn tlua_type_names_as_comment_ones() {
-    // The same class named in a `---@` comment and in an inline type: the
-    // same answers.
+fn type_names_in_comments() {
     const LUA: &str = "file:///c%3A/res/c.lua";
-    const TLUA: &str = "file:///c%3A/res2/t.tlua";
     let (mut c, handle) = Client::start(json!({}));
     let lua = "---@class Rec\n---@field a integer\nlocal Rec = {}\n\n---@param r Rec\n---@return Rec\nlocal function f(r) return r end\n---@param r Re\nlocal function g(r) end\nprint(f, g, Rec)\n";
-    let tlua = "interface Rec2 {\n  a: integer\n}\n\nlocal function f(r: Rec2): Rec2 return r end\nlocal function g(r: Re) end\nprint(f, g)\n";
-    for (uri, text) in [(LUA, lua), (TLUA, tlua)] {
-        c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": uri, "languageId": "lua", "version": 1, "text": text } }));
-        c.diagnostics();
-    }
-    for (uri, name, ch, cch) in [(LUA, "Rec", 13, 14), (TLUA, "Rec2", 21, 22)] {
+    c.notify("textDocument/didOpen", json!({ "textDocument": { "uri": LUA, "languageId": "lua", "version": 1, "text": lua } }));
+    c.diagnostics();
+    {
+        let (uri, name, ch, cch) = (LUA, "Rec", 13, 14);
         let p = json!({ "textDocument": { "uri": uri }, "position": { "line": 4, "character": ch } });
         let h = c.request("textDocument/hover", p.clone());
         assert_eq!(h["contents"]["value"], format!("```lua\n(class) {name}\n```"), "{h}");
@@ -1632,16 +1472,13 @@ fn tlua_type_names_as_comment_ones() {
         r["newName"] = json!("Row");
         let edits = c.request("textDocument/rename", r);
         assert_eq!(edits["changes"].as_object().unwrap().values().next().unwrap().as_array().map(Vec::len), Some(3), "{edits}");
-        let line = if uri == LUA { 7 } else { 5 };
-        let comp = c.request("textDocument/completion", json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": cch } }));
+        let comp = c.request("textDocument/completion", json!({ "textDocument": { "uri": uri }, "position": { "line": 7, "character": cch } }));
         let items = comp["items"].as_array().or(comp.as_array()).unwrap();
         assert!(items.iter().any(|i| i["label"] == name), "{comp}");
     }
-    // Where it is declared: nothing on `---@class Rec` (LuaLS), the class on
-    // `interface Rec2` (TypeScript).
-    let decl = |uri: &str| json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 11 } });
-    assert_eq!(c.request("textDocument/hover", decl(LUA)), Value::Null);
-    assert_eq!(c.request("textDocument/hover", decl(TLUA))["contents"]["value"], "```lua\n(class) Rec2\n```");
+    // Where it is declared: nothing on `---@class Rec` (LuaLS).
+    let decl = json!({ "textDocument": { "uri": LUA }, "position": { "line": 0, "character": 11 } });
+    assert_eq!(c.request("textDocument/hover", decl), Value::Null);
     c.shutdown(handle);
 }
 

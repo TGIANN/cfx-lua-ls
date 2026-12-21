@@ -1,4 +1,4 @@
-//! `cfx-lua-ls agents <folder>`: writes the FiveM Lua and `.tlua` guide for AI
+//! `cfx-lua-ls agents <folder>`: writes the FiveM Lua guide for AI
 //! agents into the folder's `AGENTS.md` (read by Codex, Cursor, Copilot and
 //! others) and points `CLAUDE.md` at it. The guide is the Claude Code plugin's
 //! skill, so both say the same.

@@ -193,52 +193,6 @@ impl<'a> Reader<'a> {
         r
     }
 
-    /// The name references the code that runs while the file loads reads:
-    /// its top-level statements outside function bodies, and the bodies of
-    /// the local functions that code calls, followed through their own
-    /// local calls.
-    /// The reads of `scope` at load and of the local functions it calls
-    /// there, each body walked once (a work list: a chain of calls needs no
-    /// stack).
-    fn load_time_reads(&self, scope: &SyntaxNode, out: &mut HashSet<TextRange>) {
-        let mut visited: HashSet<TextRange> = HashSet::default();
-        let mut todo = vec![scope.clone()];
-        while let Some(scope) = todo.pop() {
-            if !visited.insert(scope.text_range()) {
-                continue;
-            }
-            let mut walk = scope.preorder();
-            while let Some(event) = walk.next() {
-                let rowan::WalkEvent::Enter(n) = event else { continue };
-                match n.kind() {
-                    FUNC_BODY if n != scope => walk.skip_subtree(),
-                    NAME_EXPR => {
-                        let Some(&i) = self.refs.get(&n.text_range()) else { continue };
-                        let nr = &self.names.refs[i];
-                        if nr.access != Access::Write {
-                            out.insert(nr.range);
-                        }
-                        if let Target::Decl(d) = nr.target
-                            && n.parent().is_some_and(|p| p.kind() == CALL_EXPR && p.first_child().as_ref() == Some(&n))
-                            && let Some(fb) = self.local_fns.get(&d)
-                        {
-                            todo.push(fb.clone());
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-}
-
-/// The name references a file reads while it loads (`Reader::load_time_reads`).
-pub(crate) fn load_time_reads(root: &SyntaxNode, text: &str, names: &Names) -> HashSet<TextRange> {
-    let r = Reader::new(root, text, names);
-    let block = root.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| root.clone());
-    let mut out = HashSet::default();
-    r.load_time_reads(&block, &mut out);
-    out
 }
 
 impl Reader<'_> {
@@ -634,25 +588,4 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    /// A long chain of local functions, each calling the next at load, is
-    /// walked without a call per link (no stack to run out of).
-    #[test]
-    fn a_long_chain_of_local_calls_does_not_overflow() {
-        let n = 4_000;
-        let mut text = String::new();
-        for i in (1..=n).rev() {
-            let next = if i == n { "print(G)".to_string() } else { format!("f{}()", i + 1) };
-            text += &format!("local function f{i}() {next} end\n");
-        }
-        text += "f1()\n";
-        let p = crate::parse(&text);
-        let names = crate::names(&p, &text);
-        let reads = std::thread::Builder::new()
-            .stack_size(64 << 10)
-            .spawn(move || super::load_time_reads(&p.syntax(), &text, &names).len())
-            .unwrap()
-            .join()
-            .expect("no stack overflow");
-        assert!(reads >= n);
-    }
 }

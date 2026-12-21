@@ -1,9 +1,9 @@
 ---
 name: fivem-lua
-description: Writing and fixing FiveM Lua (CfxLua, Lua 5.4) and typed `.tlua` files checked by cfx-lua-ls. Use for any work on a FiveM resource's Lua or `.tlua` code, fxmanifest.lua or fxmanifest.tlua: client and server scripts, natives, net events, exports, state bags, ox_lib, ESX, QBCore, Qbox.
+description: Writing and fixing FiveM Lua (CfxLua, Lua 5.4) checked by cfx-lua-ls, including strict mode (`"cfx.strict": "full"`). Use for any work on a FiveM resource's Lua code or fxmanifest.lua: client and server scripts, natives, net events, exports, state bags, ox_lib, ESX, QBCore, Qbox.
 ---
 
-# FiveM Lua and `.tlua` with cfx-lua-ls
+# FiveM Lua with cfx-lua-ls
 
 ## Work loop
 
@@ -11,6 +11,7 @@ description: Writing and fixing FiveM Lua (CfxLua, Lua 5.4) and typed `.tlua` fi
 2. Look a native up with the MCP tool `native` before using it: it says whether it is client, server or shared and gives its parameters.
 3. After every edit, the language server reports the file's problems. Fix every error and warning before going on. Without the language server, run the MCP tool `check` with `format: "agent"`, or `cfx-lua-ls check <file> --format agent`.
 4. A "Did you mean `X`?" names the closest global that exists. Check it is what you meant before taking it.
+5. Do not format by hand: the plugin formats the lines you changed after each Edit or Write (`cfx-lua-ls format --hook`), with the project's `.editorconfig`.
 
 ## Lua is not JavaScript
 
@@ -36,49 +37,54 @@ description: Writing and fixing FiveM Lua (CfxLua, Lua 5.4) and typed `.tlua` fi
 - Another resource's functions are reached through `exports['resource']:name(...)`. Ask the MCP tool `exports` (or `context`) which exist and what they take.
 - Hash strings: `` `adder` `` is the compile-time hash of `adder` (CfxLua), the same as `joaat('adder')`.
 
-## `.tlua`: typed CfxLua
+## Types: LuaCATS doc comments
 
-A `.tlua` file is CfxLua with TypeScript-style types written inline. The build deletes the types and writes the `.lua` file FiveM runs, on the same lines. Every valid `.lua` file is valid `.tlua`.
+Types are `---@` comments above the code; FiveM runs the file as it is.
 
-- Edit the `.tlua` source, never the `.lua` built from it: a built file ends with the line `-- built from x.tlua by cfx-lua-ls`. In a project (a `src` folder holding `fxmanifest.tlua`), `src/client/main.tlua` builds to `client/main.lua` and `src/fxmanifest.tlua` to `fxmanifest.lua`.
-- The editor builds on save. Outside an editor: `cfx-lua-ls build <folder>`. A file with errors is not built.
-- Types:
-  - locals, parameters and returns: `local x: number = 1`, `function f(a: string, b?: integer, ...: any): boolean, string?`
-  - methods: `function Shop:buy(item: string): boolean`
-  - aliases: `type Side = 'client' | 'server'`
-  - interfaces (exact: under the strict profile a field the interface lacks is an error):
+```lua
+---@class Item
+---@field name string
+---@field price number
+---@field count? integer
 
-    ```lua
-    interface Item {
-        name: string,
-        price: number,
-        count?: integer,
-    }
-    ```
+---@param item Item
+---@param amount integer
+---@return boolean ok
+---@return string? why
+local function buy(item, amount)
+    if amount < 1 then return false, 'amount' end
+    return true
+end
 
-  - a class table: `local Shop = { items = {} } as Shop`, then `function Shop:buy(...)`
-  - generics: `function first<T>(list: T[]): T?`
-  - casts: `value as T`
-  - non-nil: `x!` takes nil away from `x`
-- Not in `.tlua` (no syntax that makes run-time code): enums, default parameter values, `??`, `?:` ternaries, arrow functions, string interpolation.
-- Modules: a `.tlua` file sets no globals. Share code between files of a resource with `export` and `import`:
+---@type table<string, Item>
+local items = {}
+```
 
-  ```lua
-  -- shared/utils.tlua
-  export interface Item { name: string, price: number }
-  export function getPrice(item: Item): number return item.price end
+- A class with a parent: `---@class PricedItem: Item`. One that takes no field it does not declare: `---@class (exact) Item`.
+- A class table and its methods: `---@class Shop` above `Shop = { items = {} }`, then `---@param ...` above `function Shop:buy(...)`.
+- To add fields to another resource's class (a config type, a library object), declare a class that extends it: `---@class MyConfig: TgiannLibConfig` with the new `---@field` lines, and type the value with it. Do not assign a global just to give it a type.
+- Aliases and unions: `---@alias Side 'client' | 'server'`. Generics: `---@generic T` with `---@param list T[]`, `---@return T?`.
+- TypeScript's operators work in these types: `A & B`, `keyof T`, `T['k']`, `typeof x`, `Partial<T>`, `Pick<T, K>`, `Readonly<T>`, tuples `[A, B?]`, and `TypeGuard<T>` as a return to narrow the argument.
+- Cast a value at the end of its line: `local row = rows[1] --@as Row`. `--[[@as Row]]` works too, inside an expression. `--@as const` keeps a table's literal values.
+- `---@cast x T` changes a local's type from that line on.
 
-  -- client/shop.tlua
-  import { getPrice, Item } from '../shared/utils'
-  ```
+## Strict mode (`"cfx.strict": "full"`)
 
-  A global that other code must read by name is declared: `declare global config: PhoneConfig`.
-- FiveM declarations, written once in any `.tlua` file (a shared one is the natural place), check every sender and handler:
+A project with `"cfx.strict": "full"` in its `.luarc.json` is checked as `tsc --strict` checks TypeScript, and its type mistakes are errors:
 
-  ```lua
-  declare event 'shop:buy'(item: string, amount: integer)
-  declare state player.job: { name: string, grade: integer }
-  declare export 'tgiann-shop'.getPrice(item: string): number
-  ```
+- every parameter has a type: a `---@param`, or the `fun(...)` its function is passed as (a callback of `RegisterNetEvent`, `RegisterCommand`, `table.sort`, a documented function) types it (`implicit-any` otherwise);
+- every function that returns a value has `---@return` (`missing-return-type`; its quick fix writes the inferred list);
+- a table's fields are fixed where it is made: `local t = {}` then `t.x = 1` is an error (`table-shape`); write the field in the constructor or put `---@type { x?: integer }` above the local. A list only appended to (`t[#t + 1] = v`) is fine;
+- a value that may be nil is checked before use: `if not x then return end`, `assert(x)`, or a cast when the code knows better.
 
-- `---@` doc comments keep working in `.tlua`, for the tags with no inline form (`---@diagnostic`, `---@overload`, `---@enum`, `---@deprecated`).
+Type what crosses files and resources once, in any file (a shared types file is the natural place); every sender, handler and caller in the workspace is checked against it:
+
+```lua
+---@event shop:buy fun(item: string, amount: integer)
+---@state player.job { name: string, grade: integer }
+---@export tgiann-shop.getPrice fun(item: string): number
+```
+
+A handler's parameters then take their types from `---@event` without a `---@param`. State bags are `player`, `entity` or `global`.
+
+`---@diagnostic disable-next-line: <code>` silences one line; `---@diagnostic expect-error: <code>` says the next line must give that error, and is itself an error when it does not.

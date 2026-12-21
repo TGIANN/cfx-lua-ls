@@ -1,10 +1,10 @@
 # Review instructions
 
-cfx-lua-ls: a Rust language server for FiveM Lua and `.tlua` (typed Lua), with VS Code and Zed extensions and an MCP mode. Full rules are in `CLAUDE.md` and `docs/`; the lines below are the ones a review must always apply.
+cfx-lua-ls: a Rust language server for FiveM Lua, with VS Code and Zed extensions and an MCP mode. Full rules are in `CLAUDE.md` and `docs/`; the lines below are the ones a review must always apply.
 
 ## What Important means here
 
-- Important: a panic or hang on any input file, a wrong diagnostic on valid code (a false positive users will see), a diagnostic that stops firing, a `.tlua` build whose `.lua` behaves differently from its source, or a broken rule from "Always check".
+- Important: a panic or hang on any input file, a wrong diagnostic on valid code (a false positive users will see), a diagnostic that stops firing, or a broken rule from "Always check".
 - Everything else is a Nit at most. Report at most five Nits per review.
 - A behaviour claim needs a `file:line` in the source, not an inference from a name.
 

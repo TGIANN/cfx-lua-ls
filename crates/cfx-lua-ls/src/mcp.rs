@@ -36,7 +36,7 @@ const MAX_SCANNED: usize = 2;
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua.";
+const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua. Types are `---@` doc comments; under `\"cfx.strict\": \"full\"` every parameter and return needs one, and `---@event` / `---@state` / `---@export` type what crosses files. The `fivem-lua` skill holds the writing rules.";
 
 pub(crate) fn run_stdio() {
     let stdin = std::io::stdin();
@@ -246,7 +246,7 @@ fn tools() -> Value {
         {
             "name": "context",
             "title": "What a file can use",
-            "description": "Call before writing code in a FiveM Lua or .tlua file: in few tokens, its resource and side (client / server / shared), the libraries loaded for it, the globals the resource's other files give it with their members and signatures (Config's fields, a framework object's functions), the exports of the resource and of the resources its manifest depends on, and the resource's events with their handler and trigger counts. Saves reading the other files.",
+            "description": "Call before writing code in a FiveM Lua file: in few tokens, its resource and side (client / server / shared), the libraries loaded for it, the globals the resource's other files give it with their members and signatures (Config's fields, a framework object's functions), the exports of the resource and of the resources its manifest depends on, and the resource's events with their handler and trigger counts. Saves reading the other files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

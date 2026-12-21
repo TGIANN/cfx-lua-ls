@@ -195,19 +195,12 @@ fn bool_union(parts: Vec<T>) -> T {
     union(parts)
 }
 
-/// The first names of the `typeof x.y` types in the file: `.tlua` inline
-/// types and doc comments.
+/// The first names of the `typeof x.y` types in the file's doc comments.
 pub(crate) fn typeof_heads(root: &SyntaxNode) -> Vec<String> {
     let mut out = Vec::new();
     for t in root.descendants_with_tokens().filter_map(|e| e.into_token()) {
         let words: Vec<&str> = if t.kind() == COMMENT && t.text().starts_with("---") && t.text().contains("typeof") {
             t.text().split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).collect()
-        } else if t.parent().is_some_and(|p| p.kind() == TYPE_TYPEOF) && t.text() == "typeof" {
-            let next = t.parent().and_then(|p| p.children_with_tokens().filter_map(|e| e.into_token()).find(|x| x.kind() == NAME && x.text() != "typeof"));
-            if let Some(n) = next {
-                out.push(n.text().to_string());
-            }
-            continue;
         } else {
             continue;
         };
@@ -276,19 +269,15 @@ fn const_literal(v: &SyntaxNode) -> Option<T> {
     literal_type(v).or_else(|| (v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number")))
 }
 
-/// `v as const`, `v --[[@as const]]`.
+/// `v --@as const`, `v --[[@as const]]`.
 fn is_const_cast(v: &SyntaxNode) -> bool {
-    let cast = match v.kind() {
-        CAST_EXPR => v.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))),
-        _ => cast_after(v),
-    };
-    cast.is_some_and(|t| is(&t, "const"))
+    cast_after(v).is_some_and(|t| is(&t, "const"))
 }
 
 /// The value inside `(v)`, `v as T`, `v!` and `v satisfies T`.
 fn unwrap_value(v: SyntaxNode) -> SyntaxNode {
     match v.kind() {
-        PAREN_EXPR | CAST_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => match v.first_child() {
+        PAREN_EXPR => match v.first_child() {
             Some(inner) => unwrap_value(inner),
             None => v,
         },
@@ -309,10 +298,6 @@ fn is_readonly(t: &T) -> bool {
     }
 }
 
-/// The `T` of `v satisfies T`.
-fn satisfies_type(e: &SyntaxNode) -> Option<T> {
-    e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c)))
-}
 
 /// The operator of a binary expression.
 /// A memo answer of `Infer`, for `open_memo` / `close_memo`.
@@ -406,7 +391,7 @@ impl FieldFlow<'_, '_> {
                     Some(v) if i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) => {
                         // A table constructor, a value of no known type: the
                         // declared type (as a typed local keeps it).
-                        if crate::util::type_kept(v).kind() == TABLE_EXPR {
+                        if v.kind() == TABLE_EXPR {
                             return Some(Some(Effect::Set(non_nil(self.declared.clone()))));
                         }
                         let t = inf.expr_type(v);
@@ -663,7 +648,7 @@ struct Infer<'a> {
     /// writes it (`UiUtility.sendNui`, `Obj:m`): `---@overload`s first, the
     /// function itself last, shaped for that call (`self` added or dropped).
     ext_calls: HashMap<String, Vec<FunType>>,
-    /// `.tlua` `declare event` / `declare state` of the workspace
+    /// `---@event` / `---@state` of the workspace
     /// (`with_declared`).
     decl_events: HashMap<String, FunType>,
     /// `RegisterNUICallback('x', fn)`: the signature the resource's NUI page
@@ -681,12 +666,6 @@ struct Infer<'a> {
     /// The globals no other file writes, whole or a field of (`global_ctor`).
     /// Empty outside a workspace query: there any file may write a global.
     globals_only_here: crate::fx::HashSet<String>,
-    /// `.tlua` imports: the type of each imported local, by the start of its
-    /// name, from the module that exports it (`with_imports`).
-    ext_imports: HashMap<TextSize, T>,
-    /// The imported locals that are a class's own table, by the start of the
-    /// name (`with_import_classes`): writes on them define the class's fields.
-    import_classes: crate::fx::HashSet<TextSize>,
     /// The type of a column of a table the workspace's `.sql` files create.
     sql_column: Option<&'a SqlColumn<'a>>,
     /// The methods other files write on a class of `ext_classes`, for a value
@@ -713,8 +692,6 @@ struct Infer<'a> {
     /// Fields written on the variable a `---@class` sits on, by class: the
     /// values (or the `FUNC_NAME` of `function V.f()`).
     class_members: std::cell::OnceCell<HashMap<String, HashMap<String, Vec<SyntaxNode>>>>,
-    /// `.tlua`: the file writes a type inline (`crate::tlua::has_types`).
-    inline_types: std::cell::OnceCell<bool>,
     /// `a.b.c = v` targets of the file by their path (`a.b.c`), in order.
     path_writes: std::cell::OnceCell<HashMap<String, Vec<SyntaxNode>>>,
     /// Where the file writes each global, in order.
@@ -749,14 +726,6 @@ struct Infer<'a> {
     typed_fields: std::cell::OnceCell<HashMap<String, Vec<(SyntaxNode, T)>>>,
     /// The statement declaring each local asked.
     decl_stats: RefCell<HashMap<usize, Option<SyntaxNode>>>,
-    /// `fits_interface` results by (class, interface), and the pairs being
-    /// checked now with the lowest of them a check reached again.
-    fits: RefCell<HashMap<(String, String), Option<bool>>>,
-    fitting: RefCell<Vec<(String, String)>>,
-    fit_low: Cell<usize>,
-    /// Set when a `cast` below gave up at the depth limit: an unsure fit
-    /// found under it is not kept.
-    fit_cut: Cell<bool>,
     /// nil is checked against declared types (`Lua.type.weakNilCheck` off).
     strict_nil: Cell<bool>,
     /// `runtime.special`: names that behave as builtins.
@@ -777,8 +746,8 @@ struct Infer<'a> {
     unchecked_index: Cell<bool>,
     /// `cfx.strict`: see `LintConfig::strict`.
     ts_strict: Cell<bool>,
-    /// The `.tlua` strict profile (`LintConfig::tlua_profile`).
-    tlua: Cell<bool>,
+    /// The strict profile (`LintConfig::strict_profile`).
+    strict_profile: Cell<bool>,
     /// The file's side, for a plugin's callback types (`with_side`).
     side: Cell<crate::manifest::FileSide>,
     /// How the file's native calls reach Lua (`with_bridge`).
@@ -849,7 +818,7 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
         let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
         let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
         let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
-        let parse2 = crate::parse_dialect(&copy, parse.is_tlua());
+        let parse2 = crate::parse(&copy);
         let names2 = crate::names(&parse2, &copy);
         let start2 = body_start + TextSize::from(doc.len() as u32);
         let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
@@ -930,16 +899,6 @@ impl FileTypes<'_> {
         type_view_with(&self.inf, offset, settings)
     }
 
-    /// The type of the value `v` as `type_view_at` shows a name's.
-    pub(crate) fn value_view(&self, v: &SyntaxNode, settings: &TypeSettings) -> String {
-        self.inf.infer_params.set(settings.infer_param_type);
-        *self.inf.special.borrow_mut() = settings.special.clone();
-        let mut t = self.inf.expr_type(v);
-        if settings.expand_alias {
-            t = self.inf.view_aliases(&t);
-        }
-        infer_view(&t, settings.enums_limit)
-    }
 }
 
 fn type_view_with(inf: &Infer, offset: TextSize, settings: &TypeSettings) -> Option<String> {
@@ -1190,29 +1149,18 @@ pub struct FileTypes<'a> {
     class_writes: std::cell::OnceCell<ClassWrites>,
     /// `closed_keys` by local.
     closed: RefCell<HashMap<usize, Option<Vec<String>>>>,
-    /// `cast_tables`, computed once.
-    cast_tables: std::cell::OnceCell<CastTables>,
     /// Globals other files of the resource make class tables (`---@class C`
-    /// above `C = {}`, `.tlua` `C = {} as C`), by name: whose code
+    /// above `C = {}`), by name: whose code
     /// `function C:m()` is, for `private` / `protected` (`with_class_tables`).
     ext_class_tables: HashMap<String, String>,
     /// A value whose type is only inferred (no doc gives it) is weighed too,
     /// where the inference holds (`inferred_sound`): for data sent to an NUI
     /// page or a handler, whose types are the contract (`weighing_inferred`).
     weigh_inferred: bool,
-    /// Locals importing another file's class table, by declaration.
-    ext_class_locals: HashMap<usize, String>,
     /// (class, field) another file writes on the class's own table.
     ext_table_fields: crate::fx::HashSet<(String, String)>,
 }
 
-/// `.tlua` class tables: the class the first `{ ... } as T` written to a
-/// local (by declaration) or a global (by name) is cast to.
-#[derive(Default)]
-struct CastTables {
-    locals: HashMap<usize, String>,
-    globals: HashMap<String, String>,
-}
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
 /// Whether a documented return is truthy: None when not known.
@@ -1301,11 +1249,11 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::default(), ext_class_locals: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), ext_class_tables: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), cast_tables: Default::default(), ext_class_tables: HashMap::default(), ext_class_locals: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), ext_class_tables: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1335,7 +1283,7 @@ impl<'a> FileTypes<'a> {
         self.inf.table_shape.set(c.check_table_shape);
         self.inf.unchecked_index.set(c.unchecked_index);
         self.inf.ts_strict.set(c.strict);
-        self.inf.tlua.set(c.tlua_profile);
+        self.inf.strict_profile.set(c.strict_profile);
         *self.inf.special.borrow_mut() = c.special.clone();
         self
     }
@@ -1409,243 +1357,22 @@ impl<'a> FileTypes<'a> {
         self
     }
 
-    /// The types of a `.tlua` file's imported locals, by the start of each
-    /// name (see `Infer::ext_imports`).
-    pub(crate) fn with_imports(mut self, ext: &[(TextSize, T)]) -> FileTypes<'a> {
-        self.inf.ext_imports.extend(ext.iter().cloned());
-        self
-    }
 
-    /// The `---@class` a local's statement names.
-    pub(crate) fn decl_class(&self, d: usize) -> Option<String> {
-        self.inf.decl_stat(d).and_then(|st| class_tag(self.inf.text, &st))
-    }
 
-    /// The fields of a local's table a `---@type` or a cast declares: in its
-    /// constructor (`local M = { ---@type T x = {} }`) or written by name
-    /// (`M.x = {} as T`).
-    pub(crate) fn declared_fields_of(&self, d: usize) -> Vec<String> {
-        let inf = &self.inf;
-        let cast = |v: &SyntaxNode| v.kind() == CAST_EXPR || cast_after(v).is_some();
-        let mut out: Vec<String> = Vec::new();
-        if let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
-            out.extend(
-                table
-                    .children()
-                    .filter(|f| f.kind() == FIELD_NAMED)
-                    .filter(|f| field_doc_type(inf.text, f).is_some() || f.children().last().is_some_and(|v| cast(&v)))
-                    .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())),
-            );
-        }
-        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(var) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
-            let Some(list) = var.parent().filter(|l| var.kind() == INDEX_EXPR && l.kind() == VAR_LIST) else { continue };
-            let Some(field) = crate::lint::field_name(&var) else { continue };
-            let i = list.children().position(|c| c == var).unwrap_or(0);
-            let Some(stat) = list.parent() else { continue };
-            let value = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(i));
-            let typed = (i == 0 && field_doc_type(inf.text, &stat).is_some()) || value.is_some_and(|v| cast(&v));
-            if typed && !out.iter().any(|f| f == field.text()) {
-                out.push(field.text().to_string());
-            }
-        }
-        out
-    }
 
-    /// `M.x.y` of a name a `.tlua` import declares, as `M.x.y`.
-    fn import_field_path(&self, e: &SyntaxNode) -> Option<String> {
-        let inf = &self.inf;
-        let mut keys = Vec::new();
-        let mut n = e.clone();
-        while n.kind() == INDEX_EXPR {
-            keys.push(crate::lint::field_name(&n)?.text().to_string());
-            n = n.first_child()?;
-        }
-        let Some(Target::Decl(d)) = (n.kind() == NAME_EXPR).then(|| n.first_token()).flatten().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return None };
-        if keys.is_empty() || !inf.ext_imports.contains_key(&inf.names.decls[d].range.start()) {
-            return None;
-        }
-        keys.push(inf.text[n.text_range()].to_string());
-        keys.reverse();
-        Some(keys.join("."))
-    }
 
     /// See `FileTypes::ext_class_tables`.
-    pub(crate) fn with_class_tables(mut self, ext: &[(String, String)], locals: &[(u32, String)], fields: &[(String, String)]) -> FileTypes<'a> {
+    pub(crate) fn with_class_tables(mut self, ext: &[(String, String)], fields: &[(String, String)]) -> FileTypes<'a> {
         self.ext_class_tables.extend(ext.iter().cloned());
-        self.ext_class_locals.extend(locals.iter().map(|(d, c)| (*d as usize, c.clone())));
         self.ext_table_fields.extend(fields.iter().cloned());
         self
     }
 
-    /// See `Infer::import_classes`.
-    pub(crate) fn with_import_classes(mut self, starts: &[TextSize]) -> FileTypes<'a> {
-        self.inf.import_classes.extend(starts.iter().copied());
-        self
-    }
 
-    /// The type each value export of a module has, by name: a function's
-    /// signature from its own types, a local's type.
-    /// A type with each `typeof x` replaced by what `x` is in this file, where
-    /// that is known: an alias of the file as other files see it.
-    pub(crate) fn resolve_typeofs(&self, t: &T) -> T {
-        let go = |x: &T| self.resolve_typeofs(x);
-        match t {
-            T::Generic(n, a) if n == crate::luacats::OP_TYPEOF => self.inf.type_op(n, a, 0).filter(|r| !has_unknown(r)).unwrap_or_else(|| t.clone()),
-            T::Generic(n, a) => T::Generic(n.clone(), a.iter().map(go).collect()),
-            T::Array(i) => T::Array(Box::new(go(i))),
-            T::Optional(i) => T::Optional(Box::new(go(i))),
-            T::Union(ms) => T::Union(ms.iter().map(go).collect()),
-            T::Tuple(ms) => T::Tuple(ms.iter().map(go).collect()),
-            T::Table(fs) => T::Table(fs.iter().map(|f| crate::luacats::TableField { ty: go(&f.ty), ..f.clone() }).collect()),
-            T::Fun(f) => {
-                let mut f = (**f).clone();
-                for p in &mut f.params {
-                    p.ty = p.ty.as_ref().map(go);
-                }
-                for r in &mut f.rets {
-                    r.ty = go(&r.ty);
-                }
-                T::Fun(Box::new(f))
-            }
-            _ => t.clone(),
-        }
-    }
 
-    pub(crate) fn export_types(&self, exports: &[crate::tlua_modules::Export]) -> Vec<(String, T)> {
-        let inf = &self.inf;
-        let mut out = Vec::new();
-        for e in exports.iter().filter(|e| !e.is_type) {
-            let Some(d) = e.decl else { continue };
-            let t = match inf.names.decls[d].kind {
-                DeclKind::LocalFunction => crate::util::token_at(&inf.root, e.range.start())
-                    .and_then(|tok| tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT)))
-                    .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY))
-                    .map_or_else(|| name("function"), |body| T::Fun(Box::new(self.export_signature(&body)))),
-                // A `---@class` on it: the class, which every file sees.
-                _ => match inf.decl_stat(d).and_then(|st| class_tag(inf.text, &st)) {
-                    Some(class) => name(&class),
-                    None => self.with_written_fields(d, inf.decl_type(d)),
-                },
-            };
-            out.push((e.name.clone(), t));
-        }
-        out
-    }
 
-    /// What an importer sees of a module's function: its written signature,
-    /// with the values its body returns when no return type is written (as a
-    /// call in the module itself sees them).
-    fn export_signature(&self, body: &SyntaxNode) -> FunType {
-        let mut f = self.documented_signature(body).unwrap_or_else(|| FunType {
-            params: body
-                .children()
-                .filter(|c| c.kind() == PARAM_LIST)
-                .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
-                .filter_map(|p| p.first_token())
-                .map(|t| crate::luacats::FunParam { name: if t.kind() == DOT3 { "...".to_string() } else { t.text().to_string() }, ty: None, optional: false })
-                .collect(),
-            rets: Vec::new(),
-            is_async: false,
-        });
-        if f.rets.is_empty() {
-            f.rets = self.inf.body_returns(body).into_iter().map(|ty| crate::luacats::FunRet { ty, name: None, optional: false }).collect();
-        }
-        f
-    }
 
-    /// The type an importer sees of a value the module stores: a function's
-    /// signature (a `function` expression, or the name of a local function),
-    /// else the value's type.
-    fn export_value(&self, v: &SyntaxNode) -> T {
-        let inf = &self.inf;
-        // `M.x = v as T`: `T`, as a `---@type` above it gives.
-        if v.kind() == CAST_EXPR || cast_after(v).is_some() {
-            let t = inf.expr_type(v);
-            if !has_unknown(&t) {
-                return t;
-            }
-        }
-        let body = match v.kind() {
-            FUNCTION_EXPR => v.children().find(|c| c.kind() == FUNC_BODY),
-            NAME_EXPR => v
-                .first_token()
-                .and_then(|tok| inf.names.refs.iter().find(|r| r.range == tok.text_range()))
-                .and_then(|r| match r.target {
-                    Target::Decl(d) if inf.names.decls[d].kind == DeclKind::LocalFunction => Some(d),
-                    _ => None,
-                })
-                .and_then(|d| crate::util::token_at(&inf.root, inf.names.decls[d].range.start()))
-                .and_then(|tok| tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT)))
-                .and_then(|stat| stat.children().find(|c| c.kind() == FUNC_BODY)),
-            _ => None,
-        };
-        if body.is_none()
-            && let Some(shape) = inf.ctor_shape(v)
-        {
-            return shape;
-        }
-        body.map_or_else(|| inf.expr_type(v), |b| T::Fun(Box::new(self.export_signature(&b))))
-    }
 
-    /// An exported local table with the fields the module writes on it after
-    /// its constructor (`function M.f()`, `M.x = v`): the importer reads them
-    /// as the module's own code does. A method (`function M:f()`) and a field
-    /// the constructor already has are left as they are.
-    fn with_written_fields(&self, d: usize, t: T) -> T {
-        let mut fields = match &t {
-            T::Table(f) => f.clone(),
-            T::Name(n) if n == "table" => Vec::new(),
-            _ => return t,
-        };
-        let inf = &self.inf;
-        let known = fields.len();
-        // A constructor field's own `---@type` (or cast) is its type, as the
-        // module's reads see it.
-        let mut retyped = false;
-        if let Some(table) = inf.decl_stat(d).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
-            for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-                let Some(n) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
-                let cast = f.children().last().filter(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()).map(|v| inf.expr_type(&v)).filter(|t| !has_unknown(t));
-                let Some(ty) = field_doc_type(inf.text, &f).or(cast) else { continue };
-                match fields.iter_mut().find(|x| matches!(&x.key, Key::Name(k) if k == n.text())) {
-                    Some(field) => field.ty = ty,
-                    None => fields.push(crate::luacats::TableField { key: Key::Name(n.text().to_string()), ty, optional: false }),
-                }
-                retyped = true;
-            }
-        }
-        for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { continue };
-            let Some(parent) = tok.parent() else { continue };
-            let written = if parent.kind() == FUNC_NAME {
-                let parts: Vec<SyntaxToken> = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
-                if parts.len() != 2 || parts[0] != tok || parent.children_with_tokens().any(|e| e.kind() == COLON) {
-                    continue;
-                }
-                let sig = parent.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY)).map(|b| self.export_signature(&b));
-                sig.map(|f| (parts[1].text().to_string(), T::Fun(Box::new(f))))
-            } else {
-                let Some(var) = parent.parent().filter(|v| v.kind() == INDEX_EXPR && v.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
-                let Some(field) = crate::lint::field_name(&var) else { continue };
-                let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
-                let stat = var.parent().and_then(|l| l.parent());
-                // `---@type` above `M.f = ...`: the field's type whatever the value (LuaLS).
-                match stat.as_ref().filter(|_| i == 0).and_then(|s| field_doc_type(inf.text, s)) {
-                    Some(ty) => Some((field.text().to_string(), ty)),
-                    None => {
-                        let value = stat.and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
-                        value.map(|v| (field.text().to_string(), self.export_value(&v)))
-                    }
-                }
-            };
-            let Some((key, ty)) = written else { continue };
-            if !fields.iter().any(|f| matches!(&f.key, Key::Name(n) if *n == key)) {
-                fields.push(crate::luacats::TableField { key: Key::Name(key), ty, optional: false });
-            }
-        }
-        if fields.len() == known && !retyped { t } else { T::Table(fields) }
-    }
 
     /// Classes declared in other files (see `Infer::ext_classes`); the file's
     /// own declaration of a name wins.
@@ -2256,7 +1983,7 @@ impl<'a> FileTypes<'a> {
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });
-        let tags = crate::tlua::with_body(stat.map(|s| stat_tags(inf.text, &s)).unwrap_or_default(), body);
+        let tags = stat.map(|s| stat_tags(inf.text, &s)).unwrap_or_default();
         let mut params = Vec::new();
         for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
             let Some(tok) = p.first_token() else { continue };
@@ -2736,7 +2463,6 @@ impl<'a> FileTypes<'a> {
             && enums.is_empty()
             && !inf.text.contains("@type")
             && !inf.text.contains("@param")
-            && !*inf.inline_types.get_or_init(|| crate::tlua::has_types(&inf.root))
         {
             return out;
         }
@@ -3004,11 +2730,6 @@ impl<'a> FileTypes<'a> {
             Target::Decl(d) => {
                 let decl = &inf.names.decls[d];
                 match decl.kind {
-                    // An imported class table: the class's own variable.
-                    DeclKind::Local if inf.import_classes.contains(&decl.range.start()) => match inf.ext_imports.get(&decl.range.start()) {
-                        Some(T::Name(c)) => Some(c.clone()),
-                        _ => None,
-                    },
                     DeclKind::Local => {
                         let st = inf.decl_stat(d)?;
                         // Only the first name of the statement takes the tag.
@@ -3159,7 +2880,6 @@ impl<'a> FileTypes<'a> {
         // inline type), or another file's function's return (G9).
         let shape_doc = inf.text.contains("---@") && inf.text.contains('{');
         let tables = shape_doc
-            || *inf.inline_types.get_or_init(|| crate::tlua::has_types(&inf.root))
             || inf.ext_calls.values().flatten().any(|f| f.rets.iter().any(|r| crate::luacats::view(&r.ty).contains('{')));
         // Excess constructor fields, and writes on an `(exact)` class or
         // `interface`: another file's classes too.
@@ -3307,9 +3027,9 @@ impl<'a> FileTypes<'a> {
                     }
                     // An `interface` (or `(exact)` class) is a closed shape, of
                     // whatever file: checked against its declaration
-                    // wherever that is, and in `.tlua` told so.
+                    // wherever that is, and under the strict profile told so.
                     let exact = chain.iter().any(|c| inf.declared_class(c).is_some_and(|d| d.exact));
-                    let msg = if exact && inf.tlua.get() {
+                    let msg = if exact && inf.strict_profile.get() {
                         format!("`{class}` has no field `{}`: declare it in `{class}`.", f.text())
                     } else if own.is_none() {
                         let var = object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
@@ -3616,7 +3336,7 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         match e.kind() {
             FUNCTION_EXPR => self.function_async(e),
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
+            PAREN_EXPR => e.first_child().is_some_and(|c| self.value_async(&c)),
             NAME_EXPR | INDEX_EXPR => {
                 if let Some(h) = self.callee_body(e).and_then(|b| b.parent()) {
                     return self.function_async(&h);
@@ -3736,17 +3456,14 @@ impl<'a> FileTypes<'a> {
     }
 
     /// The class whose own code a name stands for, for `private` and
-    /// `protected`: the class its variable holds (`token_class`), or, in
-    /// `.tlua`, the one a table constructor is cast to (`local T = { ... } as
-    /// T`, the class table an interface's methods are written on, as on a
-    /// table under `---@class T`), or a global another file of the resource
-    /// makes one, or a local importing one. `self` in a method takes its object's.
+    /// `protected`: the class its variable holds (`token_class`), or a global
+    /// another file of the resource makes one. `self` in a method takes its
+    /// object's.
     fn code_class(&self, tok: &SyntaxToken, globals: &HashMap<String, String>) -> Option<String> {
         if let Some(c) = self.token_class(tok, globals) {
             return Some(c);
         }
         let inf = &self.inf;
-        let tables = self.cast_tables.get_or_init(|| self.cast_tables_inner());
         match inf.ref_at(tok.text_range())?.target {
             Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam => {
                 let colon = crate::util::token_at(&inf.root, inf.names.decls[d].range.start())?;
@@ -3755,45 +3472,11 @@ impl<'a> FileTypes<'a> {
                 let [object, _] = parts.as_slice() else { return None };
                 self.code_class(object, globals)
             }
-            Target::Decl(d) => tables.locals.get(&d).or_else(|| self.ext_class_locals.get(&d)).cloned(),
-            Target::Global => tables.globals.get(tok.text()).or_else(|| self.ext_class_tables.get(tok.text())).cloned(),
+            Target::Decl(_) => None,
+            Target::Global => self.ext_class_tables.get(tok.text()).cloned(),
         }
     }
 
-    fn cast_tables_inner(&self) -> CastTables {
-        let inf = &self.inf;
-        let mut out = CastTables::default();
-        for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
-            // The first target, which takes the first value.
-            let Some(target) = (match st.kind() {
-                LOCAL_STAT => st.children().find(|c| c.kind() == LOCAL_NAME),
-                _ => st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == NAME_EXPR),
-            }) else {
-                continue;
-            };
-            let Some(tok) = target.first_token() else { continue };
-            let Some(value) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR) else { continue };
-            if value.first_child().is_none_or(|e| !crate::api::class_table_value(&e)) {
-                continue;
-            }
-            let Some(T::Name(c)) = value.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.first_child()).and_then(|t| crate::tlua::doc_type(&t)) else { continue };
-            if inf.declared_class(&c).is_none() {
-                continue;
-            }
-            let target = if st.kind() == LOCAL_STAT { inf.decl_at(tok.text_range()).map(Target::Decl) } else { inf.ref_at(tok.text_range()).map(|r| r.target) };
-            match target {
-                // A `local`, not a parameter or loop variable given a table.
-                Some(Target::Decl(d)) if inf.names.decls[d].kind == DeclKind::Local => {
-                    out.locals.entry(d).or_insert(c);
-                }
-                Some(Target::Global) => {
-                    out.globals.entry(tok.text().to_string()).or_insert(c);
-                }
-                _ => {}
-            }
-        }
-        out
-    }
 
     /// A class of this file with its parents (all of this file) and their
     /// `---@field` names; None when the chain leaves the file, extends a basic
@@ -3829,8 +3512,8 @@ impl<'a> FileTypes<'a> {
     /// (`t[x] = v`) that may still be nil there, after the checks around it.
     /// Only a local whose doc comment says it may be nil: `---@type T?` (or
     /// `T|nil`), `---@param x? T`.
-    /// `.tlua` strict profile (`implicit-any`): a parameter nothing types,
-    /// neither its own annotation, a doc tag, an override nor the `fun(...)`
+    /// Strict profile (`implicit-any`): a parameter nothing types,
+    /// neither a doc tag, an override nor the `fun(...)`
     /// its function is passed as; `_` and `...` too, as in TypeScript (7006,
     /// 7019). Lua 5.5's `...args` is a table.
     pub(crate) fn implicit_any(&self, param: &SyntaxNode) -> bool {
@@ -3841,15 +3524,11 @@ impl<'a> FileTypes<'a> {
         self.inf.given_param_type(&tok).is_none()
     }
 
-    /// `.tlua` strict profile (`missing-return-type`): a function that
-    /// returns a value and whose returns nothing declares: no `): T`, no
-    /// `---@return`, no `---@type fun(...)` or `---@overload` on it, and no
+    /// Strict profile (`missing-return-type`): a function that returns a
+    /// value and whose returns nothing declares: no `---@return`, no `---@type fun(...)` or `---@overload` on it, and no
     /// `fun(...)` type where it is passed or put.
     pub(crate) fn missing_return_type(&self, body: &SyntaxNode) -> bool {
         let inf = &self.inf;
-        if body.children().any(|c| c.kind() == TYPE_ANNOT) {
-            return false;
-        }
         // `return f()` of a function that returns nothing (or only nil) is an
         // early exit.
         let returns_value = body
@@ -3880,7 +3559,7 @@ impl<'a> FileTypes<'a> {
         }
     }
 
-    /// The `.tlua` return list (`number, string?`) of what a function's
+    /// The `---@return` list (`number, string?`) of what a function's
     /// `return`s give, literals widened, `integer` inside `number`, nil
     /// written `?`; None when one of them is unknown, `any` or a bare
     /// `table` (a constructor's fields would be lost: an interface types
@@ -3918,16 +3597,16 @@ impl<'a> FileTypes<'a> {
             parts.retain(|p| !is(p, "nil"));
             let text = match (parts.as_slice(), nil) {
                 ([], _) => "nil".to_string(),
-                ([one], true) => format!("{}?", crate::tlua_migrate::inline_type(&crate::luacats::view(one))?),
-                (_, true) => format!("{}|nil", crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone())))?),
-                (_, false) => crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone())))?,
+                ([one], true) => format!("{}?", crate::luacats::view(one)),
+                (_, true) => format!("{}|nil", crate::luacats::view(&T::Union(parts.clone()))),
+                (_, false) => crate::luacats::view(&T::Union(parts.clone())),
             };
             out.push(text);
         }
         Some(out.join(", "))
     }
 
-    /// The `.tlua` type text of what the expressions give together, by the
+    /// The type text of what the expressions give together, by the
     /// rules of `inferred_return_text` (literals widened, `integer` inside
     /// `number`, nil as `?`); None when one is unknown, `any` or a bare
     /// `table`. For `table-shape`'s fix.
@@ -3970,10 +3649,10 @@ impl<'a> FileTypes<'a> {
         parts.retain(|p| !is(p, "nil"));
         match (parts.as_slice(), nil) {
             ([], _) => None,
-            ([one], true) => Some(format!("{}?", crate::tlua_migrate::inline_type(&crate::luacats::view(one))?)),
-            ([one], false) => crate::tlua_migrate::inline_type(&crate::luacats::view(one)),
-            (_, true) => Some(format!("{}|nil", crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone())))?)),
-            (_, false) => crate::tlua_migrate::inline_type(&crate::luacats::view(&T::Union(parts.clone()))),
+            ([one], true) => Some(format!("{}?", crate::luacats::view(one))),
+            ([one], false) => Some(crate::luacats::view(one)),
+            (_, true) => Some(format!("{}|nil", crate::luacats::view(&T::Union(parts.clone())))),
+            (_, false) => Some(crate::luacats::view(&T::Union(parts.clone()))),
         }
     }
 
@@ -4501,7 +4180,7 @@ impl<'a> FileTypes<'a> {
     fn contract_typed(&self, x: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match x.kind() {
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => x.first_child().is_some_and(|i| self.contract_typed(&i)),
+            PAREN_EXPR => x.first_child().is_some_and(|i| self.contract_typed(&i)),
             LITERAL_EXPR | FUNCTION_EXPR | TABLE_EXPR => true,
             CALL_EXPR | METHOD_CALL_EXPR => inf.documented_call(x),
             // `if type(f.s) ~= 'table' then f.s = { f.s } end`: the write is not followed.
@@ -4686,8 +4365,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn doc_typed_value(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
         match e.kind() {
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
-            CAST_EXPR => true,
+            PAREN_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
             NAME_EXPR => {
                 let Some(target) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
                 let d = match target {
@@ -4750,9 +4428,8 @@ impl<'a> FileTypes<'a> {
                 {
                     return true;
                 }
-                // A global table's field a `---@type` or a cast declares, or
-                // one of a table a `.tlua` module exports.
-                if global_field_path(inf.text, inf.names, e).or_else(|| self.import_field_path(e)).is_some_and(|p| inf.declared_fields.contains(&p)) {
+                // A global table's field a `---@type` or a cast declares.
+                if global_field_path(inf.text, inf.names, e).is_some_and(|p| inf.declared_fields.contains(&p)) {
                     return true;
                 }
                 // A global's field a system types (`Plugin::global_field`), where
@@ -4775,7 +4452,7 @@ impl<'a> FileTypes<'a> {
                 if let Some(ctor) = inf.constructor(&object)
                     && ctor.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
                         f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field.text())
-                            && (field_doc_type(inf.text, &f).is_some() || f.children().last().is_some_and(|v| v.kind() == CAST_EXPR || cast_after(&v).is_some()))
+                            && (field_doc_type(inf.text, &f).is_some() || f.children().last().is_some_and(|v| cast_after(&v).is_some()))
                     })
                 {
                     return true;
@@ -4861,7 +4538,7 @@ impl<'a> FileTypes<'a> {
     /// returns or of that value, weighed as the call or the value itself is.
     fn value_field(&self, object: &SyntaxNode, field: &str) -> bool {
         let inf = &self.inf;
-        let call = |n: &SyntaxNode| matches!(crate::util::type_kept(n).kind(), CALL_EXPR | METHOD_CALL_EXPR);
+        let call = |n: &SyntaxNode| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR);
         if call(object) {
             return true;
         }
@@ -4910,7 +4587,7 @@ impl<'a> FileTypes<'a> {
     /// unchecked, so an entry is in exactly one of them.
     fn weighed(&self, value: &SyntaxNode) -> Weighed {
         let inf = &self.inf;
-        if matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value) {
+        if matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value) {
             Weighed::Plain
         } else if self.doc_typed_value(value) {
             Weighed::Doc
@@ -4930,13 +4607,12 @@ impl<'a> FileTypes<'a> {
     /// does not show.
     fn inferred_sound(&self, e: &SyntaxNode) -> bool {
         let inf = &self.inf;
-        let e = crate::util::type_kept(e);
         match e.kind() {
             LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR | TABLE_EXPR => true,
             PAREN_EXPR => e.first_child().is_some_and(|i| self.inferred_sound(&i)),
-            BINARY_EXPR => matches!(bin_op(&e), Some(EQ2 | NEQ | LT | LTEQ | GT | GTEQ)) || e.children().all(|c| self.inferred_sound(&c)),
+            BINARY_EXPR => matches!(bin_op(e), Some(EQ2 | NEQ | LT | LTEQ | GT | GTEQ)) || e.children().all(|c| self.inferred_sound(&c)),
             NAME_EXPR => {
-                if inf.fixed_doc_local(&e) || self.doc_typed_value(&e) {
+                if inf.fixed_doc_local(e) || self.doc_typed_value(e) {
                     return true;
                 }
                 let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
@@ -4945,7 +4621,7 @@ impl<'a> FileTypes<'a> {
                     return false;
                 }
                 let scalar = |m: &T| matches!(m, T::Str(..) | T::Int(_) | T::Bool(_)) || ["string", "number", "integer", "boolean"].iter().any(|n| is(m, n));
-                if !members_of(&non_nil(inf.expr_type(&e))).iter().all(scalar) {
+                if !members_of(&non_nil(inf.expr_type(e))).iter().all(scalar) {
                     return false;
                 }
                 let func = |at: TextRange| inf.root.covering_element(at).ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
@@ -4953,7 +4629,7 @@ impl<'a> FileTypes<'a> {
                 func(decl.range) == here
                     && inf.names.refs.iter().all(|r| r.target != Target::Decl(d) || !matches!(r.access, Access::Write | Access::ReadWrite) || func(r.range) == here)
             }
-            _ => self.doc_typed_value(&e),
+            _ => self.doc_typed_value(e),
         }
     }
 
@@ -5039,7 +4715,7 @@ impl<'a> FileTypes<'a> {
             // `n and tostring(n)` is (`string?` when `n` may be nil).
             let Some(value) = values.get(i).filter(|v| !(i + 1 == values.len() && vars.len() > values.len() && matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR))) else { continue };
             let and = var.kind() == NAME_EXPR && value.kind() == BINARY_EXPR && value.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW);
-            let plain = matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
+            let plain = matches!(value.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
                 || and
                 || inf.fixed_doc_local(value)
                 || (inf.table_shape.get() && value.kind() == NAME_EXPR);
@@ -5096,13 +4772,13 @@ impl<'a> FileTypes<'a> {
                         }
                     } else if decl.kind != DeclKind::Param {
                         continue;
-                    } else if !inf.tlua.get()
+                    } else if !inf.strict_profile.get()
                         && inf.root.covering_element(decl.range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
                     {
                         // LuaLS: a parameter typed only by the `fun(...)` its
                         // function is passed as takes any value (`args =
                         // table.concat(args)`, a common Lua idiom, so with
-                        // `cfx.strict` too); `.tlua` holds it to that type (TS).
+                        // `cfx.strict` too); the strict profile holds it to that type (TS).
                         continue;
                     }
                     let want = inf.decl_type(d);
@@ -5186,78 +4862,8 @@ impl<'a> FileTypes<'a> {
         out
     }
 
-    /// `v satisfies T` where `v` does not fit `T`: (got, want). A table
-    /// constructor is checked field by field as any table with an expected
-    /// type (`field_mismatches`, `missing_fields`).
-    /// `.tlua` `v as T` where neither `v`'s type nor `T` fits the other
-    /// (TypeScript's "conversion may be a mistake"): (where, got, want). A
-    /// table constructor is checked entry by entry against `T`'s members, its
-    /// nested constructors too; a field it lacks is not (a cast may start a
-    /// table filled later), and `nil`, functions and unknown values are left
-    /// alone. A literal outside a literal union is one (TypeScript widens it).
-    pub(crate) fn cast_mismatches(&self, e: &SyntaxNode) -> Vec<(TextRange, String, String)> {
-        let mut out = Vec::new();
-        let Some(want) = e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) else { return out };
-        if let (Some(value), false) = (e.first_child(), matches!(&want, T::Name(n) if n == "const")) {
-            self.cast_value_mismatches(&value, &want, &mut out);
-        }
-        out
-    }
 
-    fn cast_value_mismatches(&self, value: &SyntaxNode, want: &T, out: &mut Vec<(TextRange, String, String)>) {
-        let inf = &self.inf;
-        if inf.exhausted.get() || has_unknown(want) || mentions_any(want) {
-            return;
-        }
-        let value = crate::util::type_kept(value);
-        match value.kind() {
-            TABLE_EXPR => {
-                let mut pos = 0i64;
-                for field in value.children() {
-                    let (key, v) = match field.kind() {
-                        FIELD_POS => {
-                            pos += 1;
-                            (Key::Index(T::Int(pos)), field.first_child())
-                        }
-                        FIELD_NAMED => {
-                            let Some(k) = field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
-                            (Key::Name(k.text().to_string()), field.children().last())
-                        }
-                        _ => continue,
-                    };
-                    let (Some(v), Some(member)) = (v, inf.member_of_type(want, &key)) else { continue };
-                    self.cast_value_mismatches(&v, &member, out);
-                }
-            }
-            FUNCTION_EXPR | CAST_EXPR => {}
-            _ => {
-                // A literal as written (`'nonee'`), not widened.
-                let got = literal_type(&value).unwrap_or_else(|| inf.expr_type(&value));
-                if has_unknown(&got) || mentions_any(&got) || is(&got, "nil") {
-                    return;
-                }
-                if inf.can_cast(&got, want) == Some(false) && inf.can_cast(want, &got) == Some(false) {
-                    out.push((value.text_range(), crate::luacats::view(&got), crate::luacats::view(want)));
-                }
-            }
-        }
-    }
 
-    pub(crate) fn satisfies_mismatch(&self, e: &SyntaxNode) -> Option<(String, String)> {
-        let value = e.first_child().filter(|v| v.kind() != TABLE_EXPR)?;
-        let want = satisfies_type(e)?;
-        if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) {
-            return None;
-        }
-        let plain = matches!(crate::util::type_kept(&value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || self.inf.fixed_doc_local(&value);
-        if plain {
-            self.value_mismatch(&value, &want)
-        } else if self.doc_typed_value(&value) {
-            self.doc_value_mismatch(&value, &want, false)
-        } else {
-            None
-        }
-    }
 
     pub(crate) fn local_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, String, String)> {
         let inf = &self.inf;
@@ -5292,7 +4898,7 @@ impl<'a> FileTypes<'a> {
         let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for ((name, value), want) in names.iter().zip(&values).zip(&tys) {
-            let plain = matches!(crate::util::type_kept(value).kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
+            let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
             if !plain && !self.doc_typed_value(value) {
                 continue;
             }
@@ -5462,10 +5068,8 @@ impl<'a> FileTypes<'a> {
         inf.typed_fields.get_or_init(|| {
             let mut out: HashMap<String, Vec<(SyntaxNode, T)>> = HashMap::default();
             for stat in inf.root.descendants().filter(|n| n.kind() == ASSIGN_STAT) {
-                // `.tlua`: `M.f = v as T` declares it as a `---@type` does.
-                let cast = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == CAST_EXPR);
                 // Only statements that start with a comment carry a `---@type`.
-                if cast.is_none() && stat.first_token().is_none_or(|t| t.kind() != COMMENT) {
+                if stat.first_token().is_none_or(|t| t.kind() != COMMENT) {
                     continue;
                 }
                 let Some(var) = stat.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()) else { continue };
@@ -5474,9 +5078,7 @@ impl<'a> FileTypes<'a> {
                     Tag::Type { tys } => tys.into_iter().next(),
                     _ => None,
                 });
-                // The cast's type as the value reads (`as const`: its literal).
-                let ty = tagged.or_else(|| cast.map(|v| inf.expr_type(&v)).filter(|t| !has_unknown(t)));
-                if let Some(ty) = ty {
+                if let Some(ty) = tagged {
                     out.entry(f.text().to_string()).or_default().push((object, ty));
                 }
             }
@@ -5619,7 +5221,6 @@ impl<'a> FileTypes<'a> {
             if inf.cast_after(&value).is_some() {
                 continue;
             }
-            let value = crate::util::type_kept(&value);
             if value.kind() != TABLE_EXPR {
                 continue;
             }
@@ -5662,9 +5263,9 @@ impl<'a> FileTypes<'a> {
             if is(&want, "nil") || has_unknown(&want) || mentions_any(&want) || inf.cast_after(&value).is_some() {
                 continue;
             }
-            let kept = crate::util::type_kept(&value);
+            let kept = &value;
             if kept.kind() == TABLE_EXPR {
-                self.unchecked_against(&kept, &want, &format!("{shown}."), out);
+                self.unchecked_against(kept, &want, &format!("{shown}."), out);
                 continue;
             }
             if matches!(kept.kind(), LITERAL_EXPR | FUNCTION_EXPR) {
@@ -5883,9 +5484,9 @@ impl<'a> FileTypes<'a> {
     /// without a `---@param` or `---@return`.
     fn documented_signature(&self, body: &SyntaxNode) -> Option<FunType> {
         let inf = &self.inf;
-        // A `.tlua` function's inline types, also where no statement binds it
-        // (`{ f = function(x: integer) end }`).
-        let tags = crate::tlua::with_body(inf.doc_stat_of(body).map(|s| stat_tags(inf.text, &s)).unwrap_or_default(), body);
+        // Its doc tags, also where no statement binds it
+        // (`{ f = function(x) end }`).
+        let tags = inf.doc_stat_of(body).map(|s| stat_tags(inf.text, &s)).unwrap_or_default();
         if !tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })) {
             return None;
         }
@@ -5979,10 +5580,10 @@ impl<'a> FileTypes<'a> {
         match parts.as_slice() {
             [one] => {
                 let Some(Target::Decl(d)) = inf.ref_at(one.text_range()).map(|r| r.target) else { return None };
-                // As `p = function() end`: in `.lua` a parameter typed only by
+                // As `p = function() end`: a parameter typed only by
                 // the `fun(...)` its function is passed as takes any value.
                 if inf.names.decls[d].kind == DeclKind::Param
-                    && !inf.tlua.get()
+                    && !inf.strict_profile.get()
                     && inf.root.covering_element(inf.names.decls[d].range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
                 {
                     return None;
@@ -6011,12 +5612,12 @@ impl<'a> FileTypes<'a> {
     /// table field or parameter it is written to. A parameter not taking
     /// what the target passes, one it requires that the target never passes,
     /// a return the target cannot use (`callback_mismatch`). Under the
-    /// `.tlua` strict profile and `cfx.strict` (LuaLS checks none of them).
+    /// strict profile and `cfx.strict` (LuaLS checks none of them).
     /// (where, the function's type, the target's), `self` left out of both
     /// for a `:` method.
     pub(crate) fn signature_mismatch(&self, n: &SyntaxNode) -> Option<(TextRange, String, String)> {
         let inf = &self.inf;
-        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() {
+        if !(inf.strict_profile.get() || inf.ts_strict.get()) || inf.exhausted.get() {
             return None;
         }
         let body = n.children().find(|c| c.kind() == FUNC_BODY)?;
@@ -6054,7 +5655,7 @@ impl<'a> FileTypes<'a> {
             .then(|| (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
     }
 
-    /// `local c: Api = Mod` (`.tlua`, `cfx.strict`): `Mod` a local table no
+    /// `---@type Api` on `local c = Mod` (`cfx.strict`): `Mod` a local table no
     /// code assigns again, whose fields the file writes by name only (its
     /// constructor, `Mod.f = v`, `function Mod.f()`), given where an
     /// `interface` (or `(exact)` class) is expected: its fields against the
@@ -6063,7 +5664,7 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn module_shape_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, &'static str, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
-        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() {
+        if !(inf.strict_profile.get() || inf.ts_strict.get()) || inf.exhausted.get() {
             return out;
         }
         let values = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().filter(|v| v.kind() == NAME_EXPR).collect::<Vec<_>>()).unwrap_or_default();
@@ -6163,7 +5764,7 @@ impl<'a> FileTypes<'a> {
     /// its place is (`signature_mismatch`).
     pub(crate) fn named_function_mismatch(&self, e: &SyntaxNode) -> Option<(TextRange, String, String)> {
         let inf = &self.inf;
-        if !(inf.tlua.get() || inf.ts_strict.get()) || inf.exhausted.get() || !e.parent().is_some_and(|p| matches!(p.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
+        if !(inf.strict_profile.get() || inf.ts_strict.get()) || inf.exhausted.get() || !e.parent().is_some_and(|p| matches!(p.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
             return None;
         }
         let body = inf.function_body(e)?;
@@ -6273,11 +5874,10 @@ const OPAQUE_ENUM: &str = "<enum>";
 /// out (its type is not known).
 /// The `---@alias` and `---@enum` types a file declares, sorted by name.
 pub(crate) fn file_aliases(root: &SyntaxNode, text: &str) -> Vec<(String, T)> {
-    let own: Vec<(String, T)> = if text.contains("type") { crate::tlua::type_aliases(root).into_iter().map(|(n, _, t)| (n, t)).collect() } else { Vec::new() };
-    if own.is_empty() && !text.contains("@alias") && !text.contains("@enum") {
+    if !text.contains("@alias") && !text.contains("@enum") {
         return Vec::new();
     }
-    let mut out: Vec<(String, T)> = doc_aliases(text).0.into_iter().chain(enum_aliases(root, text)).chain(own).collect();
+    let mut out: Vec<(String, T)> = doc_aliases(text).0.into_iter().chain(enum_aliases(root, text)).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -6404,7 +6004,6 @@ fn call_of(inf: &Infer, d: usize) -> Option<SyntaxNode> {
         None if i >= values.len() => values.last().cloned()?,
         None => return None,
     };
-    let v = crate::util::erased_inner(&v);
     matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR).then_some(v)
 }
 
@@ -6627,8 +6226,7 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
         }
         out.push(t);
     }
-    // `.tlua`: the statement's inline types.
-    crate::tlua::merge(out, n)
+    out
 }
 
 /// A table field's own `---@type` (above it, or after it on its line): its
@@ -6733,8 +6331,7 @@ impl<'a> Infer<'a> {
     fn new(root: SyntaxNode, names: &'a Names, text: &'a str) -> Infer<'a> {
         // A class declared in several blocks of the file is one class.
         let mut classes: HashMap<String, crate::api::ClassDef> = HashMap::default();
-        let interfaces = if text.contains("interface") { crate::tlua::interfaces(&root) } else { Vec::new() };
-        for c in crate::api::doc_classes(text).into_iter().chain(interfaces) {
+        for c in crate::api::doc_classes(text) {
             match classes.get_mut(&c.name) {
                 Some(have) => {
                     have.fields.extend(c.fields);
@@ -6743,28 +6340,20 @@ impl<'a> Infer<'a> {
                     have.indexes.extend(c.indexes);
                     have.exact |= c.exact;
                     have.partial |= c.partial;
-                    have.interface |= c.interface;
                 }
                 None => {
                     classes.insert(c.name.clone(), c);
                 }
             }
         }
-        let (mut aliases, mut alias_generics) = doc_aliases(text);
+        let (mut aliases, alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        for (n, gens, t) in if text.contains("type") { crate::tlua::type_aliases(&root) } else { Vec::new() } {
-            if !gens.is_empty() {
-                alias_generics.insert(n.clone(), gens);
-            }
-            aliases.insert(n, t);
-        }
-        Infer { text, names, root, classes, ext_classes: HashMap::default(), ext_calls: HashMap::default(), decl_events: HashMap::default(), decl_nui: HashMap::default(), decl_states: HashMap::default(), decl_globals: HashMap::default(), ext_globals: HashMap::default(), declared_fields: Default::default(), globals_only_here: Default::default(), ext_imports: HashMap::default(), import_classes: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer { text, names, root, classes, ext_classes: HashMap::default(), ext_calls: HashMap::default(), decl_events: HashMap::default(), decl_nui: HashMap::default(), decl_states: HashMap::default(), decl_globals: HashMap::default(), ext_globals: HashMap::default(), declared_fields: Default::default(), globals_only_here: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
-            inline_types: std::cell::OnceCell::new(),
             path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), cast_names: Default::default(), yields: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
@@ -6774,10 +6363,6 @@ impl<'a> Infer<'a> {
             local_args: std::cell::OnceCell::new(),
             typed_fields: std::cell::OnceCell::new(),
             decl_stats: RefCell::default(),
-            fits: RefCell::default(),
-            fitting: RefCell::default(),
-            fit_low: Cell::new(usize::MAX),
-            fit_cut: Cell::new(false),
             strict_nil: Cell::new(false),
             special: RefCell::new(Vec::new()),
             expand_alias: Cell::new(true),
@@ -6790,7 +6375,7 @@ impl<'a> Infer<'a> {
             table_shape: Cell::new(false),
             unchecked_index: Cell::new(false),
             ts_strict: Cell::new(false),
-            tlua: Cell::new(false),
+            strict_profile: Cell::new(false),
             side: Cell::new(crate::manifest::FileSide::Unknown),
             bridge: Cell::new(crate::manifest::NativeBridge::Old),
             game: Cell::new(crate::library::Game::Gta5),
@@ -7033,12 +6618,12 @@ impl<'a> Infer<'a> {
         Some(self.value_at(&values, i))
     }
 
-    /// `.tlua`, TypeScript's evolving array: a local with no type made from
+    /// Strict profile, TypeScript's evolving array: a local with no type made from
     /// `{}` and only ever given elements (`t[#t + 1] = v`, `t[i] = v` with a
     /// number `i`, `table.insert(t, v)`) is `E[]`, E what they give. The appended values; None when the
     /// local is anything else, or written another way.
     pub(crate) fn appended_values(&self, d: usize) -> Option<Vec<SyntaxNode>> {
-        if !self.tlua.get() {
+        if !self.strict_profile.get() {
             return None;
         }
         let decl = &self.names.decls[d];
@@ -7047,9 +6632,6 @@ impl<'a> Infer<'a> {
         }
         let tok = crate::util::token_at(&self.root, decl.range.start())?;
         let local = tok.parent().filter(|p| p.kind() == LOCAL_NAME)?;
-        if local.children().any(|c| c.kind() == TYPE_ANNOT) {
-            return None;
-        }
         let stat = local.parent().filter(|p| p.kind() == LOCAL_STAT)?;
         let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c == local)?;
         // Typed by a doc, as `decl_type` reads it: the class on the first local,
@@ -7117,14 +6699,10 @@ impl<'a> Infer<'a> {
             let t = if is(&t, "const") { self.expr_type(&values[last]) } else { t };
             return if k == 0 { t } else { name("nil") };
         }
-        // `f()!`, `f() satisfies T`, `f() as T`: the wrapper types the first
-        // value, the call gives the rest.
-        let inner = crate::util::erased_inner(&values[last]);
-        let wrapped = inner != values[last];
+        let inner = &values[last];
         match inner.kind() {
-            _ if k == 0 && wrapped => self.expr_type(&values[last]),
-            CALL_EXPR | METHOD_CALL_EXPR => self.call_returns(&inner).get(k).cloned().or_else(|| self.call_tail(&inner)).unwrap_or_else(|| name("nil")),
-            VARARG_EXPR => self.vararg_type(&inner),
+            CALL_EXPR | METHOD_CALL_EXPR => self.call_returns(inner).get(k).cloned().or_else(|| self.call_tail(inner)).unwrap_or_else(|| name("nil")),
+            VARARG_EXPR => self.vararg_type(inner),
             _ if k == 0 => self.expr_type(&values[last]),
             _ => name("nil"),
         }
@@ -7224,9 +6802,6 @@ impl<'a> Infer<'a> {
 
     fn decl_type_inner(&self, d: usize) -> T {
         let decl = &self.names.decls[d];
-        if let Some(t) = self.ext_imports.get(&decl.range.start()) {
-            return t.clone();
-        }
         let Some(tok) = crate::util::token_at(&self.root, decl.range.start()) else { return unknown() };
         match decl.kind {
             DeclKind::LocalFunction => name("function"),
@@ -8324,7 +7899,7 @@ impl<'a> Infer<'a> {
         let k = args.iter().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))?;
         let callee = call.first_child()?;
         // A declared predicate: `T` when true; when false, not `T` for
-        // `.tlua` `v is T` (TypeScript) and nothing for `TypeGuard<T>`
+        // `v is T` (TypeScript) and nothing for `TypeGuard<T>`
         // (EmmyLua narrows only the true branch).
         if let Some(r) = self.callee_info(&callee).and_then(|c| c.rets.into_iter().next())
             && let Some((i, t)) = self.predicate(&r)
@@ -8539,34 +8114,13 @@ impl<'a> Infer<'a> {
         T::Table(out)
     }
 
-    /// A list or record constructor as the type an importer reads it with
-    /// (`{ 'a', 'b' }` is `string[]`, `{ a = true }` is `{ a: boolean }`): None
-    /// for an empty or mixed one, or one with a value it cannot type.
-    fn ctor_shape(&self, v: &SyntaxNode) -> Option<T> {
-        let v = unwrap_value(v.clone());
-        if v.kind() != TABLE_EXPR {
-            return None;
-        }
-        let fields: Vec<SyntaxNode> = v.children().collect();
-        if fields.is_empty() {
-            return None;
-        }
-        if fields.iter().all(|f| f.kind() == FIELD_POS) {
-            let items: Vec<T> = fields.iter().filter_map(|f| f.first_child()).filter_map(|x| self.value_shape(&x, 1)).map(|t| widen_deep(&t)).collect();
-            return (items.len() == fields.len()).then(|| T::Array(Box::new(union(items))));
-        }
-        if fields.iter().all(|f| f.kind() == FIELD_NAMED) {
-            return self.value_shape(&v, 0).filter(|t| !has_unknown(t));
-        }
-        None
-    }
 
     /// A value's type as `typeof` gives it: a table constructor as its shape
     /// (field values widened, `{ n = 5 }` is `{ n: integer }`), anything else
     /// as the engine types it.
     fn value_shape(&self, v: &SyntaxNode, depth: usize) -> Option<T> {
         // `as const` keeps its literals.
-        if v.kind() == CAST_EXPR || cast_after(v).is_some() {
+        if cast_after(v).is_some() {
             return Some(self.expr_type(v)).filter(|t| !has_unknown(t));
         }
         // A function, or a name of a local one (`{ add = add }`): its
@@ -8593,7 +8147,7 @@ impl<'a> Infer<'a> {
     }
 
     /// The parameter a return type says something of, and its type: `v is T`
-    /// (`.tlua`), `TypeGuard<T>` (EmmyLua's, of the first parameter).
+    /// (TypeScript's), `TypeGuard<T>` (EmmyLua's, of the first parameter).
     fn predicate(&self, r: &T) -> Option<(usize, T)> {
         match r {
             T::Generic(n, args) if n == crate::luacats::OP_IS => match args.as_slice() {
@@ -8765,10 +8319,6 @@ impl<'a> Infer<'a> {
             })
             .collect();
         let declares = self.names.decls[d].range;
-        // `.tlua` `import { x }`: the type the module exports.
-        if s.kind() == IMPORT_STAT && r.contains_range(declares) {
-            return Some(Effect::Set(self.decl_type(d)));
-        }
         // `local function f`: the function; nothing before it can set `f`.
         if s.kind() == LOCAL_FUNCTION_STAT && r.contains_range(declares) {
             return Some(Effect::Set(self.decl_type(d)));
@@ -9085,10 +8635,6 @@ impl<'a> Infer<'a> {
         // Lua 5.5's named varargs `...args`: a table of them.
         if tok.kind() == NAME && tok.parent().is_some_and(|p| p.kind() == PARAM && p.first_token().is_some_and(|t| t.kind() == DOT3)) {
             return Some(name("table"));
-        }
-        // `.tlua`: `x: T` on the parameter itself, in any function.
-        if let Some((t, optional)) = tok.parent().filter(|p| p.kind() == PARAM).and_then(|p| crate::tlua::annotation(&p)) {
-            return Some(if optional { T::Optional(Box::new(t)) } else { t });
         }
         let body = tok.parent_ancestors().find(|a| a.kind() == FUNC_BODY)?;
         let holder = body.parent()?;
@@ -9407,8 +8953,6 @@ impl<'a> Infer<'a> {
     fn expected_type(&self, e: &SyntaxNode) -> Option<T> {
         let parent = e.parent()?;
         match parent.kind() {
-            // `{ ... } satisfies T`, `function(x) end satisfies T`: `T`.
-            SATISFIES_EXPR => satisfies_type(&parent),
             ARG_LIST => {
                 let found = self.expected_arg(e, &parent);
                 // A callback of a system's function whose code says only
@@ -9456,11 +9000,6 @@ impl<'a> Infer<'a> {
                         return Some(t);
                     }
                     let body = stat.ancestors().find(|a| a.kind() == FUNC_BODY)?;
-                    // `.tlua`: the function's own `): R`, wherever it stands
-                    // (a call argument has no doc statement).
-                    if let Some(Tag::Return { rets, .. }) = crate::tlua::function_tags(&body).into_iter().find(|t| matches!(t, Tag::Return { .. })) {
-                        return rets.into_iter().nth(i).map(|r| r.ty);
-                    }
                     let holder = self.doc_stat_of(&body)?;
                     return stat_tags(self.text, &holder)
                         .into_iter()
@@ -9670,16 +9209,12 @@ impl<'a> Infer<'a> {
         // A call last gives all its values (none at all for `f(g())` when `g`
         // returns nothing).
         if let Some(last) = args.last()
-            && let inner = crate::util::erased_inner(last)
-            && matches!(inner.kind(), CALL_EXPR | METHOD_CALL_EXPR)
+            && matches!(last.kind(), CALL_EXPR | METHOD_CALL_EXPR)
         {
-            // A wrapper (`f()!`) types the first value, as already pushed.
-            let first = arg_types.pop().filter(|_| inner != *last);
-            let rets = self.call_returns(&inner);
+            arg_types.pop();
+            let rets = self.call_returns(last);
             if !(rets.len() == 1 && has_unknown(&rets[0])) {
-                let skip = usize::from(first.is_some() && !rets.is_empty());
-                arg_types.extend(first.filter(|_| skip == 1));
-                arg_types.extend(rets.into_iter().skip(skip));
+                arg_types.extend(rets);
             } else {
                 arg_types.push(unknown());
             }
@@ -9775,14 +9310,13 @@ impl<'a> Infer<'a> {
     }
 
     /// `function B:f()` whose returns its class gives: the same method of a
-    /// parent that declares them (`): T`, `---@return`), or a declared field
+    /// parent that declares them (`---@return`), or a declared field
     /// of the class or a parent typed as a `fun` with returns.
     pub(crate) fn inherited_return(&self, stat: &SyntaxNode, body: &SyntaxNode) -> bool {
         let Some((classes, method)) = self.method_classes(stat) else { return false };
         classes.iter().any(|p| {
             self.file_functions().get(&format!("{p}.{method}")).filter(|b| *b != body).is_some_and(|other| {
-                other.children().any(|c| c.kind() == TYPE_ANNOT)
-                    || crate::docbind::function_tags(&self.root, self.text, other).iter().any(|t| matches!(t, Tag::Return { .. }))
+                crate::docbind::function_tags(&self.root, self.text, other).iter().any(|t| matches!(t, Tag::Return { .. }))
             }) || self.class_def(p).is_some_and(|d| d.fields.iter().any(|f| f.name == method && matches!(non_nil(f.ty.clone()), T::Fun(g) if !g.rets.is_empty())))
         })
     }
@@ -9854,8 +9388,9 @@ impl<'a> Infer<'a> {
     /// `---@vararg T`): `T`.
     fn vararg_type(&self, e: &SyntaxNode) -> T {
         let Some(body) = e.ancestors().find(|a| a.kind() == FUNC_BODY) else { return unknown() };
-        let tags = self.doc_stat_of(&body).map(|s| stat_tags(self.text, &s)).unwrap_or_default();
-        crate::tlua::with_body(tags, &body)
+        self.doc_stat_of(&body)
+            .map(|s| stat_tags(self.text, &s))
+            .unwrap_or_default()
             .into_iter()
             .find_map(|t| match t {
                 Tag::Param { name, ty: Some(ty), .. } if name == "..." => Some(ty),
@@ -9893,9 +9428,7 @@ impl<'a> Infer<'a> {
             stat.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
         let i = vars.iter().position(|t| t == tok).unwrap_or(0);
         let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        // `f()!`, `f() satisfies T`: the iterator call itself; `f() as T` gives
-        // the iterator the cast's type, so it is not looked through.
-        let Some(call) = exprs.first().map(crate::util::type_kept) else { return unknown() };
+        let Some(call) = exprs.first().cloned() else { return unknown() };
         // `for k, v in f, t`: the iterator and its state given directly.
         if exprs.len() >= 2 {
             let Some(info) = self.callee_info(&call) else { return unknown() };
@@ -10120,7 +9653,7 @@ impl<'a> Infer<'a> {
     fn constructor(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             TABLE_EXPR => Some(e.clone()),
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.constructor(&e.first_child()?),
+            PAREN_EXPR => self.constructor(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 let d = match self.ref_at(tok.text_range())?.target {
@@ -10208,7 +9741,6 @@ impl<'a> Infer<'a> {
 
     fn cast(&self, c: &T, p: &T, depth: usize) -> Option<bool> {
         if depth > 8 {
-            self.fit_cut.set(true);
             return None;
         }
         // `Partial<T>`, `A & B`, `keyof T`: what they stand for.
@@ -10372,12 +9904,7 @@ impl<'a> Infer<'a> {
                 if x == y {
                     return Some(true);
                 }
-                match self.class_extends(&x, &|n| n == y, 0) {
-                    // An `interface` is a shape (TypeScript): a class that has
-                    // every field it needs fits it.
-                    Some(false) if self.declared_class(&y).is_some_and(|d| d.interface) => self.fits_interface(&x, &y, depth),
-                    found => found,
-                }
+                self.class_extends(&x, &|n| n == y, 0)
             }
             (Kind::Class(x), Kind::Basic(b)) => self.class_extends(&x, &|n| n == b, 0),
             // `---@class A: string` takes a string.
@@ -10385,78 +9912,7 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// Whether class `x` fits `interface` `y` (with its parents) as TypeScript
-    /// checks a shape: every field `y` needs, and every optional one `x` has,
-    /// of a type that fits; an all-optional `y` shares at least one field
-    /// with `x` (the weak type check). `None` when it cannot be told.
-    /// A pair reached again while it is being checked fits (TypeScript's
-    /// "maybe" for recursive types); a result is kept once it does not lean on
-    /// an outer pair, so a recursive interface is walked once per pair.
-    fn fits_interface(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
-        let key = (x.to_string(), y.to_string());
-        if let Some(r) = self.fits.borrow().get(&key) {
-            return *r;
-        }
-        if let Some(i) = self.fitting.borrow().iter().position(|k| *k == key) {
-            self.guess();
-            self.fit_low.set(self.fit_low.get().min(i));
-            return Some(true);
-        }
-        let at = self.fitting.borrow().len();
-        self.fitting.borrow_mut().push(key.clone());
-        let outer = self.fit_low.replace(usize::MAX);
-        let outer_cut = self.fit_cut.replace(false);
-        let r = self.fits_interface_walk(x, y, depth);
-        self.fitting.borrow_mut().pop();
-        let low = self.fit_low.get();
-        self.fit_low.set(outer.min(low));
-        let cut = self.fit_cut.get();
-        self.fit_cut.set(outer_cut || cut);
-        if low >= at && !cut {
-            self.fits.borrow_mut().insert(key, r);
-        }
-        r
-    }
 
-    fn fits_interface_walk(&self, x: &str, y: &str, depth: usize) -> Option<bool> {
-        let mut unsure = false;
-        let mut stack = vec![y.to_string()];
-        let mut seen = crate::fx::HashSet::default();
-        let (mut fields, mut shared, mut required) = (0, false, false);
-        while let Some(c) = stack.pop() {
-            if !seen.insert(c.clone()) || seen.len() > 16 {
-                continue;
-            }
-            let def = self.declared_class(&c)?;
-            if !def.indexes.is_empty() {
-                return None;
-            }
-            for f in &def.fields {
-                fields += 1;
-                let optional = nil_able(&f.ty);
-                required |= !optional;
-                let Some(have) = self.member_of_type(&name(x), &Key::Name(f.name.clone())) else {
-                    if optional {
-                        continue;
-                    }
-                    return Some(false);
-                };
-                shared = true;
-                match self.cast(&have, &f.ty, depth + 1) {
-                    Some(false) => return Some(false),
-                    None => unsure = true,
-                    Some(true) => {}
-                }
-            }
-            stack.extend(def.parents.iter().cloned());
-        }
-        // A class value has its methods even with no field declared, so an
-        // empty class is no `{}` here.
-        if fields > 0 && !required && !shared {
-            return Some(false);
-        }
-        if unsure { None } else { Some(true) }
-    }
 
     /// Whether a declared type takes nil (`T?`, `T|nil`, `any`); `None` when
     /// it cannot be told.
@@ -10853,17 +10309,6 @@ impl<'a> Infer<'a> {
             FUNCTION_EXPR => name("function"),
             VARARG_EXPR => self.vararg_type(e),
             PAREN_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
-            // `.tlua` `x!`: nil taken away.
-            NON_NULL_EXPR => e.first_child().map_or_else(unknown, |c| non_nil(self.expr_type(&c))),
-            // `v satisfies T`: `v`'s own type.
-            SATISFIES_EXPR => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
-            // `.tlua`: `x as T` is a `T`, as `x --[[@as T]]`.
-            CAST_EXPR => match e.children().find(|c| c.kind() == AS_TYPE).and_then(|a| a.children().find_map(|c| crate::tlua::doc_type(&c))) {
-                // `v as const`: `v`'s literal shape.
-                Some(t) if is(&t, "const") => e.first_child().map_or_else(unknown, |c| self.const_shape(&c, 0)),
-                Some(t) => t,
-                None => e.first_child().map_or_else(unknown, |c| self.expr_type(&c)),
-            },
             NAME_EXPR => {
                 let Some(tok) = e.first_token() else { return unknown() };
                 match self.ref_at(tok.text_range()).map(|r| r.target) {
@@ -11892,7 +11337,7 @@ impl<'a> Infer<'a> {
             return Flow::Typed;
         }
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        if values.get(i).is_some_and(|v| v.kind() == CAST_EXPR || cast_after(v).is_some()) {
+        if values.get(i).is_some_and(|v| cast_after(v).is_some()) {
             return Flow::Typed;
         }
         // `G = nil`: the declared type again.
@@ -13579,10 +13024,6 @@ impl<'a> Infer<'a> {
             return false;
         }
         let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
-        // A `.tlua` import: the type its module declares, never assigned here.
-        if self.ext_imports.contains_key(&self.names.decls[d].range.start()) {
-            return true;
-        }
         let written = self.written_decls();
         self.names.decls[d].kind == DeclKind::Local
             && !written.contains(&d)
@@ -14099,14 +13540,10 @@ impl<'a> Infer<'a> {
         if !ctor.is_empty() {
             return Some(union(ctor.iter().map(|v| self.expr_type(v)).collect()));
         }
-        // `---@class B` on the write (`self.Functions = {}`) types it as `B`;
-        // a `.tlua` cast (`self.list = {} as T`) as `T`.
+        // `---@class B` on the write (`self.Functions = {}`) types it as `B`.
         let typed: Vec<T> = values
             .iter()
             .filter_map(|v| {
-                if v.kind() == CAST_EXPR {
-                    return Some(self.expr_type(v));
-                }
                 let st = v.parent()?.parent().filter(|s| s.kind() == ASSIGN_STAT)?;
                 match crate::luacats::own(&stat_tags(self.text, &st))? {
                     crate::luacats::Own::Type(tys) => tys.first().cloned(),
@@ -14196,7 +13633,7 @@ impl<'a> Infer<'a> {
             FUNCTION_EXPR => h.ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT)),
             _ => None,
         });
-        let tags = crate::tlua::with_body(stat.as_ref().map(|s| stat_tags(self.text, s)).unwrap_or_default(), body);
+        let tags = stat.as_ref().map(|s| stat_tags(self.text, s)).unwrap_or_default();
         let params: Vec<Option<T>> = body
             .children()
             .find(|c| c.kind() == PARAM_LIST)
@@ -14481,7 +13918,7 @@ impl<'a> Infer<'a> {
     fn function_body(&self, e: &SyntaxNode) -> Option<SyntaxNode> {
         match e.kind() {
             FUNCTION_EXPR => e.children().find(|c| c.kind() == FUNC_BODY),
-            PAREN_EXPR | NON_NULL_EXPR | SATISFIES_EXPR => self.function_body(&e.first_child()?),
+            PAREN_EXPR => self.function_body(&e.first_child()?),
             NAME_EXPR => {
                 let tok = e.first_token()?;
                 match self.ref_at(tok.text_range())?.target {
@@ -14489,7 +13926,7 @@ impl<'a> Infer<'a> {
                         let decl = &self.names.decls[d];
                         let dt = crate::util::token_at(&self.root, decl.range.start())?;
                         match decl.kind {
-                            // `local function f` or a `.tlua` `export function f`.
+                            // `local function f`.
                             DeclKind::LocalFunction => dt
                                 .parent_ancestors()
                                 .find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT))?
@@ -14625,7 +14062,7 @@ impl<'a> Infer<'a> {
                 continue;
             }
             let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-            let last = values.last().map(crate::util::erased_inner);
+            let last = values.last().cloned();
             let n = match last.as_ref().map(|v| v.kind()) {
                 Some(CALL_EXPR | METHOD_CALL_EXPR) => values.len() - 1 + last.as_ref().map_or(0, |v| self.call_returns(v).len()).max(1),
                 _ => values.len(),
@@ -15124,18 +14561,6 @@ mod tests {
         assert!(differ.is_empty(), "{differ:#?}");
     }
 
-    /// A class-to-interface fit cut by the depth limit is not kept: the same
-    /// pair asked near the top is told.
-    #[test]
-    fn interface_fit_cut_by_depth_is_not_kept() {
-        let text = "interface Y { n: number }\n---@class X\n---@field n string\n\n---@class C\n---@field x X\n\ninterface L { x: Y }\n";
-        let p = cfx_lua_syntax::parse_tlua(text);
-        let n = crate::names(&p, text);
-        let ft = super::FileTypes::from_root(p.syntax(), &n, text);
-        assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 8), None);
-        assert_eq!(ft.inf.cast(&super::name("C"), &super::name("L"), 0), Some(false));
-    }
-
     #[test]
     fn constructor_read_with_a_computed_key() {
         // A string key reads the values its string keys hold, an `any` key
@@ -15248,8 +14673,7 @@ mod tests {
 
     #[test]
     fn type_guard_false_branch() {
-        // EmmyLua's `TypeGuard<T>` narrows only the true branch; `.tlua`
-        // `v is T` narrows both (see the lint test `type_predicates`).
+        // EmmyLua's `TypeGuard<T>` narrows only the true branch.
         let src = "---@param v any\n---@return TypeGuard<number>\nlocal function isNum(v) return v ~= nil end\n---@param x number|string\nlocal function f(x)\n    if isNum(x) then print(<?x?>) else print(x) end\nend\n";
         assert_eq!(ty(src), "number");
         let src = "---@param v any\n---@return TypeGuard<number>\nlocal function isNum(v) return v ~= nil end\n---@param x number|string\nlocal function f(x)\n    if isNum(x) then print(x) else print(<?x?>) end\nend\n";
