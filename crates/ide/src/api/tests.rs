@@ -6,7 +6,6 @@ fn api(text: &str) -> FileApi {
     file_api(&p, text, &n)
 }
 
-
 /// A local declared in a function body shifts the numbers of the locals
 /// after it, not what the file defines; a definition that now refers to
 /// another local differs.
@@ -23,7 +22,9 @@ fn a_local_in_a_body_keeps_the_shape() {
 fn casts_type_what_they_define() {
     // A cast on a definition is its type; a cast on `require` in a field
     // keeps the module, and only a weak cast leaves a table as it is.
-    let a = api("local M = {}\nM.lib = require 'mod.a' --[[@as Narrow]]\nM.t = { x = 1 } --[[@as table]]\nA, B = 1, {} --[[@as State]]\nreturn M\n");
+    let a = api(
+        "local M = {}\nM.lib = require 'mod.a' --[[@as Narrow]]\nM.t = { x = 1 } --[[@as table]]\nA, B = 1, {} --[[@as State]]\nreturn M\n",
+    );
     let lib = a.defs.iter().find(|d| d.path == ["lib"]).unwrap();
     assert_eq!(lib.value, Ref::Doc(crate::luacats::DocType::Name("Narrow".into())));
     assert!(lib.cast);
@@ -43,7 +44,10 @@ fn defs_and_values() {
         "---Adds money.\n---@deprecated use Pay\nfunction Core.Functions.AddMoney(src, amount) end\nlocal M = {}\nM.x = require 'mod.a'\nlocal T = setmetatable({ a = 1, b = function(y) return y end }, mt)\nreturn M\n",
     );
     let d = &a.defs[0];
-    assert_eq!((d.owner.clone(), d.path.clone()), (Owner::Global("Core".into()), vec!["Functions".into(), "AddMoney".into()]));
+    assert_eq!(
+        (d.owner.clone(), d.path.clone()),
+        (Owner::Global("Core".into()), vec!["Functions".into(), "AddMoney".into()])
+    );
     assert_eq!(deprecated(&d.doc), Some("use Pay"));
     assert_eq!(a.funcs[0].params, ["src", "amount"]);
     assert!(a.defs.iter().any(|d| d.path == ["x"] && d.value == Ref::Require("mod.a".into())));
@@ -92,16 +96,26 @@ fn exports_and_wrappers() {
     assert_eq!(a.export_calls.len(), 0, "`reg` does not say export");
     assert_eq!(a.exports_from, [Ref::Field(Box::new(Ref::Local(0)), "Functions".into())]);
     assert!(a.dynamic_exports);
-    assert!(a.defs.iter().any(|d| d.value == Ref::Call(Box::new(Ref::Export("qb-core".into(), "GetCoreObject".into())))));
+    assert!(
+        a.defs.iter().any(|d| d.value == Ref::Call(Box::new(Ref::Export("qb-core".into(), "GetCoreObject".into()))))
+    );
     assert_eq!(a.events_triggered[0].0, "a:b");
     assert_eq!(a.events_handled[0].0, "c:d");
-    let a = api("TriggerEvent('a:b')\nTriggerServerEvent('c:d', 1)\nTriggerServerEvent('c:d', 2)\nlocal names = { buy = 'res:buy', url = 'https://x.y', sql = 'a: b' }\nRegisterNetEvent('e:f')\n");
-    assert_eq!((a.fired_locally.as_slice(), a.server_bound.as_slice(), a.event_strings.as_slice()), (&["a:b".to_string()][..], &["c:d".to_string()][..], &["res:buy".to_string()][..]));
-    let a = api("function Export(name, fn)\n  local upper = name:sub(1, 1):upper() .. name:sub(2)\n  exports(upper, fn)\nend\n");
+    let a = api(
+        "TriggerEvent('a:b')\nTriggerServerEvent('c:d', 1)\nTriggerServerEvent('c:d', 2)\nlocal names = { buy = 'res:buy', url = 'https://x.y', sql = 'a: b' }\nRegisterNetEvent('e:f')\n",
+    );
+    assert_eq!(
+        (a.fired_locally.as_slice(), a.server_bound.as_slice(), a.event_strings.as_slice()),
+        (&["a:b".to_string()][..], &["c:d".to_string()][..], &["res:buy".to_string()][..])
+    );
+    let a = api(
+        "function Export(name, fn)\n  local upper = name:sub(1, 1):upper() .. name:sub(2)\n  exports(upper, fn)\nend\n",
+    );
     assert_eq!(a.funcs[0].wrapper, Some(Wrapper { resource: None, derived: true }));
     let a = api("for i = 1, #names do Export(names[i], fn) end\n");
     assert_eq!(a.dynamic_export_calls, [Ref::Global("Export".into())]);
-    let a = api("local createExport = require 'export-function'\ncreateExport('GetCoreObject', function() return 1 end)\n");
+    let a =
+        api("local createExport = require 'export-function'\ncreateExport('GetCoreObject', function() return 1 end)\n");
     assert_eq!(a.export_calls[0].name, "GetCoreObject");
     assert_eq!(a.export_calls[0].callee, Ref::Local(0));
 }

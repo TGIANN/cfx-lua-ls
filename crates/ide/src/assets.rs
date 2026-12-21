@@ -7,6 +7,7 @@
 //! not a model (weapons, components and sounds are hashed the same way); inside
 //! a model position it is.
 
+use crate::fx::{HashMap, HashSet};
 use crate::plugin::Plugins;
 use crate::selection::token_at;
 use crate::workspace::Workspace;
@@ -15,7 +16,6 @@ use cfx_lua_assets::AssetType;
 use cfx_lua_assets::game::{game, joaat};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
@@ -870,7 +870,8 @@ fn stream_clips(path: &Path) -> ReadClips {
 /// What is known of a dict's clips: the workspace's stream `.ycd` files of that
 /// name when there are any (all of them must be readable), else the game's.
 pub fn dict_clips(ws: &Workspace, dict: &str) -> Option<ClipList> {
-    let files: Vec<PathBuf> = ws.stream_files(dict).into_iter().filter(|(_, _, ty)| *ty == AssetType::Ycd).map(|(p, _, _)| p).collect();
+    let files: Vec<PathBuf> =
+        ws.stream_files(dict).into_iter().filter(|(_, _, ty)| *ty == AssetType::Ycd).map(|(p, _, _)| p).collect();
     if !files.is_empty() {
         let mut list = ClipList { clips: Vec::new(), complete: true, stream: true };
         for f in &files {
@@ -885,7 +886,11 @@ pub fn dict_clips(ws: &Workspace, dict: &str) -> Option<ClipList> {
         return Some(list);
     }
     let d = game().dict(dict)?;
-    Some(ClipList { clips: d.clips().map(|(n, s)| (n.to_string(), Some(s))).collect(), complete: d.complete(), stream: false })
+    Some(ClipList {
+        clips: d.clips().map(|(n, s)| (n.to_string(), Some(s))).collect(),
+        complete: d.complete(),
+        stream: false,
+    })
 }
 
 /// Whether a stream file is FiveM Asset Escrow (reads its first 4 bytes).
@@ -1110,7 +1115,11 @@ pub(crate) fn lints(ws: &Workspace, parse: &Parse, text: &str, push: &mut dyn Fn
                     None => sibling().map(|d| format!(" `{d}` has it.")).unwrap_or_default(),
                 };
                 let from = if list.stream { "the workspace's stream file" } else { "GTA V" };
-                push("fivem/unknown-anim-clip", a.content, format!("`{dict}` ({from}) has no clip `{}`.{hint}", a.name));
+                push(
+                    "fivem/unknown-anim-clip",
+                    a.content,
+                    format!("`{dict}` ({from}) has no clip `{}`.{hint}", a.name),
+                );
             }
             Model => {
                 let lower = a.name.to_ascii_lowercase();
@@ -1159,12 +1168,20 @@ pub(crate) fn lints(ws: &Workspace, parse: &Parse, text: &str, push: &mut dyn Fn
                 }
             }
             Dict => {
-                if g.dict(&a.name).is_some() || ws.stream_files(&a.name).iter().any(|(_, _, ty)| *ty == AssetType::Ycd) {
+                if g.dict(&a.name).is_some() || ws.stream_files(&a.name).iter().any(|(_, _, ty)| *ty == AssetType::Ycd)
+                {
                     continue;
                 }
                 let stream = ws.stream_names(true);
                 if let Some(c) = closest(&a.name, stream.iter().map(|(n, _)| *n).chain(g.dicts().map(|d| d.name))) {
-                    push("fivem/unknown-anim-dict", a.content, format!("No GTA V animation dictionary or stream file of the workspace is called `{}`. Did you mean `{c}`?", a.name));
+                    push(
+                        "fivem/unknown-anim-dict",
+                        a.content,
+                        format!(
+                            "No GTA V animation dictionary or stream file of the workspace is called `{}`. Did you mean `{c}`?",
+                            a.name
+                        ),
+                    );
                 }
             }
         }
@@ -1242,7 +1259,8 @@ mod tests {
         let src =
             "if GetEntityModel(v) == `x` or IsVehicleModel(v, `y`) or IsModelValid('z') then CreateVehicle('w') end";
         let p = crate::parse(src);
-        let checked: Vec<(String, bool)> = asset_args(Plugins::builtin(), &p, src).into_iter().map(|a| (a.name, a.checked)).collect();
+        let checked: Vec<(String, bool)> =
+            asset_args(Plugins::builtin(), &p, src).into_iter().map(|a| (a.name, a.checked)).collect();
         assert_eq!(checked, [("x".into(), false), ("y".into(), false), ("z".into(), false), ("w".into(), true)]);
         assert_eq!(all("if joaat('bus') ~= GetEntityModel(v) then end"), vec![(Model, "bus".into(), None)]);
         // Never equal: not taken for a model.
@@ -1253,10 +1271,11 @@ mod tests {
             vec![(Model, "adder".into(), None), (Model, "prop_a".into(), None), (W, "weapon_pistol".into(), None)]
         );
         let p = crate::parse("local t = { model = 'iphone', vehicle = `adder` }");
-        let checked: Vec<(String, bool)> = asset_args(Plugins::builtin(), &p, "local t = { model = 'iphone', vehicle = `adder` }")
-            .into_iter()
-            .map(|a| (a.name, a.checked))
-            .collect();
+        let checked: Vec<(String, bool)> =
+            asset_args(Plugins::builtin(), &p, "local t = { model = 'iphone', vehicle = `adder` }")
+                .into_iter()
+                .map(|a| (a.name, a.checked))
+                .collect();
         assert_eq!(checked, [("iphone".to_string(), false), ("adder".to_string(), true)]);
     }
 
@@ -1264,8 +1283,11 @@ mod tests {
     fn numbers_are_hashes() {
         let src = "CreateObject(-1234, 0)\nCreateObject(0x7B, 0)\nRequestModel(123)\nlocal t = { model = 5 }\nGetAnimDuration(5, 'c')";
         let p = crate::parse(src);
-        let got: Vec<(String, Option<u32>, bool)> =
-            asset_args(Plugins::builtin(), &p, src).into_iter().filter(|a| a.role == Model).map(|a| (a.name, a.hash, a.checked)).collect();
+        let got: Vec<(String, Option<u32>, bool)> = asset_args(Plugins::builtin(), &p, src)
+            .into_iter()
+            .filter(|a| a.role == Model)
+            .map(|a| (a.name, a.hash, a.checked))
+            .collect();
         assert_eq!(
             got,
             [

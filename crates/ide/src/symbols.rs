@@ -17,11 +17,11 @@
 //! Names and details are cut to `MAX_TEXT` bytes: a minified file would otherwise
 //! put whole function bodies into them.
 
+use crate::fx::HashSet;
 use crate::util::{if_clauses, statement_function, token, tokens, trimmed};
 use crate::{Parse, TextRange};
 use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use crate::fx::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymbolKind {
@@ -517,10 +517,7 @@ fn exprs(stat: &SyntaxNode) -> Vec<SyntaxNode> {
 
 /// The `i`th value; past the list, the last one when it returns several (a call or `...`).
 fn value_at(exprs: &[SyntaxNode], i: usize) -> Option<SyntaxNode> {
-    exprs
-        .get(i)
-        .cloned()
-        .or_else(|| exprs.last().filter(|e| crate::util::multi_value(e)).cloned())
+    exprs.get(i).cloned().or_else(|| exprs.last().filter(|e| crate::util::multi_value(e)).cloned())
 }
 
 /// `[index] = value`: the expression before `=` and the one after.

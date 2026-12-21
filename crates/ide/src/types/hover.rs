@@ -27,7 +27,8 @@ impl Path {
 
     /// `self` is `p` with one more key: that key.
     fn key_under(&self, p: &Path) -> Option<&str> {
-        (self.root == p.root && self.fields.len() == p.fields.len() + 1 && self.fields.starts_with(&p.fields)).then(|| self.fields.last().unwrap().as_str())
+        (self.root == p.root && self.fields.len() == p.fields.len() + 1 && self.fields.starts_with(&p.fields))
+            .then(|| self.fields.last().unwrap().as_str())
     }
 
     fn starts(&self, p: &Path) -> bool {
@@ -80,7 +81,10 @@ impl FileTypes<'_> {
     fn func_name_path(&self, fname: &SyntaxNode, n: usize) -> Option<Path> {
         let names = func_names(fname);
         let first = names.first()?;
-        Some(Path { root: self.root_of(first)?, fields: names[1..n.min(names.len())].iter().map(|t| t.text().to_string()).collect() })
+        Some(Path {
+            root: self.root_of(first)?,
+            fields: names[1..n.min(names.len())].iter().map(|t| t.text().to_string()).collect(),
+        })
     }
 
     /// The values the file gives `p` and the fields written or read under it.
@@ -101,13 +105,24 @@ impl FileTypes<'_> {
                         Tag::Visibility(v) => Some(*v),
                         _ => None,
                     });
-                    let values: Vec<SyntaxNode> = n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                    let values: Vec<SyntaxNode> = n
+                        .children()
+                        .find(|c| c.kind() == EXPR_LIST)
+                        .map(|l| l.children().collect())
+                        .unwrap_or_default();
                     let targets: Vec<Option<Path>> = if n.kind() == ASSIGN_STAT {
-                        n.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().map(|v| self.path_of(&v)).collect()).unwrap_or_default()
+                        n.children()
+                            .find(|c| c.kind() == VAR_LIST)
+                            .map(|l| l.children().map(|v| self.path_of(&v)).collect())
+                            .unwrap_or_default()
                     } else {
                         n.children()
                             .filter(|c| c.kind() == LOCAL_NAME)
-                            .map(|l| l.first_token().and_then(|t| inf.decl_at(t.text_range())).map(|d| Path { root: Root::Decl(d), fields: Vec::new() }))
+                            .map(|l| {
+                                l.first_token()
+                                    .and_then(|t| inf.decl_at(t.text_range()))
+                                    .map(|d| Path { root: Root::Decl(d), fields: Vec::new() })
+                            })
                             .collect()
                     };
                     for (i, target) in targets.into_iter().enumerate() {
@@ -153,7 +168,17 @@ impl FileTypes<'_> {
     /// `vp = value`: a value of `p`, a field of it, or a constructor holding
     /// either deeper down.
     #[allow(clippy::too_many_arguments)]
-    fn walk_value(&self, p: &Path, vp: &Path, value: Option<SyntaxNode>, doc: Option<T>, own: Option<String>, vis: Option<Visibility>, occs: &mut Vec<Occ>, shape: &mut Shape) {
+    fn walk_value(
+        &self,
+        p: &Path,
+        vp: &Path,
+        value: Option<SyntaxNode>,
+        doc: Option<T>,
+        own: Option<String>,
+        vis: Option<Visibility>,
+        occs: &mut Vec<Occ>,
+        shape: &mut Shape,
+    ) {
         if vp == p {
             if let Some(t) = value.as_ref().filter(|v| v.kind() == TABLE_EXPR) {
                 self.constructor_shape(t, shape);
@@ -171,7 +196,9 @@ impl FileTypes<'_> {
             && let Some(table) = value.filter(|v| v.kind() == TABLE_EXPR)
         {
             for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-                let Some(k) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                let Some(k) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else {
+                    continue;
+                };
                 self.walk_value(p, &vp.child(k.text()), f.children().last(), None, None, None, occs, shape);
             }
         }
@@ -196,9 +223,14 @@ impl FileTypes<'_> {
                 let p = self.path_of(&parent);
                 let global = p.as_ref().is_some_and(|p| matches!(p.root, Root::Global(_)));
                 let owner = if global { None } else { self.class_view(&obj) };
-                let owner = owner.or_else(|| p.as_ref().map(|p| self.path_text(&Path { root: p.root.clone(), fields: p.fields[..p.fields.len() - 1].to_vec() })))?;
+                let owner = owner.or_else(|| {
+                    p.as_ref().map(|p| {
+                        self.path_text(&Path { root: p.root.clone(), fields: p.fields[..p.fields.len() - 1].to_vec() })
+                    })
+                })?;
                 // `obj.init` where `obj` gets `init` from its metatable.
-                if let Some(target) = self.method_target(&obj).map(|t| t.child(tok.text())).filter(|t| Some(t) != p.as_ref())
+                if let Some(target) =
+                    self.method_target(&obj).map(|t| t.child(tok.text())).filter(|t| Some(t) != p.as_ref())
                     && let Some(f) = self.scan(&target).0.iter().find_map(|o| o.function.clone())
                 {
                     return Some((self.function_label(&f), Some(f.text_range())));
@@ -255,8 +287,14 @@ impl FileTypes<'_> {
                     self.constructor_shape(&value, &mut shape);
                 }
                 let fields = shape.lines(self);
-                let mut code = if fields.is_some() { format!("(field) {}:", tok.text()) } else { format!("(field) {}: {ty}", tok.text()) };
-                if let Some(l) = crate::consts::literals_shown(&inf.root, inf.names, inf.text, std::slice::from_ref(&value)) {
+                let mut code = if fields.is_some() {
+                    format!("(field) {}:", tok.text())
+                } else {
+                    format!("(field) {}: {ty}", tok.text())
+                };
+                if let Some(l) =
+                    crate::consts::literals_shown(&inf.root, inf.names, inf.text, std::slice::from_ref(&value))
+                {
                     code.push_str(" = ");
                     code.push_str(&l);
                 }
@@ -265,12 +303,17 @@ impl FileTypes<'_> {
             }
             _ => return None,
         };
-        let (occs, mut shape) = if p.fields.first().is_some_and(String::is_empty) { (Vec::new(), Shape::default()) } else { self.scan(&p) };
+        let (occs, mut shape) =
+            if p.fields.first().is_some_and(String::is_empty) { (Vec::new(), Shape::default()) } else { self.scan(&p) };
         if !force && occs.is_empty() {
             return None;
         }
         // A function: its signature.
-        if !occs.is_empty() && occs.iter().all(|o| o.doc.is_none() && (o.function.is_some() || o.value.as_ref().is_some_and(|v| v.kind() == FUNCTION_EXPR))) {
+        if !occs.is_empty()
+            && occs.iter().all(|o| {
+                o.doc.is_none() && (o.function.is_some() || o.value.as_ref().is_some_and(|v| v.kind() == FUNCTION_EXPR))
+            })
+        {
             if let Some(f) = occs.iter().find_map(|o| o.function.as_ref()) {
                 return Some((self.function_label(f), Some(f.text_range())));
             }
@@ -322,7 +365,11 @@ impl FileTypes<'_> {
             code.push_str(&l);
         }
         push_fields(&mut code, fields);
-        let def = occs.iter().find_map(|o| o.value.as_ref()).and_then(|v| v.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | LOCAL_STAT))).map(|s| s.text_range());
+        let def = occs
+            .iter()
+            .find_map(|o| o.value.as_ref())
+            .and_then(|v| v.ancestors().find(|a| matches!(a.kind(), ASSIGN_STAT | LOCAL_STAT)))
+            .map(|s| s.text_range());
         Some((code, def))
     }
 
@@ -399,7 +446,11 @@ impl FileTypes<'_> {
                     let index = if mt.kind() == TABLE_EXPR {
                         mt.children()
                             .filter(|f| f.kind() == FIELD_NAMED)
-                            .find(|f| f.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == NAME && t.text() == "__index"))?
+                            .find(|f| {
+                                f.children_with_tokens()
+                                    .filter_map(|x| x.into_token())
+                                    .any(|t| t.kind() == NAME && t.text() == "__index")
+                            })?
                             .children()
                             .last()?
                     } else {
@@ -425,11 +476,18 @@ impl FileTypes<'_> {
             .filter(|s| s.kind() == LOCAL_STAT)
             .and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST))
             .and_then(|l| l.first_child());
-        let Some(value) = value.filter(|v| v.kind() == CALL_EXPR && v.first_child().is_some_and(|c| self.inf.builtin(&c) == "setmetatable")) else {
+        let Some(value) = value.filter(|v| {
+            v.kind() == CALL_EXPR && v.first_child().is_some_and(|c| self.inf.builtin(&c) == "setmetatable")
+        }) else {
             return;
         };
         // `setmetatable({id = 1}, mt)`: the constructor's own entries too.
-        if let Some(t) = value.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
+        if let Some(t) = value
+            .children()
+            .find(|c| c.kind() == ARG_LIST)
+            .and_then(|a| a.first_child())
+            .filter(|t| t.kind() == TABLE_EXPR)
+        {
             self.constructor_shape(&t, shape);
         }
         let Some(path) = self.value_table(&value, 0) else { return };
@@ -464,7 +522,11 @@ impl FileTypes<'_> {
         let body = stat.descendants().find(|c| c.kind() == FUNC_BODY)?;
         let list = call.children().find(|c| c.kind() == ARG_LIST)?;
         let args: Vec<SyntaxNode> = list.children().collect();
-        let n = if args.is_empty() && list.children_with_tokens().any(|t| matches!(t.kind(), STRING | LONG_STRING)) { 1 } else { args.len() };
+        let n = if args.is_empty() && list.children_with_tokens().any(|t| matches!(t.kind(), STRING | LONG_STRING)) {
+            1
+        } else {
+            args.len()
+        };
         let spread = args.last().is_some_and(crate::util::multi_value);
         let (amin, amax) = if spread { (n - 1, usize::MAX) } else { (n, n) };
         // (fewest, most) arguments a parameter list takes; trailing optional
@@ -480,7 +542,12 @@ impl FileTypes<'_> {
             .filter(|c| c.kind() == PARAM_LIST)
             .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
             .filter_map(|p| p.first_token())
-            .map(|t| (t.kind() == DOT3, tags.iter().any(|g| matches!(g, Tag::Param { name, optional: true, .. } if name == t.text()))))
+            .map(|t| {
+                (
+                    t.kind() == DOT3,
+                    tags.iter().any(|g| matches!(g, Tag::Param { name, optional: true, .. } if name == t.text())),
+                )
+            })
             .collect();
         if fits(count(&own)) {
             return None;
@@ -529,7 +596,8 @@ impl FileTypes<'_> {
         let (sig, rets, is_async) = self.signature(&body);
         let fname = stat.children().find(|c| c.kind() == FUNC_NAME);
         let colon = fname.as_ref().is_some_and(|f| f.children_with_tokens().any(|e| e.kind() == COLON));
-        let mut shown = fname.as_ref().map(|f| f.text().to_string().split_whitespace().collect::<String>()).unwrap_or_default();
+        let mut shown =
+            fname.as_ref().map(|f| f.text().to_string().split_whitespace().collect::<String>()).unwrap_or_default();
         // `---@class c` on the local `t`: `c.f`.
         if let Some(f) = &fname
             && let [first, _] = func_names(f).as_slice()

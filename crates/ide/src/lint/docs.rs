@@ -39,7 +39,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "ambiguity-1",
         "`a + b or 0` and `a or 0 + 1`: `or` binds looser than arithmetic and `..`, so the literal is likely in the wrong place (LuaLS; `a or 'text' .. b` is left alone, the fallback message it builds is the usual intent).",
     ),
-    ("duplicate-doc-field", "A `---@field` key given twice for one class in the file (`fun` fields are overloads and may repeat) (LuaLS)."),
+    (
+        "duplicate-doc-field",
+        "A `---@field` key given twice for one class in the file (`fun` fields are overloads and may repeat) (LuaLS).",
+    ),
     ("duplicate-doc-param", "A `---@param` name given twice in one doc block (LuaLS)."),
     (
         "undefined-doc-param",
@@ -47,20 +50,32 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     ("doc-field-no-class", "A `---@field` in a doc block without a `---@class` above it (LuaLS)."),
     ("unknown-cast-variable", "`---@cast x` where no local `x` is visible and no global `x` is known (LuaLS)."),
-    ("unknown-diag-code", "A code in `---@diagnostic` that neither LuaLS nor this server has and that is one or two letters from one of theirs: a typo (LuaLS reports every unknown code; servers run other linters too)."),
+    (
+        "unknown-diag-code",
+        "A code in `---@diagnostic` that neither LuaLS nor this server has and that is one or two letters from one of theirs: a typo (LuaLS reports every unknown code; servers run other linters too).",
+    ),
     ("unknown-operator", "A `---@operator` name LuaLS does not know (`add`, `sub`, `concat`, `call`, ...) (LuaLS)."),
-    ("duplicate-doc-alias", "A `---@alias` declared twice in the file, or named like a `---@class` of the file (LuaLS)."),
+    (
+        "duplicate-doc-alias",
+        "A `---@alias` declared twice in the file, or named like a `---@class` of the file (LuaLS).",
+    ),
     (
         "undefined-doc-class",
         "A `---@class` parent that no class of the workspace or the library declares; silent where `undefined-doc-name` is (LuaLS).",
     ),
     ("circle-doc-class", "A `---@class` that, through its parents, inherits from itself (LuaLS)."),
-    ("newfield-call", "A call in a table constructor whose arguments start on a later line: `{ print\\n'a' }` is one field, `print('a')` (LuaLS)."),
+    (
+        "newfield-call",
+        "A call in a table constructor whose arguments start on a later line: `{ print\\n'a' }` is one field, `print('a')` (LuaLS).",
+    ),
     (
         "duplicate-set-field",
         "One function field of one object defined twice in the same branch of the file (`function M.f()` twice); other `if` branches and other files are left alone (LuaLS).",
     ),
-    ("close-non-object", "`local x <close> = v` where `v` is a number, string or boolean, or there is no value (LuaLS)."),
+    (
+        "close-non-object",
+        "`local x <close> = v` where `v` is a number, string or boolean, or there is no value (LuaLS).",
+    ),
     (
         "missing-return",
         "A function with a required `---@return` (not optional, not nil-able, not `any`) whose end can be reached without a `return`; an empty body is a declaration and is left alone in every file, not only `---@meta` ones (LuaLS).",
@@ -78,7 +93,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "missing-parameter",
         "Fewer arguments than every definition of the function requires: documented parameters that are not optional, nil-able or `any`, and that the body does not test for nil (`if not x`, `x or d`, `x == nil`, `type(x)`; LuaLS goes by the doc alone). A `:` method counts `self`; a call or `...` last counts as enough; only functions of the caller's own resource (LuaLS).",
     ),
-    ("discard-returns", "A call statement whose function is `---@nodiscard` (a local function, a workspace function or the library's: `string.format(...)` alone) (LuaLS)."),
+    (
+        "discard-returns",
+        "A call statement whose function is `---@nodiscard` (a local function, a workspace function or the library's: `string.format(...)` alone) (LuaLS).",
+    ),
     (
         "param-type-mismatch",
         "An argument whose type surely does not fit the `---@param` type of a function of the same file. A documented function passed for a `fun(...)` parameter is held to that shape (its parameters take what the shape passes, it requires no more, its returns fit). Silent when either side is a type declared elsewhere, a generic, an alias or another `fun` shape, and for the rest of a file whose flow budget ran out (LuaLS). On a native: a string or function for an `integer`, `number` or `boolean` parameter, which FiveM passes as the string's address; a handle of another kind (a ped for a player, a vehicle for a ped) from a native's call or a local set once from one.",
@@ -163,10 +181,22 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "missing-return-type",
         "Strict profile only: a function that returns a value and declares no return type (`---@return`, `---@type fun(...)` or `---@overload` on it) and is not passed or put where a `fun(...)` type is expected (a callback, a local function passed by name, a local under `---@type fun(): number`, a field of a typed table), nor a method its class types (a `fun` field, a parent's method that declares its returns). TypeScript infers such a return; the strict profile asks for it, so a function's signature is written once and checked in every caller. The quick fix (and `check --fix`) writes the inferred list when every value of it is known and not `any`, each nil-able when the end of the body can be reached; none for `return ...`.",
     ),
-    ("table-shape", "Strict profile: a local made from a table constructor with no type gets a field the constructor does not list, or an element / computed key when it lists none (`local t = {}` then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)`). The table's type is fixed where it is made, as a TypeScript object literal's: list the field or type the local (`---@type Item[]` above `local t = {}`); the fix writes the type the writes give. `function t.f()` stays allowed."),
-    ("undeclared-event", "Strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`---@event ns:x fun(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked."),
-    ("flow-budget", "A check skipped because following the flow (the narrowing of `if x then`, `x and x.y`, `assert(x)`) to it took too long: each read and each check has a budget of 20,000 statements walked back, a file 4,000,000 in all (obfuscated one-line files). Shown once a file, at the first such place; no error is reported there instead of a wrong one."),
-    ("unused-expect-error", "`---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included."),
+    (
+        "table-shape",
+        "Strict profile: a local made from a table constructor with no type gets a field the constructor does not list, or an element / computed key when it lists none (`local t = {}` then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)`). The table's type is fixed where it is made, as a TypeScript object literal's: list the field or type the local (`---@type Item[]` above `local t = {}`); the fix writes the type the writes give. `function t.f()` stays allowed.",
+    ),
+    (
+        "undeclared-event",
+        "Strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`---@event ns:x fun(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked.",
+    ),
+    (
+        "flow-budget",
+        "A check skipped because following the flow (the narrowing of `if x then`, `x and x.y`, `assert(x)`) to it took too long: each read and each check has a budget of 20,000 statements walked back, a file 4,000,000 in all (obfuscated one-line files). Shown once a file, at the first such place; no error is reported there instead of a wrong one.",
+    ),
+    (
+        "unused-expect-error",
+        "`---@diagnostic expect-error` (TypeScript's `@ts-expect-error`; `expect-error: a, b` for some codes only) whose next line has no error or warning of those codes to silence: the suppression outlived the problem. The line's diagnostics of those codes are silenced, the index's included.",
+    ),
     (
         "name-style-check",
         "Off by default, as in LuaLS. A local, parameter, function, global, table field, module, required module, `class(...)` result or `<const>` name that breaks its rule in `Lua.nameStyle.config` (EmmyLuaCodeStyle's keys: `local_name_style`, `function_name_style`, ...; `snake_case`, `upper_snake_case`, `camel_case`, `pascal_case`, `ignore` lists and `pattern` regexes with `$1` group rules). The defaults are EmmyLuaCodeStyle's: snake_case, globals and constants also UPPER_SNAKE, classes and required modules also PascalCase.",
@@ -235,10 +265,7 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/export-wrong-side",
         "An export the resource registers only on the other side: exports live in each side's Lua state, so a server script cannot call a client export or the reverse.",
     ),
-    (
-        "fivem/export-dot-call",
-        "`exports.res.Name(a)`: exports take `self` first, so `a` is dropped; call with `:`.",
-    ),
+    ("fivem/export-dot-call", "`exports.res.Name(a)`: exports take `self` first, so `a` is dropped; call with `:`."),
     (
         "fivem/nui-message-encoded",
         "`SendNUIMessage(json.encode(t))`: `SendNUIMessage` encodes the table itself, so the page gets a JSON string.",
@@ -268,7 +295,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/nui-callback-reply",
         "A `cb(v)` in a `RegisterNUICallback('x')` handler against the reply type the NUI page waits for (its requests' `request<Reply>('x')`, all the same, or `NuiCallbacks['x']['reply']`).",
     ),
-    ("fivem/manifest-missing-file", "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource."),
+    (
+        "fivem/manifest-missing-file",
+        "A script, `ui_page` or `data_file` path (for the types that name a file: vehicles, handling, carcols, layouts, weapons, peds, text) in fxmanifest.lua that does not exist in the resource.",
+    ),
     (
         "fivem/manifest-path-case",
         "A manifest path whose file exists with a different letter case: found on Windows, missing on a Linux server.",
@@ -308,7 +338,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
     ),
     ("fivem/backtick-hash", "A CfxLua backtick hash: hashes are written with `joaat(\"name\")` (owner decision)."),
     ("fivem/gethashkey", "`GetHashKey(x)` goes through the native bridge; `joaat(x)` is a plain Lua function."),
-    ("fivem/citizen-prefix", "`Citizen.Wait` / `Citizen.CreateThread` / `Citizen.SetTimeout`: the globals without the prefix are the same functions."),
+    (
+        "fivem/citizen-prefix",
+        "`Citizen.Wait` / `Citizen.CreateThread` / `Citizen.SetTimeout`: the globals without the prefix are the same functions.",
+    ),
     (
         "fivem/lua55-global-name",
         "`global` as a name (local, parameter, field, method, table key, label): a reserved word in Lua 5.5, which FiveM for GTA V Enhanced runs since 3 December 2026, so the file stops compiling there. A string key (`t[\"global\"]`) still works; the quick fix writes one for fields and keys.",
@@ -321,13 +354,22 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/lua55-nil-error",
         "`error()` / `error(nil)`: Lua 5.5 (FiveM for GTA V Enhanced) raises a string message in place of the nil, so a `pcall` caller that tests for a nil error sees a string.",
     ),
-    ("fivem/native-distance", "`GetDistanceBetweenCoords` / `Vdist` / `Vdist2` call a native; `#(a - b)` is a vector operation in Lua."),
-    ("fivem/getplayerped-self", "`GetPlayerPed(-1)`: `PlayerPedId()` (or `cache.ped` with ox_lib) returns the local ped directly."),
+    (
+        "fivem/native-distance",
+        "`GetDistanceBetweenCoords` / `Vdist` / `Vdist2` call a native; `#(a - b)` is a vector operation in Lua.",
+    ),
+    (
+        "fivem/getplayerped-self",
+        "`GetPlayerPed(-1)`: `PlayerPedId()` (or `cache.ped` with ox_lib) returns the local ped directly.",
+    ),
     (
         "fivem/loop-without-wait",
         "A `while` loop in a thread whose body can run without reaching `Wait`, a yield, `break` or `return`: it freezes the game.",
     ),
-    ("fivem/invariant-native-in-loop", "`PlayerPedId()`, `PlayerId()` and the like called on every loop pass; hoist them to a local."),
+    (
+        "fivem/invariant-native-in-loop",
+        "`PlayerPedId()`, `PlayerId()` and the like called on every loop pass; hoist them to a local.",
+    ),
     (
         "fivem/unsigned-hash",
         "An integer above 2^31 - 1 compared with a hash or used as a table key: FiveM hashes are signed 32-bit, so it never matches.",
@@ -352,7 +394,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/source-after-wait",
         "`source` read after a `Wait` / yield in an event handler: the scheduler restores the previous `source` at the first yield. Copy it to a local on the first line.",
     ),
-    ("fivem/sandbox-blocked", "`os.execute`, `io.tmpfile` or `io.popen` with a command other than `ls` / `dir`: the FiveM sandbox blocks them."),
+    (
+        "fivem/sandbox-blocked",
+        "`os.execute`, `io.tmpfile` or `io.popen` with a command other than `ls` / `dir`: the FiveM sandbox blocks them.",
+    ),
     ("fivem/sandbox-path", "A file path with `..`: the FiveM sandbox rejects it."),
     (
         "fivem/sandbox-write",
@@ -364,18 +409,36 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "fivem/sql-parameter-count",
         "A literal query of a database call whose `?` placeholders do not match the values given as a list (`'... a = ? AND b = ?', { a }`): missing ones are sent as NULL, more values than placeholders make the call fail.",
     ),
-    ("fivem/unknown-state-key", "A key read on a state bag (`Entity(e).state.k`, `Player(s).state`, `LocalPlayer.state`, `GlobalState`) that no code of the workspace sets or watches, one letter or two swapped neighbours from one that is set (not the letter case or `_` alone, another framework's spelling): a typo reads nil."),
-    ("fivem/unknown-column", "A column of a literal query (`INSERT INTO t (a)`, `UPDATE t SET a = ?`, `WHERE a = ?`, a `SELECT` list) that no `.sql` file of the workspace gives the table (`CREATE TABLE`, `ALTER TABLE ... ADD`), one letter or two swapped neighbours from one it has: a typo."),
+    (
+        "fivem/unknown-state-key",
+        "A key read on a state bag (`Entity(e).state.k`, `Player(s).state`, `LocalPlayer.state`, `GlobalState`) that no code of the workspace sets or watches, one letter or two swapped neighbours from one that is set (not the letter case or `_` alone, another framework's spelling): a typo reads nil.",
+    ),
+    (
+        "fivem/unknown-column",
+        "A column of a literal query (`INSERT INTO t (a)`, `UPDATE t SET a = ?`, `WHERE a = ?`, a `SELECT` list) that no `.sql` file of the workspace gives the table (`CREATE TABLE`, `ALTER TABLE ... ADD`), one letter or two swapped neighbours from one it has: a typo.",
+    ),
     (
         "security/sql-concatenation",
         "A value joined with `..` into the query of a MySQL call (`'... WHERE id = ' .. id`): pass it as a `?` parameter, or a quote in it changes the query.",
     ),
-    ("fivem/incomplete-translation", "`t('key')` with a key one `<config>.langs.<lang>` table of the resource has and another lacks: with that language the player sees `[key] Missing translation`. Only keys the code asks for count."),
-    ("fivem/missing-translation", "`t('key')` (the resource's own translation function, or a function passing its first parameter to it) with a key none of the resource's `<config>.langs.<lang>` tables has."),
-    ("perf/concat-in-loop", "`s = s .. x` on the same variable in a loop is quadratic; collect parts and `table.concat` them."),
+    (
+        "fivem/incomplete-translation",
+        "`t('key')` with a key one `<config>.langs.<lang>` table of the resource has and another lacks: with that language the player sees `[key] Missing translation`. Only keys the code asks for count.",
+    ),
+    (
+        "fivem/missing-translation",
+        "`t('key')` (the resource's own translation function, or a function passing its first parameter to it) with a key none of the resource's `<config>.langs.<lang>` tables has.",
+    ),
+    (
+        "perf/concat-in-loop",
+        "`s = s .. x` on the same variable in a loop is quadratic; collect parts and `table.concat` them.",
+    ),
     ("perf/table-insert-append", "`table.insert(t, v)` is a function call; `t[#t + 1] = v` is not."),
     ("perf/sequential-index-keys", "`{ [1] = a, [2] = b }` fills the hash part; `{ a, b }` fills the array part."),
-    ("perf/constant-table-in-loop", "A constant table passed to a library function is rebuilt on every loop pass; hoist it."),
+    (
+        "perf/constant-table-in-loop",
+        "A constant table passed to a library function is rebuilt on every loop pass; hoist it.",
+    ),
     (
         "perf/closure-in-loop",
         "A function expression passed to a Lua library function inside a loop that never waits (`table.sort(t, function ...)`), using no local of the loop (its variables or the locals of its body): the same closure is built on every iteration; create it once before the loop. Closures that capture a loop value, closures given to other APIs (event handlers, callbacks), closures stored in tables and loops with `Wait` are left alone.",
@@ -385,12 +448,30 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Off by default (several hundred hits per server, mostly loops that run once). `math.floor(x)` (math, string, table, utf8, bit32) called in a `for` loop that never waits: the global and the field are looked up on every iteration; `local floor = math.floor` before the loop. Once per name and loop.",
     ),
     ("perf/runtime-load", "`load` / `loadstring` compiles code at run time."),
-    ("type/readonly-write", "`t.x = v` where `x` is a `readonly` field of `t`'s type (`{ readonly x: T }`, `Readonly<T>`). The function that makes the table may fill it: a write through a local of the same function set to a `setmetatable` call, or to a table constructor that does not set that field, is not reported. TypeScript's read-only property."),
-    ("type/no-overlap", "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\"), and a value an earlier test of the same never-written local already ruled out (`elseif kind == 'car'` after `if kind == 'car'`)."),
-    ("type/bad-operand", "An operand Lua raises an error on: `'x' .. ok` with a boolean, `#n` with a number, `true + 1`, `n < '3'` (a value whose type is sure; with `cfx.strict` also a string in arithmetic)."),
-    ("type/and-falsy-or", "`c and nil or b` (or `and false`): the `and` side is never truthy, so the expression is always `b`, whatever `c` is. The `a and x or y` idiom needs a truthy `x`; use an `if`."),
-    ("type/format-argument", "`string.format` with a literal format: a value missing for a conversion, more values than it uses, an unknown conversion, a value a conversion raises an error on (`%d` given a boolean or `1.5`)."),
-    ("style/redundant-boolean-return", "`if c then return true else return false end` is `return c` (when `c` is a boolean)."),
+    (
+        "type/readonly-write",
+        "`t.x = v` where `x` is a `readonly` field of `t`'s type (`{ readonly x: T }`, `Readonly<T>`). The function that makes the table may fill it: a write through a local of the same function set to a `setmetatable` call, or to a table constructor that does not set that field, is not reported. TypeScript's read-only property.",
+    ),
+    (
+        "type/no-overlap",
+        "`x == 'c'` (or `~=`) where `x` can never hold the literal: neither its declared type nor its type at the test takes it (`---@param kind 'car'|'boat'`, `kind == 'bike'`; a `number` compared with a string). Only a value a doc types (a `---@param`, a `---@type` local, a `---@field`); `type(x) == 'tabel'` too. Silent on `nil` and when a member of its type is not known (TypeScript's \"no overlap\"), and a value an earlier test of the same never-written local already ruled out (`elseif kind == 'car'` after `if kind == 'car'`).",
+    ),
+    (
+        "type/bad-operand",
+        "An operand Lua raises an error on: `'x' .. ok` with a boolean, `#n` with a number, `true + 1`, `n < '3'` (a value whose type is sure; with `cfx.strict` also a string in arithmetic).",
+    ),
+    (
+        "type/and-falsy-or",
+        "`c and nil or b` (or `and false`): the `and` side is never truthy, so the expression is always `b`, whatever `c` is. The `a and x or y` idiom needs a truthy `x`; use an `if`.",
+    ),
+    (
+        "type/format-argument",
+        "`string.format` with a literal format: a value missing for a conversion, more values than it uses, an unknown conversion, a value a conversion raises an error on (`%d` given a boolean or `1.5`).",
+    ),
+    (
+        "style/redundant-boolean-return",
+        "`if c then return true else return false end` is `return c` (when `c` is a boolean).",
+    ),
     ("style/string-key-access", "`t[\"name\"]` with an identifier-like key reads the same as `t.name`."),
     ("naming/local", "A local variable or function not in camelCase."),
     ("naming/const", "A `<const>` local holding a literal not in UPPER_SNAKE_CASE."),

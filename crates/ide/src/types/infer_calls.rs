@@ -7,7 +7,8 @@ impl<'a> Infer<'a> {
     /// Every value a call returns.
     pub(super) fn call_returns(&self, call: &SyntaxNode) -> Vec<T> {
         let Some(callee) = call.first_child() else { return Vec::new() };
-        let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
+        let args: Vec<SyntaxNode> =
+            call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
         if call.kind() == METHOD_CALL_EXPR {
             let Some(m) = crate::api::method_name(call) else { return vec![unknown()] };
             let object = self.expr_type(&callee);
@@ -23,10 +24,17 @@ impl<'a> Infer<'a> {
             // file: the returns of the ones the arguments fit (LuaLS).
             if own.is_some()
                 && let Some(body) = self.method_body(&callee, m.text())
-                && body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|f| f.children_with_tokens().any(|e| e.kind() == COLON))
+                && body
+                    .parent()
+                    .and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME))
+                    .is_some_and(|f| f.children_with_tokens().any(|e| e.kind() == COLON))
                 && let Some((kept, gens)) = self.body_overloads_kept(&body, &args, true)
             {
-                return self.kept_returns(&kept, gens, &args).into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
+                return self
+                    .kept_returns(&kept, gens, &args)
+                    .into_iter()
+                    .map(|t| if is(&t, "self") { object.clone() } else { t })
+                    .collect();
             }
             let info = own.or_else(|| {
                 let ft = self.index_type(&callee, &Key::Name(m.text().to_string()));
@@ -37,7 +45,11 @@ impl<'a> Infer<'a> {
                 let ms = members_of(&non_nil(object.clone()));
                 if !ms.is_empty()
                     && ms.iter().all(|t| is(t, "string") || matches!(t, T::Str(..)))
-                    && let Some(item) = crate::library::library().get(&format!("string.{}", m.text())).iter().find(|i| i.function).map(crate::library::resolved)
+                    && let Some(item) = crate::library::library()
+                        .get(&format!("string.{}", m.text()))
+                        .iter()
+                        .find(|i| i.function)
+                        .map(crate::library::resolved)
                 {
                     return crate::library::returns(item);
                 }
@@ -45,14 +57,25 @@ impl<'a> Infer<'a> {
             // `exports.res:f()`: what the export's `---@return` says; `self`
             // (the receiver, as `shift_self` names it) is the object.
             let Some(mut info) = info else {
-                return self.ext_returns(call, &args).map_or_else(|| vec![unknown()], |rs| rs.into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect());
+                return self.ext_returns(call, &args).map_or_else(
+                    || vec![unknown()],
+                    |rs| rs.into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect(),
+                );
             };
             // `function C.new(class)` called as `C:new()` (or on a subclass):
             // the object is the first argument, and a `---@generic T` its
             // parameter names (`class: T | OxClass`) binds to its type.
             if let Some(body) = self.method_body(&callee, m.text())
-                && body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|f| !f.children_with_tokens().any(|e| e.kind() == COLON))
-                && body.children().find(|c| c.kind() == PARAM_LIST).and_then(|l| l.children().find(|c| c.kind() == PARAM)).and_then(|p| p.first_token()).is_some_and(|t| t.kind() == NAME)
+                && body
+                    .parent()
+                    .and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME))
+                    .is_some_and(|f| !f.children_with_tokens().any(|e| e.kind() == COLON))
+                && body
+                    .children()
+                    .find(|c| c.kind() == PARAM_LIST)
+                    .and_then(|l| l.children().find(|c| c.kind() == PARAM))
+                    .and_then(|p| p.first_token())
+                    .is_some_and(|t| t.kind() == NAME)
                 && !info.params.is_empty()
             {
                 let first = info.params.remove(0);
@@ -63,7 +86,11 @@ impl<'a> Infer<'a> {
                         T::Union(ms) => tops.extend(ms.iter().cloned()),
                         t => tops.push(t.clone()),
                     }
-                    for g in tops.iter().filter_map(|t| if let T::Name(g) = t { Some(g) } else { None }).filter(|g| info.generics.contains(g)) {
+                    for g in tops
+                        .iter()
+                        .filter_map(|t| if let T::Name(g) = t { Some(g) } else { None })
+                        .filter(|g| info.generics.contains(g))
+                    {
                         map.insert(g.clone(), object.clone());
                     }
                 }
@@ -91,27 +118,46 @@ impl<'a> Infer<'a> {
                 info.rets = info.rets.iter().map(|r| subst(r, &map, &only, true)).collect();
                 info.generics.retain(|x| *x != g);
             }
-            return self.apply(&info, &args).into_iter().map(|t| if is(&t, "self") { object.clone() } else { t }).collect();
+            return self
+                .apply(&info, &args)
+                .into_iter()
+                .map(|t| if is(&t, "self") { object.clone() } else { t })
+                .collect();
         }
         // `os.date('%H')`: a literal format gives a string, `'*t'` the table.
         if callee.kind() == INDEX_EXPR
             && self.text[callee.text_range()].split_whitespace().collect::<String>() == "os.date"
-            && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+            && callee
+                .first_token()
+                .and_then(|t| self.ref_at(t.text_range()))
+                .is_some_and(|r| r.target == Target::Global)
         {
-            let format = args.first().map(|a| (a.kind() == LITERAL_EXPR).then(|| crate::util::unquote(&self.text[a.text_range()]).map(str::to_string)).flatten());
+            let format = args.first().map(|a| {
+                (a.kind() == LITERAL_EXPR)
+                    .then(|| crate::util::unquote(&self.text[a.text_range()]).map(str::to_string))
+                    .flatten()
+            });
             match format {
                 None => return vec![name("string")],
-                Some(Some(f)) => return vec![name(if f.trim_start_matches('!').starts_with("*t") { "osdate" } else { "string" })],
+                Some(Some(f)) => {
+                    return vec![name(if f.trim_start_matches('!').starts_with("*t") { "osdate" } else { "string" })];
+                }
                 Some(None) => {}
             }
         }
         // `runtime.special` names (`xx.require`) count as the builtin they stand for.
         let mapped = self.builtin(&callee);
-        let special = !self.special.borrow().is_empty() && mapped != self.text[callee.text_range()].split_whitespace().collect::<String>();
+        let special = !self.special.borrow().is_empty()
+            && mapped != self.text[callee.text_range()].split_whitespace().collect::<String>();
         // `local M = GetEntityMatrix`, never written again: `M()` is that call.
         let held = self.held_library_function(&callee);
         let callee_name = held.clone().or_else(|| (callee.kind() == NAME_EXPR || special).then(|| mapped.into_owned()));
-        let global = special || held.is_some() || callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
+        let global = special
+            || held.is_some()
+            || callee
+                .first_token()
+                .and_then(|t| self.ref_at(t.text_range()))
+                .is_some_and(|r| r.target == Target::Global);
         if global && let Some(n) = callee_name.as_deref() {
             match n {
                 "setmetatable" => return vec![args.first().map_or_else(unknown, |a| self.expr_type(a))],
@@ -120,7 +166,11 @@ impl<'a> Infer<'a> {
                     if let Some(c) = callee
                         .parent()
                         .and_then(|c| c.children().find(|a| a.kind() == ARG_LIST))
-                        .and_then(|a| a.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), L_PAREN | WHITESPACE)))
+                        .and_then(|a| {
+                            a.descendants_with_tokens()
+                                .filter_map(|e| e.into_token())
+                                .find(|t| !matches!(t.kind(), L_PAREN | WHITESPACE))
+                        })
                         .filter(|t| t.kind() == STRING)
                         .and_then(|t| crate::util::unquote(t.text()).map(str::to_string))
                         .and_then(|m| crate::library::global_class(&m)) =>
@@ -168,7 +218,11 @@ impl<'a> Infer<'a> {
                 Some(crate::plugin::Scalar::Column(table, column)) => {
                     // A column the workspace's `.sql` files do not create: any value.
                     let t = self.sql_column.and_then(|f| f(&table, &column)).unwrap_or_else(|| name("any"));
-                    return vec![if matches!(t, T::Optional(_)) || is(&t, "any") { t } else { T::Optional(Box::new(t)) }];
+                    return vec![if matches!(t, T::Optional(_)) || is(&t, "any") {
+                        t
+                    } else {
+                        T::Optional(Box::new(t))
+                    }];
                 }
                 None => {}
             }
@@ -186,10 +240,17 @@ impl<'a> Infer<'a> {
             if args.is_empty()
                 && !info.generics.is_empty()
                 && let Some(Some(T::Code(c))) = info.params.first()
-                && let Some(t) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|l| l.first_token()).filter(|t| t.kind() == STRING)
+                && let Some(t) = call
+                    .children()
+                    .find(|c| c.kind() == ARG_LIST)
+                    .and_then(|l| l.first_token())
+                    .filter(|t| t.kind() == STRING)
             {
                 let (prefix, g) = c.rsplit_once('`').unwrap_or(("", c.as_str()));
-                let map: HashMap<String, T> = HashMap::from_iter([(g.to_string(), name(&format!("{prefix}{}", crate::util::lua_string(t.text()))))]);
+                let map: HashMap<String, T> = HashMap::from_iter([(
+                    g.to_string(),
+                    name(&format!("{prefix}{}", crate::util::lua_string(t.text()))),
+                )]);
                 return info.rets.iter().map(|r| subst(r, &map, &info.generics, true)).collect();
             }
             return self.apply(&info, &args);
@@ -201,29 +262,38 @@ impl<'a> Infer<'a> {
         // A function of the library: `print`, or a module's `io.open`.
         let lib_name = callee_name.or_else(|| {
             let t: String = self.text[callee.text_range()].split_whitespace().collect();
-            (callee.kind() == INDEX_EXPR && t.split('.').all(|w| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_'))).then_some(t)
+            (callee.kind() == INDEX_EXPR
+                && t.split('.').all(|w| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_')))
+            .then_some(t)
         });
         if global
             && let Some(n) = lib_name
-            && let Some(item) = crate::library::function_for(&n, self.game.get(), self.side.get()).map(crate::library::resolved)
+            && let Some(item) =
+                crate::library::function_for(&n, self.game.get(), self.side.get()).map(crate::library::resolved)
         {
             // `---@generic K, V` (`next`): the arguments bind them, an unbound
             // one is nil.
             if let Some(doc) = item.doc
                 && crate::library::file_text(item.file)[doc].contains("@generic")
             {
-                let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[doc], TextSize::from(0));
+                let (tags, _) =
+                    crate::luacats::parse_block(&crate::library::file_text(item.file)[doc], TextSize::from(0));
                 let tags: Vec<Tag> = tags.into_iter().map(|t| t.tag).collect();
                 let gens = generics(&tags);
                 if !gens.is_empty() {
                     let params = tags
                         .iter()
                         .filter_map(|t| match t {
-                            Tag::Param { ty, optional, .. } => Some(ty.clone().map(|t| if *optional { T::Optional(Box::new(t)) } else { t })),
+                            Tag::Param { ty, optional, .. } => {
+                                Some(ty.clone().map(|t| if *optional { T::Optional(Box::new(t)) } else { t }))
+                            }
                             _ => None,
                         })
                         .collect();
-                    let rets = crate::library::returns(item).into_iter().map(|r| if matches!(r, T::Dots) { unknown() } else { r }).collect();
+                    let rets = crate::library::returns(item)
+                        .into_iter()
+                        .map(|r| if matches!(r, T::Dots) { unknown() } else { r })
+                        .collect();
                     let info = Callee { params, rets, generics: gens.clone(), self_param: None };
                     // `apply` writes an unbound one inside another type as `<K>`:
                     // nil when no argument or only table constructors were given
@@ -247,12 +317,15 @@ impl<'a> Infer<'a> {
             if let Some(doc) = item.doc
                 && crate::library::file_text(item.file)[doc].contains("@overload")
             {
-                let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[doc], TextSize::from(0));
+                let (tags, _) =
+                    crate::luacats::parse_block(&crate::library::file_text(item.file)[doc], TextSize::from(0));
                 let mut own = FunType { params: Vec::new(), rets: Vec::new(), is_async: false };
                 let mut funs = Vec::new();
                 for t in tags.into_iter().map(|t| t.tag) {
                     match t {
-                        Tag::Param { name, optional, ty, .. } => own.params.push(crate::luacats::FunParam { name, ty, optional }),
+                        Tag::Param { name, optional, ty, .. } => {
+                            own.params.push(crate::luacats::FunParam { name, ty, optional })
+                        }
                         Tag::Return { rets, .. } => own.rets.extend(rets),
                         Tag::Overload(T::Fun(f)) => funs.push(*f),
                         _ => {}
@@ -291,7 +364,12 @@ impl<'a> Infer<'a> {
                 if gens.is_empty() {
                     return fun_rets(f);
                 }
-                let info = Callee { params: f.params.iter().map(|p| p.ty.clone()).collect(), rets: fun_rets(f), generics: gens, self_param: None };
+                let info = Callee {
+                    params: f.params.iter().map(|p| p.ty.clone()).collect(),
+                    rets: fun_rets(f),
+                    generics: gens,
+                    self_param: None,
+                };
                 self.apply(&info, args)
             })
             .collect();
@@ -333,7 +411,8 @@ impl<'a> Infer<'a> {
             let first = fs.last()?.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>();
             // No returns kept: not known (`ext_calls` drops them when the
             // value may be another function), not "returns nothing".
-            if first.is_empty() || !fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first) {
+            if first.is_empty() || !fs.iter().all(|g| g.rets.iter().map(|r| r.ty.clone()).collect::<Vec<T>>() == first)
+            {
                 return None;
             }
             // A name this file cannot resolve (a `---@generic T` the arguments
@@ -385,7 +464,9 @@ impl<'a> Infer<'a> {
         let T::Name(class) = non_nil(self.expr_type(object)) else { return None };
         // A class of this file goes on to its parents of other files
         // (`---@class Mgr : OxClass` and `Mgr:new()`).
-        if !(self.ext_classes.contains_key(&class) || self.classes.contains_key(&class)) || self.method_body(object, m.text()).is_some() {
+        if !(self.ext_classes.contains_key(&class) || self.classes.contains_key(&class))
+            || self.method_body(object, m.text()).is_some()
+        {
             return None;
         }
         // The class's own method first, then its parents'.
@@ -443,7 +524,8 @@ impl<'a> Infer<'a> {
             // (LuaLS).
             if info.params.iter().all(Option::is_none)
                 && f.kind() == NAME_EXPR
-                && let Some(declared) = fun_info(&non_nil(self.expr_type(f))).filter(|d| d.params.iter().any(Option::is_some))
+                && let Some(declared) =
+                    fun_info(&non_nil(self.expr_type(f))).filter(|d| d.params.iter().any(Option::is_some))
             {
                 return Some(declared);
             }
@@ -512,7 +594,8 @@ impl<'a> Infer<'a> {
             // A `do ... end` block runs straight through: its statements, last first.
             let mut stats = vec![s.clone()];
             while let Some(i) = stats.iter().position(|x| x.kind() == DO_STAT) {
-                let inner: Vec<SyntaxNode> = stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
+                let inner: Vec<SyntaxNode> =
+                    stats[i].children().find(|c| c.kind() == BLOCK).map(|b| b.children().collect()).unwrap_or_default();
                 stats.splice(i..=i, inner.into_iter().rev());
             }
             for st in &stats {
@@ -561,12 +644,19 @@ impl<'a> Infer<'a> {
                 continue;
             }
             if let Some(vs) = self.class_members().get(&c).and_then(|f| f.get(m)).filter(|vs| vs.len() > 1) {
-                return vs.iter().filter(|v| v.kind() == FUNC_NAME).filter_map(|v| v.parent()?.children().find(|c| c.kind() == FUNC_BODY)).map(|b| self.body_info(&b)).find(|info| {
-                    args.iter().zip(&info.params).all(|(a, p)| match p {
-                        Some(p) if !info.generics.iter().any(|g| is(p, g)) => self.cast(&widen(&self.expr_type(a)), p, 0) != Some(false),
-                        _ => true,
-                    })
-                });
+                return vs
+                    .iter()
+                    .filter(|v| v.kind() == FUNC_NAME)
+                    .filter_map(|v| v.parent()?.children().find(|c| c.kind() == FUNC_BODY))
+                    .map(|b| self.body_info(&b))
+                    .find(|info| {
+                        args.iter().zip(&info.params).all(|(a, p)| match p {
+                            Some(p) if !info.generics.iter().any(|g| is(p, g)) => {
+                                self.cast(&widen(&self.expr_type(a)), p, 0) != Some(false)
+                            }
+                            _ => true,
+                        })
+                    });
             }
             if let Some(def) = self.classes.get(&c) {
                 todo.extend(def.parents.iter().cloned());
@@ -641,10 +731,14 @@ impl<'a> Infer<'a> {
         if e.kind() != NAME_EXPR {
             return false;
         }
-        let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(Target::Decl(d)) = e.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else {
+            return false;
+        };
         let written = self.written_decls();
         self.names.decls[d].kind == DeclKind::Local
             && !written.contains(&d)
-            && self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })))
+            && self.decl_stat(d).is_some_and(|st| {
+                stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            })
     }
 }

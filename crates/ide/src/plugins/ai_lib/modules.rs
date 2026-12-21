@@ -49,7 +49,9 @@ pub(super) fn module_side(q: &Q<'_>, (id, prefix): &(usize, String), name: &str)
 pub(super) fn uses_ai_lib(ws: &Workspace, file: &Path) -> bool {
     ws.with_query(file, |q, k, cx| {
         ai_lib(q, cx.res, cx.side).is_some_and(|(id, prefix)| {
-            q.file_place(k).is_none_or(|(res, rel)| res != id || !(rel.starts_with(&format!("{prefix}lua/")) || rel == format!("{prefix}init.lua")))
+            q.file_place(k).is_none_or(|(res, rel)| {
+                res != id || !(rel.starts_with(&format!("{prefix}lua/")) || rel == format!("{prefix}init.lua"))
+            })
         })
     })
 }
@@ -73,10 +75,21 @@ mod tests {
             "ai-lib/init.lua",
             "---@class AiLib\n---@field side 'client'|'server'\n---@field cl fun() client\n---@field sv fun() server\n---@field sh fun()\n---@field both fun()\n---@field point fun()\n---@diagnostic disable-next-line: lowercase-global\naiLib = setmetatable({ side = 'client' }, {})\n",
         );
-        for f in ["lua/client/cl.lua", "lua/server/sv.lua", "lua/shared/sh.lua", "lua/client/both.lua", "lua/server/both.lua", "lua/client/Points/point.lua"] {
+        for f in [
+            "lua/client/cl.lua",
+            "lua/server/sv.lua",
+            "lua/shared/sh.lua",
+            "lua/client/both.lua",
+            "lua/server/both.lua",
+            "lua/client/Points/point.lua",
+        ] {
             write(&root, &format!("ai-lib/{f}"), "return function() end\n");
         }
-        write(&root, "app/fxmanifest.lua", "shared_scripts { '@ai-lib/init.lua', 'sh.lua' }\nclient_script 'c.lua'\nserver_script 's.lua'\n");
+        write(
+            &root,
+            "app/fxmanifest.lua",
+            "shared_scripts { '@ai-lib/init.lua', 'sh.lua' }\nclient_script 'c.lua'\nserver_script 's.lua'\n",
+        );
         write(&root, "app/c.lua", "aiLib.cl()\naiLib.sv()\naiLib.both()\naiLib.point()\n");
         write(&root, "app/s.lua", "aiLib.sv()\naiLib.cl()\naiLib.sh()\n");
         write(&root, "app/sh.lua", "if aiLib.side == 'server' then aiLib.sv() else aiLib.cl() end\n");
@@ -98,7 +111,12 @@ mod tests {
         let members = |rel: &str| {
             let file = root.join(rel);
             let text = std::fs::read_to_string(&file).unwrap();
-            let mut v: Vec<String> = ws.members_of_expression(&file, &text, "aiLib").unwrap_or_default().into_iter().map(|i| i.name).collect();
+            let mut v: Vec<String> = ws
+                .members_of_expression(&file, &text, "aiLib")
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| i.name)
+                .collect();
             v.sort();
             v
         };
@@ -107,5 +125,4 @@ mod tests {
         assert_eq!(members("app/sh.lua"), ["both", "cl", "point", "sh", "side", "sv"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
-
 }

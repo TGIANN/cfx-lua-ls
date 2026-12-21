@@ -23,12 +23,16 @@ impl<'a> FileTypes<'a> {
             if inf.builtin(&callee) != "assert" {
                 continue;
             }
-            let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { continue };
+            let Some(arg) = call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else {
+                continue;
+            };
             if !inf.next_item(&mut out, &mut item, call.text_range()) {
                 break;
             }
             match arg.kind() {
-                LITERAL_EXPR if literal_type(&arg).is_some_and(|t| always_truthy(&t)) => out.push((callee.text_range(), None)),
+                LITERAL_EXPR if literal_type(&arg).is_some_and(|t| always_truthy(&t)) => {
+                    out.push((callee.text_range(), None))
+                }
                 TABLE_EXPR | FUNCTION_EXPR => out.push((callee.text_range(), None)),
                 NAME_EXPR | INDEX_EXPR => {
                     if let Some(path) = self.library_function(&arg) {
@@ -45,7 +49,9 @@ impl<'a> FileTypes<'a> {
     /// A function of Lua's own library (`math.floor`, `string.format`,
     /// `table.insert`, `ipairs`, `tonumber`), not a native or a framework's.
     pub(super) fn lua_library_function(&self, e: &SyntaxNode) -> bool {
-        self.library_function(e).is_some_and(|p| crate::library::library().get(&p).iter().any(|i| i.function && i.origin == crate::library::Origin::Lua))
+        self.library_function(e).is_some_and(|p| {
+            crate::library::library().get(&p).iter().any(|i| i.function && i.origin == crate::library::Origin::Lua)
+        })
     }
 
     /// `string.lower`, `GetHashKey`: a global (not shadowed by a local) or a field
@@ -79,13 +85,24 @@ impl<'a> FileTypes<'a> {
         }
         for call in inf.root.descendants().filter(|c| c.kind() == CALL_EXPR) {
             let Some(callee) = call.first_child() else { continue };
-            let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
+            let args: Vec<SyntaxNode> =
+                call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
             let body = self.callee_body(&callee);
             // The main chunk counts as async.
-            let sync = call.ancestors().find(|a| a.kind() == FUNC_BODY).and_then(|b| b.parent()).is_some_and(|h| !self.function_async(&h));
+            let sync = call
+                .ancestors()
+                .find(|a| a.kind() == FUNC_BODY)
+                .and_then(|b| b.parent())
+                .is_some_and(|h| !self.function_async(&h));
             let linked = |i: usize| body.as_ref().is_some_and(|b| self.param_called(b, i));
-            if sync && (self.value_async(&callee) || args.iter().enumerate().any(|(i, a)| self.value_async(a) && linked(i))) {
-                out.push((callee.text_range(), "await-in-sync", "Async function can only be called in async function.".to_string()));
+            if sync
+                && (self.value_async(&callee) || args.iter().enumerate().any(|(i, a)| self.value_async(a) && linked(i)))
+            {
+                out.push((
+                    callee.text_range(),
+                    "await-in-sync",
+                    "Async function can only be called in async function.".to_string(),
+                ));
             }
             for (i, a) in args.iter().enumerate() {
                 if self.value_async(a) && !linked(i) && !self.yieldable(&callee, body.as_ref(), i) {
@@ -131,7 +148,9 @@ impl<'a> FileTypes<'a> {
             return true;
         }
         let Some(body) = holder.children().find(|c| c.kind() == FUNC_BODY) else { return false };
-        let Some(close) = body.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.text_range().end()) else { return false };
+        let Some(close) = body.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.text_range().end()) else {
+            return false;
+        };
         let rest = &inf.text[usize::from(close)..];
         rest[..rest.find('\n').unwrap_or(rest.len())].contains("---@async")
     }
@@ -148,7 +167,8 @@ impl<'a> FileTypes<'a> {
                     return self.function_async(&h);
                 }
                 if e.kind() == NAME_EXPR
-                    && let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                    && let Some(Target::Decl(d)) =
+                        e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
                 {
                     return matches!(non_nil(inf.decl_type(d)), T::Fun(f) if f.is_async);
                 }
@@ -164,11 +184,22 @@ impl<'a> FileTypes<'a> {
     /// to `pcall` / `xpcall`).
     pub(super) fn param_called(&self, body: &SyntaxNode, i: usize) -> bool {
         let inf = &self.inf;
-        let Some(param) = body.children().find(|c| c.kind() == PARAM_LIST).and_then(|l| l.children().filter(|p| p.kind() == PARAM).nth(i)) else { return false };
+        let Some(param) = body
+            .children()
+            .find(|c| c.kind() == PARAM_LIST)
+            .and_then(|l| l.children().filter(|p| p.kind() == PARAM).nth(i))
+        else {
+            return false;
+        };
         let Some(tok) = param.first_token().filter(|t| t.kind() == NAME) else { return false };
         let Some(d) = inf.decl_at(tok.text_range()) else { return false };
         inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
-            let Some(e) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).filter(|e| e.kind() == NAME_EXPR) else { return false };
+            let Some(e) = crate::util::token_at(&inf.root, r.range.start())
+                .and_then(|t| t.parent())
+                .filter(|e| e.kind() == NAME_EXPR)
+            else {
+                return false;
+            };
             if e.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() != Some(body) {
                 return false;
             }
@@ -177,7 +208,9 @@ impl<'a> FileTypes<'a> {
                 CALL_EXPR => p.first_child().as_ref() == Some(&e),
                 ARG_LIST => {
                     p.first_child().as_ref() == Some(&e)
-                        && p.parent().and_then(|c| c.first_child()).is_some_and(|f| matches!(inf.builtin(&f).as_ref(), "pcall" | "xpcall"))
+                        && p.parent()
+                            .and_then(|c| c.first_child())
+                            .is_some_and(|f| matches!(inf.builtin(&f).as_ref(), "pcall" | "xpcall"))
                 }
                 _ => false,
             }
@@ -190,8 +223,16 @@ impl<'a> FileTypes<'a> {
     pub(super) fn yieldable(&self, callee: &SyntaxNode, body: Option<&SyntaxNode>, i: usize) -> bool {
         let inf = &self.inf;
         if let Some(body) = body {
-            let params: Vec<SyntaxNode> = body.children().find(|c| c.kind() == PARAM_LIST).map(|l| l.children().filter(|p| p.kind() == PARAM).collect()).unwrap_or_default();
-            let Some(param) = params.get(i).or_else(|| params.last().filter(|p| p.first_token().is_some_and(|t| t.kind() == DOT3))) else { return true };
+            let params: Vec<SyntaxNode> = body
+                .children()
+                .find(|c| c.kind() == PARAM_LIST)
+                .map(|l| l.children().filter(|p| p.kind() == PARAM).collect())
+                .unwrap_or_default();
+            let Some(param) =
+                params.get(i).or_else(|| params.last().filter(|p| p.first_token().is_some_and(|t| t.kind() == DOT3)))
+            else {
+                return true;
+            };
             let Some(tok) = param.first_token() else { return true };
             if tok.kind() == DOT3 {
                 return true;
@@ -214,7 +255,12 @@ impl<'a> FileTypes<'a> {
     /// field's visibility: a `---@field`, or a field its own table is given
     /// (`own_table`), which hides a parent's `---@field` as LuaLS's
     /// definitions do.
-    pub(super) fn field_owner(&self, class: &str, field: &str, own_table: &dyn Fn(&str, &str) -> bool) -> Option<(String, Option<crate::luacats::Visibility>)> {
+    pub(super) fn field_owner(
+        &self,
+        class: &str,
+        field: &str,
+        own_table: &dyn Fn(&str, &str) -> bool,
+    ) -> Option<(String, Option<crate::luacats::Visibility>)> {
         let mut stack = vec![class.to_string()];
         let mut seen = crate::fx::HashSet::default();
         while let Some(c) = stack.pop() {
@@ -241,7 +287,8 @@ impl<'a> FileTypes<'a> {
         match holder.kind() {
             FUNCTION_STAT => {
                 let fname = holder.children().find(|c| c.kind() == FUNC_NAME)?;
-                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                let parts: Vec<SyntaxToken> =
+                    fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
                 if parts.len() > 2 {
                     // `function lib.array:from()` with `---@class Array` on `lib.array = ...`.
                     let prefix: Vec<&str> = parts[..parts.len() - 1].iter().map(|t| t.text()).collect();
@@ -274,7 +321,8 @@ impl<'a> FileTypes<'a> {
             Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam => {
                 let colon = crate::util::token_at(&inf.root, inf.names.decls[d].range.start())?;
                 let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
-                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                let parts: Vec<SyntaxToken> =
+                    fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
                 let [object, _] = parts.as_slice() else { return None };
                 self.code_class(object, globals)
             }

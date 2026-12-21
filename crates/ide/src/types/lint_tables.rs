@@ -40,7 +40,11 @@ impl<'a> FileTypes<'a> {
         // `A|B`: the table must have what one of them needs.
         let classes: Vec<String> = match want {
             T::Name(c) => vec![c],
-            T::Union(ps) => ps.into_iter().filter(|p| !is(p, "nil")).map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect::<Option<Vec<String>>>()?,
+            T::Union(ps) => ps
+                .into_iter()
+                .filter(|p| !is(p, "nil"))
+                .map(|p| if let T::Name(c) = p { Some(c) } else { None })
+                .collect::<Option<Vec<String>>>()?,
             _ => return None,
         };
         let given = given_fields(table)?;
@@ -72,7 +76,9 @@ impl<'a> FileTypes<'a> {
             let Some(callee) = call.first_child() else { continue };
             let target = match call.kind() {
                 CALL_EXPR => inf.function_body(&callee),
-                _ => crate::api::method_name(&call).and_then(|m| inf.method_body(&callee, m.text())).filter(|b| !inf.dot_defined(b)),
+                _ => crate::api::method_name(&call)
+                    .and_then(|m| inf.method_body(&callee, m.text()))
+                    .filter(|b| !inf.dot_defined(b)),
             };
             // `A.m(obj, x)` on `function A:m(x)`: its arguments are shifted.
             let colon = body.parent().is_some_and(|h| h.kind() == FUNCTION_STAT) && !inf.dot_defined(body);
@@ -80,7 +86,11 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             let Some(list) = call.children().find(|c| c.kind() == ARG_LIST) else { continue };
-            let args: Vec<SyntaxNode> = if list.first_token().is_some_and(|t| t.kind() == L_PAREN) { list.children().collect() } else { vec![list.clone()] };
+            let args: Vec<SyntaxNode> = if list.first_token().is_some_and(|t| t.kind() == L_PAREN) {
+                list.children().collect()
+            } else {
+                vec![list.clone()]
+            };
             for k in 0..params.len() {
                 match args.get(k) {
                     // `f(g())`: the rest may be anything.
@@ -119,7 +129,9 @@ impl<'a> FileTypes<'a> {
             })
             .collect();
         let returns = body.descendants().any(|n| {
-            n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body) && n.children().any(|c| c.kind() == EXPR_LIST)
+            n.kind() == RETURN_STAT
+                && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)
+                && n.children().any(|c| c.kind() == EXPR_LIST)
         });
         let rets = if returns {
             inf.body_returns(body)
@@ -195,10 +207,13 @@ impl<'a> FileTypes<'a> {
         let own = inf.declared_class(&class)?;
         let mut required: Vec<String> = Vec::new();
         // `---@class (partial) B: A`: A's fields are not required.
-        let partial = own.partial || inf.text.lines().any(|l| {
-            let t = l.trim_start().trim_start_matches('-').trim_start();
-            t.starts_with("@class") && t.contains("partial") && t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).any(|w| w == class)
-        });
+        let partial = own.partial
+            || inf.text.lines().any(|l| {
+                let t = l.trim_start().trim_start_matches('-').trim_start();
+                t.starts_with("@class")
+                    && t.contains("partial")
+                    && t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).any(|w| w == class)
+            });
         let mut stack = vec![class.clone()];
         let mut seen = crate::fx::HashSet::default();
         let mut declared = crate::fx::HashSet::default();
@@ -257,17 +272,29 @@ impl<'a> FileTypes<'a> {
         let own = stat.ancestors().find(|a| a.kind() == FUNC_BODY);
         let body = own.clone().unwrap_or_else(|| inf.root.clone());
         let mine = |n: &SyntaxNode| n.ancestors().find(|a| a.kind() == FUNC_BODY) == own;
-        let label = |n: &SyntaxNode| n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
+        let label = |n: &SyntaxNode| {
+            n.children_with_tokens()
+                .filter_map(|x| x.into_token())
+                .find(|t| t.kind() == NAME)
+                .map(|t| t.text().to_string())
+        };
         let labels: Vec<(Option<String>, TextSize, TextRange)> = body
             .descendants()
             .filter(|n| n.kind() == LABEL_STAT && mine(n))
             .filter_map(|n| Some((label(&n), n.text_range().start(), n.parent()?.text_range())))
             .collect();
-        let gotos: Vec<(TextRange, Option<String>)> = body.descendants().filter(|n| n.kind() == GOTO_STAT && mine(n)).map(|n| (n.text_range(), label(&n))).collect();
+        let gotos: Vec<(TextRange, Option<String>)> = body
+            .descendants()
+            .filter(|n| n.kind() == GOTO_STAT && mine(n))
+            .map(|n| (n.text_range(), label(&n)))
+            .collect();
         let around = |n: &SyntaxNode| {
             let at = n.text_range().start();
             let skips = |g: &TextRange, to: &Option<String>| {
-                labels.iter().find(|(l, _, block)| to.is_some() && l == to && block.contains_range(*g)).is_none_or(|(_, p, _)| *p > at)
+                labels
+                    .iter()
+                    .find(|(l, _, block)| to.is_some() && l == to && block.contains_range(*g))
+                    .is_none_or(|(_, p, _)| *p > at)
             };
             if gotos.iter().any(|(g, to)| g.start() >= table.text_range().end() && g.end() <= at && skips(g, to)) {
                 return false;
@@ -290,13 +317,19 @@ impl<'a> FileTypes<'a> {
             .names
             .refs
             .iter()
-            .filter(|r| r.target == Target::Decl(d) && r.range.start() >= table.text_range().end() && r.range.end() <= e.text_range().start())
+            .filter(|r| {
+                r.target == Target::Decl(d)
+                    && r.range.start() >= table.text_range().end()
+                    && r.range.end() <= e.text_range().start()
+            })
             .filter_map(|r| {
                 let object = crate::util::token_at(&inf.root, r.range.start())?.parent()?;
-                let index = object.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&object))?;
+                let index =
+                    object.parent().filter(|p| p.kind() == INDEX_EXPR && p.first_child().as_ref() == Some(&object))?;
                 let field = crate::lint::field_name(&index)?;
                 let targets = index.parent().filter(|p| p.kind() == VAR_LIST)?;
-                let assign = targets.parent().filter(|p| p.kind() == ASSIGN_STAT && home(p) == home(&stat) && around(p))?;
+                let assign =
+                    targets.parent().filter(|p| p.kind() == ASSIGN_STAT && home(p) == home(&stat) && around(p))?;
                 let at = targets.children().position(|c| c == index)?;
                 let value = assign.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(at));
                 Some((field.text().to_string(), value))
@@ -305,7 +338,13 @@ impl<'a> FileTypes<'a> {
         self.table_misfits(&table, &class, 0, &later).then(|| ("table".to_string(), class))
     }
 
-    pub(super) fn table_misfits(&self, table: &SyntaxNode, class: &str, depth: usize, later: &[(String, Option<SyntaxNode>)]) -> bool {
+    pub(super) fn table_misfits(
+        &self,
+        table: &SyntaxNode,
+        class: &str,
+        depth: usize,
+        later: &[(String, Option<SyntaxNode>)],
+    ) -> bool {
         let inf = &self.inf;
         if depth > 8 {
             return false;
@@ -313,7 +352,9 @@ impl<'a> FileTypes<'a> {
         let mut given = Vec::new();
         let mut values: Vec<(String, SyntaxNode)> = Vec::new();
         for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-            let Some(n) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+            let Some(n) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else {
+                continue;
+            };
             given.push(n.text().to_string());
             if let Some(v) = f.first_child() {
                 values.push((n.text().to_string(), v));

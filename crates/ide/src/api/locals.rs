@@ -100,7 +100,14 @@ impl Builder<'_> {
                         // parameter's type is its value there.
                         if self.top.contains(&d) {
                             let offset = u32::from(self.names.decls[d as usize].range.start());
-                            self.api.defs.push(Def { owner: Owner::Local(d), path: Vec::new(), value: Ref::Doc(ty.clone()), offset, doc: String::new(), cast: false });
+                            self.api.defs.push(Def {
+                                owner: Owner::Local(d),
+                                path: Vec::new(),
+                                value: Ref::Doc(ty.clone()),
+                                offset,
+                                doc: String::new(),
+                                cast: false,
+                            });
                         }
                     }
                     types[i] = Some(if *optional { DocType::Optional(Box::new(open(ty))) } else { open(ty) });
@@ -118,7 +125,9 @@ impl Builder<'_> {
             .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY && a.text_range().start() == body_start))
             .map(|b| b.text_range());
         let nil_ok: Vec<bool> = match body {
-            Some(body) if types.iter().any(Option::is_some) => params.iter().map(|(_, d)| d.is_some_and(|d| self.nil_tested(d, body))).collect(),
+            Some(body) if types.iter().any(Option::is_some) => {
+                params.iter().map(|(_, d)| d.is_some_and(|d| self.nil_tested(d, body))).collect()
+            }
             _ => Vec::new(),
         };
         let fd = &mut self.api.funcs[f as usize];
@@ -140,32 +149,46 @@ impl Builder<'_> {
     pub(super) fn nil_tested(&self, d: u32, body: TextRange) -> bool {
         let refs = &self.names.refs;
         let from = refs.partition_point(|r| r.range.start() < body.start());
-        refs[from..].iter().take_while(|r| r.range.start() < body.end()).filter(|r| r.target == Target::Decl(d as usize)).any(|r| {
-            let Some(n) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
-            if n.kind() != NAME_EXPR {
-                return false;
-            }
-            let Some(p) = n.parent() else { return false };
-            let op = || p.children_with_tokens().filter_map(|e| e.into_token()).find(|t| !t.kind().is_trivia()).map(|t| t.kind());
-            match p.kind() {
-                UNARY_EXPR => op() == Some(NOT_KW),
-                BINARY_EXPR => match op() {
-                    Some(OR_KW | AND_KW) => p.first_child().as_ref() == Some(&n),
-                    Some(EQ2 | NEQ) => p.children().any(|c| c != n && c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| t.kind() == NIL_KW)),
+        refs[from..]
+            .iter()
+            .take_while(|r| r.range.start() < body.end())
+            .filter(|r| r.target == Target::Decl(d as usize))
+            .any(|r| {
+                let Some(n) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else {
+                    return false;
+                };
+                if n.kind() != NAME_EXPR {
+                    return false;
+                }
+                let Some(p) = n.parent() else { return false };
+                let op = || {
+                    p.children_with_tokens()
+                        .filter_map(|e| e.into_token())
+                        .find(|t| !t.kind().is_trivia())
+                        .map(|t| t.kind())
+                };
+                match p.kind() {
+                    UNARY_EXPR => op() == Some(NOT_KW),
+                    BINARY_EXPR => match op() {
+                        Some(OR_KW | AND_KW) => p.first_child().as_ref() == Some(&n),
+                        Some(EQ2 | NEQ) => p.children().any(|c| {
+                            c != n && c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| t.kind() == NIL_KW)
+                        }),
+                        _ => false,
+                    },
+                    IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => true,
+                    ARG_LIST => p.parent().and_then(|c| c.first_child()).is_some_and(|c| c.text() == "type"),
                     _ => false,
-                },
-                IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => true,
-                ARG_LIST => p.parent().and_then(|c| c.first_child()).is_some_and(|c| c.text() == "type"),
-                _ => false,
-            }
-        })
+                }
+            })
     }
 
     /// The parameters of the function whose body starts there, with their
     /// declaration index.
     pub(super) fn param_decls(&self, body_start: TextSize) -> Vec<(String, Option<u32>)> {
         let Some(tok) = crate::util::token_at(&self.root, body_start) else { return Vec::new() };
-        let Some(body) = tok.parent_ancestors().find(|a| a.kind() == FUNC_BODY && a.text_range().start() == body_start) else {
+        let Some(body) = tok.parent_ancestors().find(|a| a.kind() == FUNC_BODY && a.text_range().start() == body_start)
+        else {
             return Vec::new();
         };
         body.children()
@@ -185,7 +208,15 @@ impl Builder<'_> {
         if f.kind() != FUNCTION_EXPR {
             return None;
         }
-        let t = f.children().find(|c| c.kind() == FUNC_BODY)?.children().find(|c| c.kind() == PARAM_LIST)?.children().filter(|p| p.kind() == PARAM).nth(i)?.first_token()?;
+        let t = f
+            .children()
+            .find(|c| c.kind() == FUNC_BODY)?
+            .children()
+            .find(|c| c.kind() == PARAM_LIST)?
+            .children()
+            .filter(|p| p.kind() == PARAM)
+            .nth(i)?
+            .first_token()?;
         self.decls.get(&t.text_range().start()).copied()
     }
 

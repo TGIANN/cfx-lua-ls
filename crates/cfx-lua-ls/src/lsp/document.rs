@@ -2,9 +2,9 @@
 
 use super::convert::{self, Encoding};
 use cfx_lua_ide::{Names, Parse, is_escrow, parse};
-use std::cell::{OnceCell, RefCell};
 use line_index::LineIndex;
 use lsp_types::TextDocumentContentChangeEvent;
+use std::cell::{OnceCell, RefCell};
 
 pub(crate) struct Document {
     pub(crate) text: String,
@@ -29,7 +29,16 @@ impl Document {
     pub(crate) fn new(text: String, version: i32) -> Self {
         let index = LineIndex::new(&text);
         let parse = (!is_escrow(&text)).then(|| parse(&text));
-        Document { text, version, index, parse, names: OnceCell::new(), lints: RefCell::new(None), shown: RefCell::default(), edited_from: std::cell::Cell::new(None) }
+        Document {
+            text,
+            version,
+            index,
+            parse,
+            names: OnceCell::new(),
+            lints: RefCell::new(None),
+            shown: RefCell::default(),
+            edited_from: std::cell::Cell::new(None),
+        }
     }
 
     /// `None` for an escrow file.
@@ -79,8 +88,8 @@ mod tests {
         let mut doc = Document::new("local a😀 = 1\r\nprint(a)\r\n".into(), 1);
         doc.change(
             vec![
-                edit(0, 6, 0, 9, "b"),     // "a😀" -> "b" (UTF-16: a + 2 units)
-                edit(1, 6, 1, 7, "b"),     // on the text the first edit produced
+                edit(0, 6, 0, 9, "b"),    // "a😀" -> "b" (UTF-16: a + 2 units)
+                edit(1, 6, 1, 7, "b"),    // on the text the first edit produced
                 edit(5, 0, 5, 0, "-- x"), // past the end: appended
             ],
             2,

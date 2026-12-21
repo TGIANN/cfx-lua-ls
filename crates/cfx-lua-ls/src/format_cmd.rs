@@ -98,7 +98,9 @@ fn hook(v: &Value) {
 
 /// `text` with its lines `start..=end` (whole, line breaks included) replaced.
 fn replace_lines(text: &str, start: usize, end: usize, with: &str) -> String {
-    let offset = |line: usize| if line == 0 { 0 } else { text.match_indices('\n').nth(line - 1).map_or(text.len(), |(i, _)| i + 1) };
+    let offset = |line: usize| {
+        if line == 0 { 0 } else { text.match_indices('\n').nth(line - 1).map_or(text.len(), |(i, _)| i + 1) }
+    };
     let (s, e) = (offset(start), offset(end + 1));
     format!("{}{with}{}", &text[..s], &text[e..])
 }
@@ -117,7 +119,10 @@ mod tests {
         std::fs::write(&file, format!("{untouched}{written}return a\n")).unwrap();
         let v = serde_json::json!({ "tool_name": "Edit", "tool_input": { "file_path": file.to_string_lossy(), "old_string": "x", "new_string": written } });
         hook(&v);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("{untouched}if a then\n    print(a)\nend\nreturn a\n"));
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            format!("{untouched}if a then\n    print(a)\nend\nreturn a\n")
+        );
         // Not Lua: nothing happens.
         let other = dir.join("b.txt");
         std::fs::write(&other, written).unwrap();

@@ -6,25 +6,25 @@
 
 use super::{FileEntry, FileSide, Workspace, key};
 
-mod refs;
-mod resolve;
+mod class_lookup;
 mod classes;
-mod members;
-mod items;
 mod exports;
 mod globals;
-mod class_lookup;
+mod items;
 mod lint_api;
-mod lint_resource;
 mod lint_events;
+mod lint_resource;
+mod members;
 mod public;
-pub use refs::{FileRanges, TypeTarget};
+mod refs;
+mod resolve;
 use crate::api::{self, Def, FuncDef, Owner, Ref};
-use crate::luacats::{DocType, FunType};
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use crate::fx::{HashMap, HashSet};
+use crate::luacats::{DocType, FunType};
+pub use refs::{FileRanges, TypeTarget};
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Steps one query may take.
 const BUDGET: usize = 6_000;
@@ -56,14 +56,29 @@ pub(crate) struct Cx {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Base {
-    Global { res: Option<usize>, side: FileSide, name: String },
+    Global {
+        res: Option<usize>,
+        side: FileSide,
+        name: String,
+    },
     /// A local of `file`, read in the state of `side` (what other files
     /// write on it is seen only where they run).
-    Local { file: String, decl: u32, side: FileSide },
-    Table { file: String, id: u32 },
+    Local {
+        file: String,
+        decl: u32,
+        side: FileSide,
+    },
+    Table {
+        file: String,
+        id: u32,
+    },
     /// A value of a `---@class` (seen from a resource: its own declaration
     /// first, then any in the workspace, then the library).
-    Class { name: String, res: Option<usize>, side: FileSide },
+    Class {
+        name: String,
+        res: Option<usize>,
+        side: FileSide,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -75,7 +90,11 @@ struct Anchor {
 #[derive(Debug, Clone)]
 enum Val {
     Anchor(Anchor),
-    Func { file: String, id: u32, cx: Cx },
+    Func {
+        file: String,
+        id: u32,
+        cx: Cx,
+    },
     /// A function known only by its doc type (`---@field getMoney fun(): number`).
     Fun(Rc<FunType>, Cx),
 }
@@ -84,7 +103,21 @@ enum Val {
 fn builtin_type(n: &str) -> bool {
     matches!(
         n,
-        "nil" | "any" | "unknown" | "boolean" | "true" | "false" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata" | "lightuserdata" | "self"
+        "nil"
+            | "any"
+            | "unknown"
+            | "boolean"
+            | "true"
+            | "false"
+            | "number"
+            | "integer"
+            | "string"
+            | "table"
+            | "function"
+            | "thread"
+            | "userdata"
+            | "lightuserdata"
+            | "self"
     )
 }
 
@@ -303,22 +336,38 @@ fn table_sent(
 ) -> Option<(crate::TextRange, String)> {
     // A class or a `{ a: T }` shape: missing in every one, or extra in every one.
     if let Some(found) = wants.iter().map(|w| types.table_against(table, w)).collect::<Option<Vec<_>>>() {
-        if let Some((missing, _)) = found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty())) {
+        if let Some((missing, _)) =
+            found.iter().find(|(m, _)| !m.is_empty()).filter(|_| found.iter().all(|(m, _)| !m.is_empty()))
+        {
             let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
             if named && !path.is_empty() {
-                return Some((v.text_range(), format!(", but the table's `{}` lacks {list}.", path.trim_end_matches('.'))));
+                return Some((
+                    v.text_range(),
+                    format!(", but the table's `{}` lacks {list}.", path.trim_end_matches('.')),
+                ));
             }
-            return Some((if named { v.text_range() } else { table.text_range() }, format!(", but the table lacks {list}.")));
+            return Some((
+                if named { v.text_range() } else { table.text_range() },
+                format!(", but the table lacks {list}."),
+            ));
         }
-        if let Some((range, name)) = found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n))) {
-            return Some(if named { (v.text_range(), format!(", which has no field `{path}{name}` (the table sent sets it).")) } else { (*range, format!(", which has no field `{name}`.")) });
+        if let Some((range, name)) =
+            found[0].1.iter().find(|(_, n)| found.iter().all(|(_, e)| e.iter().any(|(_, x)| x == n)))
+        {
+            return Some(if named {
+                (v.text_range(), format!(", which has no field `{path}{name}` (the table sent sets it)."))
+            } else {
+                (*range, format!(", which has no field `{name}`."))
+            });
         }
     } else if path.is_empty() {
         return None;
     }
     // A field whose value surely does not fit, in every one.
     let wrong: Vec<_> = wants.iter().map(|w| types.field_mismatches_against(table, w)).collect();
-    if let Some((range, got, want)) = wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r))) {
+    if let Some((range, got, want)) =
+        wrong[0].iter().find(|(r, _, _)| wrong.iter().all(|w| w.iter().any(|(x, _, _)| x == r)))
+    {
         if named {
             let key = text[*range].trim_matches(['[', ']']);
             return Some((v.text_range(), format!(", but the table's `{path}{key}` is `{got}` where `{want}` fits.")));
@@ -336,7 +385,11 @@ fn table_sent(
         if taken.len() != wants.len() || taken.iter().any(|t| doc_accepts(t, "table") == Some(false)) {
             continue;
         }
-        let path = if key.starts_with('[') { format!("{}{key}.", path.trim_end_matches('.')) } else { format!("{path}{key}.") };
+        let path = if key.starts_with('[') {
+            format!("{}{key}.", path.trim_end_matches('.'))
+        } else {
+            format!("{path}{key}.")
+        };
         if let Some(found) = table_sent(types, node, &taken, v, named, text, &path) {
             return Some(found);
         }
@@ -409,7 +462,10 @@ fn required_type(t: &DocType) -> bool {
 /// The most arguments a library function takes (its `---@overload`s included;
 /// `None` for `...` or several declarations), and where it comes from. `None`:
 /// not a library function.
-fn library_arity(names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Option<(Option<usize>, crate::library::Origin)> {
+fn library_arity(
+    names: &crate::Names,
+    callee: &cfx_lua_syntax::SyntaxNode,
+) -> Option<(Option<usize>, crate::library::Origin)> {
     let path = crate::assist::expr_path(names, callee)?;
     let lib = crate::library::library();
     let items = lib.get(&path);
@@ -606,9 +662,12 @@ impl<'a> Q<'a> {
     /// only those the index says define it (what a plugin's lazy fields read).
     fn anchor_files_in(&self, a: &Anchor, all: bool) -> Vec<(&'a str, Cx)> {
         match &a.base {
-            Base::Class { name, res, .. } => self.class_files(name, *res).into_iter().map(|f| (f, self.cx_of(f, FileSide::Unknown))).collect(),
+            Base::Class { name, res, .. } => {
+                self.class_files(name, *res).into_iter().map(|f| (f, self.cx_of(f, FileSide::Unknown))).collect()
+            }
             Base::Local { file, .. } | Base::Table { file, .. } => {
-                let Some(k) = self.ws.files.get_key_value(file.as_str()).map(|(k, _)| k.as_str()).or(self.overlay.map(|o| o.0))
+                let Some(k) =
+                    self.ws.files.get_key_value(file.as_str()).map(|(k, _)| k.as_str()).or(self.overlay.map(|o| o.0))
                 else {
                     return Vec::new();
                 };
@@ -625,8 +684,12 @@ impl<'a> Q<'a> {
                     // Few owners: look them up instead of walking every file.
                     Some(o) if !all && o.len() < files.len() => {
                         let pos = self.state_pos(*res, *side, &files);
-                        let mut hits: Vec<(usize, &'a str)> =
-                            o.iter().map(String::as_str).chain(edited).filter_map(|f| pos.get_key_value(f).map(|(k, i)| (*i, *k))).collect();
+                        let mut hits: Vec<(usize, &'a str)> = o
+                            .iter()
+                            .map(String::as_str)
+                            .chain(edited)
+                            .filter_map(|f| pos.get_key_value(f).map(|(k, i)| (*i, *k)))
+                            .collect();
                         hits.sort_unstable();
                         hits.dedup();
                         hits.into_iter().map(|(_, f)| (f, Cx { file: f.to_string(), res: *res, side: *side })).collect()
@@ -666,7 +729,8 @@ fn ts_fun(params: &[(String, Option<String>, bool)], types: &[Option<DocType>], 
             crate::luacats::FunParam { name: if rest { "...".into() } else { n.clone() }, ty, optional: *optional }
         })
         .collect();
-    let rets = ret.map(|t| vec![crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }]).unwrap_or_default();
+    let rets =
+        ret.map(|t| vec![crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }]).unwrap_or_default();
     DocType::Fun(Box::new(FunType { params, rets, is_async: false }))
 }
 
@@ -677,12 +741,27 @@ fn ts_fun(params: &[(String, Option<String>, bool)], types: &[Option<DocType>], 
 /// file that cannot be read may declare any name, so only a lowercase name
 /// near a builtin counts.
 fn near_type(name: &str, others: &[&str], hidden: bool) -> Option<String> {
-    const BUILTIN: &[&str] = &["nil", "any", "boolean", "number", "integer", "string", "table", "function", "thread", "userdata", "lightuserdata", "unknown"];
+    const BUILTIN: &[&str] = &[
+        "nil",
+        "any",
+        "boolean",
+        "number",
+        "integer",
+        "string",
+        "table",
+        "function",
+        "thread",
+        "userdata",
+        "lightuserdata",
+        "unknown",
+    ];
     if hidden && (!name.starts_with(|c: char| c.is_ascii_lowercase()) || name.contains('.')) {
         return None;
     }
     let len = name.chars().count();
-    let near = |b: &str, most: usize| (b != name && b.len().abs_diff(name.len()) <= most).then(|| distance(name, b)).filter(|d| *d <= most);
+    let near = |b: &str, most: usize| {
+        (b != name && b.len().abs_diff(name.len()) <= most).then(|| distance(name, b)).filter(|d| *d <= most)
+    };
     let builtin = BUILTIN.iter().filter_map(|b| near(b, if len >= 5 { 2 } else { 1 }).map(|d| (d, false, *b)));
     // A declared name: same first letter (`OxItem` is not `ESXItem`), two
     // edits only from six letters (`order` is not `Offer`).
@@ -814,12 +893,21 @@ fn cast_type(d: &Def) -> Option<DocType> {
 /// The type a write gives its field: a literal (`15.0`, `'Shop'`), a
 /// documented value, or what a library function returns (`vector3(...)`,
 /// `joaat(...)`), for the writing file's game and native bridge.
-fn written_type(d: &Def, game: crate::library::Game, side: FileSide, bridge: &dyn Fn() -> crate::manifest::NativeBridge) -> Option<DocType> {
+fn written_type(
+    d: &Def,
+    game: crate::library::Game,
+    side: FileSide,
+    bridge: &dyn Fn() -> crate::manifest::NativeBridge,
+) -> Option<DocType> {
     match &d.value {
         Ref::Doc(t) => Some(t.clone()),
         Ref::Call(callee) => {
             let Ref::Global(g) = callee.as_ref() else { return None };
-            let mut rets = crate::library::library().get(g).iter().filter(|i| i.function && crate::library::fits(i, game, side)).map(|i| crate::library::returns_in(g, i, bridge).into_iter().next());
+            let mut rets = crate::library::library()
+                .get(g)
+                .iter()
+                .filter(|i| i.function && crate::library::fits(i, game, side))
+                .map(|i| crate::library::returns_in(g, i, bridge).into_iter().next());
             let first = rets.next()??;
             rets.all(|r| r.as_ref() == Some(&first)).then_some(first)
         }
@@ -856,7 +944,9 @@ fn shift_self(funs: &mut [FunType], method: bool, method_call: bool) {
     for (i, g) in funs.iter_mut().enumerate() {
         match (method && i == last, method_call) {
             // `function A:m(x)` called as `A.m(obj, x)`.
-            (true, false) => g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false }),
+            (true, false) => {
+                g.params.insert(0, crate::luacats::FunParam { name: "self".into(), ty: None, optional: false })
+            }
             // `function A.m(self, x)` called as `A:m(x)`. A generic the
             // first parameter names is the receiver's type: `self` (ox_lib's
             // `new(class: <T> | OxClass): <T>` gives the class `obj:new()` is
@@ -898,7 +988,9 @@ fn generic_names(t: &DocType, out: &mut Vec<String>) {
 fn rename(t: &mut DocType, from: &[String], to: &str) {
     match t {
         DocType::Name(n) if from.contains(n) => *n = to.to_string(),
-        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => items.iter_mut().for_each(|i| rename(i, from, to)),
+        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => {
+            items.iter_mut().for_each(|i| rename(i, from, to))
+        }
         DocType::Array(i) | DocType::Optional(i) => rename(i, from, to),
         DocType::Table(fields) => fields.iter_mut().for_each(|f| rename(&mut f.ty, from, to)),
         DocType::Fun(f) => {

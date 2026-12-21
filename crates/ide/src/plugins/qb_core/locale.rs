@@ -1,10 +1,10 @@
 //! qb-core translations: `Locale:new({ phrases = ... })`, `Lang:extend(...)`,
 //! nested keys joined with `.` as `Locale:extend` does.
 
-use crate::workspace::locale::{Keys, Nesting, assignment, field_value, first_arg, is_name, method, table_keys};
-use crate::workspace::Workspace;
-use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 use crate::fx::{HashMap, HashSet};
+use crate::workspace::Workspace;
+use crate::workspace::locale::{Keys, Nesting, assignment, field_value, first_arg, is_name, method, table_keys};
+use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 
 /// What one file adds to its resource's qb-core phrases.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -8,9 +8,9 @@
 //! The plugins in force travel with the workspace ([`Plugins`]), never through a
 //! global: two workspaces (tests, the MCP server) can hold different sets.
 
+use crate::fx::{HashMap, HashSet};
 use crate::lint::Severity;
 use serde_json::Value;
-use crate::fx::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 /// The JSON plugin format this build reads.
@@ -76,7 +76,12 @@ pub(crate) trait Plugin: Send + Sync {
     /// Fields of one of the system's globals loaded on first use, with the
     /// file each loads from (`lib.<module>`), sorted by name, given the files
     /// that may define the global.
-    fn lazy_fields<'a>(&self, _q: &crate::workspace::query::Q<'a>, _side: crate::manifest::FileSide, _files: &[&'a str]) -> Vec<(&'a str, &'a str)> {
+    fn lazy_fields<'a>(
+        &self,
+        _q: &crate::workspace::query::Q<'a>,
+        _side: crate::manifest::FileSide,
+        _files: &[&'a str],
+    ) -> Vec<(&'a str, &'a str)> {
         Vec::new()
     }
 
@@ -93,7 +98,13 @@ pub(crate) trait Plugin: Send + Sync {
 
     /// More files a state on `side` sees, given the ones it does (`files`):
     /// what a library runs at start in every resource that loads it.
-    fn state_files<'a>(&self, _q: &crate::workspace::query::Q<'a>, _side: crate::manifest::FileSide, _files: &mut Vec<&'a str>) {}
+    fn state_files<'a>(
+        &self,
+        _q: &crate::workspace::query::Q<'a>,
+        _side: crate::manifest::FileSide,
+        _files: &mut Vec<&'a str>,
+    ) {
+    }
 
     /// The files (relative to the resource at `root`) an `@res/<entry>`
     /// import runs at start in a state on `side`, whose globals the importer
@@ -105,7 +116,12 @@ pub(crate) trait Plugin: Send + Sync {
     /// Of the files `init_runs` gives, those the import runs only when the
     /// importing resource calls the global function `.0`: their globals are
     /// nil before that call (`fivem/load-order`).
-    fn init_defers(&self, _root: &std::path::Path, _entry: &str, _side: crate::manifest::FileSide) -> Option<(&'static str, Vec<String>)> {
+    fn init_defers(
+        &self,
+        _root: &std::path::Path,
+        _entry: &str,
+        _side: crate::manifest::FileSide,
+    ) -> Option<(&'static str, Vec<String>)> {
         None
     }
 
@@ -130,7 +146,12 @@ pub(crate) trait Plugin: Send + Sync {
     }
 
     /// Whether the system is in this file's Lua state (`info`: the file's).
-    fn active(&self, _ws: &crate::workspace::Workspace, _path: &std::path::Path, _info: &crate::workspace::FileInfo) -> bool {
+    fn active(
+        &self,
+        _ws: &crate::workspace::Workspace,
+        _path: &std::path::Path,
+        _info: &crate::workspace::FileInfo,
+    ) -> bool {
         false
     }
 
@@ -184,7 +205,12 @@ pub(crate) trait Plugin: Send + Sync {
 
     /// Rules over a whole file that need the workspace (other files, exports,
     /// resources); `push(code, range, message)`.
-    fn file_lints(&self, _f: &crate::workspace::query::FileCx<'_>, _push: &mut dyn FnMut(&'static str, crate::TextRange, String)) {}
+    fn file_lints(
+        &self,
+        _f: &crate::workspace::query::FileCx<'_>,
+        _push: &mut dyn FnMut(&'static str, crate::TextRange, String),
+    ) {
+    }
 
     /// A call of a global function with a literal first argument
     /// (`_U('key')`, `Lang:t('key')`): `None` when the call is not the
@@ -207,14 +233,23 @@ pub(crate) trait Plugin: Send + Sync {
     }
 
     /// The query argument of a call that runs SQL (`security/sql-concatenation`).
-    fn sql_query(&self, _l: &crate::lint::Linter<'_>, _call: &cfx_lua_syntax::SyntaxNode) -> Option<cfx_lua_syntax::SyntaxNode> {
+    fn sql_query(
+        &self,
+        _l: &crate::lint::Linter<'_>,
+        _call: &cfx_lua_syntax::SyntaxNode,
+    ) -> Option<cfx_lua_syntax::SyntaxNode> {
         None
     }
 
     /// What a call of one of the system's functions returns when its code
     /// does not say (`cfx.strict` only): the callee's path as written, and
     /// the call.
-    fn call_returns(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<Vec<crate::luacats::DocType>> {
+    fn call_returns(
+        &self,
+        _callee: &str,
+        _call: &cfx_lua_syntax::SyntaxNode,
+        _text: &str,
+    ) -> Option<Vec<crate::luacats::DocType>> {
         None
     }
 
@@ -222,7 +257,12 @@ pub(crate) trait Plugin: Send + Sync {
     /// the system's functions takes when its code says only `function`: the
     /// callee's path as written, and the file's side. Gives the callback's
     /// parameters their types.
-    fn callback_type(&self, _callee: &str, _arg: usize, _side: crate::manifest::FileSide) -> Option<crate::luacats::DocType> {
+    fn callback_type(
+        &self,
+        _callee: &str,
+        _arg: usize,
+        _side: crate::manifest::FileSide,
+    ) -> Option<crate::luacats::DocType> {
         None
     }
 
@@ -254,7 +294,12 @@ pub(crate) trait Plugin: Send + Sync {
 
     /// The whole literal SQL a call runs and the range of its literal (a
     /// database driver's): the callee's path as written, and the call.
-    fn sql_statement(&self, _callee: &str, _call: &cfx_lua_syntax::SyntaxNode, _text: &str) -> Option<(String, crate::TextRange)> {
+    fn sql_statement(
+        &self,
+        _callee: &str,
+        _call: &cfx_lua_syntax::SyntaxNode,
+        _text: &str,
+    ) -> Option<(String, crate::TextRange)> {
         None
     }
 
@@ -282,7 +327,6 @@ pub(crate) trait Plugin: Send + Sync {
     fn own_resource_name(&self, _expr: &str) -> bool {
         false
     }
-
 }
 
 /// The `TriggerEvent('<event>', ...)` calls of a file.
@@ -294,8 +338,7 @@ pub(crate) fn trigger_event_calls<'a>(
     f.parse.syntax().descendants().filter(move |n| {
         n.kind() == CALL_EXPR
             && n.first_child().is_some_and(|c| c.kind() == NAME_EXPR && &f.text[c.text_range()] == "TriggerEvent")
-            && n
-                .children()
+            && n.children()
                 .find(|c| c.kind() == ARG_LIST)
                 .and_then(|a| a.children().next())
                 .filter(|a| a.kind() == LITERAL_EXPR)
@@ -306,12 +349,16 @@ pub(crate) fn trigger_event_calls<'a>(
 /// What a plugin reads from one file, kept with the file's summary
 /// (`Plugin::file_facts`): any type that compares, so an edit that changes
 /// nothing a plugin reads does not count as a change.
-pub(crate) trait FileFacts: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe {
+pub(crate) trait FileFacts:
+    std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe
+{
     fn as_any(&self) -> &dyn std::any::Any;
     fn same(&self, other: &dyn FileFacts) -> bool;
 }
 
-impl<T: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe + PartialEq> FileFacts for T {
+impl<T: std::any::Any + Send + Sync + std::fmt::Debug + std::panic::RefUnwindSafe + std::panic::UnwindSafe + PartialEq>
+    FileFacts for T
+{
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -371,7 +418,9 @@ impl PluginFacts {
 pub(crate) fn hooked(name: &str) -> impl Iterator<Item = &'static dyn Plugin> + '_ {
     static HOOKS: std::sync::OnceLock<Vec<(&'static str, &'static dyn Plugin)>> = std::sync::OnceLock::new();
     HOOKS
-        .get_or_init(|| crate::plugins::ALL.iter().flat_map(|p| p.member_globals().iter().map(move |g| (*g, *p))).collect())
+        .get_or_init(|| {
+            crate::plugins::ALL.iter().flat_map(|p| p.member_globals().iter().map(move |g| (*g, *p))).collect()
+        })
         .iter()
         .filter(move |(g, _)| *g == name)
         .map(|(_, p)| *p)
@@ -453,7 +502,13 @@ pub struct Active(u64);
 impl Active {
     /// The plugins of these names (`ox_lib`, `ai-lib`).
     pub fn named(names: &[&str]) -> Active {
-        Active(crate::plugins::ALL.iter().enumerate().filter(|(_, p)| names.contains(&p.name())).fold(0, |m, (i, _)| m | 1 << i))
+        Active(
+            crate::plugins::ALL
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| names.contains(&p.name()))
+                .fold(0, |m, (i, _)| m | 1 << i),
+        )
     }
 
     pub fn has(self, name: &str) -> bool {
@@ -883,7 +938,10 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         assert!(p.data.imports["@ox_lib/init.lua"].contains("lib"));
         assert_eq!(p.data.item_calls["QBCore.Functions.HasItem"], (0, true));
-        assert_eq!(p.data.inventories["ox_inventory"]["Search"], ItemExport { server: Some(2), client: Some(1), list: true });
+        assert_eq!(
+            p.data.inventories["ox_inventory"]["Search"],
+            ItemExport { server: Some(2), client: Some(1), list: true }
+        );
         assert!(p.data.net_arg_sinks.contains("additem"));
         let names: Vec<_> = crate::plugins::ALL.iter().map(|p| p.name()).collect();
         assert_eq!(names.len(), names.iter().collect::<HashSet<_>>().len(), "{names:?}");
@@ -893,7 +951,11 @@ mod tests {
     fn broken_plugins_are_reported() {
         let user = [
             ("a".to_string(), r#"{ "format": 2 }"#.to_string()),
-            ("b".to_string(), r#"{ "format": 1, "imports": { "x.lua": ["X"] }, "itemCalls": { "f": "one" }, "extra": 1 }"#.to_string()),
+            (
+                "b".to_string(),
+                r#"{ "format": 1, "imports": { "x.lua": ["X"] }, "itemCalls": { "f": "one" }, "extra": 1 }"#
+                    .to_string(),
+            ),
             ("c".to_string(), "{".to_string()),
         ];
         let (_, errors) = Plugins::with_user(&user);

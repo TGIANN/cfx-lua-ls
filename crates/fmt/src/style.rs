@@ -550,7 +550,11 @@ impl Style {
             Some("only_call_stmt") => self.align_chain_expr = AlignChainExpr::OnlyCallStmt,
             _ => {}
         }
-        set_bool!(align_continuous_similar_call_args, align_continuous_inline_comment, never_indent_before_if_condition);
+        set_bool!(
+            align_continuous_similar_call_args,
+            align_continuous_inline_comment,
+            never_indent_before_if_condition
+        );
         if self.align_if_branch {
             self.never_indent_before_if_condition = true;
         }

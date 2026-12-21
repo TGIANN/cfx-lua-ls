@@ -65,12 +65,20 @@ impl Plugin for Oxmysql {
         // A column the query does not name plainly: any value.
         let any = Scalar::Type(crate::luacats::DocType::Name("any".into()));
         // `SELECT 1 FROM ...`: an existence check, nil when no row matched.
-        if q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && q.split_whitespace().nth(1).is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit())) {
-            return Some(Scalar::Type(crate::luacats::DocType::Optional(Box::new(crate::luacats::DocType::Name("integer".into())))));
+        if q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select"))
+            && q.split_whitespace().nth(1).is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Some(Scalar::Type(crate::luacats::DocType::Optional(Box::new(crate::luacats::DocType::Name(
+                "integer".into(),
+            )))));
         }
         if lint::aggregates_only(&q, part) {
             let first = q.split_whitespace().nth(1)?.to_ascii_lowercase();
-            return Some(if first.starts_with("count(") { Scalar::Type(crate::luacats::DocType::Name("number".into())) } else { any });
+            return Some(if first.starts_with("count(") {
+                Scalar::Type(crate::luacats::DocType::Name("number".into()))
+            } else {
+                any
+            });
         }
         if part {
             return Some(any);
@@ -85,9 +93,12 @@ impl Plugin for Oxmysql {
         if !matches!(callee, "MySQL.query.await" | "MySQL.Sync.fetchAll") {
             return false;
         }
-        let Some((t, part)) = crate::lint::Linter::args(call).first().and_then(lint::query_literal) else { return false };
+        let Some((t, part)) = crate::lint::Linter::args(call).first().and_then(lint::query_literal) else {
+            return false;
+        };
         let Some(q) = lint::literal_text(&t, text) else { return false };
-        q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select")) && !lint::aggregates_only(&q, part)
+        q.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("select"))
+            && !lint::aggregates_only(&q, part)
     }
 
     /// `MySQL.single.await(q)`: a row or nil (no row matched), a row always
@@ -105,7 +116,10 @@ impl Plugin for Oxmysql {
         }
         let row = DocType::Generic("table".into(), vec![DocType::Name("string".into()), DocType::Name("any".into())]);
         let any = || DocType::Name("any".into());
-        let query = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, _)| lint::literal_text(&t, text).map(|q| q.into_owned()));
+        let query = crate::lint::Linter::args(call)
+            .first()
+            .and_then(lint::query_literal)
+            .and_then(|(t, _)| lint::literal_text(&t, text).map(|q| q.into_owned()));
         // A list of rows, for a literal `SELECT`; a query that starts with a
         // value gives rows or a result header, a table either way.
         if matches!(callee, "MySQL.query.await" | "MySQL.Sync.fetchAll") {
@@ -125,7 +139,11 @@ impl Plugin for Oxmysql {
         if !matches!(callee, "MySQL.single.await" | "MySQL.Sync.fetchSingle") {
             return None;
         }
-        let always = crate::lint::Linter::args(call).first().and_then(lint::query_literal).and_then(|(t, part)| lint::literal_text(&t, text).map(|q| lint::aggregates_only(&q, part))).unwrap_or(false);
+        let always = crate::lint::Linter::args(call)
+            .first()
+            .and_then(lint::query_literal)
+            .and_then(|(t, part)| lint::literal_text(&t, text).map(|q| lint::aggregates_only(&q, part)))
+            .unwrap_or(false);
         Some(vec![if always { row } else { DocType::Optional(Box::new(row)) }])
     }
 }

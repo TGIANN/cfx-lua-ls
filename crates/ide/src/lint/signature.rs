@@ -9,7 +9,8 @@ use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 
-const CODES: &[&str] = &["incomplete-signature-doc", "missing-global-doc", "missing-local-export-doc", "global-element", "no-unknown"];
+const CODES: &[&str] =
+    &["incomplete-signature-doc", "missing-global-doc", "missing-local-export-doc", "global-element", "no-unknown"];
 
 pub(super) fn run(l: &mut Linter) {
     if !CODES.iter().any(|c| l.enabled(c)) {
@@ -24,7 +25,8 @@ pub(super) fn run(l: &mut Linter) {
     for body in root.descendants().filter(|b| b.kind() == FUNC_BODY && !profile) {
         let Some(holder) = body.parent() else { continue };
         let docs = docs_of(l, &holder);
-        let tagged = docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
+        let tagged =
+            docs.as_ref().is_some_and(|tags| tags.iter().any(|t| matches!(t, Tag::Param { .. } | Tag::Return { .. })));
         if tagged {
             check(l, &body, &holder, docs.as_deref(), None);
         }
@@ -81,12 +83,26 @@ fn docs_of(l: &Linter, holder: &SyntaxNode) -> Option<Vec<Tag>> {
 /// Reports the parameters without `---@param` and the returned values past
 /// the `---@return` count; with `missing`, also a function with neither
 /// parameters, returns nor docs. `missing`: (code, kind of function, name).
-fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[Tag]>, missing: Option<(&'static str, &str, String)>) {
-    let params: Vec<SyntaxNode> = body.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.children().filter(|c| c.kind() == PARAM).collect()).unwrap_or_default();
-    let returns: Vec<SyntaxNode> =
-        body.descendants().filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)).collect();
-    let documented = |p: &str| docs.is_some_and(|d| d.iter().any(|t| matches!(t, Tag::Param { name, .. } if name == p)));
-    let return_count: usize = docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
+fn check(
+    l: &mut Linter,
+    body: &SyntaxNode,
+    holder: &SyntaxNode,
+    docs: Option<&[Tag]>,
+    missing: Option<(&'static str, &str, String)>,
+) {
+    let params: Vec<SyntaxNode> = body
+        .children()
+        .find(|c| c.kind() == PARAM_LIST)
+        .map(|p| p.children().filter(|c| c.kind() == PARAM).collect())
+        .unwrap_or_default();
+    let returns: Vec<SyntaxNode> = body
+        .descendants()
+        .filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body))
+        .collect();
+    let documented =
+        |p: &str| docs.is_some_and(|d| d.iter().any(|t| matches!(t, Tag::Param { name, .. } if name == p)));
+    let return_count: usize =
+        docs.map_or(0, |d| d.iter().map(|t| if let Tag::Return { rets, .. } = t { rets.len() } else { 0 }).sum());
     if let Some((code, kind, name)) = &missing
         && params.is_empty()
         && returns.is_empty()
@@ -109,20 +125,37 @@ fn check(l: &mut Linter, body: &SyntaxNode, holder: &SyntaxNode, docs: Option<&[
             continue;
         }
         match &missing {
-            Some((code, kind, name)) => l.push(code, p.text_range(), format!("Missing @param annotation for parameter `{pname}` in {kind} `{name}`.")),
-            None => l.push("incomplete-signature-doc", p.text_range(), format!("Incomplete signature. Missing @param annotation for parameter `{pname}`.")),
+            Some((code, kind, name)) => l.push(
+                code,
+                p.text_range(),
+                format!("Missing @param annotation for parameter `{pname}` in {kind} `{name}`."),
+            ),
+            None => l.push(
+                "incomplete-signature-doc",
+                p.text_range(),
+                format!("Incomplete signature. Missing @param annotation for parameter `{pname}`."),
+            ),
         }
     }
     for r in &returns {
-        let exprs: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
+        let exprs: Vec<SyntaxNode> =
+            r.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
         for (i, e) in exprs.iter().enumerate() {
             let index = i + 1;
             if index <= return_count {
                 continue;
             }
             match &missing {
-                Some((code, kind, name)) => l.push(code, e.text_range(), format!("Missing @return annotation at index `{index}` in {kind} `{name}`.")),
-                None => l.push("incomplete-signature-doc", e.text_range(), format!("Incomplete signature. Missing @return annotation at index `{index}`.")),
+                Some((code, kind, name)) => l.push(
+                    code,
+                    e.text_range(),
+                    format!("Missing @return annotation at index `{index}` in {kind} `{name}`."),
+                ),
+                None => l.push(
+                    "incomplete-signature-doc",
+                    e.text_range(),
+                    format!("Incomplete signature. Missing @return annotation at index `{index}`."),
+                ),
             }
         }
     }
@@ -138,14 +171,19 @@ fn global_functions(l: &Linter) -> Vec<(SyntaxNode, String)> {
         match n.kind() {
             FUNCTION_STAT => {
                 let Some(fname) = n.children().find(|c| c.kind() == FUNC_NAME) else { continue };
-                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
-                if parts.len() == 1 && l.names.refs.iter().any(|r| r.range == parts[0].text_range() && r.target == Target::Global) {
+                let parts: Vec<SyntaxToken> =
+                    fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                if parts.len() == 1
+                    && l.names.refs.iter().any(|r| r.range == parts[0].text_range() && r.target == Target::Global)
+                {
                     out.push((n.clone(), parts[0].text().to_string()));
                 }
             }
             ASSIGN_STAT => {
-                let vars: Vec<SyntaxNode> = n.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-                let values: Vec<SyntaxNode> = n.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+                let vars: Vec<SyntaxNode> =
+                    n.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    n.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
                 for (var, value) in vars.iter().zip(values.iter()) {
                     if var.kind() == NAME_EXPR && value.kind() == FUNCTION_EXPR && l.is_global_name(var) {
                         out.push((value.clone(), l.src(var.text_range()).to_string()));
@@ -186,18 +224,26 @@ fn exported_locals(l: &Linter) -> Vec<(SyntaxNode, String)> {
         return out;
     }
     for st in l.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
-        let vars: Vec<SyntaxNode> = st.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-        let values: Vec<SyntaxNode> = st.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let vars: Vec<SyntaxNode> =
+            st.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            st.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for (var, value) in vars.iter().zip(values.iter()) {
-            if var.kind() != INDEX_EXPR || !var.first_child().and_then(|o| decl_of(&o)).is_some_and(|d| tables.contains(&d)) {
+            if var.kind() != INDEX_EXPR
+                || !var.first_child().and_then(|o| decl_of(&o)).is_some_and(|d| tables.contains(&d))
+            {
                 continue;
             }
             let Some(d) = decl_of(value) else { continue };
             let decl = &n.decls[d];
             let Some(tok) = crate::util::token_at(&l.root, decl.range.start()) else { continue };
             let holder = match decl.kind {
-                DeclKind::LocalFunction => tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT)),
-                DeclKind::Local => decl.function.and_then(|f| l.root.covering_element(f).ancestors().find(|a| a.kind() == FUNCTION_EXPR)),
+                DeclKind::LocalFunction => {
+                    tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT))
+                }
+                DeclKind::Local => decl
+                    .function
+                    .and_then(|f| l.root.covering_element(f).ancestors().find(|a| a.kind() == FUNCTION_EXPR)),
                 _ => None,
             };
             if let Some(h) = holder
@@ -224,7 +270,9 @@ fn global_element(l: &mut Linter) {
         .filter(|r| r.target == Target::Global && r.access == Access::Write)
         .filter(|r| {
             let name = l.src(r.range);
-            !l.ctx.config.globals.contains(name) && !lib.has_global(name, l.ctx.game) && !class_above(l, r.range.start())
+            !l.ctx.config.globals.contains(name)
+                && !lib.has_global(name, l.ctx.game)
+                && !class_above(l, r.range.start())
         })
         .map(|r| r.range)
         .collect();

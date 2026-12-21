@@ -62,12 +62,18 @@ fn main() {
     }
     let path = PathBuf::from(&args[1]);
     let text = String::from_utf8_lossy(&std::fs::read(&path).expect("read the file")).into_owned();
-    let range = TextRange::new(TextSize::from(args[2].parse::<u32>().expect("start")), TextSize::from(args[3].parse::<u32>().expect("end")));
+    let range = TextRange::new(
+        TextSize::from(args[2].parse::<u32>().expect("start")),
+        TextSize::from(args[3].parse::<u32>().expect("end")),
+    );
     let p = parse(&text);
     let n = names(&p, &text);
     let info = ws.info(&path);
     for (label, cx) in [
-        ("workspace", FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) }),
+        (
+            "workspace",
+            FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: Some((&ws, path.as_path())) },
+        ),
         ("file only", FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws: None }),
     ] {
         for round in 0..2 {

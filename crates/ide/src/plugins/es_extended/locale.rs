@@ -1,10 +1,12 @@
 //! ESX translations: `Locales['en'] = { ... }`, or a `locales/*.lua` file
 //! that returns a table (es_extended's `Translate` reads one of the two).
 
-use crate::workspace::locale::{ByLang, Keys, LangKeys, Nesting, add_lang, assignment, index, is_name, merge_langs, rooted_at, table_keys};
-use crate::workspace::Workspace;
-use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 use crate::fx::HashSet;
+use crate::workspace::Workspace;
+use crate::workspace::locale::{
+    ByLang, Keys, LangKeys, Nesting, add_lang, assignment, index, is_name, merge_langs, rooted_at, table_keys,
+};
+use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 
 /// What one file adds to its resource's ESX translations.
 #[derive(Debug, Clone, PartialEq, Eq)]

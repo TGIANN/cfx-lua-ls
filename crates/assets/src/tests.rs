@@ -172,7 +172,11 @@ fn ycd_page(buckets: u16, parts: u16, entry_next: u64) -> Resource {
         put(0x350, &p(0x400));
         put(0x358, &parts.to_le_bytes());
     }
-    Resource { header: Header { version: 46, system_flags: flags(1), graphics_flags: 0 }, system: s, graphics: Vec::new() }
+    Resource {
+        header: Header { version: 46, system_flags: flags(1), graphics_flags: 0 },
+        system: s,
+        graphics: Vec::new(),
+    }
 }
 
 #[test]
@@ -246,7 +250,10 @@ fn read_system_matches_open_system() {
     assert!(read_system(Trickle(&bad), AssetType::Ytd).unwrap().is_err());
     assert_eq!(read_system(Trickle(b""), AssetType::Ytd).unwrap().err(), Some(Skip::Empty));
     assert_eq!(read_system(Trickle(b"FXAP\x01\x02"), AssetType::Ytd).unwrap().err(), Some(Skip::Escrow));
-    assert_eq!(read_system(Trickle(&file), AssetType::Ydr).unwrap().err(), Some(Skip::Version { found: 13, expected: 165 }));
+    assert_eq!(
+        read_system(Trickle(&file), AssetType::Ydr).unwrap().err(),
+        Some(Skip::Version { found: 13, expected: 165 })
+    );
 }
 
 #[test]
@@ -271,7 +278,11 @@ fn ydd_entries_share_one_budget() {
     put(0x308, &p(0x320));
     put(0x310, &1u16.to_le_bytes());
     put(0x320, &p(0x400));
-    let r = Resource { header: Header { version: 165, system_flags: 0, graphics_flags: 0 }, system: s, graphics: Vec::new() };
+    let r = Resource {
+        header: Header { version: 165, system_flags: 0, graphics_flags: 0 },
+        system: s,
+        graphics: Vec::new(),
+    };
     let one = drawable::drawable_at(&r, SYSTEM_BASE + 0x100).unwrap();
     assert_eq!(one.lods[0].as_ref().map(|l| l.geometries), Some(1));
     assert!(drawable::ydd(&r).is_none());

@@ -3,49 +3,167 @@
 //! `unknown-cast-variable`, `unknown-diag-code`, `unknown-operator`.
 
 use super::Linter;
+use crate::fx::HashMap;
 use crate::luacats::{DocGroup, DocTag, DocType, Key, Tag, view};
 use crate::names::DeclKind;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use crate::fx::HashMap;
 
 /// LuaLS's diagnostic codes (`script/proto/diagnostic.lua`).
 pub(crate) const LUALS_CODES: &[&str] = &[
-    "ambiguity-1", "assign-type-mismatch", "await-in-sync", "cast-local-type", "cast-type-mismatch", "circle-doc-class", "close-non-object",
-    "code-after-break", "codestyle-check", "count-down-loop", "deprecated", "different-requires", "discard-returns", "doc-field-no-class",
-    "duplicate-doc-alias", "duplicate-doc-field", "duplicate-doc-param", "duplicate-index", "duplicate-set-field", "empty-block",
-    "global-element", "global-in-nil-env", "incomplete-signature-doc", "inject-field", "invisible", "lowercase-global", "missing-fields",
-    "missing-global-doc", "missing-local-export-doc", "missing-parameter", "missing-return", "missing-return-value", "name-style-check",
-    "need-check-nil", "newfield-call", "newline-call", "no-unknown", "not-yieldable", "param-type-mismatch", "redefined-local",
-    "redundant-parameter", "redundant-return", "redundant-return-value", "redundant-value", "return-type-mismatch", "spell-check",
-    "trailing-space", "unbalanced-assignments", "undefined-doc-class", "undefined-doc-name", "undefined-doc-param", "undefined-env-child",
-    "undefined-field", "undefined-global", "unknown-cast-variable", "unknown-diag-code", "unknown-operator", "unnecessary-assert",
-    "unreachable-code", "unused-function", "unused-label", "unused-local", "unused-vararg",
+    "ambiguity-1",
+    "assign-type-mismatch",
+    "await-in-sync",
+    "cast-local-type",
+    "cast-type-mismatch",
+    "circle-doc-class",
+    "close-non-object",
+    "code-after-break",
+    "codestyle-check",
+    "count-down-loop",
+    "deprecated",
+    "different-requires",
+    "discard-returns",
+    "doc-field-no-class",
+    "duplicate-doc-alias",
+    "duplicate-doc-field",
+    "duplicate-doc-param",
+    "duplicate-index",
+    "duplicate-set-field",
+    "empty-block",
+    "global-element",
+    "global-in-nil-env",
+    "incomplete-signature-doc",
+    "inject-field",
+    "invisible",
+    "lowercase-global",
+    "missing-fields",
+    "missing-global-doc",
+    "missing-local-export-doc",
+    "missing-parameter",
+    "missing-return",
+    "missing-return-value",
+    "name-style-check",
+    "need-check-nil",
+    "newfield-call",
+    "newline-call",
+    "no-unknown",
+    "not-yieldable",
+    "param-type-mismatch",
+    "redefined-local",
+    "redundant-parameter",
+    "redundant-return",
+    "redundant-return-value",
+    "redundant-value",
+    "return-type-mismatch",
+    "spell-check",
+    "trailing-space",
+    "unbalanced-assignments",
+    "undefined-doc-class",
+    "undefined-doc-name",
+    "undefined-doc-param",
+    "undefined-env-child",
+    "undefined-field",
+    "undefined-global",
+    "unknown-cast-variable",
+    "unknown-diag-code",
+    "unknown-operator",
+    "unnecessary-assert",
+    "unreachable-code",
+    "unused-function",
+    "unused-label",
+    "unused-local",
+    "unused-vararg",
 ];
 
 /// LuaLS's syntax error codes (`parser/compile.lua`, `parser/luadoc.lua`), which
 /// `---@diagnostic` may also name.
 const LUALS_SYNTAX_CODES: &[&str] = &[
-    "action-after-return", "ambiguous-syntax", "args-after-dots", "assign-const-global", "block-after-else", "break-outside",
-    "declare-const", "env-is-global", "err-assign-as-eq", "err-comment-prefix", "err-c-long-comment", "err-do-as-then", "err-eq-as-assign",
-    "err-esc", "err-nonstandard-symbol", "err-then-as-do", "exp-in-action", "global-close-attribute", "index-in-func-name",
-    "jump-local-scope", "keyword", "local-limit", "luadoc-error-diag-mode", "luadoc-miss-alias-extends", "luadoc-miss-alias-name",
-    "luadoc-miss-arg-name", "luadoc-miss-cate-name", "luadoc-miss-class-extends-name", "luadoc-miss-class-name", "luadoc-miss-diag-mode",
-    "luadoc-miss-diag-name", "luadoc-miss-field-extends", "luadoc-miss-field-name", "luadoc-miss-fun-after-overload",
-    "luadoc-miss-generic-name", "luadoc-miss-local-name", "luadoc-miss-module-name", "luadoc-miss-operator-name",
-    "luadoc-miss-param-extends", "luadoc-miss-param-name", "luadoc-miss-see-name", "luadoc-miss-sign-name", "luadoc-miss-symbol",
-    "luadoc-miss-type-name", "luadoc-miss-vararg-type", "luadoc-miss-version", "lua-doc-miss-sign", "malformed-number", "miss-end",
-    "miss-esc-x", "miss-exp", "miss-exponent", "miss-field", "miss-loop-max", "miss-loop-min", "miss-method", "miss-name",
-    "miss-sep-in-table", "miss-space-between", "miss-symbol", "multi-close", "need-paren", "nesting-long-mark", "no-visible-label",
-    "redefined-label", "set-const", "unexpect-dots", "unexpect-efunc-name", "unexpect-gfunc-name", "unexpect-lfunc-name",
-    "unexpect-symbol", "unicode-name", "unknown-attribute", "unknown-symbol", "unsupport-named-vararg", "unsupport-symbol",
+    "action-after-return",
+    "ambiguous-syntax",
+    "args-after-dots",
+    "assign-const-global",
+    "block-after-else",
+    "break-outside",
+    "declare-const",
+    "env-is-global",
+    "err-assign-as-eq",
+    "err-comment-prefix",
+    "err-c-long-comment",
+    "err-do-as-then",
+    "err-eq-as-assign",
+    "err-esc",
+    "err-nonstandard-symbol",
+    "err-then-as-do",
+    "exp-in-action",
+    "global-close-attribute",
+    "index-in-func-name",
+    "jump-local-scope",
+    "keyword",
+    "local-limit",
+    "luadoc-error-diag-mode",
+    "luadoc-miss-alias-extends",
+    "luadoc-miss-alias-name",
+    "luadoc-miss-arg-name",
+    "luadoc-miss-cate-name",
+    "luadoc-miss-class-extends-name",
+    "luadoc-miss-class-name",
+    "luadoc-miss-diag-mode",
+    "luadoc-miss-diag-name",
+    "luadoc-miss-field-extends",
+    "luadoc-miss-field-name",
+    "luadoc-miss-fun-after-overload",
+    "luadoc-miss-generic-name",
+    "luadoc-miss-local-name",
+    "luadoc-miss-module-name",
+    "luadoc-miss-operator-name",
+    "luadoc-miss-param-extends",
+    "luadoc-miss-param-name",
+    "luadoc-miss-see-name",
+    "luadoc-miss-sign-name",
+    "luadoc-miss-symbol",
+    "luadoc-miss-type-name",
+    "luadoc-miss-vararg-type",
+    "luadoc-miss-version",
+    "lua-doc-miss-sign",
+    "malformed-number",
+    "miss-end",
+    "miss-esc-x",
+    "miss-exp",
+    "miss-exponent",
+    "miss-field",
+    "miss-loop-max",
+    "miss-loop-min",
+    "miss-method",
+    "miss-name",
+    "miss-sep-in-table",
+    "miss-space-between",
+    "miss-symbol",
+    "multi-close",
+    "need-paren",
+    "nesting-long-mark",
+    "no-visible-label",
+    "redefined-label",
+    "set-const",
+    "unexpect-dots",
+    "unexpect-efunc-name",
+    "unexpect-gfunc-name",
+    "unexpect-lfunc-name",
+    "unexpect-symbol",
+    "unicode-name",
+    "unknown-attribute",
+    "unknown-symbol",
+    "unsupport-named-vararg",
+    "unsupport-symbol",
     "variable-not-declared",
 ];
 
 /// `---@operator` names LuaLS knows (`vm/operator.lua`).
-const OPERATORS: &[&str] =
-    &["add", "band", "bnot", "bor", "bxor", "call", "concat", "div", "idiv", "len", "mod", "mul", "pow", "sar", "shl", "shr", "sub", "unm"];
+const OPERATORS: &[&str] = &[
+    "add", "band", "bnot", "bor", "bxor", "call", "concat", "div", "idiv", "len", "mod", "mul", "pow", "sar", "shl",
+    "shr", "sub", "unm",
+];
 
 pub(super) fn run(l: &mut Linter) {
     if !l.text.contains("---") {
@@ -67,7 +185,9 @@ pub(super) fn run(l: &mut Linter) {
             Tag::Alias { name, .. } => {
                 aliases.push((name, t.name.unwrap_or(t.range)));
                 let line = &l.text[t.range];
-                if line.split_once("@alias").is_some_and(|(_, rest)| rest.trim_start().starts_with('(') && rest.split(')').next().is_some_and(|a| a.contains("partial"))) {
+                if line.split_once("@alias").is_some_and(|(_, rest)| {
+                    rest.trim_start().starts_with('(') && rest.split(')').next().is_some_and(|a| a.contains("partial"))
+                }) {
                     partial.push(name);
                 }
             }
@@ -101,7 +221,11 @@ fn group(l: &mut Linter, g: &DocGroup, fields: &mut HashMap<String, Vec<(String,
             Tag::Field { key, ty, .. } => match class {
                 None => {
                     let start = t.name.map_or(t.range.start(), |n| n.start());
-                    l.push("doc-field-no-class", trim_end(l.text, TextRange::new(start, t.range.end())), "The field must be defined after the class.");
+                    l.push(
+                        "doc-field-no-class",
+                        trim_end(l.text, TextRange::new(start, t.range.end())),
+                        "The field must be defined after the class.",
+                    );
                 }
                 Some(c) => {
                     // Several `fun` fields of one name are overloads (LuaLS).
@@ -213,7 +337,10 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
         let stats: Vec<SyntaxNode> = block.children().filter(|s| s.kind() != EMPTY_STAT).collect();
         let at = match stats.last().and_then(crate::util::trimmed) {
             Some(r) => r.end(),
-            None => body.children_with_tokens().find(|e| e.kind() == END_KW).map_or(body.text_range().end(), |e| e.text_range().start()),
+            None => body
+                .children_with_tokens()
+                .find(|e| e.kind() == END_KW)
+                .map_or(body.text_range().end(), |e| e.text_range().start()),
         };
         match unhandled_cases(l, &stats) {
             // `if k == 'car' then return 1 elseif k == 'boat' then return 2 end`
@@ -221,13 +348,22 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
             Some(left) if left.is_empty() => {}
             Some(left) => {
                 let list = left.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
-                l.push("missing-return", TextRange::empty(at), format!("Annotations specify that a return value is required here: {list} reaches the end."));
+                l.push(
+                    "missing-return",
+                    TextRange::empty(at),
+                    format!("Annotations specify that a return value is required here: {list} reaches the end."),
+                );
             }
-            None => l.push("missing-return", TextRange::empty(at), "Annotations specify that a return value is required here."),
+            None => l.push(
+                "missing-return",
+                TextRange::empty(at),
+                "Annotations specify that a return value is required here.",
+            ),
         }
     }
     for ret in own_returns(&block) {
-        let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            ret.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         // A call or `...` last returns an unknown number of values.
         let open = values.last().is_some_and(crate::util::multi_value);
         let count = values.len();
@@ -245,13 +381,16 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
             };
             if let Some((got, want)) = found {
                 let index = values.iter().position(|x| x == v).map_or(1, |i| i + 1);
-                let msg = format!("Annotations specify that return value #{index} has a type of `{want}`, returning value of type `{got}` here instead.");
+                let msg = format!(
+                    "Annotations specify that return value #{index} has a type of `{want}`, returning value of type `{got}` here instead."
+                );
                 l.push("return-type-mismatch", v.text_range(), msg);
             }
         }
         // `return 1, f()` with `f`'s own `---@return` lines: its values take
         // the positions from the call on.
-        let last_call = values.last().filter(|_| open && !overloaded).and_then(|v| Some((v, l.types().call_doc_returns(v)?)));
+        let last_call =
+            values.last().filter(|_| open && !overloaded).and_then(|v| Some((v, l.types().call_doc_returns(v)?)));
         if let Some((call, theirs)) = &last_call {
             for (j, r) in theirs.iter().enumerate() {
                 let Some(want) = rets.get(count - 1 + j) else { break };
@@ -259,14 +398,19 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
                     break;
                 }
                 if let Some((got, want)) = l.types().type_mismatch(&r.ty, &want.ty) {
-                    let msg = format!("Annotations specify that return value #{} has a type of `{want}`, returning value of type `{got}` here instead.", count + j);
+                    let msg = format!(
+                        "Annotations specify that return value #{} has a type of `{want}`, returning value of type `{got}` here instead.",
+                        count + j
+                    );
                     l.push("return-type-mismatch", call.text_range(), msg);
                     break;
                 }
             }
             let at_least = count - 1 + theirs.iter().rposition(required).map_or(0, |i| i + 1);
             if count <= max && at_least > max && !theirs.iter().any(vararg) {
-                let msg = format!("Annotations specify that at most {max} return value(s) are required, found {at_least} returned here instead.");
+                let msg = format!(
+                    "Annotations specify that at most {max} return value(s) are required, found {at_least} returned here instead."
+                );
                 l.push("redundant-return-value", call.text_range(), msg);
             }
         }
@@ -274,11 +418,15 @@ fn check_returns(l: &mut Linter, body: &SyntaxNode, rets: &[crate::luacats::FunR
             && !open
             && let Some(kw) = ret.children_with_tokens().find(|e| e.kind() == RETURN_KW)
         {
-            let msg = format!("Annotations specify that at least {min} return value(s) are required, found {count} returned here instead.");
+            let msg = format!(
+                "Annotations specify that at least {min} return value(s) are required, found {count} returned here instead."
+            );
             l.push("missing-return-value", kw.text_range(), msg);
         }
         if count > max {
-            let msg = format!("Annotations specify that at most {max} return value(s) are required, found {count} returned here instead.");
+            let msg = format!(
+                "Annotations specify that at most {max} return value(s) are required, found {count} returned here instead."
+            );
             for v in &values[max..] {
                 // A call last may return nothing.
                 if open && v == values.last().unwrap() && max + 1 == count {
@@ -321,7 +469,11 @@ fn unhandled_cases(l: &Linter, stats: &[SyntaxNode]) -> Option<Vec<String>> {
             break;
         }
         for clause in std::iter::once(s.clone()).chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE)) {
-            let (Some(cond), Some(block)) = (clause.children().find(|c| c.kind() != BLOCK), clause.children().find(|c| c.kind() == BLOCK)) else { return None };
+            let (Some(cond), Some(block)) =
+                (clause.children().find(|c| c.kind() != BLOCK), clause.children().find(|c| c.kind() == BLOCK))
+            else {
+                return None;
+            };
             let (d, cases) = l.types().literal_cases(&cond)?;
             if tested.is_some_and(|t| t != d) || !returns_always(&block) {
                 return None;
@@ -353,8 +505,9 @@ fn returns_always(block: &SyntaxNode) -> bool {
         }
         WHILE_STAT => {
             let cond = s.children().find(|c| c.kind() != BLOCK);
-            cond.is_some_and(|c| c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW)))
-                || s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
+            cond.is_some_and(|c| {
+                c.kind() == LITERAL_EXPR && c.first_token().is_some_and(|t| !matches!(t.kind(), FALSE_KW | NIL_KW))
+            }) || s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
         }
         DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
             s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_always(&b) || returns_inside(&b))
@@ -368,7 +521,9 @@ fn returns_always(block: &SyntaxNode) -> bool {
 fn returns_inside(block: &SyntaxNode) -> bool {
     block.children().any(|s| match s.kind() {
         RETURN_STAT => true,
-        DO_STAT | WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_inside(&b)),
+        DO_STAT | WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
+            s.children().find(|b| b.kind() == BLOCK).is_some_and(|b| returns_inside(&b))
+        }
         _ => false,
     })
 }
@@ -446,9 +601,10 @@ fn bound_item(l: &Linter, end: TextSize) -> Option<(SyntaxNode, TextSize)> {
     if gap.len() > 2 && gap[1..gap.len() - 1].iter().any(|line| line.trim().is_empty()) {
         return None;
     }
-    let item = tok
-        .parent_ancestors()
-        .find(|a| matches!(a.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS | FIELD_SET) || a.parent().is_some_and(|p| p.kind() == BLOCK))?;
+    let item = tok.parent_ancestors().find(|a| {
+        matches!(a.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS | FIELD_SET)
+            || a.parent().is_some_and(|p| p.kind() == BLOCK)
+    })?;
     Some((item, from))
 }
 
@@ -464,14 +620,23 @@ fn cast_mismatch(l: &mut Linter, t: &DocTag, name: &str, ops: &[(char, crate::lu
         .decls
         .iter()
         .enumerate()
-        .filter(|(_, d)| d.name == name && matches!(d.kind, DeclKind::Local | DeclKind::Param) && d.range.end() <= at && scope_of(l, d.range).is_some_and(|s| s.contains(at)))
+        .filter(|(_, d)| {
+            d.name == name
+                && matches!(d.kind, DeclKind::Local | DeclKind::Param)
+                && d.range.end() <= at
+                && scope_of(l, d.range).is_some_and(|s| s.contains(at))
+        })
         .max_by_key(|(_, d)| d.range.start())
         .map(|(i, _)| i)
     else {
         return;
     };
     let line = &l.text[t.range];
-    let Some(after) = t.name.map(|r| usize::from(r.end() - t.range.start())).or_else(|| line.find(name).map(|i| i + name.len())) else { return };
+    let Some(after) =
+        t.name.map(|r| usize::from(r.end() - t.range.start())).or_else(|| line.find(name).map(|i| i + name.len()))
+    else {
+        return;
+    };
     for (op, ty) in ops {
         if *op != '=' {
             continue;
@@ -531,7 +696,8 @@ pub(super) fn scope_of(l: &Linter, decl: TextRange) -> Option<TextRange> {
         rowan::NodeOrToken::Node(n) => n,
         rowan::NodeOrToken::Token(t) => t.parent()?,
     };
-    let scope = start.ancestors().find(|a| matches!(a.kind(), BLOCK | FUNC_BODY | NUMERIC_FOR_STAT | GENERIC_FOR_STAT))?;
+    let scope =
+        start.ancestors().find(|a| matches!(a.kind(), BLOCK | FUNC_BODY | NUMERIC_FOR_STAT | GENERIC_FOR_STAT))?;
     let outer = match scope.kind() {
         BLOCK => scope.parent().unwrap_or(scope),
         _ => scope,
@@ -564,7 +730,11 @@ fn diagnostic_codes(l: &mut Linter) {
                 let near = nearest_code(code);
                 // `cfx.lualsCompat`: every unknown code, as LuaLS reports them.
                 if near.is_some() || l.ctx.config.luals_compat {
-                    found.push((TextRange::at(at + TextSize::from(lead as u32), TextSize::of(code)), code.to_string(), near));
+                    found.push((
+                        TextRange::at(at + TextSize::from(lead as u32), TextSize::of(code)),
+                        code.to_string(),
+                        near,
+                    ));
                 }
             }
             at += TextSize::of(part) + TextSize::from(1);

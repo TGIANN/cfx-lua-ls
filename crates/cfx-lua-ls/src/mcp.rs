@@ -14,10 +14,10 @@ use crate::check::{self, Found};
 use cfx_lua_ide::library::{Game, Origin, Side, library};
 use cfx_lua_ide::lint::{Context, LintConfig, RULES, Severity, describe};
 use cfx_lua_ide::manifest::FileSide;
+use cfx_lua_ide::workspace::{Stamp, Workspace};
 use line_index::LineIndex;
 use rayon::prelude::*;
 use serde_json::{Value, json};
-use cfx_lua_ide::workspace::{Stamp, Workspace};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -313,7 +313,9 @@ fn tool_stream_audit(args: &Value) -> Result<Value, String> {
             .map(|f| json!({ "file": rel_slash(folder, &f.path), "resource": f.resource, "code": f.code, "severity": crate::check::severity_name(f.severity), "message": f.message }))
             .collect();
         let mib = |n: u64| (n as f64 / f64::from(1 << 20)).round();
-        Ok(json!({ "files": r.files, "encrypted": r.encrypted, "physicalMiB": mib(r.physical_bytes), "virtualMiB": mib(r.virtual_bytes), "findings": findings }))
+        Ok(
+            json!({ "files": r.files, "encrypted": r.encrypted, "physicalMiB": mib(r.physical_bytes), "virtualMiB": mib(r.virtual_bytes), "findings": findings }),
+        )
     })
 }
 
@@ -341,7 +343,9 @@ fn tool_asset(args: &Value) -> Result<Value, String> {
                 })
                 .collect()
         };
-        let clips = |list: &ClipList| -> Value { json!(list.clips.iter().map(|(n, s)| json!({ "name": n, "seconds": s })).collect::<Vec<_>>()) };
+        let clips = |list: &ClipList| -> Value {
+            json!(list.clips.iter().map(|(n, s)| json!({ "name": n, "seconds": s })).collect::<Vec<_>>())
+        };
         Ok(match kind {
             "model" => json!({ "name": name, "gta": game().has_model(name), "stream": stream(false) }),
             "dict" => {
@@ -355,8 +359,11 @@ fn tool_asset(args: &Value) -> Result<Value, String> {
             }
             "clip" => {
                 let dict = args["dict"].as_str().ok_or("`dict` is required for a clip")?;
-                let list = dict_clips(ws, dict).ok_or_else(|| format!("`{dict}` is neither in GTA V nor a readable stream file of {}", folder.display()))?;
-                let mut o = json!({ "name": name, "dict": dict, "clipsFrom": if list.stream { "stream" } else { "gta" } });
+                let list = dict_clips(ws, dict).ok_or_else(|| {
+                    format!("`{dict}` is neither in GTA V nor a readable stream file of {}", folder.display())
+                })?;
+                let mut o =
+                    json!({ "name": name, "dict": dict, "clipsFrom": if list.stream { "stream" } else { "gta" } });
                 match list.seconds(name) {
                     Some(secs) => {
                         o["found"] = json!(true);
@@ -478,7 +485,8 @@ fn tool_snippet(args: &Value) -> Result<Value, String> {
     if let Some(list) = args["globals"].as_array() {
         config.globals.extend(list.iter().filter_map(|g| g.as_str().map(str::to_string)));
     }
-    let mut named: Vec<String> = args["plugins"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+    let mut named: Vec<String> =
+        args["plugins"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
     // The older flags for two of them.
     for (flag, name) in [("ox_lib", "ox_lib"), ("ai_lib", "ai-lib")] {
         if args[flag].as_bool() == Some(true) && !named.iter().any(|n| n == name) {
@@ -495,7 +503,8 @@ fn tool_snippet(args: &Value) -> Result<Value, String> {
     let parse = cfx_lua_ide::parse(code);
     let names = cfx_lua_ide::names(&parse, code);
     let named: Vec<&str> = named.iter().map(String::as_str).collect();
-    let ctx = Context { side, active: cfx_lua_ide::plugin::Active::named(&named), config: &config, ..Default::default() };
+    let ctx =
+        Context { side, active: cfx_lua_ide::plugin::Active::named(&named), config: &config, ..Default::default() };
     let lints = cfx_lua_ide::lint::lint(&parse, code, &names, &ctx);
     let index = LineIndex::new(code);
     let file = PathBuf::from("snippet.lua");
@@ -545,7 +554,8 @@ fn item_json(name: &str, item: &cfx_lua_ide::library::LibItem, doc: bool) -> Val
         let text = cfx_lua_ide::library::file_text(item.file);
         // The declaration line (`function GetEntityCoords(entity, alive) end`).
         let decl = text[item.range.start().into()..].lines().next().unwrap_or_default();
-        v["declaration"] = json!(if item.function { format!("function {}", decl.trim()) } else { decl.trim().to_string() });
+        v["declaration"] =
+            json!(if item.function { format!("function {}", decl.trim()) } else { decl.trim().to_string() });
     }
     v
 }
@@ -591,11 +601,9 @@ fn tool_rules(args: &Value) -> Result<Value, String> {
         })
     };
     match args["code"].as_str() {
-        Some(code) => RULES
-            .iter()
-            .find(|(c, _)| *c == code)
-            .map(|(c, s)| entry(c, *s))
-            .ok_or_else(|| format!("no rule `{code}`")),
+        Some(code) => {
+            RULES.iter().find(|(c, _)| *c == code).map(|(c, s)| entry(c, *s)).ok_or_else(|| format!("no rule `{code}`"))
+        }
         None => Ok(json!({ "rules": RULES.iter().map(|(c, s)| entry(c, *s)).collect::<Vec<_>>() })),
     }
 }
@@ -633,9 +641,8 @@ fn with_folder<T>(args: &Value, f: impl FnOnce(&Path, &mut Workspace) -> Result<
 
 /// `file:line` relative to `base`, 1-based.
 fn place(base: &Path, file: &Path, offset: u32) -> String {
-    let line = std::fs::read(file)
-        .map(|b| b.iter().take(offset as usize).filter(|c| **c == b'\n').count() + 1)
-        .unwrap_or(0);
+    let line =
+        std::fs::read(file).map(|b| b.iter().take(offset as usize).filter(|c| **c == b'\n').count() + 1).unwrap_or(0);
     let rel = file.strip_prefix(base).unwrap_or(file).to_string_lossy().replace('\\', "/");
     format!("{rel}:{line}")
 }
@@ -668,7 +675,9 @@ fn exports_in(args: &Value, folder: &Path, ws: &mut Workspace) -> Result<Value, 
         Some("server") => FileSide::Server,
         _ => FileSide::Unknown,
     };
-    let e = ws.exports_on(resource, side).ok_or_else(|| format!("no resource under {} is or provides `{resource}`", folder.display()))?;
+    let e = ws
+        .exports_on(resource, side)
+        .ok_or_else(|| format!("no resource under {} is or provides `{resource}`", folder.display()))?;
     let mut out = json!({
         "resource": e.resource,
         "complete": e.complete,
@@ -689,13 +698,17 @@ fn members_in(args: &Value, folder: &Path, ws: &mut Workspace) -> Result<Value, 
     let expression = args["expression"].as_str().ok_or("`expression` is required")?;
     let text = match args["text"].as_str() {
         Some(t) => t.to_string(),
-        None => String::from_utf8_lossy(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned(),
+        None => {
+            String::from_utf8_lossy(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned()
+        }
     };
     ws.ensure(&path);
     let items = ws
         .members_of_expression(&path, &text, expression)
         .ok_or_else(|| format!("`{expression}` resolves to nothing known at the end of {}", path.display()))?;
-    Ok(json!({ "expression": expression, "members": items.iter().map(|i| api_item_json(folder, i)).collect::<Vec<_>>() }))
+    Ok(
+        json!({ "expression": expression, "members": items.iter().map(|i| api_item_json(folder, i)).collect::<Vec<_>>() }),
+    )
 }
 
 fn tool_events(args: &Value) -> Result<Value, String> {
@@ -770,7 +783,8 @@ fn context_of(path: &Path, ws: &mut Workspace) -> Result<Value, String> {
     const GLOBALS: usize = 60;
     const MEMBERS: usize = 25;
     ws.ensure(path);
-    let text = String::from_utf8_lossy(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned();
+    let text =
+        String::from_utf8_lossy(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned();
     let info = ws.info(path);
     let Some((root, name, m)) = ws.resource(path).map(|(r, n, m)| (r.to_path_buf(), n.to_string(), m.clone())) else {
         return Err(format!("{} is not inside a resource (no fxmanifest.lua above it)", path.display()));
@@ -786,7 +800,11 @@ fn context_of(path: &Path, ws: &mut Workspace) -> Result<Value, String> {
         if active.names().is_empty() { String::new() } else { format!(", libraries: {}", active.names().join(", ")) }
     );
     // Globals of the resource's other files this side sees.
-    let sees = |other: FileSide| other == FileSide::Shared || other == side || matches!(side, FileSide::Unknown | FileSide::Shared) && other != FileSide::Unknown;
+    let sees = |other: FileSide| {
+        other == FileSide::Shared
+            || other == side
+            || matches!(side, FileSide::Unknown | FileSide::Shared) && other != FileSide::Unknown
+    };
     let mut globals: Vec<String> = ws
         .lua_files()
         .into_iter()
@@ -824,19 +842,33 @@ fn context_of(path: &Path, ws: &mut Workspace) -> Result<Value, String> {
             continue;
         }
         let list: Vec<String> = e.items.iter().take(GLOBALS).map(item_short).collect();
-        let _ = writeln!(out, "exports[\"{}\"]{}: {}", e.resource, if e.complete { "" } else { " (some unknown)" }, list.join(", "));
+        let _ = writeln!(
+            out,
+            "exports[\"{}\"]{}: {}",
+            e.resource,
+            if e.complete { "" } else { " (some unknown)" },
+            list.join(", ")
+        );
     }
     // Events whose handlers or triggers are in the resource.
     let mut events: Vec<String> = Vec::new();
     for (ev, _, _) in ws.event_names() {
         let sites = ws.event_sites(&ev);
-        let (handled, sent) = sites.iter().filter(|(f, ..)| f.starts_with(&root)).fold((0, 0), |(h, t), (_, _, is_handler)| if *is_handler { (h + 1, t) } else { (h, t + 1) });
+        let (handled, sent) = sites
+            .iter()
+            .filter(|(f, ..)| f.starts_with(&root))
+            .fold((0, 0), |(h, t), (_, _, is_handler)| if *is_handler { (h + 1, t) } else { (h, t + 1) });
         if handled + sent > 0 {
             events.push(format!("{ev} ({handled} handlers, {sent} triggers)"));
         }
     }
     if !events.is_empty() {
-        let _ = writeln!(out, "events ({}): {}", events.len(), events.iter().take(GLOBALS).cloned().collect::<Vec<_>>().join(", "));
+        let _ = writeln!(
+            out,
+            "events ({}): {}",
+            events.len(),
+            events.iter().take(GLOBALS).cloned().collect::<Vec<_>>().join(", ")
+        );
     }
     Ok(json!({ "agentText": out, "resource": name, "side": side_name(side) }))
 }
@@ -896,14 +928,18 @@ mod tests {
     use super::*;
 
     fn call(tool: &str, args: Value) -> Value {
-        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let line =
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
         handle(&line.to_string()).unwrap()["result"].clone()
     }
 
     #[test]
     fn asset_and_stream_audit() {
         let root = std::env::temp_dir().join(format!("cfx-mcp-assets-{}", std::process::id()));
-        for (res, files) in [("app", &[("my_prop.ydr", &b"FXAP\x01"[..]), ("empty.ydr", b""), ("shared.ytd", b"RSC7\x0d\0\0\0")][..]), ("other", &[("shared.ytd", &b"RSC7"[..])][..])] {
+        for (res, files) in [
+            ("app", &[("my_prop.ydr", &b"FXAP\x01"[..]), ("empty.ydr", b""), ("shared.ytd", b"RSC7\x0d\0\0\0")][..]),
+            ("other", &[("shared.ytd", &b"RSC7"[..])][..]),
+        ] {
             std::fs::create_dir_all(root.join(res).join("stream")).unwrap();
             std::fs::write(root.join(res).join("fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
             for (name, bytes) in files {
@@ -916,8 +952,13 @@ mod tests {
         let r = s(call("asset", json!({ "folder": folder, "kind": "model", "name": "prop_cs_burger_01" })));
         assert_eq!((r["gta"].as_bool(), r["stream"].as_array().map(Vec::len)), (Some(true), Some(0)), "{r}");
         let r = s(call("asset", json!({ "folder": folder, "kind": "model", "name": "MY_PROP" })));
-        assert_eq!(r["stream"][0], json!({ "resource": "app", "file": "app/stream/my_prop.ydr", "encrypted": true }), "{r}");
-        let r = s(call("asset", json!({ "folder": folder, "kind": "clip", "dict": "cellphone@self", "name": "selfie" })));
+        assert_eq!(
+            r["stream"][0],
+            json!({ "resource": "app", "file": "app/stream/my_prop.ydr", "encrypted": true }),
+            "{r}"
+        );
+        let r =
+            s(call("asset", json!({ "folder": folder, "kind": "clip", "dict": "cellphone@self", "name": "selfie" })));
         assert_eq!((r["found"].as_bool(), r["clipsFrom"].as_str()), (Some(true), Some("gta")), "{r}");
         assert!((r["seconds"].as_f64().unwrap() - 2.4).abs() < 0.01, "{r}");
         let r = s(call("asset", json!({ "folder": folder, "kind": "clip", "dict": "cellphone@self", "name": "nope" })));
@@ -942,7 +983,9 @@ mod tests {
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
         assert!(init["result"]["capabilities"]["tools"].is_object());
         // Unknown versions get ours; notifications get no answer.
-        let init = handle(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#).unwrap();
+        let init =
+            handle(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#)
+                .unwrap();
         assert_eq!(init["result"]["protocolVersion"], LATEST);
         assert!(handle(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
         let list = handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
@@ -958,7 +1001,10 @@ mod tests {
 
     #[test]
     fn snippet_native_rules() {
-        let r = call("lint_snippet", json!({ "code": "local ped = PlayerPedId()\nprint(ped, Config)\n", "ox_lib": true, "globals": ["Config"] }));
+        let r = call(
+            "lint_snippet",
+            json!({ "code": "local ped = PlayerPedId()\nprint(ped, Config)\n", "ox_lib": true, "globals": ["Config"] }),
+        );
         let s = &r["structuredContent"];
         assert_eq!(s["diagnostics"][0]["code"], "ox/cache-ped", "{s}");
         assert_eq!(s["fixedText"], "local ped = cache.ped\nprint(ped, Config)\n");
@@ -967,14 +1013,20 @@ mod tests {
         // `plugins` names any built-in plugin: its rules and its files' globals.
         let code = "local ped = PlayerPedId()\nprint(ped, ESX, MySQL, noop)\n";
         let r = call("lint_snippet", json!({ "code": code, "plugins": ["ox_lib", "es_extended", "oxmysql"] }));
-        let codes: Vec<_> = r["structuredContent"]["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap().to_string()).collect();
+        let codes: Vec<_> = r["structuredContent"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["code"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(codes, ["ox/cache-ped"], "{r}");
         let r = call("lint_snippet", json!({ "code": code, "plugins": ["nope"] }));
         assert_eq!(r["isError"], true);
         let r = call("native", json!({ "name": "GetEntityCoords" }));
         // A GTA V client native and a CFX server one share the name.
         let entries = r["structuredContent"]["entries"].as_array().unwrap().clone();
-        let sides: Vec<(&str, &str)> = entries.iter().map(|e| (e["side"].as_str().unwrap(), e["game"].as_str().unwrap())).collect();
+        let sides: Vec<(&str, &str)> =
+            entries.iter().map(|e| (e["side"].as_str().unwrap(), e["game"].as_str().unwrap())).collect();
         assert!(sides.contains(&("client", "gta5")) && sides.contains(&("server", "any")), "{sides:?}");
         assert!(entries[0]["declaration"].as_str().unwrap().starts_with("function GetEntityCoords("));
         let r = call("native", json!({ "query": "entitycoords", "limit": 3 }));
@@ -997,10 +1049,17 @@ mod tests {
         assert_eq!(s["diagnostics"][0]["file"], "app/s.lua");
         // `format: "agent"`: short text, sent as itself.
         let r = call("check", json!({ "path": root.to_string_lossy(), "format": "agent" }));
-        assert_eq!(r["content"][0]["text"], "app/s.lua\n  1:7 warning [undefined-global] Undefined global `Shared`.\n    > print(Shared)\n", "{r}");
+        assert_eq!(
+            r["content"][0]["text"],
+            "app/s.lua\n  1:7 warning [undefined-global] Undefined global `Shared`.\n    > print(Shared)\n",
+            "{r}"
+        );
         // Unsaved text replaces the file.
         let file = res.join("s.lua");
-        let r = call("check", json!({ "path": file.to_string_lossy(), "text": "local x = GetHashKey('a')\nprint(x)\n", "level": "hint", "fix": true }));
+        let r = call(
+            "check",
+            json!({ "path": file.to_string_lossy(), "text": "local x = GetHashKey('a')\nprint(x)\n", "level": "hint", "fix": true }),
+        );
         let s = &r["structuredContent"];
         assert_eq!(s["fixedText"], "local x = joaat('a')\nprint(x)\n", "{s}");
         let r = call("resource_info", json!({ "path": file.to_string_lossy() }));
@@ -1014,9 +1073,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cfx-mcp-context-{}", std::process::id()));
         let res = root.join("shop");
         std::fs::create_dir_all(&res).unwrap();
-        std::fs::write(res.join("fxmanifest.lua"), "shared_script 'config.lua'\nclient_scripts { 'util.lua', 'main.lua' }\nserver_script 's.lua'\n").unwrap();
+        std::fs::write(
+            res.join("fxmanifest.lua"),
+            "shared_script 'config.lua'\nclient_scripts { 'util.lua', 'main.lua' }\nserver_script 's.lua'\n",
+        )
+        .unwrap();
         std::fs::write(res.join("config.lua"), "Config = { price = 5, items = {} }\n").unwrap();
-        std::fs::write(res.join("util.lua"), "function Buy(item, count) end\nexports('Open', function(shop) end)\n").unwrap();
+        std::fs::write(res.join("util.lua"), "function Buy(item, count) end\nexports('Open', function(shop) end)\n")
+            .unwrap();
         std::fs::write(res.join("main.lua"), "RegisterNetEvent('shop:bought', function() end)\n").unwrap();
         std::fs::write(res.join("s.lua"), "function ServerOnly() end\nexports('GetPrice', function(item) return 1 end)\nTriggerClientEvent('shop:bought', -1)\n").unwrap();
         let r = call("context", json!({ "path": res.join("main.lua").to_string_lossy() }));
@@ -1045,7 +1109,8 @@ mod tests {
             "Core = { Functions = {} }\n---Gets a player.\nfunction Core.Functions.GetPlayer(src) end\n---@deprecated use GetPlayer\nfunction Core.Functions.Old() end\nexports('GetCoreObject', function() return Core end)\nRegisterNetEvent('core:hello', function() end)\n",
         )
         .unwrap();
-        std::fs::write(core.join("c.lua"), "exports('Notify', function(text) end)\nTriggerServerEvent('core:hello')\n").unwrap();
+        std::fs::write(core.join("c.lua"), "exports('Notify', function(text) end)\nTriggerServerEvent('core:hello')\n")
+            .unwrap();
         std::fs::write(app.join("fxmanifest.lua"), "server_script 's.lua'\n").unwrap();
         std::fs::write(app.join("s.lua"), "local C = exports.core:GetCoreObject()\n").unwrap();
         let folder = root.to_string_lossy().to_string();
@@ -1058,32 +1123,46 @@ mod tests {
         assert_eq!(s["complete"], true);
 
         let file = app.join("s.lua");
-        let r = call("members", json!({ "folder": folder, "path": file.to_string_lossy(), "expression": "C.Functions" }));
+        let r =
+            call("members", json!({ "folder": folder, "path": file.to_string_lossy(), "expression": "C.Functions" }));
         let s = &r["structuredContent"];
         assert_eq!(s["members"][0]["signature"], "GetPlayer(src)", "{s}");
         assert_eq!(s["members"][0]["doc"], "Gets a player.");
         assert_eq!(s["members"][0]["defined"], "core/s.lua:3");
         assert_eq!(s["members"][1]["deprecated"], "use GetPlayer");
-        let r = call("members", json!({ "folder": folder, "path": file.to_string_lossy(), "expression": "exports.core:GetCoreObject()" }));
+        let r = call(
+            "members",
+            json!({ "folder": folder, "path": file.to_string_lossy(), "expression": "exports.core:GetCoreObject()" }),
+        );
         assert_eq!(r["structuredContent"]["members"][0]["name"], "Functions", "{r}");
 
         let r = call("events", json!({ "folder": folder, "name": "core:hello" }));
         let s = &r["structuredContent"];
-        assert_eq!((s["registered"][0].as_str(), s["triggered"][0].as_str()), (Some("core/s.lua:7"), Some("core/c.lua:2")), "{s}");
+        assert_eq!(
+            (s["registered"][0].as_str(), s["triggered"][0].as_str()),
+            (Some("core/s.lua:7"), Some("core/c.lua:2")),
+            "{s}"
+        );
         let r = call("events", json!({ "folder": folder, "query": "HELLO" }));
         assert_eq!(r["structuredContent"]["total"], 1);
 
         let r = call("symbols", json!({ "folder": folder, "query": "getplayer" }));
         let s = &r["structuredContent"]["symbols"][0];
-        assert_eq!((s["name"].as_str(), s["container"].as_str(), s["kind"].as_str()), (Some("GetPlayer"), Some("Core.Functions"), Some("function")), "{r}");
+        assert_eq!(
+            (s["name"].as_str(), s["container"].as_str(), s["kind"].as_str()),
+            (Some("GetPlayer"), Some("Core.Functions"), Some("function")),
+            "{r}"
+        );
         assert_eq!(s["defined"], "core/s.lua:3");
         let r = call("symbols", json!({ "folder": folder, "query": "core:hel" }));
         assert_eq!(r["structuredContent"]["symbols"][0]["kind"], "event", "{r}");
 
         // The kept workspace follows the disk: a new export, then a deleted file.
-        std::fs::write(core.join("c.lua"), "exports('Notify', function(text) end)\nexports('Toast', function() end)\n").unwrap();
+        std::fs::write(core.join("c.lua"), "exports('Notify', function(text) end)\nexports('Toast', function() end)\n")
+            .unwrap();
         let r = call("exports", json!({ "folder": folder, "resource": "core", "side": "client" }));
-        let names: Vec<&str> = r["structuredContent"]["exports"].as_array().unwrap().iter().filter_map(|e| e["name"].as_str()).collect();
+        let names: Vec<&str> =
+            r["structuredContent"]["exports"].as_array().unwrap().iter().filter_map(|e| e["name"].as_str()).collect();
         assert!(names.contains(&"Toast"), "{r}");
         std::fs::remove_file(core.join("c.lua")).unwrap();
         let r = call("exports", json!({ "folder": folder, "resource": "core", "side": "client" }));

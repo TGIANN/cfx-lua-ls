@@ -217,9 +217,10 @@ fn codes(src: &str) -> Vec<&'static str> {
 fn compile_time_checks() {
     // goto into a local's scope: `::continue::` before `until` is not the block's
     // last statement, so `y` is in scope there (a classic Lua 5.4 error).
-    assert_eq!(codes("repeat\n if x then goto continue end\n local y = 1\n ::continue::\nuntil y"), [
-        "JUMP_LOCAL_SCOPE"
-    ]);
+    assert_eq!(
+        codes("repeat\n if x then goto continue end\n local y = 1\n ::continue::\nuntil y"),
+        ["JUMP_LOCAL_SCOPE"]
+    );
     ok("while x do\n if y then goto continue end\n local z = 1\n ::continue::\nend");
     ok("local x = 1 ::top:: local y = 2 if y then goto top end"); // backward jump
     ok("do goto out end ::out::");

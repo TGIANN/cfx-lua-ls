@@ -4,11 +4,11 @@ mod lint;
 mod modules;
 
 use crate::lint::{Linter, Severity};
+use crate::manifest::FileSide;
+use crate::plugin::{EventCall, Plugin, Rule};
+use crate::workspace::query::{FileCx, Member, Q, side_sees};
 use crate::workspace::{FileInfo, Workspace};
 use std::path::Path;
-use crate::plugin::{EventCall, Plugin, Rule};
-use crate::manifest::FileSide;
-use crate::workspace::query::{FileCx, Member, Q, side_sees};
 
 pub(crate) struct AiLib;
 
@@ -51,7 +51,9 @@ impl Plugin for AiLib {
                 push(
                     "ai/wrong-side",
                     n.text_range(),
-                    format!("`aiLib.{name}` is {there}-only: ai-lib has no `lua/{here}/{name}.lua` or `lua/shared/{name}.lua`, so reading it on the {here} raises an error."),
+                    format!(
+                        "`aiLib.{name}` is {there}-only: ai-lib has no `lua/{here}/{name}.lua` or `lua/shared/{name}.lua`, so reading it on the {here} raises an error."
+                    ),
                 );
             }
         }
@@ -78,7 +80,9 @@ impl Plugin for AiLib {
     /// ai-lib's events and callbacks; a callback travels as the net event
     /// `aicore:cb:<name>` (ai-lib's wire format, the TypeScript lib's too).
     fn event_call(&self, callee: &str) -> Option<EventCall> {
-        let call = |handler, callback, sender_first, server_bound| Some(EventCall { handler, callback, sender_first, server_bound });
+        let call = |handler, callback, sender_first, server_bound| {
+            Some(EventCall { handler, callback, sender_first, server_bound })
+        };
         match callee.strip_prefix("aiLib.")? {
             "onClientEvent" => call(true, false, true, false),
             "onServerEvent" => call(true, false, false, false),
@@ -95,10 +99,34 @@ impl Plugin for AiLib {
 }
 
 const RULES: &[Rule] = &[
-    Rule { code: "ai/wrong-side", severity: Some(Severity::Error), doc: "`aiLib.<name>` in a client file where ai-lib has the module only for the server (`lua/server/<name>.lua`, no `lua/client/` or `lua/shared/` file), or the reverse: ai-lib raises an error on first use." },
-    Rule { code: "ai/cache-ped", severity: Some(Severity::Information), doc: "`PlayerPedId()` where ai-lib keeps the ped in `aiLib.cache.ped`." },
-    Rule { code: "ai/cache-playerid", severity: Some(Severity::Information), doc: "`PlayerId()` where ai-lib keeps it in `aiLib.cache.playerId`." },
-    Rule { code: "ai/cache-serverid", severity: Some(Severity::Information), doc: "`GetPlayerServerId(PlayerId())` where ai-lib keeps it in `aiLib.cache.serverId`." },
-    Rule { code: "ai/cache-vehicle", severity: Some(Severity::Information), doc: "`GetVehiclePedIsIn(<own ped>, false)` where ai-lib keeps it in `aiLib.cache.vehicle` (`false` on foot, not `0`)." },
-    Rule { code: "ai/cache-weapon", severity: Some(Severity::Hint), doc: "`GetSelectedPedWeapon(<own ped>)` where ai-lib keeps it in `aiLib.cache.weapon` (`false` when unarmed)." },
+    Rule {
+        code: "ai/wrong-side",
+        severity: Some(Severity::Error),
+        doc: "`aiLib.<name>` in a client file where ai-lib has the module only for the server (`lua/server/<name>.lua`, no `lua/client/` or `lua/shared/` file), or the reverse: ai-lib raises an error on first use.",
+    },
+    Rule {
+        code: "ai/cache-ped",
+        severity: Some(Severity::Information),
+        doc: "`PlayerPedId()` where ai-lib keeps the ped in `aiLib.cache.ped`.",
+    },
+    Rule {
+        code: "ai/cache-playerid",
+        severity: Some(Severity::Information),
+        doc: "`PlayerId()` where ai-lib keeps it in `aiLib.cache.playerId`.",
+    },
+    Rule {
+        code: "ai/cache-serverid",
+        severity: Some(Severity::Information),
+        doc: "`GetPlayerServerId(PlayerId())` where ai-lib keeps it in `aiLib.cache.serverId`.",
+    },
+    Rule {
+        code: "ai/cache-vehicle",
+        severity: Some(Severity::Information),
+        doc: "`GetVehiclePedIsIn(<own ped>, false)` where ai-lib keeps it in `aiLib.cache.vehicle` (`false` on foot, not `0`).",
+    },
+    Rule {
+        code: "ai/cache-weapon",
+        severity: Some(Severity::Hint),
+        doc: "`GetSelectedPedWeapon(<own ped>)` where ai-lib keeps it in `aiLib.cache.weapon` (`false` when unarmed).",
+    },
 ];

@@ -56,12 +56,18 @@ impl<'a> Infer<'a> {
     /// The statements of `block` before `end` that hold a write of `g`, the
     /// last first: found from the writes, so a read near many earlier writes
     /// stops at the last one instead of walking them all.
-    pub(super) fn writing_stats<'s>(&'s self, block: &'s SyntaxNode, end: TextSize, writes: &'s [TextRange]) -> impl Iterator<Item = SyntaxNode> + 's {
+    pub(super) fn writing_stats<'s>(
+        &'s self,
+        block: &'s SyntaxNode,
+        end: TextSize,
+        writes: &'s [TextRange],
+    ) -> impl Iterator<Item = SyntaxNode> + 's {
         let lo = writes.partition_point(|w| w.start() < block.text_range().start());
         let hi = writes.partition_point(|w| w.start() < end);
         let mut last: Option<SyntaxNode> = None;
         writes[lo..hi].iter().rev().filter_map(move |w| {
-            let s = crate::util::token_at(&self.root, w.start()).and_then(|t| t.parent_ancestors().find(|a| a.parent().as_ref() == Some(block)))?;
+            let s = crate::util::token_at(&self.root, w.start())
+                .and_then(|t| t.parent_ancestors().find(|a| a.parent().as_ref() == Some(block)))?;
             if last.as_ref() == Some(&s) {
                 return None;
             }
@@ -88,10 +94,12 @@ impl<'a> Infer<'a> {
                     _ => Flow::None,
                 },
                 // A `for` body counts as run (LuaLS); a `while` one does not.
-                DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => match stat.children().find(|c| c.kind() == BLOCK) {
-                    Some(b) => self.stats_flow(self.writing_stats(&b, b.text_range().end(), writes), g, writes),
-                    None => Flow::None,
-                },
+                DO_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
+                    match stat.children().find(|c| c.kind() == BLOCK) {
+                        Some(b) => self.stats_flow(self.writing_stats(&b, b.text_range().end(), writes), g, writes),
+                        None => Flow::None,
+                    }
+                }
                 IF_STAT => self.if_flow(stat, g, writes),
                 _ => Flow::None,
             };
@@ -152,7 +160,8 @@ impl<'a> Infer<'a> {
         if i == 0 && stat_tags(self.text, stat).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
             return Flow::Typed;
         }
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         if values.get(i).is_some_and(|v| cast_after(v).is_some()) {
             return Flow::Typed;
         }
@@ -184,7 +193,9 @@ impl<'a> Infer<'a> {
                 .filter_map(|(i, m)| {
                     let after = &self.text[i + m.len()..];
                     let rest = after.trim_start_matches([' ', '\t']);
-                    let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii())).unwrap_or(rest.len());
+                    let end = rest
+                        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()))
+                        .unwrap_or(rest.len());
                     (rest.len() < after.len() && end > 0).then(|| rest[..end].to_string())
                 })
                 .collect()
@@ -195,10 +206,12 @@ impl<'a> Infer<'a> {
                 let _ = b;
                 let mut cur = Some(n.clone());
                 while let Some(st) = cur {
-                    if let Some(ops) = stat_tags(self.text, &st).into_iter().chain(self.detached_tags(&st)).find_map(|t| match t {
-                        Tag::Cast { name: c, ops } if c == g => Some(ops),
-                        _ => None,
-                    }) {
+                    if let Some(ops) =
+                        stat_tags(self.text, &st).into_iter().chain(self.detached_tags(&st)).find_map(|t| match t {
+                            Tag::Cast { name: c, ops } if c == g => Some(ops),
+                            _ => None,
+                        })
+                    {
                         for (op, c) in ops {
                             t = match op {
                                 '+' => union(vec![t, c]),
@@ -209,7 +222,12 @@ impl<'a> Infer<'a> {
                         }
                         break 'up;
                     }
-                    if st != n && st.kind() == ASSIGN_STAT && st.children().find(|c| c.kind() == VAR_LIST).is_some_and(|l| l.children().any(|v| v.kind() == NAME_EXPR && &self.text[v.text_range()] == g)) {
+                    if st != n
+                        && st.kind() == ASSIGN_STAT
+                        && st.children().find(|c| c.kind() == VAR_LIST).is_some_and(|l| {
+                            l.children().any(|v| v.kind() == NAME_EXPR && &self.text[v.text_range()] == g)
+                        })
+                    {
                         break 'up;
                     }
                     cur = st.prev_sibling();
@@ -217,7 +235,9 @@ impl<'a> Infer<'a> {
             }
         }
         let is_g = |n: &SyntaxNode| {
-            n.kind() == NAME_EXPR && &self.text[n.text_range()] == g && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+            n.kind() == NAME_EXPR
+                && &self.text[n.text_range()] == g
+                && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
         };
         let changes = self.global_changes(g, None);
         let t = self.global_branches(e, t, &is_g, &|r| changed_in(&changes, r));
@@ -230,22 +250,31 @@ impl<'a> Infer<'a> {
     /// between the condition and the read, nor out of a loop that writes it
     /// (`written`, over a range), nor out of the function the read is in (it
     /// may run later).
-    pub(super) fn global_branches(&self, e: &SyntaxNode, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, written: &dyn Fn(TextRange) -> bool) -> T {
+    pub(super) fn global_branches(
+        &self,
+        e: &SyntaxNode,
+        mut t: T,
+        is_g: &dyn Fn(&SyntaxNode) -> bool,
+        written: &dyn Fn(TextRange) -> bool,
+    ) -> T {
         for n in e.ancestors() {
             if n.kind() == FUNC_BODY {
                 break;
             }
-            if matches!(n.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT) && written(n.text_range()) {
+            if matches!(n.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT)
+                && written(n.text_range())
+            {
                 break;
             }
             let Some(p) = n.parent() else { break };
-            let (test, from) = if p.kind() == BINARY_EXPR && p.children().nth(1).as_ref() == Some(&n) && bin_op(&p) == Some(AND_KW) {
-                (p.first_child(), p.text_range().start())
-            } else if n.kind() == BLOCK && matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE) {
-                (p.first_child(), n.text_range().start())
-            } else {
-                continue;
-            };
+            let (test, from) =
+                if p.kind() == BINARY_EXPR && p.children().nth(1).as_ref() == Some(&n) && bin_op(&p) == Some(AND_KW) {
+                    (p.first_child(), p.text_range().start())
+                } else if n.kind() == BLOCK && matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE) {
+                    (p.first_child(), n.text_range().start())
+                } else {
+                    continue;
+                };
             let Some(cond) = test else { continue };
             // Only a condition that names it costs the scan for writes.
             if !cond.descendants().any(|n| is_g(&n)) {
@@ -267,13 +296,24 @@ impl<'a> Infer<'a> {
     /// narrowed by the conditions around it and the guards and writes before
     /// it as a global is. A field the runtime sets (`runtime`, a system's)
     /// may change wherever the script yields.
-    pub(super) fn global_field_guarded(&self, e: &SyntaxNode, object: &SyntaxNode, field: &str, t: T, runtime: bool) -> T {
+    pub(super) fn global_field_guarded(
+        &self,
+        e: &SyntaxNode,
+        object: &SyntaxNode,
+        field: &str,
+        t: T,
+        runtime: bool,
+    ) -> T {
         let g = &self.text[object.text_range()];
         let is_f = |n: &SyntaxNode| {
             n.kind() == INDEX_EXPR
                 && crate::lint::field_name(n).is_some_and(|f| f.text() == field)
                 && n.first_child().is_some_and(|o| {
-                    o.kind() == NAME_EXPR && &self.text[o.text_range()] == g && o.first_token().and_then(|tk| self.ref_at(tk.text_range())).is_some_and(|r| r.target == Target::Global)
+                    o.kind() == NAME_EXPR
+                        && &self.text[o.text_range()] == g
+                        && o.first_token()
+                            .and_then(|tk| self.ref_at(tk.text_range()))
+                            .is_some_and(|r| r.target == Target::Global)
                 })
         };
         let key = format!("{g}.{field}");
@@ -309,10 +349,17 @@ impl<'a> Infer<'a> {
                     }
                     Access::Read => {
                         let tk = crate::util::token_at(&self.root, at);
-                        if name == "Wait" || (name == "Citizen" && matches!(field(&tk).as_deref(), Some("Citizen.Wait" | "Citizen.Await"))) {
+                        if name == "Wait"
+                            || (name == "Citizen"
+                                && matches!(field(&tk).as_deref(), Some("Citizen.Wait" | "Citizen.Await")))
+                        {
                             m.entry(YIELDS.to_string()).or_default().0.push(at);
                         }
-                        if tk.as_ref().is_some_and(|tk| tk.parent_ancestors().any(|a| a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at)))) {
+                        if tk.as_ref().is_some_and(|tk| {
+                            tk.parent_ancestors().any(|a| {
+                                a.kind() == IF_STAT && a.first_child().is_some_and(|c| c.text_range().contains(at))
+                            })
+                        }) {
                             m.entry(name.to_string()).or_default().1.push(at);
                             if let Some(k) = field(&tk) {
                                 m.entry(k).or_default().1.push(at);
@@ -332,12 +379,18 @@ impl<'a> Infer<'a> {
     pub(super) fn global_changes(&self, g: &str, runtime: Option<&SyntaxNode>) -> std::borrow::Cow<'_, [TextSize]> {
         use std::borrow::Cow;
         let marks = self.global_marks();
-        let mut parts: Vec<Cow<[TextSize]>> = [Some(g), g.split_once('.').map(|(h, _)| h)].into_iter().flatten().filter_map(|k| marks.get(k)).map(|o| Cow::Borrowed(o.0.as_slice())).collect();
+        let mut parts: Vec<Cow<[TextSize]>> = [Some(g), g.split_once('.').map(|(h, _)| h)]
+            .into_iter()
+            .flatten()
+            .filter_map(|k| marks.get(k))
+            .map(|o| Cow::Borrowed(o.0.as_slice()))
+            .collect();
         if let Some(e) = runtime {
             let yields = self.yields.get_or_init(|| {
                 let mut m: HashMap<Option<TextSize>, Vec<TextSize>> = HashMap::default();
                 for p in marks.get(YIELDS).map_or(&[][..], |o| &o.0) {
-                    let home = crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n));
+                    let home =
+                        crate::util::token_at(&self.root, *p).and_then(|tk| tk.parent()).and_then(|n| home_of(&n));
                     m.entry(home).or_default().push(*p);
                 }
                 m
@@ -365,7 +418,14 @@ impl<'a> Infer<'a> {
     /// function made after them, nor in a loop that writes the global. `g`
     /// may be a field of a global (`cache.vehicle`), with `is_g` its reads;
     /// one the runtime sets (`runtime`) also changes where the script yields.
-    pub(super) fn global_guarded(&self, e: &SyntaxNode, g: &str, mut t: T, is_g: &dyn Fn(&SyntaxNode) -> bool, runtime: bool) -> T {
+    pub(super) fn global_guarded(
+        &self,
+        e: &SyntaxNode,
+        g: &str,
+        mut t: T,
+        is_g: &dyn Fn(&SyntaxNode) -> bool,
+        runtime: bool,
+    ) -> T {
         let writes = self.global_changes(g, runtime.then_some(e));
         let tests: &[TextSize] = self.global_marks().get(g).map_or(&[], |o| &o.1);
         if writes.is_empty() && tests.is_empty() {
@@ -388,7 +448,11 @@ impl<'a> Infer<'a> {
             at.sort_unstable_by(|a, b| b.cmp(a));
             let mut last: Option<SyntaxNode> = None;
             for p in at {
-                let Some(st) = crate::util::token_at(&self.root, p).and_then(|tk| tk.parent_ancestors().find(|a| a.parent().as_ref() == Some(&block))) else { continue };
+                let Some(st) = crate::util::token_at(&self.root, p)
+                    .and_then(|tk| tk.parent_ancestors().find(|a| a.parent().as_ref() == Some(&block)))
+                else {
+                    continue;
+                };
                 if last.as_ref() == Some(&st) {
                     continue;
                 }
@@ -401,7 +465,10 @@ impl<'a> Infer<'a> {
                     // What the branch that leaves does (a write, a `Wait`) never
                     // reaches the read.
                     let (r, x) = (st.text_range(), exit.text_range());
-                    if writes[writes.partition_point(|w| *w < r.start())..writes.partition_point(|w| *w < r.end())].iter().any(|w| !x.contains(*w)) {
+                    if writes[writes.partition_point(|w| *w < r.start())..writes.partition_point(|w| *w < r.end())]
+                        .iter()
+                        .any(|w| !x.contains(*w))
+                    {
                         return t;
                     }
                     t = self.global_test(t, &cond, is_g, false);
@@ -422,16 +489,29 @@ impl<'a> Infer<'a> {
         if !stat_tags(self.text, stat).is_empty() {
             return t;
         }
-        let vars: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        let Some(i) = vars.iter().rposition(|v| v.kind() == NAME_EXPR && &self.text[v.text_range()] == g) else { return t };
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-        let Some(v) = values.get(i).filter(|v| i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) else { return t };
+        let vars: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let Some(i) = vars.iter().rposition(|v| v.kind() == NAME_EXPR && &self.text[v.text_range()] == g) else {
+            return t;
+        };
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let Some(v) = values
+            .get(i)
+            .filter(|v| i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR))
+        else {
+            return t;
+        };
         let vt = self.expr_type(v);
         if has_unknown(&vt) || mentions_any(&vt) || is(&vt, "nil") {
             return t;
         }
         let vals = members_of(&vt);
-        let kept: Vec<T> = self.open_aliases(members_of(&t)).into_iter().filter(|m| vals.iter().any(|v| self.cast(v, m, 0) != Some(false))).collect();
+        let kept: Vec<T> = self
+            .open_aliases(members_of(&t))
+            .into_iter()
+            .filter(|m| vals.iter().any(|v| self.cast(v, m, 0) != Some(false)))
+            .collect();
         if kept.is_empty() { t } else { union(kept) }
     }
 
@@ -444,7 +524,9 @@ impl<'a> Infer<'a> {
             return if holds { truthy(t) } else { t };
         }
         match test.kind() {
-            PAREN_EXPR => return test.first_child().map_or(t.clone(), |inner| self.global_test(t, &inner, is_g, holds)),
+            PAREN_EXPR => {
+                return test.first_child().map_or(t.clone(), |inner| self.global_test(t, &inner, is_g, holds));
+            }
             UNARY_EXPR if test.first_token().is_some_and(|k| k.kind() == NOT_KW) => {
                 return test.first_child().map_or(t.clone(), |inner| self.global_test(t, &inner, is_g, !holds));
             }
@@ -468,12 +550,16 @@ impl<'a> Infer<'a> {
         // `X ~= nil` holds, or `X == nil` fails.
         if matches!(op, Some(EQ2 | NEQ))
             && (op == Some(NEQ)) == holds
-            && ((is_g(&l) && self.text[r.text_range()].trim() == "nil") || (is_g(&r) && self.text[l.text_range()].trim() == "nil"))
+            && ((is_g(&l) && self.text[r.text_range()].trim() == "nil")
+                || (is_g(&r) && self.text[l.text_range()].trim() == "nil"))
         {
             return non_nil(t);
         }
         let (call, lit) = if l.kind() == CALL_EXPR { (l, r) } else { (r, l) };
-        if !matches!(op, Some(EQ2 | NEQ)) || call.kind() != CALL_EXPR || call.first_child().is_none_or(|c| self.builtin(&c) != "type") {
+        if !matches!(op, Some(EQ2 | NEQ))
+            || call.kind() != CALL_EXPR
+            || call.first_child().is_none_or(|c| self.builtin(&c) != "type")
+        {
             return t;
         }
         if call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_none_or(|a| !is_g(&a)) {
@@ -508,7 +594,8 @@ impl<'a> Infer<'a> {
         let line_start = self.text[..start].rfind('\n').map_or(0, |i| i + 1);
         for line in self.text[..line_start].lines().rev().take_while(|l| l.trim_start().starts_with("---")) {
             if let Some(rest) = line.trim_start().trim_start_matches('-').trim_start().strip_prefix("@class") {
-                let n: String = rest.trim_start().chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.').collect();
+                let n: String =
+                    rest.trim_start().chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.').collect();
                 if !n.is_empty() {
                     return Some(name(&n));
                 }
@@ -516,7 +603,12 @@ impl<'a> Infer<'a> {
         }
         // The comment leads the statement it documents.
         let stat = tok.parent_ancestors().find(|n| n.kind() == FUNCTION_STAT)?;
-        let colon = stat.children().find(|c| c.kind() == FUNC_NAME)?.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == COLON)?;
+        let colon = stat
+            .children()
+            .find(|c| c.kind() == FUNC_NAME)?
+            .children_with_tokens()
+            .filter_map(|e| e.into_token())
+            .find(|t| t.kind() == COLON)?;
         Some(self.self_type(&colon))
     }
 
@@ -527,10 +619,17 @@ impl<'a> Infer<'a> {
     /// a function nested in it).
     pub(super) fn in_event_handler(&self, e: &SyntaxNode) -> bool {
         let Some(func) = e.ancestors().find(|a| a.kind() == FUNCTION_EXPR) else { return false };
-        let Some(call) = func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()).filter(|c| c.kind() == CALL_EXPR) else { return false };
+        let Some(call) =
+            func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()).filter(|c| c.kind() == CALL_EXPR)
+        else {
+            return false;
+        };
         let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR) else { return false };
         matches!(&self.text[callee.text_range()], "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent")
-            && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+            && callee
+                .first_token()
+                .and_then(|t| self.ref_at(t.text_range()))
+                .is_some_and(|r| r.target == Target::Global)
     }
 
     pub(super) fn builtin(&self, callee: &SyntaxNode) -> std::borrow::Cow<'a, str> {
@@ -560,7 +659,13 @@ impl<'a> Infer<'a> {
         self.sibling_pick(cond, d, true, |(sib, _, _)| sib.is_none_or(|t| t == set))
     }
 
-    pub(super) fn sibling_pick(&self, cond: &SyntaxNode, d: usize, nil_test: bool, fits: impl Fn(&Pair) -> bool) -> Option<Effect> {
+    pub(super) fn sibling_pick(
+        &self,
+        cond: &SyntaxNode,
+        d: usize,
+        nil_test: bool,
+        fits: impl Fn(&Pair) -> bool,
+    ) -> Option<Effect> {
         let Target::Decl(s) = self.ref_at(cond.first_token()?.text_range())?.target else { return None };
         if s == d {
             return None;
@@ -569,7 +674,8 @@ impl<'a> Infer<'a> {
         if stat.kind() != LOCAL_STAT || self.decl_stat(s).as_ref() != Some(&stat) {
             return None;
         }
-        let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
+        let names: Vec<TextRange> =
+            stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
         let pos = |x: usize| names.iter().position(|r| r.contains_range(self.names.decls[x].range));
         let (i, j) = (pos(d)?, pos(s)?);
         let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
@@ -592,7 +698,9 @@ impl<'a> Infer<'a> {
             && let Some(rs) = self.pcall_rets(call)
         {
             let r = rs.first().cloned().unwrap_or_else(|| name("nil"));
-            let stringy = members_of(&r).iter().any(|m| is(m, "string") || matches!(m, T::Str(..)) || has_unknown(m) || mentions_any(m));
+            let stringy = members_of(&r)
+                .iter()
+                .any(|m| is(m, "string") || matches!(m, T::Str(..)) || has_unknown(m) || mentions_any(m));
             return match (fits(&(Some(true), None, false)), fits(&(Some(false), None, false))) {
                 (true, false) if !stringy && self.ts_strict.get() => Some(Effect::Exclude(name("string"))),
                 (false, true) => Some(Effect::Also(vec![unknown()])),
@@ -603,14 +711,25 @@ impl<'a> Infer<'a> {
         // nil when not (and every later write is such a call too).
         let together = self.matched_together(call);
         let rows = if together
-            && self.names.refs.iter().filter(|r| r.range.start() >= from && matches!(r.target, Target::Decl(x) if x == d || x == s) && r.access != crate::names::Access::Read).all(|r| {
-                self.root
-                    .covering_element(r.range)
-                    .ancestors()
-                    .find(|a| a.kind() == ASSIGN_STAT)
-                    .and_then(|a| a.children().filter(|c| c.kind() == EXPR_LIST).last())
-                    .is_some_and(|l| matches!(l.children().collect::<Vec<_>>().as_slice(), [c] if self.matched_together(c)))
-            }) {
+            && self
+                .names
+                .refs
+                .iter()
+                .filter(|r| {
+                    r.range.start() >= from
+                        && matches!(r.target, Target::Decl(x) if x == d || x == s)
+                        && r.access != crate::names::Access::Read
+                })
+                .all(|r| {
+                    self.root
+                        .covering_element(r.range)
+                        .ancestors()
+                        .find(|a| a.kind() == ASSIGN_STAT)
+                        .and_then(|a| a.children().filter(|c| c.kind() == EXPR_LIST).last())
+                        .is_some_and(
+                            |l| matches!(l.children().collect::<Vec<_>>().as_slice(), [c] if self.matched_together(c)),
+                        )
+                }) {
             vec![(Some(true), Some(true), false), (Some(false), Some(false), false)]
         } else {
             self.call_pairs(call, i, j)?
@@ -628,7 +747,8 @@ impl<'a> Infer<'a> {
         }
         let set = picked.iter().all(|v| *v == Some(true)).then_some(Effect::NonNil);
         // `return nil, 'ERR'` / `return owned, info`: what the fitting returns give.
-        let within = if together { None } else { self.call_body(call).and_then(|b| self.fitting_returns(&b, i, &rows, &fits)) };
+        let within =
+            if together { None } else { self.call_body(call).and_then(|b| self.fitting_returns(&b, i, &rows, &fits)) };
         match (set, within) {
             (Some(s), Some(w)) => Some(Effect::Then(vec![s, Effect::Within(w)])),
             (s, w) => s.or(w.map(Effect::Within)),

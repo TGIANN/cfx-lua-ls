@@ -17,10 +17,8 @@ use cfx_lua_ide::luacats::{Tag, Visibility};
 use cfx_lua_syntax::SyntaxKind::{self, *};
 
 /// Syntax kinds the examples leave out, and why.
-const KINDS_LEFT_OUT: &[(SyntaxKind, &str)] = &[
-    (GLOBAL_STAT, "Lua 5.5 only: examples run on CfxLua 5.4 too"),
-    (GLOBAL_NAME, "Lua 5.5 only"),
-];
+const KINDS_LEFT_OUT: &[(SyntaxKind, &str)] =
+    &[(GLOBAL_STAT, "Lua 5.5 only: examples run on CfxLua 5.4 too"), (GLOBAL_NAME, "Lua 5.5 only")];
 
 /// LuaCATS tags the examples leave out, and why.
 const TAGS_LEFT_OUT: &[(&str, &str)] = &[("Module", "`---@module` types a `require`, which FiveM's Lua does not have")];
@@ -158,9 +156,37 @@ fn examples_use_every_luacats_tag() {
     assert!(inline_cast, "no example uses `--[[@as T]]`");
     assert!(line_cast, "no example uses `--@as T`");
     let wanted = [
-        "Class", "Class exact", "Class generic", "Class parents", "Field", "Field optional", "public", "protected", "private", "package", "Param",
-        "Param optional", "Param ...", "Return", "Type", "Alias", "AliasValue", "Enum", "Generic", "Overload", "Vararg", "Cast", "Operator",
-        "Deprecated", "Nodiscard", "Async", "Meta", "Visibility", "Module", "Diagnostic", "Other",
+        "Class",
+        "Class exact",
+        "Class generic",
+        "Class parents",
+        "Field",
+        "Field optional",
+        "public",
+        "protected",
+        "private",
+        "package",
+        "Param",
+        "Param optional",
+        "Param ...",
+        "Return",
+        "Type",
+        "Alias",
+        "AliasValue",
+        "Enum",
+        "Generic",
+        "Overload",
+        "Vararg",
+        "Cast",
+        "Operator",
+        "Deprecated",
+        "Nodiscard",
+        "Async",
+        "Meta",
+        "Visibility",
+        "Module",
+        "Diagnostic",
+        "Other",
     ];
     let left: Vec<&str> = TAGS_LEFT_OUT.iter().map(|(t, _)| *t).collect();
     let missing: Vec<&str> = wanted.iter().copied().filter(|t| !seen.contains(*t) && !left.contains(t)).collect();
@@ -183,6 +209,10 @@ fn examples_expect_every_strict_check() {
     }
     // `unused-expect-error` is what a wrong expectation gives: the check
     // above proves it by finding none.
-    let missing: Vec<&str> = cfx_lua_ide::lint::STRICT_CODES.iter().copied().filter(|c| *c != "unused-expect-error" && !expected.contains(*c)).collect();
+    let missing: Vec<&str> = cfx_lua_ide::lint::STRICT_CODES
+        .iter()
+        .copied()
+        .filter(|c| *c != "unused-expect-error" && !expected.contains(*c))
+        .collect();
     assert!(missing.is_empty(), "no strict-bakery example expects: {missing:?}");
 }

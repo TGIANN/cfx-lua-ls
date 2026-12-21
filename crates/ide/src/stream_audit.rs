@@ -92,7 +92,9 @@ fn largest(textures: &[ytd::Texture]) -> String {
     let list: Vec<String> = sized
         .iter()
         .take(3)
-        .map(|(n, t)| format!("`{}` {}x{} {} ({})", t.name.as_deref().unwrap_or("?"), t.width, t.height, t.format.name(), mib(*n)))
+        .map(|(n, t)| {
+            format!("`{}` {}x{} {} ({})", t.name.as_deref().unwrap_or("?"), t.width, t.height, t.format.name(), mib(*n))
+        })
         .collect();
     format!(" {} textures, {} of pixels; largest: {}.", sized.len(), mib(total), list.join(", "))
 }
@@ -117,7 +119,8 @@ fn not_resource(path: &Path) -> Option<String> {
 
 fn facts(path: &Path, ty: AssetType) -> FileFacts {
     let mut out = FileFacts { encrypted: false, other_build: false, sizes: None, problem: None };
-    let unreadable = |why: String| Some(("stream/unreadable", Severity::Error, format!("The game cannot load this file: {why}.")));
+    let unreadable =
+        |why: String| Some(("stream/unreadable", Severity::Error, format!("The game cannot load this file: {why}.")));
     let Ok(file) = std::fs::File::open(path) else {
         out.problem = unreadable("it cannot be opened".into());
         return out;
@@ -136,7 +139,9 @@ fn facts(path: &Path, ty: AssetType) -> FileFacts {
             out.problem = Some((
                 "stream/unreadable",
                 Severity::Warning,
-                format!("Resource version {found}, where GTA V (Legacy) files of this type have {expected}: made for another build of the game (Enhanced?), so it may not load; try it in game."),
+                format!(
+                    "Resource version {found}, where GTA V (Legacy) files of this type have {expected}: made for another build of the game (Enhanced?), so it may not load; try it in game."
+                ),
             ));
             return out;
         }
@@ -157,10 +162,16 @@ fn facts(path: &Path, ty: AssetType) -> FileFacts {
             AssetType::Ytd => ytd::textures(&r).unwrap_or_default(),
             AssetType::Ydr => drawable::ydr(&r).map(|d| d.textures).unwrap_or_default(),
             AssetType::Yft => drawable::yft(&r).map(|d| d.textures).unwrap_or_default(),
-            AssetType::Ydd => drawable::ydd(&r).map(|l| l.into_iter().flat_map(|(_, d)| d.textures).collect()).unwrap_or_default(),
+            AssetType::Ydd => {
+                drawable::ydd(&r).map(|l| l.into_iter().flat_map(|(_, d)| d.textures).collect()).unwrap_or_default()
+            }
             _ => Vec::new(),
         };
-        let what = if phys > OVERSIZED { format!("{} of physical memory", mib(phys)) } else { format!("{} of virtual memory", mib(virt)) };
+        let what = if phys > OVERSIZED {
+            format!("{} of physical memory", mib(phys))
+        } else {
+            format!("{} of virtual memory", mib(virt))
+        };
         out.problem = Some((
             "stream/oversized",
             Severity::Warning,
@@ -229,7 +240,13 @@ pub fn audit(ws: &Workspace) -> Report {
         if let Some((code, severity, message)) = &f.problem
             && !(enhanced[i] && f.other_build)
         {
-            report.findings.push(Finding { code, severity: *severity, path: path.clone(), resource: resource.to_string(), message: message.clone() });
+            report.findings.push(Finding {
+                code,
+                severity: *severity,
+                path: path.clone(),
+                resource: resource.to_string(),
+                message: message.clone(),
+            });
         }
     }
     // The same file name (with its extension, any case) in two places: one
@@ -255,11 +272,29 @@ pub fn audit(ws: &Workspace) -> Report {
             })
             .collect();
         let (severity, message) = if same {
-            (Severity::Information, format!("The same file (same size) is also streamed by {}: one copy is enough, players download each.", others.join(", ")))
+            (
+                Severity::Information,
+                format!(
+                    "The same file (same size) is also streamed by {}: one copy is enough, players download each.",
+                    others.join(", ")
+                ),
+            )
         } else {
-            (Severity::Warning, format!("Also streamed by {} with different content: the game keeps only one of them.", others.join(", ")))
+            (
+                Severity::Warning,
+                format!(
+                    "Also streamed by {} with different content: the game keeps only one of them.",
+                    others.join(", ")
+                ),
+            )
         };
-        report.findings.push(Finding { code: "stream/duplicate", severity, path: path.clone(), resource: resource.to_string(), message });
+        report.findings.push(Finding {
+            code: "stream/duplicate",
+            severity,
+            path: path.clone(),
+            resource: resource.to_string(),
+            message,
+        });
     }
     vehicles_without_model(ws, &files, &mut report);
     report.findings.sort_by(|a, b| (a.severity, &a.path).cmp(&(b.severity, &b.path)));
@@ -398,7 +433,10 @@ mod tests {
         let list: Vec<(String, &str)> = report.findings.iter().map(|f| (at(f), f.code)).collect();
         // The other build's version is reported in `stream/` only.
         assert!(list.contains(&("props/stream/prop_a.ydr".into(), "stream/unreadable")), "{list:?}");
-        assert!(!list.iter().any(|(p, c)| p == "props/stream_enhanced/prop_a.ydr" && *c == "stream/unreadable"), "{list:?}");
+        assert!(
+            !list.iter().any(|(p, c)| p == "props/stream_enhanced/prop_a.ydr" && *c == "stream/unreadable"),
+            "{list:?}"
+        );
         // `stream/` and `stream_enhanced/` copies of one file are not duplicates;
         // two `stream_enhanced/` files of one name are.
         let dups: Vec<&String> = list.iter().filter(|(_, c)| *c == "stream/duplicate").map(|(p, _)| p).collect();

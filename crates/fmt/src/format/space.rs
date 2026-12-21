@@ -85,7 +85,9 @@ impl Fmt<'_, '_> {
                         // Lua 5.5 attribute first: `local <const> x`, `global <const> *`.
                         let attribute = t.parent(n);
                         let before = t.prev_token(t.first_child(attribute));
-                        if t.node_kind(attribute) == Some(Nk::Attribute) && matches!(t.token_kind(before), Some(Tk::Local | Tk::Global)) {
+                        if t.node_kind(attribute) == Some(Nk::Attribute)
+                            && matches!(t.token_kind(before), Some(Tk::Local | Tk::Global))
+                        {
                             self.space_right(n, 1);
                         }
                     }
@@ -98,7 +100,16 @@ impl Fmt<'_, '_> {
                     self.space_left(n, 0);
                     self.space_right(n, 1);
                 }
-                Tk::If | Tk::Local | Tk::Global | Tk::Elseif | Tk::Return | Tk::Goto | Tk::For | Tk::Else | Tk::Function | Tk::End => {
+                Tk::If
+                | Tk::Local
+                | Tk::Global
+                | Tk::Elseif
+                | Tk::Return
+                | Tk::Goto
+                | Tk::For
+                | Tk::Else
+                | Tk::Function
+                | Tk::End => {
                     self.space_right(n, 1);
                 }
                 Tk::Then | Tk::Do | Tk::Until | Tk::While => self.space_around(n, 1),

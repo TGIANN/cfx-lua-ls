@@ -8,13 +8,13 @@
 
 use crate::api;
 use crate::assist::{ApiTarget, FileCtx, api_lookup, chain, expr_path, items_for, param_list};
+use crate::fx::HashMap;
 use crate::library::library;
 use crate::names::{DeclKind, Names, Target};
 use crate::types::FileTypes;
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use crate::fx::HashMap;
 use std::time::{Duration, Instant};
 
 /// Hints given for one range at most.
@@ -122,7 +122,12 @@ fn tidy(label: String) -> Option<String> {
 }
 
 fn split_params(list: &str) -> Vec<String> {
-    list.trim_start_matches('(').trim_end_matches(')').split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
+    list.trim_start_matches('(')
+        .trim_end_matches(')')
+        .split(',')
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
 }
 
 impl<'a> Hints<'a> {
@@ -219,13 +224,18 @@ impl<'a> Hints<'a> {
             if last.eq_ignore_ascii_case(p) {
                 continue;
             }
-            self.out.push(InlayHint { offset: v.text_range().start(), label: format!("{p}:"), kind: InlayKind::Parameter });
+            self.out.push(InlayHint {
+                offset: v.text_range().start(),
+                label: format!("{p}:"),
+                kind: InlayKind::Parameter,
+            });
         }
     }
 
     fn type_hints(&mut self, stat: &SyntaxNode) {
         let locals: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         // `---@type` / `---@class` above say the type already.
         let tagged = stat
             .children_with_tokens()
@@ -253,7 +263,11 @@ impl<'a> Hints<'a> {
             }
             let label = if views.is_empty() { self.types.decl(d) } else { Some(views.join("|")) };
             let Some(label) = label.and_then(tidy) else { continue };
-            self.out.push(InlayHint { offset: tok.text_range().end(), label: format!(": {label}"), kind: InlayKind::Type });
+            self.out.push(InlayHint {
+                offset: tok.text_range().end(),
+                label: format!(": {label}"),
+                kind: InlayKind::Type,
+            });
         }
     }
 }
@@ -287,12 +301,16 @@ mod tests {
         assert_eq!(super::tidy("<T>[]".into()), None);
         assert_eq!(super::tidy("integer|unknown|nil".into()).as_deref(), Some("integer|nil"));
         assert_eq!(super::tidy("table<string, integer>|any".into()).as_deref(), Some("table<string, integer>"));
-        assert_eq!(super::tidy("{ id: string, def: LegalShift, action: LegalAction|nil, total: number }".into()).as_deref(), Some("table"));
+        assert_eq!(
+            super::tidy("{ id: string, def: LegalShift, action: LegalAction|nil, total: number }".into()).as_deref(),
+            Some("table")
+        );
         // A function returning itself ends.
         let h = hints("local function f() return f() end\nlocal y = f()\n");
         assert!(h.is_empty(), "{h:?}");
         // Library methods called with `:` do not shift onto `self` (`string.rep(s, n)`).
-        let h = hints("local s = 'x'\nlocal r = s:rep(3)\nlocal g = ('x'):gsub('a', 'b')\nlocal q = string.rep(s, 2)\n");
+        let h =
+            hints("local s = 'x'\nlocal r = s:rep(3)\nlocal g = ('x'):gsub('a', 'b')\nlocal q = string.rep(s, 2)\n");
         assert!(!h.iter().any(|n| n.starts_with("s:@3") || n.starts_with("s:@'a'")), "{h:?}");
         assert!(h.iter().any(|n| n.starts_with("n:@2")), "{h:?}");
     }

@@ -29,19 +29,20 @@ pub(crate) fn forget_text(path: Option<&std::path::Path>) {
     }
 }
 
-static TEXTS: std::sync::Mutex<Option<crate::fx::HashMap<std::path::PathBuf, Option<std::sync::Arc<str>>>>> = std::sync::Mutex::new(None);
+static TEXTS: std::sync::Mutex<Option<crate::fx::HashMap<std::path::PathBuf, Option<std::sync::Arc<str>>>>> =
+    std::sync::Mutex::new(None);
 mod ai_lib;
-mod oxmysql;
-mod es_extended;
-mod qb_core;
-mod qbx_core;
-mod tgiann_core;
-mod ox_inventory;
-mod tgiann_inventory;
-mod qb_inventory;
 mod common_setters;
+mod es_extended;
 mod nui_react;
 mod nui_react_lib;
+mod ox_inventory;
+mod oxmysql;
+mod qb_core;
+mod qb_inventory;
+mod qbx_core;
+mod tgiann_core;
+mod tgiann_inventory;
 
 /// Every built-in plugin.
 pub(crate) static ALL: &[&dyn Plugin] = &[

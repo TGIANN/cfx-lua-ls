@@ -149,7 +149,10 @@ mod tests {
     /// (first line, last line, kind) as the server sends them.
     fn folds(text: &str) -> Vec<(u32, u32, FoldKind)> {
         let line_of = |o: TextSize| text[..usize::from(o)].matches('\n').count() as u32;
-        folding_ranges(&parse(text), text).iter().filter_map(|f| f.lines(line_of).map(|(s, e)| (s, e, f.kind))).collect()
+        folding_ranges(&parse(text), text)
+            .iter()
+            .filter_map(|f| f.lines(line_of).map(|(s, e)| (s, e, f.kind)))
+            .collect()
     }
 
     use FoldKind::{Comment as C, Region as R};

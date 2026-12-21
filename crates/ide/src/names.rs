@@ -192,7 +192,11 @@ impl Walk<'_> {
 
     /// The name is in the scope of a Lua 5.5 `global` declaration of it.
     fn is_declared_global(&self, name: &str) -> bool {
-        self.scopes.iter().rev().find_map(|s| s.locals.iter().rev().find(|(n, _)| n == name)).is_some_and(|&(_, id)| id == GLOBAL_SLOT)
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|s| s.locals.iter().rev().find(|(n, _)| n == name))
+            .is_some_and(|&(_, id)| id == GLOBAL_SLOT)
     }
 
     fn add_decl(&mut self, decl: Decl) -> usize {
@@ -202,9 +206,26 @@ impl Walk<'_> {
     }
 
     /// Declares a local-like name in the innermost scope.
-    fn declare(&mut self, name: &str, range: TextRange, kind: DeclKind, attrib: Option<Attrib>, value: Value, owner: TextRange) -> usize {
+    fn declare(
+        &mut self,
+        name: &str,
+        range: TextRange,
+        kind: DeclKind,
+        attrib: Option<Attrib>,
+        value: Value,
+        owner: TextRange,
+    ) -> usize {
         let hidden = if kind == DeclKind::SelfParam { None } else { self.lookup(name) };
-        let id = self.add_decl(Decl { name: name.to_string(), range, kind, attrib, value, owner, function: None, self_of: None });
+        let id = self.add_decl(Decl {
+            name: name.to_string(),
+            range,
+            kind,
+            attrib,
+            value,
+            owner,
+            function: None,
+            self_of: None,
+        });
         if let Some(h) = hidden
             && name != "_"
         {
@@ -235,19 +256,24 @@ impl Walk<'_> {
                 self.funcs.push(Func { vararg: None });
                 // `function a:b()` has an implicit `self`.
                 if let Some(stat) = n.parent().filter(|p| p.kind() == FUNCTION_STAT)
-                    && let Some(colon) = stat
-                        .children()
-                        .find(|c| c.kind() == FUNC_NAME)
-                        .and_then(|f| f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == COLON))
+                    && let Some(colon) = stat.children().find(|c| c.kind() == FUNC_NAME).and_then(|f| {
+                        f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == COLON)
+                    })
                 {
                     let owner = n.text_range();
                     let names: Vec<SyntaxToken> = colon
                         .parent()
                         .into_iter()
-                        .flat_map(|f| f.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect::<Vec<_>>())
+                        .flat_map(|f| {
+                            f.children_with_tokens()
+                                .filter_map(|e| e.into_token())
+                                .filter(|t| t.kind() == NAME)
+                                .collect::<Vec<_>>()
+                        })
                         .collect();
-                    let self_of = (names.len() == 2)
-                        .then(|| self.lookup(name_text(self.text, names[0].text_range())).map_or(Target::Global, Target::Decl));
+                    let self_of = (names.len() == 2).then(|| {
+                        self.lookup(name_text(self.text, names[0].text_range())).map_or(Target::Global, Target::Decl)
+                    });
                     let id = self.declare("self", colon.text_range(), DeclKind::SelfParam, None, Value::None, owner);
                     self.names.decls[id].self_of = self_of;
                 }
@@ -258,7 +284,14 @@ impl Walk<'_> {
                 if let Some(name) = child_token(n, NAME) {
                     let range = name.text_range();
                     let owner = n.text_range();
-                    self.declare(name_text(self.text, range), range, DeclKind::LocalFunction, None, Value::Function, owner);
+                    self.declare(
+                        name_text(self.text, range),
+                        range,
+                        DeclKind::LocalFunction,
+                        None,
+                        Value::Function,
+                        owner,
+                    );
                 }
             }
             PARAM => {
@@ -302,8 +335,19 @@ impl Walk<'_> {
                 // Each name is checked against the scope before the statement:
                 // `local a, a` hides nothing.
                 let hidden: Vec<Option<usize>> = pending.iter().map(|p| self.lookup(&p.name)).collect();
-                for (PendingLocal { name, range, attrib, value, function, owner }, hidden) in pending.into_iter().zip(hidden) {
-                    let id = self.add_decl(Decl { name: name.clone(), range, kind: DeclKind::Local, attrib, value, owner, function, self_of: None });
+                for (PendingLocal { name, range, attrib, value, function, owner }, hidden) in
+                    pending.into_iter().zip(hidden)
+                {
+                    let id = self.add_decl(Decl {
+                        name: name.clone(),
+                        range,
+                        kind: DeclKind::Local,
+                        attrib,
+                        value,
+                        owner,
+                        function,
+                        self_of: None,
+                    });
                     if let Some(h) = hidden
                         && name != "_"
                     {
@@ -397,7 +441,9 @@ impl Walk<'_> {
                 if first.as_ref() != Some(t) {
                     return;
                 }
-                let single = parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).count() == 1;
+                let single =
+                    parent.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).count()
+                        == 1;
                 let access = if single { Access::Write } else { Access::FieldSet };
                 if parent.parent().is_some_and(|stat| child_token(&stat, GLOBAL_KW).is_some()) {
                     // `global function f`: a declaration, in scope for its own body.
@@ -416,7 +462,6 @@ impl Walk<'_> {
         }
     }
 }
-
 
 fn child_token(n: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
     n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == kind)
@@ -468,9 +513,8 @@ impl Walk<'_> {
             return;
         }
         for (name, range, chain) in std::mem::take(&mut self.gotos) {
-            let label = chain
-                .iter()
-                .find_map(|&s| self.labels[s].iter().copied().find(|&l| self.names.decls[l].name == name));
+            let label =
+                chain.iter().find_map(|&s| self.labels[s].iter().copied().find(|&l| self.names.decls[l].name == name));
             if let Some(l) = label {
                 self.names.refs.push(NameRef { range, target: Target::Decl(l), access: Access::Read });
             }
@@ -619,8 +663,29 @@ pub fn is_name(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !matches!(
             s,
-            "and" | "break" | "do" | "else" | "elseif" | "end" | "false" | "for" | "function" | "goto" | "if" | "in"
-                | "local" | "nil" | "not" | "or" | "repeat" | "return" | "then" | "true" | "until" | "while" | "global"
+            "and"
+                | "break"
+                | "do"
+                | "else"
+                | "elseif"
+                | "end"
+                | "false"
+                | "for"
+                | "function"
+                | "goto"
+                | "if"
+                | "in"
+                | "local"
+                | "nil"
+                | "not"
+                | "or"
+                | "repeat"
+                | "return"
+                | "then"
+                | "true"
+                | "until"
+                | "while"
+                | "global"
         )
 }
 
@@ -687,7 +752,10 @@ mod tests {
         let n = names(&parse(text), text);
         let me = n.decls.iter().find(|d| d.kind == DeclKind::SelfParam).unwrap();
         assert_eq!(me.self_of, Some(Target::Decl(0)));
-        assert_eq!(n.definition(text, TextSize::from(text.find("self").unwrap() as u32)), [TextRange::new(6.into(), 8.into())]);
+        assert_eq!(
+            n.definition(text, TextSize::from(text.find("self").unwrap() as u32)),
+            [TextRange::new(6.into(), 8.into())]
+        );
         assert_eq!(n.varargs.iter().map(|v| v.used).collect::<Vec<_>>(), [false, false]);
         let text = "local function v(...) return ... end";
         assert!(names(&parse(text), text).varargs[0].used);

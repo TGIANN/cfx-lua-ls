@@ -55,11 +55,18 @@ fn luals_syntax_check() {
                         && u64::from(u32::from(e.range.start())) == start
                         && u64::from(u32::from(e.range.end())) == end
                 };
-                if expect.get("multi").is_some() { errors.iter().any(matches) } else { errors.len() == 1 && matches(&errors[0]) }
+                if expect.get("multi").is_some() {
+                    errors.iter().any(matches)
+                } else {
+                    errors.len() == 1 && matches(&errors[0])
+                }
             }
         };
         if !ok {
-            failures.push(format!("case {i} ({version:?}): {script:?}\n  expected {expect} at {}\n  got {shown:?}", case["targets"]));
+            failures.push(format!(
+                "case {i} ({version:?}): {script:?}\n  expected {expect} at {}\n  got {shown:?}",
+                case["targets"]
+            ));
         }
     }
     assert!(ran > 50, "only {ran} cases ran");

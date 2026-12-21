@@ -9,9 +9,9 @@
 //! pattern it cannot compile is `Off`, as an invalid one is in C++.
 
 use super::Linter;
+use crate::fx::HashSet;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use crate::fx::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Case {
@@ -142,7 +142,9 @@ impl NameStyleConfig {
         set("class_name_style", &mut c.class);
         set("const_variable_name_style", &mut c.constant);
         set("module_local_name_style", &mut c.module_local);
-        if o.get("module_local_name_style").is_none_or(|v| v.is_null()) && o.get("local_name_style").is_some_and(|v| !v.is_null()) {
+        if o.get("module_local_name_style").is_none_or(|v| v.is_null())
+            && o.get("local_name_style").is_some_and(|v| !v.is_null())
+        {
             c.module_local = c.local.clone();
         }
         c
@@ -257,8 +259,31 @@ enum Kind {
 }
 
 const TABLE_FIELD_SPECIAL: &[&str] = &[
-    "__add", "__sub", "__mul", "__div", "__mod", "__pow", "__unm", "__idiv", "__band", "__bor", "__bxor", "__bnot", "__shl", "__shr",
-    "__concat", "__len", "__eq", "__lt", "__index", "__newindex", "__call", "__gc", "__close", "__mode", "__name",
+    "__add",
+    "__sub",
+    "__mul",
+    "__div",
+    "__mod",
+    "__pow",
+    "__unm",
+    "__idiv",
+    "__band",
+    "__bor",
+    "__bxor",
+    "__bnot",
+    "__shl",
+    "__shr",
+    "__concat",
+    "__len",
+    "__eq",
+    "__lt",
+    "__index",
+    "__newindex",
+    "__call",
+    "__gc",
+    "__close",
+    "__mode",
+    "__name",
 ];
 
 struct Checker {
@@ -342,8 +367,11 @@ impl Checker {
                 LOCAL_STAT => self.local(&stmt),
                 ASSIGN_STAT => self.assign(&stmt),
                 NUMERIC_FOR_STAT | GENERIC_FOR_STAT => {
-                    let names: Vec<SyntaxToken> =
-                        stmt.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                    let names: Vec<SyntaxToken> = stmt
+                        .children_with_tokens()
+                        .filter_map(|e| e.into_token())
+                        .filter(|t| t.kind() == NAME)
+                        .collect();
                     for c in stmt.children().filter(|c| c.kind() != BLOCK) {
                         if c.kind() == EXPR_LIST {
                             for e in c.children() {
@@ -373,7 +401,12 @@ impl Checker {
                     let names: Vec<SyntaxToken> = stmt
                         .children()
                         .find(|c| c.kind() == FUNC_NAME)
-                        .map(|f| f.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect())
+                        .map(|f| {
+                            f.children_with_tokens()
+                                .filter_map(|e| e.into_token())
+                                .filter(|t| t.kind() == NAME)
+                                .collect()
+                        })
                         .unwrap_or_default();
                     let Some(name) = names.last().cloned() else { continue };
                     self.push(Kind::Function, name.clone());
@@ -398,7 +431,8 @@ impl Checker {
     }
 
     fn local(&mut self, stmt: &SyntaxNode) {
-        let exprs: Vec<SyntaxNode> = stmt.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let exprs: Vec<SyntaxNode> =
+            stmt.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         if let Some(list) = stmt.children().find(|c| c.kind() == EXPR_LIST) {
             self.node(&list);
         }
@@ -432,11 +466,13 @@ impl Checker {
     }
 
     fn assign(&mut self, stmt: &SyntaxNode) {
-        let exprs: Vec<SyntaxNode> = stmt.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let exprs: Vec<SyntaxNode> =
+            stmt.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         if let Some(list) = stmt.children().find(|c| c.kind() == EXPR_LIST) {
             self.node(&list);
         }
-        let vars: Vec<SyntaxNode> = stmt.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let vars: Vec<SyntaxNode> =
+            stmt.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         for (i, var) in vars.iter().enumerate() {
             let (name, plain) = match var.kind() {
                 NAME_EXPR => (name_token(var), true),
@@ -497,7 +533,8 @@ pub(super) fn run(l: &mut Linter) {
             Kind::ModuleLocal => ("ModuleLocalVariableName", &config.module_local),
         };
         if !matches(rules, text) {
-            let message = format!("Name '{text}' does not match rule '{rule_name}', which require '{}'", describe(rules));
+            let message =
+                format!("Name '{text}' does not match rule '{rule_name}', which require '{}'", describe(rules));
             l.push("name-style-check", name.text_range(), message);
         }
     }
@@ -509,7 +546,13 @@ mod tests {
 
     #[test]
     fn cases() {
-        assert!(snake("abc_d1", false) && snake("a_1b", false) && !snake("a__b", false) && !snake("Ab", false) && snake("a_", false));
+        assert!(
+            snake("abc_d1", false)
+                && snake("a_1b", false)
+                && !snake("a__b", false)
+                && !snake("Ab", false)
+                && snake("a_", false)
+        );
         assert!(snake("ABC_D", true) && !snake("Abc", true));
         assert!(camel("abcDef", false) && camel("aBC", false) && !camel("Abc", false) && !camel("a_b", false));
         assert!(camel("AbcDef", true) && !camel("abc", true));

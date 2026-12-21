@@ -166,7 +166,11 @@ pub fn parse(text: &str) -> Parse {
         if !t.kind.is_trivia() {
             kinds.push(t.kind);
             index.push(i);
-            words.push(if t.kind == SyntaxKind::NAME { parser::Word::of(&text[offset..offset + len]) } else { parser::Word::None });
+            words.push(if t.kind == SyntaxKind::NAME {
+                parser::Word::of(&text[offset..offset + len])
+            } else {
+                parser::Word::None
+            });
         }
         offset += len;
     }
@@ -178,7 +182,12 @@ pub fn parse(text: &str) -> Parse {
     }
     let (green, mut errors, depth) = build::build(text, &tokens, p.events, p.errors);
     validate::validate(&green, &mut errors, globals);
-    errors.extend(lex_errors.into_iter().map(|e| SyntaxError { range: e.range, code: e.code, message: e.message, only: Only::Any }));
+    errors.extend(lex_errors.into_iter().map(|e| SyntaxError {
+        range: e.range,
+        code: e.code,
+        message: e.message,
+        only: Only::Any,
+    }));
     errors.sort_by_key(|e| e.range.start());
     let errors55 = errors.iter().filter(|e| e.only != Only::Lua54).cloned().collect();
     errors.retain(|e| e.only != Only::Lua55);

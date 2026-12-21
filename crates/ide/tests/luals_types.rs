@@ -40,7 +40,8 @@ fn settings_of(c: &Value) -> Option<TypeSettings> {
             // `{ ['xx.assert'] = 'assert' }`, extracted as a flat list of pairs.
             "Lua.runtime.special" => {
                 let flat: Vec<&str> = v.as_array()?.iter().filter_map(Value::as_str).collect();
-                s.special = flat.chunks(2).filter_map(|p| Some((p.first()?.to_string(), p.get(1)?.to_string()))).collect();
+                s.special =
+                    flat.chunks(2).filter_map(|p| Some((p.first()?.to_string(), p.get(1)?.to_string()))).collect();
             }
             _ => return None,
         }
@@ -51,7 +52,8 @@ fn settings_of(c: &Value) -> Option<TypeSettings> {
 #[test]
 fn luals_type_inference() {
     let data: Vec<Value> = serde_json::from_str(include_str!("data/luals_types.json")).unwrap();
-    let listed: BTreeSet<String> = include_str!("data/luals_types_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
+    let listed: BTreeSet<String> =
+        include_str!("data/luals_types_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
     let show = std::env::var_os("LUALS_TYPES_SHOW").is_some();
     let mut passing = BTreeSet::new();
     let mut lost = Vec::new();
@@ -76,10 +78,15 @@ fn luals_type_inference() {
             }
         }
     }
-    println!("{} of {} LuaLS type inference cases pass; not scored: {unscored:?}", passing.len(), data.len() - unscored.len());
+    println!(
+        "{} of {} LuaLS type inference cases pass; not scored: {unscored:?}",
+        passing.len(),
+        data.len() - unscored.len()
+    );
     if std::env::var_os("LUALS_TYPES_WRITE").is_some() {
         let out: Vec<&str> = passing.iter().map(String::as_str).collect();
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_types_pass.txt"), out.join("\n") + "\n").unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_types_pass.txt"), out.join("\n") + "\n")
+            .unwrap();
         return;
     }
     assert!(lost.is_empty(), "listed cases that fail now:\n{}", lost.join("\n"));

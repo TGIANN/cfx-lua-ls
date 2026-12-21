@@ -15,7 +15,8 @@ impl Builder<'_> {
                 .map(|p| leading_doc(self.text, p.text_range()))
                 .unwrap_or_default()
         };
-        let global = callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range()));
+        let global =
+            callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range()));
         let callee_text = &self.text[callee.text_range()];
         // `local exports = assert(exports)`: still the global.
         let global = global || (callee_text == "exports" && is_exports(self.text, self.names, &callee));
@@ -33,7 +34,9 @@ impl Builder<'_> {
                     }
                     // `exports(name, fn)` inside a function taking both: a wrapper.
                     let arg_name = |i: usize| match a.get(i) {
-                        Some(rowan::NodeOrToken::Node(n)) if n.kind() == NAME_EXPR => Some(self.text[n.text_range()].to_string()),
+                        Some(rowan::NodeOrToken::Node(n)) if n.kind() == NAME_EXPR => {
+                            Some(self.text[n.text_range()].to_string())
+                        }
                         _ => None,
                     };
                     let (k, v) = (arg_name(0), arg_name(1));
@@ -66,7 +69,9 @@ impl Builder<'_> {
                         let fields: Vec<(String, u8)> = crate::util::named_fields(t)
                             .into_iter()
                             .filter(|(_, v)| v.kind() == NAME_EXPR)
-                            .filter_map(|(k, v)| Some((k, u8::try_from(Self::param_index(&body, &self.text[v.text_range()])?).ok()?)))
+                            .filter_map(|(k, v)| {
+                                Some((k, u8::try_from(Self::param_index(&body, &self.text[v.text_range()])?).ok()?))
+                            })
                             .collect();
                         if !fields.is_empty() {
                             self.nui_senders.push((body.text_range().start(), fields));
@@ -82,7 +87,10 @@ impl Builder<'_> {
                         self.api.events_handled.push((name, first_offset));
                     }
                 }
-                "TriggerEvent" | "TriggerServerEvent" | "TriggerClientEvent" | "TriggerLatentClientEvent"
+                "TriggerEvent"
+                | "TriggerServerEvent"
+                | "TriggerClientEvent"
+                | "TriggerLatentClientEvent"
                 | "TriggerLatentServerEvent" => {
                     if let Some(name) = first_string.clone() {
                         let list = match callee_text {
@@ -101,7 +109,8 @@ impl Builder<'_> {
                             _ => 3,
                         };
                         let sent = a.get(skip..).unwrap_or_default();
-                        let spread = matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
+                        let spread =
+                            matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
                         let args = sent
                             .iter()
                             .map(|v| match v {
@@ -156,14 +165,17 @@ impl Builder<'_> {
             if c.optional_cb {
                 skip = match a.get(c.skip - 1) {
                     Some(rowan::NodeOrToken::Node(n)) if n.kind() == FUNCTION_EXPR => skip,
-                    Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), LITERAL_EXPR | TABLE_EXPR) => Some(c.skip - 1),
+                    Some(rowan::NodeOrToken::Node(n)) if matches!(n.kind(), LITERAL_EXPR | TABLE_EXPR) => {
+                        Some(c.skip - 1)
+                    }
                     None => Some(c.skip - 1),
                     // A name there may be the function: what is sent is not known.
                     _ => None,
                 };
             }
             let sent = skip.map(|s| a.get(s..).unwrap_or_default()).unwrap_or_default();
-            let spread = skip.is_none() || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
+            let spread = skip.is_none()
+                || matches!(sent.last(), Some(rowan::NodeOrToken::Node(n)) if crate::util::multi_value(n));
             let args = sent
                 .iter()
                 .map(|v| match v {
@@ -237,7 +249,8 @@ impl Builder<'_> {
             && let Some(parent) = t.parent()
             && let Some(body) = Self::enclosing_body(&parent)
         {
-            self.wrappers.push((body.text_range().start(), Wrapper { resource: Some(res.to_string()), derived: false }));
+            self.wrappers
+                .push((body.text_range().start(), Wrapper { resource: Some(res.to_string()), derived: false }));
         }
     }
 }

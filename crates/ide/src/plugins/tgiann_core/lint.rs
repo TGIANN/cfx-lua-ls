@@ -28,12 +28,19 @@ fn lib_function(call: &SyntaxNode) -> Option<(String, String)> {
 /// `local xPlayer = tgiCore.getPlayer(src)` whose first use indexes it or
 /// gives it to another `tgiCore.*` function (not `tgiLib.*`).
 fn unchecked_player(l: &mut Linter, stat: &SyntaxNode) {
-    let getter = |v: &SyntaxNode| v.kind() == CALL_EXPR && lib_function(v).is_some_and(|(_, f)| matches!(f.as_str(), "getPlayer" | "getPlayerById"));
+    let getter = |v: &SyntaxNode| {
+        v.kind() == CALL_EXPR
+            && lib_function(v).is_some_and(|(_, f)| matches!(f.as_str(), "getPlayer" | "getPlayerById"))
+    };
     let passed = |c: &SyntaxNode| c.kind() == CALL_EXPR && lib_function(c).is_some_and(|(o, _)| o == "tgiCore");
     let Some((tok, range)) = crate::lint::getter_local_used(l, stat, getter, passed) else { return };
     l.push(
         "tgiann/unchecked-player",
         range,
-        format!("`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).", tok.text(), tok.text()),
+        format!(
+            "`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).",
+            tok.text(),
+            tok.text()
+        ),
     );
 }

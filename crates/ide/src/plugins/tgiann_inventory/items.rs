@@ -73,7 +73,6 @@ pub(super) fn json_items(text: &str) -> Option<Vec<Item>> {
     )
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

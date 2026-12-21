@@ -4,8 +4,8 @@
 //! use, only when a name is in neither GTA V nor the cache.
 
 use super::Workspace;
-use cfx_lua_assets::game::WeaponKind;
 use crate::fx::HashSet;
+use cfx_lua_assets::game::WeaponKind;
 use std::path::Path;
 use std::sync::Arc;
 

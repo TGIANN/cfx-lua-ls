@@ -38,7 +38,9 @@ impl<'a> Infer<'a> {
                         p => vec![p],
                     };
                     // `vec3: number` fits a `number` operand (LuaLS `vm.isSubType`).
-                    parts.iter().any(|p| **p == *o || (numeric(p).is_some() && numeric(o).is_some()) || self.cast(o, p, 0) == Some(true))
+                    parts.iter().any(|p| {
+                        **p == *o || (numeric(p).is_some() && numeric(o).is_some()) || self.cast(o, p, 0) == Some(true)
+                    })
                 }
                 _ => true,
             };
@@ -53,7 +55,9 @@ impl<'a> Infer<'a> {
     pub(super) fn binary_type(&self, e: &SyntaxNode) -> T {
         let mut kids = e.children();
         let (Some(l), Some(r)) = (kids.next(), kids.next()) else { return unknown() };
-        let Some(op) = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)) else {
+        let Some(op) =
+            e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+        else {
             return unknown();
         };
         let op_name = match op.kind() {
@@ -95,7 +99,9 @@ impl<'a> Infer<'a> {
                 }
                 // `t and t[i]` with `t: T[]?`: LuaLS keeps the optional mark (`number?`).
                 if let T::Optional(inner) = &lt
-                    && !members_of(inner).iter().any(|m| is(m, "boolean") || matches!(m, T::Bool(false)) || is(m, "nil"))
+                    && !members_of(inner)
+                        .iter()
+                        .any(|m| is(m, "boolean") || matches!(m, T::Bool(false)) || is(m, "nil"))
                     && !matches!(rt, T::Optional(_) | T::Union(_))
                     && !is(&rt, "nil")
                 {
@@ -124,12 +130,14 @@ impl<'a> Infer<'a> {
                 }
                 // `x or y` with `y` an undefined global: only what `x` is when truthy.
                 if self.empty_value(&r) && !has_unknown(&lt) {
-                    let ms: Vec<T> = members_of(&lt).into_iter().filter(|m| !is(m, "nil") && !matches!(m, T::Bool(false))).collect();
+                    let ms: Vec<T> =
+                        members_of(&lt).into_iter().filter(|m| !is(m, "nil") && !matches!(m, T::Bool(false))).collect();
                     if !ms.is_empty() {
                         return bool_union(ms);
                     }
                 }
-                if matches!(&lt, T::Name(n) if n == "nil" || n == "boolean" && self.text[l.text_range()].trim() == "false") {
+                if matches!(&lt, T::Name(n) if n == "nil" || n == "boolean" && self.text[l.text_range()].trim() == "false")
+                {
                     return rt;
                 }
                 let ms = members_of(&lt);
@@ -140,7 +148,11 @@ impl<'a> Infer<'a> {
                 // `list or {}` with `list: T[]?`: the empty table adds no keys or
                 // values (LuaLS merges it into the table type).
                 let truthy: Vec<T> = ms.iter().filter(|m| !falsy(m)).cloned().collect();
-                if r.kind() == TABLE_EXPR && r.children().next().is_none() && !truthy.is_empty() && truthy.iter().all(|m| table_like(&self.expand(m))) {
+                if r.kind() == TABLE_EXPR
+                    && r.children().next().is_none()
+                    && !truthy.is_empty()
+                    && truthy.iter().all(|m| table_like(&self.expand(m)))
+                {
                     return bool_union(truthy);
                 }
                 // `n or error('')`: a call that gives no value adds nothing.
@@ -151,14 +163,20 @@ impl<'a> Infer<'a> {
             }
             DOT2 => {
                 // A string or a number, or a union of them (`"a"|"b"`).
-                let ok = |t: &T| members_of(&self.expand_aliases(t, 0)).iter().all(|m| is(m, "string") || matches!(m, T::Str(..)) || numeric(m).is_some());
+                let ok = |t: &T| {
+                    members_of(&self.expand_aliases(t, 0))
+                        .iter()
+                        .all(|m| is(m, "string") || matches!(m, T::Str(..)) || numeric(m).is_some())
+                };
                 if ok(&self.expr_type(&l)) && ok(&self.expr_type(&r)) { name("string") } else { unknown() }
             }
-            PLUS | MINUS | STAR | PERCENT => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
-                (Some(true), Some(true)) => name("integer"),
-                (Some(_), Some(_)) => name("number"),
-                _ => unknown(),
-            },
+            PLUS | MINUS | STAR | PERCENT => {
+                match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
+                    (Some(true), Some(true)) => name("integer"),
+                    (Some(_), Some(_)) => name("number"),
+                    _ => unknown(),
+                }
+            }
             // LuaLS: floor division of two numbers is an integer (`7 // 2.0`
             // too, though Lua gives `3.0`).
             SLASH2 => match (numeric_member(&self.expr_type(&l)), numeric_member(&self.expr_type(&r))) {
@@ -179,7 +197,10 @@ impl<'a> Infer<'a> {
 
     /// The declared type of the key a state bag's `:set('key', v)` sets.
     pub(super) fn declared_state_set(&self, call: &SyntaxNode) -> Option<&T> {
-        if self.decl_states.is_empty() || call.kind() != METHOD_CALL_EXPR || crate::api::method_name(call)?.text() != "set" {
+        if self.decl_states.is_empty()
+            || call.kind() != METHOD_CALL_EXPR
+            || crate::api::method_name(call)?.text() != "set"
+        {
             return None;
         }
         let bag = crate::api::state_family(self.text, &call.first_child()?)?;
@@ -327,17 +348,24 @@ impl<'a> Infer<'a> {
                         .filter(|f| {
                             f.kind() == FIELD_POS
                                 || (f.kind() == FIELD_INDEXED
-                                    && f.first_child().and_then(|k| k.first_token()).is_some_and(|t| t.kind() == NUMBER))
+                                    && f.first_child()
+                                        .and_then(|k| k.first_token())
+                                        .is_some_and(|t| t.kind() == NUMBER))
                         })
                         .filter_map(|f| f.children().last())
                         .map(|v| self.expr_type(&v))
                         .collect();
                     // and those the file writes under a number (`t[#t + 1] = v`).
-                    vals.extend(self.table_writes(object).iter().filter(|(wk, _)| match wk {
-                        Some(Key::Index(w)) => numeric(w).is_some() || has_unknown(w) || mentions_any(w),
-                        Some(Key::Name(_)) => false,
-                        None => true,
-                    }).map(|(_, v)| v.clone()));
+                    vals.extend(
+                        self.table_writes(object)
+                            .iter()
+                            .filter(|(wk, _)| match wk {
+                                Some(Key::Index(w)) => numeric(w).is_some() || has_unknown(w) || mentions_any(w),
+                                Some(Key::Name(_)) => false,
+                                None => true,
+                            })
+                            .map(|(_, v)| v.clone()),
+                    );
                     if !vals.is_empty() {
                         return union(vals);
                     }
@@ -353,15 +381,20 @@ impl<'a> Infer<'a> {
                 for f in ctor.children() {
                     let value = f.children().last();
                     let hit = match (f.kind(), key) {
-                        (FIELD_NAMED, Key::Name(k)) => {
-                            f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == k)
-                        }
+                        (FIELD_NAMED, Key::Name(k)) => f
+                            .children_with_tokens()
+                            .filter_map(|x| x.into_token())
+                            .find(|t| t.kind() == NAME)
+                            .is_some_and(|t| t.text() == k),
                         (FIELD_POS, Key::Index(T::Int(i))) => {
                             pos += 1;
                             pos == *i
                         }
                         (FIELD_INDEXED, Key::Name(k)) => {
-                            f.first_child().and_then(|k2| crate::util::unquote(&self.text[k2.text_range()]).map(str::to_string)).as_deref() == Some(k)
+                            f.first_child()
+                                .and_then(|k2| crate::util::unquote(&self.text[k2.text_range()]).map(str::to_string))
+                                .as_deref()
+                                == Some(k)
                         }
                         _ => false,
                     };
@@ -376,10 +409,15 @@ impl<'a> Infer<'a> {
             // `local m = setmetatable(t, { __index = x })`: the fields of `t`,
             // then those of `x` (LuaLS treats any global `setmetatable` so).
             if let Some(call) = self.local_value(object).filter(|c| c.kind() == CALL_EXPR)
-                && let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR && self.builtin(c) == "setmetatable")
-                && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global)
+                && let Some(callee) =
+                    call.first_child().filter(|c| c.kind() == NAME_EXPR && self.builtin(c) == "setmetatable")
+                && callee
+                    .first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Global)
             {
-                let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
+                let args: Vec<SyntaxNode> =
+                    call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
                 if let Some(t) = args.first().map(|a| self.index_type(a, key)).filter(|t| !has_unknown(t)) {
                     return t;
                 }
@@ -387,7 +425,12 @@ impl<'a> Infer<'a> {
                     && let Some(index) = meta
                         .children()
                         .filter(|f| f.kind() == FIELD_NAMED)
-                        .find(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == "__index"))
+                        .find(|f| {
+                            f.children_with_tokens()
+                                .filter_map(|x| x.into_token())
+                                .find(|t| t.kind() == NAME)
+                                .is_some_and(|t| t.text() == "__index")
+                        })
                         .and_then(|f| f.children().last())
                 {
                     return self.index_type(&index, key);

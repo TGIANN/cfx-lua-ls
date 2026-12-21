@@ -3,8 +3,8 @@
 //! locals, calls of the file's functions, constant operators and indexes into
 //! constructors.
 
-use crate::names::{Access, Names, Target};
 use crate::TextRange;
+use crate::names::{Access, Names, Target};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
 
@@ -132,7 +132,11 @@ pub(crate) fn fixed_string(root: &SyntaxNode, names: &Names, text: &str, e: &Syn
         NAME_EXPR => {
             let tok = e.first_token()?;
             let Target::Decl(di) = names.refs.iter().find(|r| r.range == tok.text_range())?.target else { return None };
-            if names.refs.iter().any(|r| r.target == Target::Decl(di) && matches!(r.access, Access::Write | Access::ReadWrite)) {
+            if names
+                .refs
+                .iter()
+                .any(|r| r.target == Target::Decl(di) && matches!(r.access, Access::Write | Access::ReadWrite))
+            {
                 return None;
             }
             match Cx::new(root, names, text).decl(di, 0)? {
@@ -198,13 +202,21 @@ impl Cx<'_> {
         let Some(d) = self.names.decls.get(di) else { return out };
         let Some(name) = self.node_at(d.range) else { return out };
         // `local a, b = ...`
-        let Some(stat) = name.ancestors().find(|a| a.kind() == LOCAL_STAT).filter(|s| s.text_range() == d.owner) else { return out };
-        let Some(i) = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(d.range)) else { return out };
+        let Some(stat) = name.ancestors().find(|a| a.kind() == LOCAL_STAT).filter(|s| s.text_range() == d.owner) else {
+            return out;
+        };
+        let Some(i) =
+            stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(d.range))
+        else {
+            return out;
+        };
         if let Some(list) = stat.children().find(|c| c.kind() == EXPR_LIST) {
             out.extend(self.nth_values(&list, i, depth + 1));
         }
         for w in self.names.refs.iter().filter(|r| r.target == Target::Decl(di) && r.access == Access::Write) {
-            let Some(var) = self.node_at(w.range).and_then(|n| n.ancestors().find(|a| a.kind() == NAME_EXPR)) else { continue };
+            let Some(var) = self.node_at(w.range).and_then(|n| n.ancestors().find(|a| a.kind() == NAME_EXPR)) else {
+                continue;
+            };
             let Some(vars) = var.parent().filter(|p| p.kind() == VAR_LIST) else { continue };
             let Some(i) = vars.children().position(|v| v == var) else { continue };
             if let Some(list) = vars.parent().and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)) {
@@ -341,7 +353,10 @@ impl Cx<'_> {
                 let Target::Decl(di) = r.target else { return None };
                 let d = &self.names.decls[di];
                 let stat = self.node_at(d.range)?.ancestors().find(|a| a.kind() == LOCAL_STAT)?;
-                let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(d.range))?;
+                let i = stat
+                    .children()
+                    .filter(|c| c.kind() == LOCAL_NAME)
+                    .position(|n| n.text_range().contains_range(d.range))?;
                 let v = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
                 self.table(&v, depth + 1)
             }
@@ -418,15 +433,25 @@ impl Cx<'_> {
                 self.node_at(d.owner)?
             }
             Target::Global => self.root.descendants().find(|s| {
-                s.kind() == FUNCTION_STAT && s.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|n| n.text() == name)
+                s.kind() == FUNCTION_STAT
+                    && s.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|n| n.text() == name)
             })?,
         };
         let body = stat.descendants().find(|n| n.kind() == FUNC_BODY)?;
         // `---@generic T` / `---@param x T` / `---@return T`.
-        let doc: Vec<&str> = self.text[stat.text_range()].lines().map(str::trim_start).take_while(|l| l.starts_with("--")).collect();
-        let generics: Vec<&str> = doc.iter().filter_map(|l| l.strip_prefix("---@generic")).flat_map(|r| r.split([',', ' ']).filter(|g| !g.is_empty())).collect();
+        let doc: Vec<&str> =
+            self.text[stat.text_range()].lines().map(str::trim_start).take_while(|l| l.starts_with("--")).collect();
+        let generics: Vec<&str> = doc
+            .iter()
+            .filter_map(|l| l.strip_prefix("---@generic"))
+            .flat_map(|r| r.split([',', ' ']).filter(|g| !g.is_empty()))
+            .collect();
         if !generics.is_empty() {
-            let ret = doc.iter().filter_map(|l| l.strip_prefix("---@return")).nth(i).and_then(|r| r.split_whitespace().next());
+            let ret = doc
+                .iter()
+                .filter_map(|l| l.strip_prefix("---@return"))
+                .nth(i)
+                .and_then(|r| r.split_whitespace().next());
             if let Some(ret) = ret.filter(|r| generics.contains(r)) {
                 let params: Vec<String> = body
                     .children()

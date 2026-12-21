@@ -19,6 +19,7 @@ mod weapons;
 pub use query::{ApiItem, Exports, FileRanges, NuiAt, NuiTarget, TypeTarget, WsSymbol, WsSymbolKind};
 
 use crate::api::FileApi;
+use crate::fx::{HashMap, HashSet};
 use crate::library::Game;
 use crate::lint::{Context, LintConfig};
 use crate::manifest::{FileSide, Manifest};
@@ -27,7 +28,6 @@ use crate::{Parse, is_escrow};
 use cfx_lua_assets::AssetType;
 use cfx_lua_syntax::SyntaxKind::*;
 use rayon::prelude::*;
-use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Globals a file defines: `X = ...`, `function X()`, `_G.X = ...`, `_ENV.X = ...`,
@@ -52,7 +52,8 @@ pub(crate) fn global_writes_in(root: &cfx_lua_syntax::SyntaxNode, text: &str, na
                     && names.refs.iter().any(|r| r.range == n.text_range() && r.target == Target::Global)
             }
             INDEX_EXPR => {
-                crate::lint::field_name(n).is_some_and(|f| f.text() == "_G") && n.first_child().is_some_and(|o| is_env(text, names, &o))
+                crate::lint::field_name(n).is_some_and(|f| f.text() == "_G")
+                    && n.first_child().is_some_and(|o| is_env(text, names, &o))
             }
             _ => false,
         }
@@ -158,12 +159,19 @@ struct Resource {
 
 /// The NUI page project of a resource's manifest, read by the page libraries
 /// the plugins describe.
-fn nui_of(root: &Path, manifest: &Manifest, pages: &[crate::plugin::NuiPage], configs: &[nui::PageConfig]) -> Option<nui::NuiIndex> {
+fn nui_of(
+    root: &Path,
+    manifest: &Manifest,
+    pages: &[crate::plugin::NuiPage],
+    configs: &[nui::PageConfig],
+) -> Option<nui::NuiIndex> {
     if pages.is_empty() {
         return None;
     }
     let page = manifest.entries.iter().find(|e| e.kind == crate::manifest::EntryKind::UiPage)?;
-    nui::page_root(root, &page.value).or_else(|| nui::built_page_root(root, &page.value, configs)).map(|r| nui::index(&r, pages))
+    nui::page_root(root, &page.value)
+        .or_else(|| nui::built_page_root(root, &page.value, configs))
+        .map(|r| nui::index(&r, pages))
 }
 
 /// `exports('name', ...)` in a JavaScript file: the literal names, and whether
@@ -177,7 +185,8 @@ fn js_exports(text: &str) -> (Vec<String>, bool) {
     while let Some(i) = text[at..].find("exports") {
         let s = at + i;
         at = s + "exports".len();
-        let word_before = s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
+        let word_before =
+            s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
         let next = text[at..].trim_start().chars().next();
         let word_after = text[at..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
         if !word_before && !word_after && matches!(next, Some(',' | ')' | ';' | '}' | ']') | None) {
@@ -191,7 +200,10 @@ fn js_exports(text: &str) -> (Vec<String>, bool) {
         // `exports(` itself, `global.exports(`, `globalThis.exports(`; not `module.exports(`.
         let before = &text[..s];
         let prefixed = before.ends_with("global.") || before.ends_with("globalThis.");
-        if !prefixed && s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'.' || b[s - 1] == b'$') {
+        if !prefixed
+            && s > 0
+            && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'.' || b[s - 1] == b'$')
+        {
             continue;
         }
         let rest = text[at..].trim_start();
@@ -365,12 +377,20 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
     let mut keys = Vec::new();
     let mut names_held = HashSet::default();
     let mut foreign = false;
-    for (list, side) in [(&manifest.client, FileSide::Client), (&manifest.server, FileSide::Server), (&manifest.shared, FileSide::Shared)] {
+    for (list, side) in [
+        (&manifest.client, FileSide::Client),
+        (&manifest.server, FileSide::Server),
+        (&manifest.shared, FileSide::Shared),
+    ] {
         // A Lua script the manifest names but the folder lacks: its exports are
         // unknown.
-        for entry in list.iter().filter(|e| !e.starts_with('@') && !e.contains('*') && e.to_ascii_lowercase().ends_with(".lua")) {
+        for entry in
+            list.iter().filter(|e| !e.starts_with('@') && !e.contains('*') && e.to_ascii_lowercase().ends_with(".lua"))
+        {
             let inside = !entry.contains('\\')
-                && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+                && Path::new(entry.as_str())
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
             if !inside || !root.join(entry).is_file() {
                 foreign = true;
             }
@@ -379,7 +399,9 @@ fn foreign_scripts(root: &Path, manifest: &Manifest) -> Foreign {
             // Only plain relative paths inside the resource: a manifest from an
             // opened folder must not make the server read `C:\...` or `\\host\share`.
             let inside = !entry.contains('\\')
-                && Path::new(entry.as_str()).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+                && Path::new(entry.as_str())
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
             if !entry.to_ascii_lowercase().ends_with(".js") || entry.contains('*') || !inside {
                 foreign = true;
                 continue;
@@ -526,7 +548,9 @@ pub const STREAM_DIRS: [&str; 2] = ["stream", "stream_enhanced"];
 /// its resource has a `stream/` file of that name and type (its Legacy copy).
 fn stream_shown(files: &[StreamFile]) -> impl Iterator<Item = &StreamFile> {
     let enhanced = |f: &StreamFile| !f.rel.starts_with("stream/");
-    files.iter().filter(move |f| !enhanced(f) || !files.iter().any(|g| !enhanced(g) && g.resource == f.resource && g.ty == f.ty))
+    files.iter().filter(move |f| {
+        !enhanced(f) || !files.iter().any(|g| !enhanced(g) && g.resource == f.resource && g.ty == f.ty)
+    })
 }
 
 /// The model and animation files under `dir`, as (lower-case stem, type, path
@@ -540,7 +564,9 @@ fn stream_walk(dir: &Path, rel: &str, out: &mut StreamHits) {
         let r = format!("{rel}/{name}");
         if t.is_dir() {
             stream_walk(&e.path(), &r, out);
-        } else if let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) = AssetType::from_path(Path::new(name.as_ref())) {
+        } else if let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) =
+            AssetType::from_path(Path::new(name.as_ref()))
+        {
             let stem = name.rsplit_once('.').map_or(name.as_ref(), |(s, _)| s).to_ascii_lowercase();
             if !(ty == AssetType::Yft && stem.ends_with("_hi")) {
                 out.push((stem, ty, r));
@@ -566,7 +592,6 @@ pub struct FileInfo {
     /// The resource's manifest loads the file (always true outside resources).
     pub loaded: bool,
 }
-
 
 /// A TypeScript source by its name (`.ts`, `.tsx`, `.mts`, `.cts`).
 fn is_ts(name: &str) -> bool {
@@ -611,7 +636,13 @@ fn dir_entries(dir: &Path) -> Vec<std::fs::DirEntry> {
     entries
 }
 
-fn walk(dir: &Path, manifests: &mut Vec<PathBuf>, lua: &mut Vec<PathBuf>, sql: &mut Vec<PathBuf>, pages: &mut Vec<PathBuf>) {
+fn walk(
+    dir: &Path,
+    manifests: &mut Vec<PathBuf>,
+    lua: &mut Vec<PathBuf>,
+    sql: &mut Vec<PathBuf>,
+    pages: &mut Vec<PathBuf>,
+) {
     let found = walk_in(dir);
     manifests.extend(found.manifests);
     lua.extend(found.lua);
@@ -885,12 +916,16 @@ impl Workspace {
                 push(
                     "fivem/manifest-path-case",
                     e.range,
-                    format!("The file is `{real}`: Windows finds it, a Linux server (case-sensitive file names) does not."),
+                    format!(
+                        "The file is `{real}`: Windows finds it, a Linux server (case-sensitive file names) does not."
+                    ),
                 );
                 continue;
             }
             match e.kind {
-                EntryKind::Files => push("fivem/manifest-no-match", e.range, format!("`{v}` matches no file of the resource.")),
+                EntryKind::Files => {
+                    push("fivem/manifest-no-match", e.range, format!("`{v}` matches no file of the resource."))
+                }
                 _ => push("fivem/manifest-missing-file", e.range, format!("`{v}` does not exist in the resource.")),
             }
         }
@@ -923,7 +958,8 @@ pub fn lint_file(
     if regions.is_empty() {
         return all;
     }
-    let mut out: Vec<crate::lint::Lint> = all.into_iter().filter(|l| crate::branch::side_at(&regions, l.range.start()).is_none()).collect();
+    let mut out: Vec<crate::lint::Lint> =
+        all.into_iter().filter(|l| crate::branch::side_at(&regions, l.range.start()).is_none()).collect();
     for side in [FileSide::Client, FileSide::Server] {
         if regions.iter().any(|&(_, s)| s == side) {
             let lints = lint_file_as(ws, path, parse, text, names, config, Some(side));
@@ -953,13 +989,15 @@ fn lint_file_as(
     let unloaded = |n: &str| ws.unloaded_definer(path, n);
     let sql_column = |t: &str, c: &str| ws.sql_column(path, t, c);
     let methods = std::cell::RefCell::new(HashMap::default());
-    let class_method = |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, side, c, m, call, config.strict);
+    let class_method =
+        |c: &str, m: &str, call: bool| ws.class_method_cached(&methods, path, side, c, m, call, config.strict);
     let fields = std::cell::RefCell::new(HashMap::default());
     let class_field = |c: &str, f: &str| ws.class_field_cached(&fields, path, side, c, f);
     let mut aliases = ws.visible_aliases(path);
     // The file's current summary (the index may hold an older copy).
     let overlay = crate::api::file_api(parse, text, names);
-    let calls = if info.manifest { Vec::new() } else { ws.ext_calls(path, side, &overlay, text, names, parse, config.strict) };
+    let calls =
+        if info.manifest { Vec::new() } else { ws.ext_calls(path, side, &overlay, text, names, parse, config.strict) };
     // The globals the file uses that the Lua library and natives do not define.
     let mut file_globals: Vec<String> = Vec::new();
     for r in names.refs.iter().filter(|r| r.target == crate::names::Target::Global) {
@@ -979,7 +1017,11 @@ fn lint_file_as(
     }
     let mut globals = if info.manifest { Vec::new() } else { ws.ext_globals(path, side, &overlay, &file_globals) };
     // A file of the resource that cannot be read (escrow) may write any of them.
-    let globals_only_here = if info.manifest || info.globals_unknown { Vec::new() } else { ws.globals_only_here(path, side, &overlay, &file_globals) };
+    let globals_only_here = if info.manifest || info.globals_unknown {
+        Vec::new()
+    } else {
+        ws.globals_only_here(path, side, &overlay, &file_globals)
+    };
     let mut declared_fields = Vec::new();
     if !info.manifest {
         let reads = crate::types::global_field_reads(parse, text, names, &file_globals, &globals);
@@ -991,9 +1033,12 @@ fn lint_file_as(
     // The classes the declarations name (`---@event x fun(item: Item)`),
     // which a file sending or handling the event need not name.
     let mut named = globals.clone();
-    named.extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+    named
+        .extend(declared.events.iter().map(|(n, f, _)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
     named.extend(declared.states.iter().map(|(_, n, t)| (n.clone(), t.clone())));
-    named.extend(declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))));
+    named.extend(
+        declared.exports.iter().map(|(_, n, f)| (n.clone(), crate::luacats::DocType::Fun(Box::new(f.clone())))),
+    );
     let classes = ws.visible_classes(path, side, text, &aliases, &calls, &named);
     let far = ws.far_aliases(&aliases, &calls, &named, &classes);
     aliases.extend(far);
@@ -1044,7 +1089,11 @@ fn lint_file_as(
     if ws.cancelled() {
         return Vec::new();
     }
-    extra.extend(ws.load_order_lints(path).into_iter().filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)));
+    extra.extend(
+        ws.load_order_lints(path)
+            .into_iter()
+            .filter_map(|(range, message)| crate::lint::make("fivem/load-order", range, message, None, config)),
+    );
     if !extra.is_empty() {
         lints.extend(crate::lint::suppress(parse, text, extra));
         lints.sort_by_key(|d| (d.range.start(), d.range.end()));
@@ -1067,7 +1116,7 @@ fn merge_class(have: &mut crate::api::ClassDef, c: &crate::api::ClassDef) {
     have.partial |= c.partial;
 }
 
-#[cfg(test)]
-mod tests;
 mod files;
 mod lookup;
+#[cfg(test)]
+mod tests;

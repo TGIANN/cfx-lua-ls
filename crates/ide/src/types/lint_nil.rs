@@ -13,7 +13,12 @@ impl<'a> FileTypes<'a> {
         let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
         let used = match parent.kind() {
             // `x.f = v` is not checked by LuaLS; `cfx.strict` checks it (TypeScript does).
-            INDEX_EXPR if parent.first_child().as_ref() == Some(e) && parent.parent().is_some_and(|p| p.kind() == VAR_LIST) => !safe && inf.ts_strict.get(),
+            INDEX_EXPR
+                if parent.first_child().as_ref() == Some(e)
+                    && parent.parent().is_some_and(|p| p.kind() == VAR_LIST) =>
+            {
+                !safe && inf.ts_strict.get()
+            }
             INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR if parent.first_child().as_ref() == Some(e) => !safe,
             INDEX_EXPR => parent.parent().is_some_and(|p| p.kind() == VAR_LIST),
             // `cfx.strict`: an operand nil makes fail (`n + 1`, `'x' .. s`, `n < 3`, `#t`).
@@ -23,7 +28,9 @@ impl<'a> FileTypes<'a> {
         if !used {
             return false;
         }
-        let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else {
+            return false;
+        };
         // An upvalue: the code between its writes and this function's calls is not followed.
         let decl = &inf.names.decls[d];
         let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
@@ -31,7 +38,9 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         let declared = match decl.kind {
-            DeclKind::Local => inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. }))),
+            DeclKind::Local => inf
+                .decl_stat(d)
+                .is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. }))),
             DeclKind::Param => true,
             _ => false,
         };
@@ -45,9 +54,14 @@ impl<'a> FileTypes<'a> {
         let from_index = !declared
             && decl.kind == DeclKind::Local
             && (first_value_of(inf, d).is_some_and(|v| inf.index_may_miss(&v))
-                || inf.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write).any(|r| {
-                    crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| inf.write_value(&n)).is_some_and(|v| inf.index_may_miss(&v))
-                }));
+                || inf.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write).any(
+                    |r| {
+                        crate::util::token_at(&inf.root, r.range.start())
+                            .and_then(|t| t.parent())
+                            .and_then(|n| inf.write_value(&n))
+                            .is_some_and(|v| inf.index_may_miss(&v))
+                    },
+                ));
         if !(declared || from_call || from_index) || !maybe_nil(&inf.decl_type(d)) {
             return false;
         }
@@ -82,7 +96,11 @@ impl<'a> FileTypes<'a> {
             return false;
         }
         let t = inf.expr_type(e);
-        !inf.exhausted.get() && maybe_nil(&t) && !has_unknown(&t) && !mentions_any(&t) && !members_of(&t).iter().all(|m| is(m, "nil"))
+        !inf.exhausted.get()
+            && maybe_nil(&t)
+            && !has_unknown(&t)
+            && !mentions_any(&t)
+            && !members_of(&t).iter().all(|m| is(m, "nil"))
     }
 
     /// `cfx.noUncheckedIndexedAccess`: `map[k].x`, `map[k]:m()`, `map[k]()` on
@@ -96,7 +114,10 @@ impl<'a> FileTypes<'a> {
         }
         let Some(parent) = e.parent() else { return false };
         let safe = parent.children_with_tokens().any(|c| c.kind() == QUESTION);
-        if safe || !matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR) || parent.first_child().as_ref() != Some(e) {
+        if safe
+            || !matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR | CALL_EXPR)
+            || parent.first_child().as_ref() != Some(e)
+        {
             return false;
         }
         // Also as the target of a write (`map[k].x = v` creates nothing, but
@@ -112,29 +133,52 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let Some(stat) = inf.decl_stat(d) else { return false };
         let own = inf.names.decls[d].range;
-        let last = stat.children().find(|c| c.kind() == EXPR_LIST).map_or(0, |l| l.children().count()).saturating_sub(1);
-        let names: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
+        let last =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map_or(0, |l| l.children().count()).saturating_sub(1);
+        let names: Vec<TextRange> =
+            stat.children().filter(|c| c.kind() == LOCAL_NAME).map(|c| c.text_range()).collect();
         if names.iter().position(|r| r.contains_range(own)).is_none_or(|i| i < last) {
             return false;
         }
-        let siblings: Vec<TextRange> = names.iter().enumerate().filter(|&(i, r)| i >= last && !r.contains_range(own)).map(|(_, r)| *r).collect();
+        let siblings: Vec<TextRange> =
+            names.iter().enumerate().filter(|&(i, r)| i >= last && !r.contains_range(own)).map(|(_, r)| *r).collect();
         if siblings.is_empty() {
             return false;
         }
-        let ids: Vec<usize> = inf.names.decls.iter().enumerate().filter(|(_, x)| siblings.iter().any(|r| r.contains_range(x.range))).map(|(i, _)| i).collect();
+        let ids: Vec<usize> = inf
+            .names
+            .decls
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| siblings.iter().any(|r| r.contains_range(x.range)))
+            .map(|(i, _)| i)
+            .collect();
         let (from, to) = (stat.text_range().end(), at.text_range().start());
-        inf.names.refs.iter().filter(|r| r.range.start() >= from && r.range.end() <= to && matches!(r.target, Target::Decl(i) if ids.contains(&i))).any(|r| {
-            let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { return false };
-            tok.parent_ancestors().take_while(|a| !matches!(a.kind(), BLOCK | FUNC_BODY)).any(|a| {
-                let parent = a.parent();
-                let cond = parent.as_ref().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a));
-                let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
-                // `hit ~= nil and normal.x`, `local rel = z and z - feet`.
-                let joined = parent.as_ref().is_some_and(|p| {
-                    p.kind() == BINARY_EXPR && p.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
-                });
-                cond || assert || joined
+        inf.names
+            .refs
+            .iter()
+            .filter(|r| {
+                r.range.start() >= from
+                    && r.range.end() <= to
+                    && matches!(r.target, Target::Decl(i) if ids.contains(&i))
             })
-        })
+            .any(|r| {
+                let Some(tok) = crate::util::token_at(&inf.root, r.range.start()) else { return false };
+                tok.parent_ancestors().take_while(|a| !matches!(a.kind(), BLOCK | FUNC_BODY)).any(|a| {
+                    let parent = a.parent();
+                    let cond = parent.as_ref().is_some_and(|p| {
+                        matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | WHILE_STAT) && p.first_child().as_ref() == Some(&a)
+                    });
+                    let assert = a.kind() == CALL_EXPR && a.first_child().is_some_and(|c| inf.builtin(&c) == "assert");
+                    // `hit ~= nil and normal.x`, `local rel = z and z - feet`.
+                    let joined = parent.as_ref().is_some_and(|p| {
+                        p.kind() == BINARY_EXPR
+                            && p.children_with_tokens()
+                                .filter_map(|x| x.into_token())
+                                .any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                    });
+                    cond || assert || joined
+                })
+            })
     }
 }

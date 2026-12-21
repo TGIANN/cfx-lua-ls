@@ -54,14 +54,17 @@ impl Fmt<'_, '_> {
         match r.token {
             TokenStrategy::StringSingleQuote | TokenStrategy::StringDoubleQuote if kind == Tk::String => {
                 let single = r.token == TokenStrategy::StringSingleQuote;
-                let (from, del, message) = if single { ('"', '\'', "\" should be ' ") } else { ('\'', '"', "' should be \" ") };
+                let (from, del, message) =
+                    if single { ('"', '\'', "\" should be ' ") } else { ('\'', '"', "' should be \" ") };
                 let text = t.node_text(n);
                 if text.len() >= 2 && text.starts_with(from) && !exist_del(del, text) {
                     self.push_diag(start, len, message.into());
                 }
             }
             TokenStrategy::StmtEndSemicolon => match self.style.end_statement_with_semicolon {
-                EndStmtWithSemicolon::ReplaceWithNewline => self.push_diag(start, len, "expected statement not to end with ;".into()),
+                EndStmtWithSemicolon::ReplaceWithNewline => {
+                    self.push_diag(start, len, "expected statement not to end with ;".into())
+                }
                 EndStmtWithSemicolon::SameLine => {
                     self.push_diag(start, len, "; should only separate multiple statements on a single line".into())
                 }
@@ -70,7 +73,9 @@ impl Fmt<'_, '_> {
             _ => {}
         }
         match r.next_token {
-            NextTokenStrategy::StmtEndSemicolon => self.push_diag(start + len - 1, 1, "expected ; at end of statement".into()),
+            NextTokenStrategy::StmtEndSemicolon => {
+                self.push_diag(start + len - 1, 1, "expected ; at end of statement".into())
+            }
             NextTokenStrategy::RightParentheses => self.push_diag(start, len, "expected )".into()),
             _ => {}
         }
@@ -109,7 +114,9 @@ impl Fmt<'_, '_> {
     /// `GetAdditionalNote`.
     fn additional_note(&self, left: usize, right: usize) -> String {
         let t = self.t;
-        let plain = |n: usize| matches!(t.token_kind(n), Some(Tk::String | Tk::LongString | Tk::LongComment | Tk::ShortComment | Tk::Name));
+        let plain = |n: usize| {
+            matches!(t.token_kind(n), Some(Tk::String | Tk::LongString | Tk::LongComment | Tk::ShortComment | Tk::Name))
+        };
         if !plain(left) {
             return format!("after token '{}'", t.node_text(left));
         }

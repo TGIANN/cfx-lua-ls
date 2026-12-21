@@ -8,9 +8,19 @@ impl Workspace {
     /// The file that alone may use `class.field` (or a parent's), when the
     /// field is package-visible there and `here` is another file; None if
     /// `here` declares the class or the field is not package-visible.
-    pub(super) fn package_field(&self, q: &Q, res: Option<usize>, here: &str, class: &str, field: &str, config: &crate::lint::LintConfig) -> Option<String> {
+    pub(super) fn package_field(
+        &self,
+        q: &Q,
+        res: Option<usize>,
+        here: &str,
+        class: &str,
+        field: &str,
+        config: &crate::lint::LintConfig,
+    ) -> Option<String> {
         let named = |n: &str| {
-            config.package_names.iter().any(|g| if config.lua_name_patterns { crate::luapat::find(n, g) } else { crate::manifest::glob_exact(g, n) })
+            config.package_names.iter().any(|g| {
+                if config.lua_name_patterns { crate::luapat::find(n, g) } else { crate::manifest::glob_exact(g, n) }
+            })
         };
         let mut todo = vec![class.to_string()];
         let mut seen = HashSet::default();
@@ -26,7 +36,8 @@ impl Workspace {
                 let Some(api) = q.api(file) else { continue };
                 for def in api.classes.iter().filter(|d| d.name == c) {
                     if let Some(f) = def.fields.iter().find(|f| f.name == field) {
-                        return (f.visibility == Some(crate::luacats::Visibility::Package) || named(field)).then(|| file.to_string());
+                        return (f.visibility == Some(crate::luacats::Visibility::Package) || named(field))
+                            .then(|| file.to_string());
                     }
                     todo.extend(def.parents.iter().cloned());
                 }
@@ -47,7 +58,17 @@ impl Workspace {
     /// that is a typo of exactly one of the table's fields (`Items`), with it.
     /// Nothing when a file the table may come from cannot be read (`unknown`).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn misspelt_fields(&self, q: &Q, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names, unknown: bool, strict: bool) -> Vec<(crate::TextRange, String)> {
+    pub(super) fn misspelt_fields(
+        &self,
+        q: &Q,
+        cx: &Cx,
+        k: &str,
+        parse: &crate::Parse,
+        text: &str,
+        names: &crate::Names,
+        unknown: bool,
+        strict: bool,
+    ) -> Vec<(crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
         if unknown || cx.res.is_none() || !text.contains('.') {
@@ -61,7 +82,9 @@ impl Workspace {
         let same = |a: &Anchor, b: &Anchor| {
             a.path == b.path
                 && match (&a.base, &b.base) {
-                    (Base::Global { res: r1, name: n1, .. }, Base::Global { res: r2, name: n2, .. }) => r1 == r2 && n1 == n2,
+                    (Base::Global { res: r1, name: n1, .. }, Base::Global { res: r2, name: n2, .. }) => {
+                        r1 == r2 && n1 == n2
+                    }
                     (x, y) => x == y,
                 }
         };
@@ -69,7 +92,8 @@ impl Workspace {
         // With `cfx.strict` the file's own pass reports the direct fields of a
         // local table it knows every key of (`closed_table_field`).
         let types = std::cell::OnceCell::new();
-        let closed = |d: usize| strict && types.get_or_init(|| crate::types::FileTypes::new(parse, names, text)).closes(d);
+        let closed =
+            |d: usize| strict && types.get_or_init(|| crate::types::FileTypes::new(parse, names, text)).closes(d);
         for n in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
             let Some(f) = crate::lint::field_name(&n) else { continue };
             // A write (`t.x = 1`, `t.x += 1`) gives the field.
@@ -86,9 +110,14 @@ impl Workspace {
                 // exports.x:get()` in a thread), when nothing writes it again.
                 Ref::Local(d) if parent.is_empty() && closed(*d as usize) => continue,
                 Ref::Local(d) => {
-                    if let Some(first) = q.api(k).and_then(|a| a.inner.binary_search_by_key(d, |(x, _)| *x).ok().map(|i| a.inner[i].1.clone())) {
+                    if let Some(first) = q
+                        .api(k)
+                        .and_then(|a| a.inner.binary_search_by_key(d, |(x, _)| *x).ok().map(|i| a.inner[i].1.clone()))
+                    {
                         let d = *d as usize;
-                        if names.refs.iter().any(|r| r.target == crate::names::Target::Decl(d) && r.access != crate::names::Access::Read) {
+                        if names.refs.iter().any(|r| {
+                            r.target == crate::names::Target::Decl(d) && r.access != crate::names::Access::Read
+                        }) {
                             continue;
                         }
                         root = first;
@@ -103,7 +132,10 @@ impl Workspace {
                 q.resolve(&r, cx, &mut vals);
                 // Only tables: not a function's value, not a doc type; and
                 // every value the chain may hold known (`x = f()` is not).
-                if vals.is_empty() || vals.iter().any(|v| !matches!(v, Val::Anchor(_))) || !q.tables_complete(&r, cx, &mut HashSet::default()) {
+                if vals.is_empty()
+                    || vals.iter().any(|v| !matches!(v, Val::Anchor(_)))
+                    || !q.tables_complete(&r, cx, &mut HashSet::default())
+                {
                     return None;
                 }
                 let mut ms = Vec::new();
@@ -114,10 +146,15 @@ impl Workspace {
                     }
                 }
                 // Cut short: the list may miss fields. `[]`: a computed write.
-                if ms.is_empty() || ms.len() >= MAX_MEMBERS || q.budget.get() == 0 || vals.iter().any(|v| matches!(v, Val::Anchor(a) if q.computed_write(a, &mut HashSet::default()))) {
+                if ms.is_empty()
+                    || ms.len() >= MAX_MEMBERS
+                    || q.budget.get() == 0
+                    || vals.iter().any(|v| matches!(v, Val::Anchor(a) if q.computed_write(a, &mut HashSet::default())))
+                {
                     return None;
                 }
-                let anchors: Vec<Anchor> = vals.into_iter().filter_map(|v| if let Val::Anchor(a) = v { Some(a) } else { None }).collect();
+                let anchors: Vec<Anchor> =
+                    vals.into_iter().filter_map(|v| if let Val::Anchor(a) = v { Some(a) } else { None }).collect();
                 Some((ms.into_iter().map(|m| m.name).collect::<Vec<_>>(), anchors))
             });
             let Some((members, anchors)) = members.as_ref() else { continue };
@@ -128,10 +165,17 @@ impl Workspace {
                 let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
                 self.files
                     .iter()
-                    .filter(|(f, e)| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k)
+                    .filter(|(f, e)| {
+                        e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k
+                    })
                     .filter_map(|(f, _)| q.api(f))
                     .chain(q.api(k))
-                    .flat_map(|a| a.defs.iter().filter_map(|d| d.path.last().map(String::as_str)).chain(a.name_strings.iter().map(String::as_str)))
+                    .flat_map(|a| {
+                        a.defs
+                            .iter()
+                            .filter_map(|d| d.path.last().map(String::as_str))
+                            .chain(a.name_strings.iter().map(String::as_str))
+                    })
                     .collect()
             });
             if written.contains(last.as_str()) {
@@ -140,22 +184,36 @@ impl Workspace {
             let Some(near) = near_field(last, members) else { continue };
             // Handed to a function that may add to it (only now: rare).
             let related = cx.res.map(|r| self.related(r)).unwrap_or_default();
-            let given = self.files.iter().filter(|(f, e)| e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k).any(|(f, _)| {
-                let fcx = q.cx_of(f, cx.side);
-                q.api(f).is_some_and(|a| {
-                    // And a computed write through a local (`local d = Config; d[k] = v`).
-                    let computed = a.defs.iter().filter(|d| matches!(d.owner, Owner::Local(_)) && d.path.last().is_some_and(|n| n == "[]")).filter_map(|d| {
-                        let start = a.defs.iter().find(|s| s.owner == d.owner && s.path.is_empty())?;
-                        Some(d.path[..d.path.len() - 1].iter().fold(start.value.clone(), |r, f| Ref::Field(Box::new(r), f.clone())))
-                    });
-                    a.passed.iter().cloned().chain(computed).any(|p| {
-                        q.budget.set(BUDGET);
-                        let mut vs = Vec::new();
-                        q.resolve(&p, &fcx, &mut vs);
-                        vs.iter().any(|v| matches!(v, Val::Anchor(a) if anchors.iter().any(|b| same(a, b))))
-                    })
+            let given = self
+                .files
+                .iter()
+                .filter(|(f, e)| {
+                    e.resource == cx.res || e.resource.is_some_and(|r| related.contains(&r)) || f.as_str() == k
                 })
-            });
+                .any(|(f, _)| {
+                    let fcx = q.cx_of(f, cx.side);
+                    q.api(f).is_some_and(|a| {
+                        // And a computed write through a local (`local d = Config; d[k] = v`).
+                        let computed = a
+                            .defs
+                            .iter()
+                            .filter(|d| matches!(d.owner, Owner::Local(_)) && d.path.last().is_some_and(|n| n == "[]"))
+                            .filter_map(|d| {
+                                let start = a.defs.iter().find(|s| s.owner == d.owner && s.path.is_empty())?;
+                                Some(
+                                    d.path[..d.path.len() - 1]
+                                        .iter()
+                                        .fold(start.value.clone(), |r, f| Ref::Field(Box::new(r), f.clone())),
+                                )
+                            });
+                        a.passed.iter().cloned().chain(computed).any(|p| {
+                            q.budget.set(BUDGET);
+                            let mut vs = Vec::new();
+                            q.resolve(&p, &fcx, &mut vs);
+                            vs.iter().any(|v| matches!(v, Val::Anchor(a) if anchors.iter().any(|b| same(a, b))))
+                        })
+                    })
+                });
             if !given {
                 out.push((f.text_range(), near));
             }
@@ -166,13 +224,27 @@ impl Workspace {
     /// different-requires: `require 'x'` naming a file that this file or
     /// another file of the resource requires under another name (`a.b` and
     /// `a/b`, `@res.a` from inside `res`).
-    pub(super) fn different_requires(&self, q: &Q, cx: &Cx, k: &str, parse: &crate::Parse, text: &str, names: &crate::Names) -> Vec<crate::TextRange> {
+    pub(super) fn different_requires(
+        &self,
+        q: &Q,
+        cx: &Cx,
+        k: &str,
+        parse: &crate::Parse,
+        text: &str,
+        names: &crate::Names,
+    ) -> Vec<crate::TextRange> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out = Vec::new();
         let mut mine: Vec<(crate::TextRange, String)> = Vec::new();
         for call in parse.syntax().descendants().filter(|c| c.kind() == CALL_EXPR) {
-            let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR && &text[c.text_range()] == "require") else { continue };
-            if callee.first_token().is_some_and(|t| names.refs.iter().any(|r| r.range == t.text_range() && r.target != crate::names::Target::Global)) {
+            let Some(callee) =
+                call.first_child().filter(|c| c.kind() == NAME_EXPR && &text[c.text_range()] == "require")
+            else {
+                continue;
+            };
+            if callee.first_token().is_some_and(|t| {
+                names.refs.iter().any(|r| r.range == t.text_range() && r.target != crate::names::Target::Global)
+            }) {
                 continue;
             }
             // `require('x')` holds a literal expression, `require 'x'` the string itself.
@@ -248,11 +320,16 @@ impl Workspace {
         // `f'x'` and `f{...}` pass one argument.
         let parens = args.first_token().is_some_and(|t| t.kind() == L_PAREN);
         let values: Vec<cfx_lua_syntax::SyntaxNode> = args.children().collect();
-        let ranges: Vec<crate::TextRange> = if parens { values.iter().map(|v| v.text_range()).collect() } else { vec![args.text_range()] };
+        let ranges: Vec<crate::TextRange> =
+            if parens { values.iter().map(|v| v.text_range()).collect() } else { vec![args.text_range()] };
         let method_call = call.kind() == METHOD_CALL_EXPR;
         // `exports.res:f(a)`: FiveM drops the proxy the `:` passes, so `a` is
         // f's first parameter (`exports.res.f(a)` is `fivem/export-dot-call`).
-        let export_res = if method_call { api::exports_resource_in(text, names, &callee, cx.res.map(|id| self.resources[id].name.as_str())) } else { None };
+        let export_res = if method_call {
+            api::exports_resource_in(text, names, &callee, cx.res.map(|id| self.resources[id].name.as_str()))
+        } else {
+            None
+        };
         let export_call = method_call && api::exports_key(text, names, &callee).is_some();
         let target = if method_call {
             let Some(m) = api::method_name(call) else { return out };
@@ -302,7 +379,8 @@ impl Workspace {
         let open = parens && values.last().is_some_and(crate::util::multi_value);
         // `exports.res:Close(...)`: what it forwards may be nothing.
         if count > max && !(export_call && open && count - 1 <= max) {
-            let msg = format!("This function expects a maximum of {max} argument(s) but instead it is receiving {count}.");
+            let msg =
+                format!("This function expects a maximum of {max} argument(s) but instead it is receiving {count}.");
             for r in ranges.iter().skip(max.saturating_sub(shift)) {
                 out.push(("redundant-parameter", *r, msg.clone()));
             }
@@ -346,7 +424,9 @@ impl Workspace {
     /// alone: another framework's key read for compatibility).
     pub(super) fn near_state_key(&self, key: &str, family: &str, overlay: &api::FileApi) -> Option<String> {
         let js = || self.resources.iter().flat_map(|r| r.js_state_keys.iter().map(String::as_str));
-        let known = |k: &str| overlay.state_keys.iter().any(|x| x == k) || self.state_key_files.contains_key(k) || js().any(|x| x == k);
+        let known = |k: &str| {
+            overlay.state_keys.iter().any(|x| x == k) || self.state_key_files.contains_key(k) || js().any(|x| x == k)
+        };
         if key.len() < 4 || known(key) {
             return None;
         }
@@ -355,7 +435,8 @@ impl Workspace {
         // same key (read for compatibility), not a typo.
         let fold = |s: &str| s.replace('_', "").to_lowercase();
         let swapped = |a: &str, b: &str| {
-            let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
+            let (a, b): (Vec<char>, Vec<char>) =
+                (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
             a.len() == b.len() && {
                 let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
                 matches!(diff.as_slice(), [i, j] if *j == i + 1 && a[*i] == b[*j] && a[*j] == b[*i])
@@ -368,7 +449,12 @@ impl Workspace {
             .chain(overlay.state_keys.iter().map(String::as_str))
             .chain(js())
             // Not an `open_state_key`: it stands for keys, it is none.
-            .filter(|k| !k.starts_with('*') && stem(k) != stem(key) && fold(k) != fold(key) && (swapped(k, key) || distance(k, key) == 1))
+            .filter(|k| {
+                !k.starts_with('*')
+                    && stem(k) != stem(key)
+                    && fold(k) != fold(key)
+                    && (swapped(k, key) || distance(k, key) == 1)
+            })
             .collect();
         near.sort_unstable();
         near.dedup();
@@ -377,8 +463,18 @@ impl Workspace {
         // true)`) on this kind of bag or one of unknown kind: it may be any
         // name-like string of the workspace (a key table, an event's or an
         // export's argument), or start as a key built from a literal does.
-        let opens = self.state_key_files.keys().map(String::as_str).chain(overlay.state_keys.iter().map(String::as_str)).chain(js()).filter(|k| k.starts_with('*'));
-        let held = || self.name_strings.contains_key(key) || overlay.name_strings.iter().any(|s| s == key) || self.resources.iter().any(|r| r.js_names.contains(key));
+        let opens = self
+            .state_key_files
+            .keys()
+            .map(String::as_str)
+            .chain(overlay.state_keys.iter().map(String::as_str))
+            .chain(js())
+            .filter(|k| k.starts_with('*'));
+        let held = || {
+            self.name_strings.contains_key(key)
+                || overlay.name_strings.iter().any(|s| s == key)
+                || self.resources.iter().any(|r| r.js_names.contains(key))
+        };
         for open in opens {
             let (kind, prefix) = open[1..].split_once(':').map_or((&open[1..], None), |(f, p)| (f, Some(p)));
             if kind != family && kind != "any" {
@@ -399,7 +495,13 @@ impl Workspace {
     /// for a name of eight or more); a column the code adds at run time is
     /// rarely that close. The trailing number alone differing (`slot2`,
     /// `slot1`) and names under four letters are left alone.
-    pub(super) fn unknown_columns(&self, sql: &str, lit: crate::TextRange, text: &str, res: Option<usize>) -> Vec<(crate::TextRange, String)> {
+    pub(super) fn unknown_columns(
+        &self,
+        sql: &str,
+        lit: crate::TextRange,
+        text: &str,
+        res: Option<usize>,
+    ) -> Vec<(crate::TextRange, String)> {
         let mut out = Vec::new();
         let Some((table, used)) = crate::sql_schema::column_uses(sql) else { return out };
         if self.sql_columns(&table, res).is_none() {
@@ -410,14 +512,19 @@ impl Workspace {
         let mut seen: Vec<&str> = Vec::new();
         for c in &used {
             // A column a Lua file adds at run time (`ALTER TABLE ... ADD` in a query string) is one too.
-            let added = self.sql_column_files.contains_key(&format!("{}.{}", table.to_ascii_lowercase(), c.to_ascii_lowercase()));
+            let added = self.sql_column_files.contains_key(&format!(
+                "{}.{}",
+                table.to_ascii_lowercase(),
+                c.to_ascii_lowercase()
+            ));
             if added || columns.iter().any(|x| x.eq_ignore_ascii_case(c)) || seen.contains(&c.as_str()) || c.len() < 4 {
                 continue;
             }
             seen.push(c);
             let stem = |s: &str| s.trim_end_matches(|ch: char| ch.is_ascii_digit()).to_ascii_lowercase();
             let swapped = |a: &str, b: &str| {
-                let (a, b): (Vec<char>, Vec<char>) = (a.to_ascii_lowercase().chars().collect(), b.to_ascii_lowercase().chars().collect());
+                let (a, b): (Vec<char>, Vec<char>) =
+                    (a.to_ascii_lowercase().chars().collect(), b.to_ascii_lowercase().chars().collect());
                 a.len() == b.len() && {
                     let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
                     matches!(diff.as_slice(), [i, j] if *j == i + 1 && a[*i] == b[*j] && a[*j] == b[*i])
@@ -434,10 +541,14 @@ impl Workspace {
             let at = source.match_indices(c.as_str()).find(|(i, _)| {
                 let before = source[..*i].chars().next_back();
                 let after = source[i + c.len()..].chars().next();
-                !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_') && !after.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    && !after.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
             });
             let range = match at {
-                Some((i, _)) => crate::TextRange::at(lit.start() + crate::TextSize::from(i as u32), crate::TextSize::from(c.len() as u32)),
+                Some((i, _)) => crate::TextRange::at(
+                    lit.start() + crate::TextSize::from(i as u32),
+                    crate::TextSize::from(c.len() as u32),
+                ),
                 None => lit,
             };
             out.push((range, format!("Unknown column `{c}` of `{table}`: did you mean `{near}`? (the table as a `.sql` file of the workspace creates it)")));
@@ -447,7 +558,15 @@ impl Workspace {
 
     /// The function a call calls is `---@nodiscard`: a local function of the
     /// file, a function of the workspace, or one of the library.
-    pub(super) fn no_discard(&self, q: &Q, cx: &Cx, text: &str, parse: &crate::Parse, names: &crate::Names, call: &cfx_lua_syntax::SyntaxNode) -> bool {
+    pub(super) fn no_discard(
+        &self,
+        q: &Q,
+        cx: &Cx,
+        text: &str,
+        parse: &crate::Parse,
+        names: &crate::Names,
+        call: &cfx_lua_syntax::SyntaxNode,
+    ) -> bool {
         use cfx_lua_syntax::SyntaxKind::*;
         let Some(callee) = call.first_child() else { return false };
         let target = match call.kind() {
@@ -466,9 +585,11 @@ impl Workspace {
         let Some((root, fields)) = target else { return false };
         if let (Ref::Local(d), true) = (&root, fields.is_empty()) {
             let decl = &names.decls[*d as usize];
-            let stat = crate::util::token_at(&parse.syntax(), decl.range.start())
-                .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT | LOCAL_STAT)));
-            return stat.is_some_and(|s| api::leading_doc(text, s.text_range()).lines().any(|l| l.trim() == "@nodiscard"));
+            let stat = crate::util::token_at(&parse.syntax(), decl.range.start()).and_then(|t| {
+                t.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_FUNCTION_STAT | FUNCTION_STAT | LOCAL_STAT))
+            });
+            return stat
+                .is_some_and(|s| api::leading_doc(text, s.text_range()).lines().any(|l| l.trim() == "@nodiscard"));
         }
         if call.kind() == CALL_EXPR
             && let Some(path) = crate::assist::expr_path(names, &callee)
@@ -484,7 +605,13 @@ impl Workspace {
 
     /// `---@class A : B` lines of the file whose class, through its parents,
     /// inherits from itself.
-    pub(super) fn circular_classes(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, q: &Q, res: Option<usize>) -> Vec<crate::TextRange> {
+    pub(super) fn circular_classes(
+        &self,
+        root: &cfx_lua_syntax::SyntaxNode,
+        text: &str,
+        q: &Q,
+        res: Option<usize>,
+    ) -> Vec<crate::TextRange> {
         use crate::luacats::{DocType, Tag};
         let mut out = Vec::new();
         for g in crate::lint::code_doc_groups(root, text) {
@@ -529,7 +656,12 @@ impl Workspace {
     /// or `---@enum` of the workspace or the library declares, that are not
     /// builtin and not a generic the file declares.
     /// The third value: the name is a class's parent (`undefined-doc-class`).
-    pub(super) fn undefined_doc_names(&self, root: &cfx_lua_syntax::SyntaxNode, text: &str, overlay: &api::FileApi) -> Vec<(crate::TextRange, String, bool)> {
+    pub(super) fn undefined_doc_names(
+        &self,
+        root: &cfx_lua_syntax::SyntaxNode,
+        text: &str,
+        overlay: &api::FileApi,
+    ) -> Vec<(crate::TextRange, String, bool)> {
         use crate::luacats::{DocType, Key, Tag};
         fn walk<'t>(t: &'t DocType, out: &mut Vec<&'t str>) {
             match t {
@@ -562,23 +694,48 @@ impl Workspace {
             }
         }
         const BUILTIN: &[&str] = &[
-            "nil", "any", "unknown", "never", "void", "boolean", "true", "false", "number", "integer", "string", "table", "function", "thread",
-            "userdata", "lightuserdata", "self", "...", "fun",
+            "nil",
+            "any",
+            "unknown",
+            "never",
+            "void",
+            "boolean",
+            "true",
+            "false",
+            "number",
+            "integer",
+            "string",
+            "table",
+            "function",
+            "thread",
+            "userdata",
+            "lightuserdata",
+            "self",
+            "...",
+            "fun",
             // `as const`, `--[[@as const]]`.
             "const",
         ];
-        let tags: Vec<crate::luacats::DocTag> = crate::lint::code_doc_groups(root, text).into_iter().flat_map(|g| g.tags).collect();
+        let tags: Vec<crate::luacats::DocTag> =
+            crate::lint::code_doc_groups(root, text).into_iter().flat_map(|g| g.tags).collect();
         let mut generics: HashSet<&str> = HashSet::default();
         for t in &tags {
             match &t.tag {
                 Tag::Generic { names } => generics.extend(names.iter().map(|(n, _)| n.as_str())),
-                Tag::Class { generics: g, .. } | Tag::Alias { generics: g, .. } => generics.extend(g.iter().map(String::as_str)),
+                Tag::Class { generics: g, .. } | Tag::Alias { generics: g, .. } => {
+                    generics.extend(g.iter().map(String::as_str))
+                }
                 _ => {}
             }
         }
         let lib = crate::library::doc_names();
         // The text as it is now: it may not be the one the index read.
-        let own: HashSet<&str> = overlay.classes.iter().map(|c| c.name.as_str()).chain(overlay.doc_names.iter().map(String::as_str)).collect();
+        let own: HashSet<&str> = overlay
+            .classes
+            .iter()
+            .map(|c| c.name.as_str())
+            .chain(overlay.doc_names.iter().map(String::as_str))
+            .collect();
         let mut out = Vec::new();
         for t in &tags {
             let mut used = Vec::new();
@@ -591,7 +748,9 @@ impl Workspace {
                     }
                     walk(ty, &mut used);
                 }
-                Tag::Param { ty: Some(ty), .. } | Tag::AliasValue { ty, .. } | Tag::Overload(ty) | Tag::Vararg(ty) => walk(ty, &mut used),
+                Tag::Param { ty: Some(ty), .. } | Tag::AliasValue { ty, .. } | Tag::Overload(ty) | Tag::Vararg(ty) => {
+                    walk(ty, &mut used)
+                }
                 Tag::Alias { ty: Some(ty), .. } => walk(ty, &mut used),
                 Tag::Return { rets, .. } => rets.iter().for_each(|r| walk(&r.ty, &mut used)),
                 Tag::Type { tys } => tys.iter().for_each(|ty| walk(ty, &mut used)),
@@ -607,7 +766,13 @@ impl Workspace {
                     *c += 1;
                     *c - 1
                 };
-                if BUILTIN.contains(&n) || generics.contains(n) || own.contains(n) || self.classes.contains_key(n) || self.doc_names.contains_key(n) || lib.contains(n) {
+                if BUILTIN.contains(&n)
+                    || generics.contains(n)
+                    || own.contains(n)
+                    || self.classes.contains_key(n)
+                    || self.doc_names.contains_key(n)
+                    || lib.contains(n)
+                {
                     continue;
                 }
                 // The name's place in the line.
@@ -649,19 +814,29 @@ impl Workspace {
     ) -> Option<(crate::TextRange, String)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let callee = call.first_child().filter(|c| c.kind() == NAME_EXPR)?;
-        if !matches!(&text[callee.text_range()], "TriggerEvent" | "TriggerServerEvent" | "TriggerClientEvent" | "TriggerLatentServerEvent" | "TriggerLatentClientEvent")
-            || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
+        if !matches!(
+            &text[callee.text_range()],
+            "TriggerEvent"
+                | "TriggerServerEvent"
+                | "TriggerClientEvent"
+                | "TriggerLatentServerEvent"
+                | "TriggerLatentClientEvent"
+        ) || !callee.first_token().is_some_and(|t| api::is_global(names, t.text_range()))
         {
             return None;
         }
-        let first = call.children().find(|c| c.kind() == ARG_LIST)?.children().next().filter(|a| a.kind() == LITERAL_EXPR)?;
-        let name = crate::util::unquote(text[first.text_range()].trim()).filter(|n| !n.contains('\\') && !n.is_empty())?;
-        let ts_handlers = || self.resources.iter().flat_map(|r| &r.ts.events).filter(|e| e.handler).map(|e| e.name.as_str());
+        let first =
+            call.children().find(|c| c.kind() == ARG_LIST)?.children().next().filter(|a| a.kind() == LITERAL_EXPR)?;
+        let name =
+            crate::util::unquote(text[first.text_range()].trim()).filter(|n| !n.contains('\\') && !n.is_empty())?;
+        let ts_handlers =
+            || self.resources.iter().flat_map(|r| &r.ts.events).filter(|e| e.handler).map(|e| e.name.as_str());
         let own = || overlay.event_handlers.iter().map(|(e, ..)| e.as_str());
         if self.event_handler_files.contains_key(name) || own().any(|e| e == name) || ts_handlers().any(|e| e == name) {
             return None;
         }
-        let fold = |n: &str| n.trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`')).to_lowercase();
+        let fold =
+            |n: &str| n.trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`')).to_lowercase();
         let map = handled.get_or_insert_with(|| {
             let mut m: HashMap<String, Vec<String>> = HashMap::default();
             for n in self.event_handler_files.keys().map(String::as_str).chain(own()).chain(ts_handlers()) {
@@ -676,7 +851,14 @@ impl Workspace {
             m
         });
         let found = map.get(&fold(name))?.iter().find(|n| *n != name)?;
-        let why = if found.eq_ignore_ascii_case(name) { "event names are case-sensitive" } else { "without the quotes or spaces" };
-        Some((first.text_range(), format!("No handler is registered for `{name}`, but `{found}` has one ({why}): this event reaches no one.")))
+        let why = if found.eq_ignore_ascii_case(name) {
+            "event names are case-sensitive"
+        } else {
+            "without the quotes or spaces"
+        };
+        Some((
+            first.text_range(),
+            format!("No handler is registered for `{name}`, but `{found}` has one ({why}): this event reaches no one."),
+        ))
     }
 }

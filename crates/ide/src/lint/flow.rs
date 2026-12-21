@@ -3,11 +3,11 @@
 
 use super::{Fix, Linter, Tag};
 use crate::TextRange;
+use crate::fx::HashMap;
 use crate::names::{Access, Attrib, DeclKind, Target};
 use crate::util::trimmed;
 use cfx_lua_syntax::SyntaxKind::{self, *};
 use cfx_lua_syntax::SyntaxNode;
-use crate::fx::HashMap;
 
 /// Where the line holding `stat` starts, and its indentation.
 fn line_start(text: &str, stat: &SyntaxNode) -> (crate::TextSize, String) {
@@ -50,10 +50,13 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         Append(SyntaxNode),
         Keyed(SyntaxNode, SyntaxNode),
     }
-    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
+    let values: Vec<SyntaxNode> =
+        stat.children().find(|c| c.kind() == EXPR_LIST).map(|e| e.children().collect()).unwrap_or_default();
     for (i, local) in stat.children().filter(|c| c.kind() == LOCAL_NAME).enumerate() {
         let Some(table) = values.get(i).filter(|v| v.kind() == TABLE_EXPR) else { continue };
-        let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+        let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else {
+            continue;
+        };
         let Some(d) = l.names.decls.iter().position(|x| x.range == name.text_range()) else { continue };
         // `---@type T` / `---@class T` above the statement types it.
         if l.types().local_doc_typed(d) {
@@ -63,14 +66,20 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         if l.types().evolving_array(d) {
             continue;
         }
-        let fields: Vec<SyntaxNode> = table.children().filter(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)).collect();
+        let fields: Vec<SyntaxNode> =
+            table.children().filter(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)).collect();
         let keys: Vec<String> = fields.iter().filter_map(|f| crate::fields::table_key(f).map(|k| k.0)).collect();
         // Elements or computed keys in the constructor: an array or a map, open to more.
-        let open = fields.iter().any(|f| f.kind() == FIELD_POS || (f.kind() == FIELD_INDEXED && crate::fields::table_key(f).is_none()));
+        let open = fields
+            .iter()
+            .any(|f| f.kind() == FIELD_POS || (f.kind() == FIELD_INDEXED && crate::fields::table_key(f).is_none()));
         let is_function = |v: &SyntaxNode| {
             v.kind() == FUNCTION_EXPR
                 || (v.kind() == NAME_EXPR
-                    && l.names.refs.iter().any(|r| r.range == v.text_range() && matches!(r.target, Target::Decl(x) if l.names.decls[x].kind == DeclKind::LocalFunction)))
+                    && l.names.refs.iter().any(|r| {
+                        r.range == v.text_range()
+                            && matches!(r.target, Target::Decl(x) if l.names.decls[x].kind == DeclKind::LocalFunction)
+                    }))
                 || l.types().function_value(v)
         };
         let mut found: Vec<(TextRange, String)> = Vec::new();
@@ -88,7 +97,10 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
             // `table.insert(t, v)`
             if up.kind() == ARG_LIST
                 && up.children().next().is_some_and(|a| a == var)
-                && up.parent().and_then(|c| c.first_child()).is_some_and(|f| l.src(trimmed(&f).unwrap_or(f.text_range())) == "table.insert")
+                && up
+                    .parent()
+                    .and_then(|c| c.first_child())
+                    .is_some_and(|f| l.src(trimmed(&f).unwrap_or(f.text_range())) == "table.insert")
             {
                 if !open {
                     found.push((up.parent().map_or(var.text_range(), |c| c.text_range()), "an element".to_string()));
@@ -103,7 +115,10 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
                 continue;
             }
             let pos = list.children().position(|v| v == up).unwrap_or(0);
-            let value = list.parent().and_then(|st| st.children().find(|c| c.kind() == EXPR_LIST)).and_then(|e| e.children().nth(pos));
+            let value = list
+                .parent()
+                .and_then(|st| st.children().find(|c| c.kind() == EXPR_LIST))
+                .and_then(|e| e.children().nth(pos));
             if value.as_ref().is_some_and(is_function) {
                 functions = true;
                 continue;
@@ -119,7 +134,8 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
                 None if !open => {
                     let key = up.children().nth(1);
                     let append = key.as_ref().is_some_and(|k| {
-                        k.kind() == BINARY_EXPR && l.src(k.text_range()).replace(' ', "") == format!("#{}+1", name.text())
+                        k.kind() == BINARY_EXPR
+                            && l.src(k.text_range()).replace(' ', "") == format!("#{}+1", name.text())
                     });
                     found.push((up.text_range(), if append { "an element" } else { "a computed key" }.to_string()));
                     match (value, key) {
@@ -135,9 +151,11 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
             continue;
         }
         let ty = if functions || i != 0 { None } else { shape_text(l, &fields, &writes, found.len()) };
-        let made = if fields.is_empty() { "`{}`".to_string() } else { "a constructor that does not list it".to_string() };
+        let made =
+            if fields.is_empty() { "`{}`".to_string() } else { "a constructor that does not list it".to_string() };
         // The type goes on a `---@type` line above a one-local statement.
-        let lua_line = (i == 0 && stat.children().filter(|c| c.kind() == LOCAL_NAME).count() == 1).then(|| line_start(l.text, stat));
+        let lua_line = (i == 0 && stat.children().filter(|c| c.kind() == LOCAL_NAME).count() == 1)
+            .then(|| line_start(l.text, stat));
         let mut fix = ty.as_ref().and_then(|t| {
             let (at, indent) = lua_line.clone()?;
             let edit = (TextRange::empty(at), format!("{indent}---@type {t}\n"));
@@ -168,13 +186,20 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         let item = |s: String| if s.contains('|') || s.ends_with('?') { format!("({s})[]") } else { format!("{s}[]") };
         match writes {
             [Write::Append(_), ..] => {
-                let vs: Vec<SyntaxNode> = writes.iter().map(|w| if let Write::Append(v) = w { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
+                let vs: Vec<SyntaxNode> = writes
+                    .iter()
+                    .map(|w| if let Write::Append(v) = w { Some(v.clone()) } else { None })
+                    .collect::<Option<_>>()?;
                 (fields.is_empty()).then_some(())?;
                 Some(item(t.values_text(&vs)?))
             }
             [Write::Keyed(..), ..] => {
-                let (ks, vs): (Vec<SyntaxNode>, Vec<SyntaxNode>) =
-                    writes.iter().map(|w| if let Write::Keyed(k, v) = w { Some((k.clone(), v.clone())) } else { None }).collect::<Option<Vec<_>>>()?.into_iter().unzip();
+                let (ks, vs): (Vec<SyntaxNode>, Vec<SyntaxNode>) = writes
+                    .iter()
+                    .map(|w| if let Write::Keyed(k, v) = w { Some((k.clone(), v.clone())) } else { None })
+                    .collect::<Option<Vec<_>>>()?
+                    .into_iter()
+                    .unzip();
                 (fields.is_empty()).then_some(())?;
                 let k = t.values_text(&ks)?;
                 (!k.ends_with('?') && !k.contains("nil")).then_some(())?;
@@ -185,7 +210,9 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
                 // later is optional, as the constructor does not give it.
                 let mut names: Vec<(String, Vec<SyntaxNode>, bool)> = Vec::new();
                 for f in fields {
-                    let (Some((k, ..)), Some(v)) = (crate::fields::table_key(f), f.children().last()) else { return None };
+                    let (Some((k, ..)), Some(v)) = (crate::fields::table_key(f), f.children().last()) else {
+                        return None;
+                    };
                     names.push((k, vec![v], true));
                 }
                 for w in writes {
@@ -219,14 +246,25 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         RETURN_STAT => redundant_return(l, n),
         PARAM if l.ctx.config.strict_profile && l.enabled("implicit-any") && l.types().implicit_any(n) => {
             let name = n.first_token().map(|t| t.text().to_string()).unwrap_or_default();
-            let msg = format!("Parameter `{name}` has no type: write `---@param {name} T` above the function (`any` to take anything).");
+            let msg = format!(
+                "Parameter `{name}` has no type: write `---@param {name} T` above the function (`any` to take anything)."
+            );
             l.push("implicit-any", n.text_range(), msg);
         }
-        FUNC_BODY if l.ctx.config.strict_profile && l.enabled("missing-return-type") && l.types().missing_return_type(n) => {
+        FUNC_BODY
+            if l.ctx.config.strict_profile && l.enabled("missing-return-type") && l.types().missing_return_type(n) =>
+        {
             let holder = n.parent();
-            let name = holder.as_ref().and_then(|h| h.children().find(|c| c.kind() == FUNC_NAME).map(|f| (f.text_range(), f.text().to_string())).or_else(|| {
-                h.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| (t.text_range(), t.text().to_string()))
-            }));
+            let name = holder.as_ref().and_then(|h| {
+                h.children().find(|c| c.kind() == FUNC_NAME).map(|f| (f.text_range(), f.text().to_string())).or_else(
+                    || {
+                        h.children_with_tokens()
+                            .filter_map(|e| e.into_token())
+                            .find(|t| t.kind() == NAME)
+                            .map(|t| (t.text_range(), t.text().to_string()))
+                    },
+                )
+            });
             // `local f = function`, `{ f = function }`: reported at `function`,
             // named by where it is put.
             let name = name.or_else(|| {
@@ -234,13 +272,28 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 let kw = h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW)?.text_range();
                 let place = h.parent()?;
                 let text = match place.kind() {
-                    FIELD_NAMED => place.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?.text().to_string(),
+                    FIELD_NAMED => place
+                        .children_with_tokens()
+                        .filter_map(|e| e.into_token())
+                        .find(|t| t.kind() == NAME)?
+                        .text()
+                        .to_string(),
                     EXPR_LIST => {
                         let i = place.children().position(|c| c == *h)?;
                         let stat = place.parent()?;
                         match stat.kind() {
-                            LOCAL_STAT => stat.children().filter(|c| c.kind() == LOCAL_NAME).nth(i)?.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?.text().to_string(),
-                            ASSIGN_STAT => stat.children().find(|c| c.kind() == VAR_LIST)?.children().nth(i)?.text().to_string(),
+                            LOCAL_STAT => stat
+                                .children()
+                                .filter(|c| c.kind() == LOCAL_NAME)
+                                .nth(i)?
+                                .children_with_tokens()
+                                .filter_map(|e| e.into_token())
+                                .find(|t| t.kind() == NAME)?
+                                .text()
+                                .to_string(),
+                            ASSIGN_STAT => {
+                                stat.children().find(|c| c.kind() == VAR_LIST)?.children().nth(i)?.text().to_string()
+                            }
                             _ => return None,
                         }
                     }
@@ -250,21 +303,41 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             });
             let how = "write `---@return T` above it (`any` to return anything)";
             let (range, msg) = match name {
-                Some((range, name)) => (range, format!("Function `{name}` returns a value but has no return type: {how}.")),
+                Some((range, name)) => {
+                    (range, format!("Function `{name}` returns a value but has no return type: {how}."))
+                }
                 None => {
-                    let kw = holder.as_ref().and_then(|h| h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW)).map_or(n.text_range(), |e| e.text_range());
-                    (kw, format!("This function returns a value but has no return type: {how}, or pass it where a `fun(...)` type is expected."))
+                    let kw = holder
+                        .as_ref()
+                        .and_then(|h| h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW))
+                        .map_or(n.text_range(), |e| e.text_range());
+                    (
+                        kw,
+                        format!(
+                            "This function returns a value but has no return type: {how}, or pass it where a `fun(...)` type is expected."
+                        ),
+                    )
                 }
             };
             // The statement the function is written in: `---@return` lines go above it.
-            let edit = holder.as_ref().and_then(|h| match h.kind() {
-                FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h.clone()),
-                _ => h.parent().filter(|p| p.kind() == EXPR_LIST).and_then(|p| p.parent()).filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)),
-            }).map(|stat| line_start(l.text, &stat));
+            let edit = holder
+                .as_ref()
+                .and_then(|h| match h.kind() {
+                    FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h.clone()),
+                    _ => h
+                        .parent()
+                        .filter(|p| p.kind() == EXPR_LIST)
+                        .and_then(|p| p.parent())
+                        .filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)),
+                })
+                .map(|stat| line_start(l.text, &stat));
             match (edit, l.types().inferred_return_text(n)) {
                 (Some((at, indent)), Some(t)) => {
                     let text: String = split_top(&t).iter().map(|r| format!("{indent}---@return {r}\n")).collect();
-                    let fix = super::Fix { title: format!("Add the inferred return type `{t}`"), edits: vec![(TextRange::empty(at), text)] };
+                    let fix = super::Fix {
+                        title: format!("Add the inferred return type `{t}`"),
+                        edits: vec![(TextRange::empty(at), text)],
+                    };
                     l.push_fix("missing-return-type", range, msg, fix);
                 }
                 _ => l.push("missing-return-type", range, msg),
@@ -284,7 +357,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             if let Some((lit, ty, eq, handled)) = l.types().no_overlap(n) {
                 let always = if eq { "false" } else { "true" };
                 let msg = if handled {
-                    format!("This test is always {always}: an earlier test already ruled out {lit}, it is a `{ty}` here.")
+                    format!(
+                        "This test is always {always}: an earlier test already ruled out {lit}, it is a `{ty}` here."
+                    )
                 } else if ty == "type()" {
                     format!("This test is always {always}: `type()` never returns {lit}.")
                 } else {
@@ -334,7 +409,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
             for arg in n.children() {
                 if let Some((got, want)) = l.types().param_mismatch(&arg) {
-                    l.push("param-type-mismatch", arg.text_range(), format!("Cannot assign `{got}` to parameter `{want}`."));
+                    l.push(
+                        "param-type-mismatch",
+                        arg.text_range(),
+                        format!("Cannot assign `{got}` to parameter `{want}`."),
+                    );
                 }
             }
         }
@@ -359,7 +438,11 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
             }
         }
         CALL_EXPR | METHOD_CALL_EXPR => {
-            if n.kind() == CALL_EXPR && l.ctx.config.strict_profile && !l.ctx.declared.events.is_empty() && l.enabled("undeclared-event") {
+            if n.kind() == CALL_EXPR
+                && l.ctx.config.strict_profile
+                && !l.ctx.declared.events.is_empty()
+                && l.enabled("undeclared-event")
+            {
                 undeclared_event(l, n);
             }
             for (range, msg) in l.types().format_mismatches(n) {
@@ -394,7 +477,14 @@ fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
     let Some(callee) = call.first_child().filter(|c| c.kind() == NAME_EXPR) else { return };
     if !matches!(
         l.src(callee.text_range()),
-        "TriggerServerEvent" | "TriggerClientEvent" | "TriggerEvent" | "TriggerLatentServerEvent" | "TriggerLatentClientEvent" | "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent"
+        "TriggerServerEvent"
+            | "TriggerClientEvent"
+            | "TriggerEvent"
+            | "TriggerLatentServerEvent"
+            | "TriggerLatentClientEvent"
+            | "RegisterNetEvent"
+            | "AddEventHandler"
+            | "RegisterServerEvent"
     ) || !callee.first_token().is_some_and(|t| crate::api::is_global(l.names, t.text_range()))
     {
         return;
@@ -403,13 +493,23 @@ fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
     let Some(name) = crate::consts::fixed_string(&l.root, l.names, l.text, &arg) else { return };
     let Some((ns, _)) = name.split_once(':') else { return };
     let prefix = format!("{ns}:");
-    let declared: Vec<&str> = l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
+    let declared: Vec<&str> =
+        l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
     // A name declared twice is reported there (`declaration-conflict`).
-    if declared.is_empty() || declared.contains(&name.as_str()) || l.ctx.declared.conflicts.contains(&format!("event {name}")) {
+    if declared.is_empty()
+        || declared.contains(&name.as_str())
+        || l.ctx.declared.conflicts.contains(&format!("event {name}"))
+    {
         return;
     }
-    let hint = crate::assets::closest(&name, declared.iter().copied()).map(|c| format!(" Did you mean `{c}`?")).unwrap_or_default();
-    l.push("undeclared-event", arg.text_range(), format!("No `declare event` for `{name}`, but `{ns}` events are declared.{hint}"));
+    let hint = crate::assets::closest(&name, declared.iter().copied())
+        .map(|c| format!(" Did you mean `{c}`?"))
+        .unwrap_or_default();
+    l.push(
+        "undeclared-event",
+        arg.text_range(),
+        format!("No `declare event` for `{name}`, but `{ns}` events are declared.{hint}"),
+    );
 }
 
 /// newfield-call: a call in a table constructor whose arguments start on a later
@@ -417,10 +517,16 @@ fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
 fn newfield_call(l: &mut Linter, table: &SyntaxNode) {
     for field in table.children().filter(|f| f.kind() == FIELD_POS) {
         let Some(call) = field.first_child().filter(|c| c.kind() == CALL_EXPR) else { continue };
-        let (Some(func), Some(args)) = (call.first_child(), call.children().find(|c| c.kind() == ARG_LIST)) else { continue };
+        let (Some(func), Some(args)) = (call.first_child(), call.children().find(|c| c.kind() == ARG_LIST)) else {
+            continue;
+        };
         let between = &l.text[TextRange::new(func.text_range().end(), args.text_range().start())];
         if between.contains('\n') {
-            let msg = format!("Will be interpreted as `{}{}`. It may be necessary to add a `,` or `;`.", l.src(func.text_range()), l.src(args.text_range()));
+            let msg = format!(
+                "Will be interpreted as `{}{}`. It may be necessary to add a `,` or `;`.",
+                l.src(func.text_range()),
+                l.src(args.text_range())
+            );
             l.push("newfield-call", call.text_range(), msg);
         }
     }
@@ -430,20 +536,35 @@ fn newfield_call(l: &mut Linter, table: &SyntaxNode) {
 /// boolean (or there is no value).
 fn close_non_object(l: &mut Linter, stat: &SyntaxNode) {
     let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-    let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+    let values: Vec<SyntaxNode> =
+        stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
     for (i, name) in names.iter().enumerate() {
-        if !l.src(name.text_range()).contains("<close>") && !name.children_with_tokens().any(|e| e.kind() == ATTRIB && l.src(e.text_range()).contains("close")) {
+        if !l.src(name.text_range()).contains("<close>")
+            && !name.children_with_tokens().any(|e| e.kind() == ATTRIB && l.src(e.text_range()).contains("close"))
+        {
             continue;
         }
         let Some(tok) = name.children_with_tokens().find(|e| e.kind() == NAME) else { continue };
         let Some(value) = values.get(i) else {
-            l.push("close-non-object", tok.text_range(), "Cannot close a value of this type. (Unless set `__close` meta method)");
+            l.push(
+                "close-non-object",
+                tok.text_range(),
+                "Cannot close a value of this type. (Unless set `__close` meta method)",
+            );
             continue;
         };
         let Some(d) = l.names.decls.iter().position(|d| d.range == tok.text_range()) else { continue };
         let ty = l.types().decl(d);
-        if ty.as_deref().is_some_and(|t| matches!(t, "integer" | "number" | "string" | "boolean" | "true" | "false") || t.starts_with('\'') || t.starts_with('"')) {
-            l.push("close-non-object", value.text_range(), "Cannot close a value of this type. (Unless set `__close` meta method)");
+        if ty.as_deref().is_some_and(|t| {
+            matches!(t, "integer" | "number" | "string" | "boolean" | "true" | "false")
+                || t.starts_with('\'')
+                || t.starts_with('"')
+        }) {
+            l.push(
+                "close-non-object",
+                value.text_range(),
+                "Cannot close a value of this type. (Unless set `__close` meta method)",
+            );
         }
     }
 }
@@ -471,8 +592,10 @@ pub(super) fn duplicate_set_fields(l: &mut Linter) {
                 (object_key(l, first.text_range()), parts[1].to_string(), name.text_range())
             }
             _ => {
-                let vars: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-                let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+                let vars: Vec<SyntaxNode> =
+                    stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
                 let (Some(var), Some(value), 1) = (vars.first(), values.first(), vars.len()) else { continue };
                 if value.kind() != FUNCTION_EXPR || var.kind() != INDEX_EXPR {
                     continue;
@@ -514,12 +637,23 @@ fn object_key(l: &Linter, name: TextRange) -> Option<String> {
 /// never truthy, so the whole is always `b`; the ternary idiom needs a
 /// truthy middle value.
 fn and_falsy_or(l: &mut Linter, n: &SyntaxNode) {
-    let op = |e: &SyntaxNode| e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
+    let op = |e: &SyntaxNode| {
+        e.children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+            .map(|t| t.kind())
+    };
     if op(n) != Some(OR_KW) {
         return;
     }
     let Some(left) = n.first_child().filter(|c| c.kind() == BINARY_EXPR && op(c) == Some(AND_KW)) else { return };
-    let Some(mid) = left.children().nth(1).filter(|m| m.kind() == LITERAL_EXPR && m.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW))) else { return };
+    let Some(mid) = left
+        .children()
+        .nth(1)
+        .filter(|m| m.kind() == LITERAL_EXPR && m.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW)))
+    else {
+        return;
+    };
     let Some(right) = n.children().nth(1) else { return };
     let (m, r) = (l.src(mid.text_range()).to_string(), l.src(right.text_range()).to_string());
     l.push("type/and-falsy-or", n.text_range(), format!("`... and {m} or {r}` is always `{r}`: `and {m}` is never truthy, so `or` takes its right side. Use an `if` to get `{m}`."));
@@ -531,7 +665,9 @@ fn top_block(stat: &SyntaxNode) -> TextRange {
     stat.ancestors()
         .skip(1)
         .find(|a| match a.kind() {
-            BLOCK => a.parent().is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | ELSE_CLAUSE | FUNC_BODY | SOURCE_FILE)),
+            BLOCK => a
+                .parent()
+                .is_some_and(|p| matches!(p.kind(), IF_STAT | ELSEIF_CLAUSE | ELSE_CLAUSE | FUNC_BODY | SOURCE_FILE)),
             _ => false,
         })
         .map_or(stat.text_range(), |b| b.text_range())
@@ -555,7 +691,13 @@ fn unreachable(l: &mut Linter, block: &SyntaxNode) {
         return;
     }
     if let (Some(a), Some(b)) = (trimmed(&stats[i + 1]), trimmed(&stats[end - 1])) {
-        l.push_full("unreachable-code", TextRange::new(a.start(), b.end()), "Unreachable code.".into(), Some(Tag::Unnecessary), None);
+        l.push_full(
+            "unreachable-code",
+            TextRange::new(a.start(), b.end()),
+            "Unreachable code.".into(),
+            Some(Tag::Unnecessary),
+            None,
+        );
     }
 }
 
@@ -571,10 +713,12 @@ fn exits(stat: &SyntaxNode) -> bool {
         }
         DO_STAT | REPEAT_STAT => stat.children().find(|b| b.kind() == BLOCK).is_some_and(|b| block_exits(&b)),
         // `error('x')`, `os.exit()`: the function never returns.
-        CALL_STAT => stat.first_child().filter(|c| c.kind() == CALL_EXPR).and_then(|c| c.first_child()).is_some_and(|callee| {
-            let t = callee.text().to_string();
-            t == "error" || t == "os.exit"
-        }),
+        CALL_STAT => {
+            stat.first_child().filter(|c| c.kind() == CALL_EXPR).and_then(|c| c.first_child()).is_some_and(|callee| {
+                let t = callee.text().to_string();
+                t == "error" || t == "os.exit"
+            })
+        }
         WHILE_STAT => {
             let cond = stat.children().find(|c| c.kind() != BLOCK);
             let body = stat.children().find(|c| c.kind() == BLOCK);
@@ -683,9 +827,16 @@ fn ambiguity(l: &mut Linter, n: &SyntaxNode) {
     let mut kids = n.children();
     let (Some(first), Some(second)) = (kids.next(), kids.next()) else { return };
     let has_op = |e: &SyntaxNode| matches!(e.kind(), BINARY_EXPR | UNARY_EXPR);
-    let compute = if binary_op(&first).is_some_and(arithmetic) && !has_op(&second) && literal(&second) && !first.children().nth(1).is_some_and(|r| literal(&r)) {
+    let compute = if binary_op(&first).is_some_and(arithmetic)
+        && !has_op(&second)
+        && literal(&second)
+        && !first.children().nth(1).is_some_and(|r| literal(&r))
+    {
         Some(first)
-    } else if binary_op(&second).is_some_and(|op| arithmetic(op) && op != DOT2) && !has_op(&first) && second.children().next().is_some_and(|r| literal(&r)) {
+    } else if binary_op(&second).is_some_and(|op| arithmetic(op) && op != DOT2)
+        && !has_op(&first)
+        && second.children().next().is_some_and(|r| literal(&r))
+    {
         Some(second)
     } else {
         None
@@ -731,8 +882,10 @@ pub(super) fn unused_functions(l: &mut Linter) {
     }
     // `x = function () end` for a local `x`.
     for stat in root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
-        let vars: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let vars: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for (var, value) in vars.iter().zip(&values) {
             if var.kind() != NAME_EXPR || value.kind() != FUNCTION_EXPR {
                 continue;

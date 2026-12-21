@@ -8,14 +8,40 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 const NAMES: &[&str] = &[
-    "ox_lib", "ox_inventory", "oxmysql", "es_extended", "ESX", "qb-core", "qbx_core", "QBCore", "qb-inventory",
-    "qb_inventory", "aiLib", "ai-lib", "ai_lib", "tgiann",
+    "ox_lib",
+    "ox_inventory",
+    "oxmysql",
+    "es_extended",
+    "ESX",
+    "qb-core",
+    "qbx_core",
+    "QBCore",
+    "qb-inventory",
+    "qb_inventory",
+    "aiLib",
+    "ai-lib",
+    "ai_lib",
+    "tgiann",
     // ox_lib's layout: the `lib` global, `imports/<module>/`, `require 'Ox.x'`, locales.
-    "\"lib\"", "imports/", "Ox.", "getLocale", "locales_path",
+    "\"lib\"",
+    "imports/",
+    "Ox.",
+    "getLocale",
+    "locales_path",
     // Framework objects, item lists and translation calls.
-    "QBShared", "QBX", "qbx", "xPlayer", "itemsData", "addInventoryItem", "MySQL", "Lang:t", "_U(",
+    "QBShared",
+    "QBX",
+    "qbx",
+    "xPlayer",
+    "itemsData",
+    "addInventoryItem",
+    "MySQL",
+    "Lang:t",
+    "_U(",
     // NUI page libraries.
-    "useNuiEvent", "fetchNui", "fivem-nui-react",
+    "useNuiEvent",
+    "fetchNui",
+    "fivem-nui-react",
 ];
 
 /// Uses left in a file, and why they stay.
@@ -71,8 +97,12 @@ fn the_core_names_no_library() {
     let mut problems = Vec::new();
     for (file, n) in &found {
         match allowed.get(file) {
-            Some(a) if n > a => problems.push(format!("{file}: {n} library names, allowed {a}: move the new code into the plugin")),
-            Some(a) if n < a => problems.push(format!("{file}: {n} library names, allowed {a}: lower its allowance to {n}")),
+            Some(a) if n > a => {
+                problems.push(format!("{file}: {n} library names, allowed {a}: move the new code into the plugin"))
+            }
+            Some(a) if n < a => {
+                problems.push(format!("{file}: {n} library names, allowed {a}: lower its allowance to {n}"))
+            }
             Some(_) => {}
             None => problems.push(format!("{file}: {n} library names, allowed none: move them into the plugin")),
         }

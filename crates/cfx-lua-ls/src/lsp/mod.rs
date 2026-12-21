@@ -6,12 +6,14 @@
 //! Only protocol messages go to stdout; logs go to stderr.
 
 mod assets;
-mod view;
 mod convert;
 mod document;
 pub(crate) mod format;
 mod semantic;
+mod view;
 
+use cfx_lua_ide::lint::{Lint, Severity, Tag};
+use cfx_lua_ide::workspace::Workspace;
 use convert::Encoding;
 use document::Document;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
@@ -20,20 +22,19 @@ use lsp_types::notification::{
     Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    CodeActionRequest, Completion, DocumentHighlightRequest, HoverRequest, SignatureHelpRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting, GotoDefinition,
-    PrepareRenameRequest, RangeFormatting, References, Rename, Request as _, SelectionRangeRequest,
-    InlayHintRequest, SemanticTokensFullRequest, WorkspaceSymbolRequest,
+    CodeActionRequest, Completion, DocumentHighlightRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting,
+    GotoDefinition, HoverRequest, InlayHintRequest, PrepareRenameRequest, RangeFormatting, References, Rename,
+    Request as _, SelectionRangeRequest, SemanticTokensFullRequest, SignatureHelpRequest, WorkspaceSymbolRequest,
 };
 use lsp_types::{
-    DiagnosticSeverity, DocumentFormattingParams, DocumentRangeFormattingParams, DocumentSymbolParams, DocumentSymbolResponse, FoldingRange, FoldingRangeKind,
-    FoldingRangeParams, FoldingRangeProviderCapability, InitializeParams, InitializeResult,
-    NumberOrString, OneOf, PositionEncodingKind, PublishDiagnosticsParams, SelectionRange, SelectionRangeParams,
-    SelectionRangeProviderCapability, SemanticTokens, SemanticTokensFullOptions, SemanticTokensOptions,
-    SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo, SymbolKind,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri,
+    DiagnosticSeverity, DocumentFormattingParams, DocumentRangeFormattingParams, DocumentSymbolParams,
+    DocumentSymbolResponse, FoldingRange, FoldingRangeKind, FoldingRangeParams, FoldingRangeProviderCapability,
+    InitializeParams, InitializeResult, NumberOrString, OneOf, PositionEncodingKind, PublishDiagnosticsParams,
+    SelectionRange, SelectionRangeParams, SelectionRangeProviderCapability, SemanticTokens, SemanticTokensFullOptions,
+    SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities,
+    ServerCapabilities, ServerInfo, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextDocumentSyncOptions, TextEdit, Uri,
 };
-use cfx_lua_ide::lint::{Lint, Severity, Tag};
-use cfx_lua_ide::workspace::Workspace;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -82,9 +83,13 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
     // there) is not read whole: it holds every copy of every server and the
     // editor's own data (LuaLS also skips it). The server folder of each file
     // opened under it is read instead.
-    let (workspace, broad): (Vec<PathBuf>, Vec<PathBuf>) = workspace_folders(&params).into_iter().partition(|f| !too_broad(f));
+    let (workspace, broad): (Vec<PathBuf>, Vec<PathBuf>) =
+        workspace_folders(&params).into_iter().partition(|f| !too_broad(f));
     for f in &broad {
-        eprintln!("cfx-lua-ls: {} is the home folder or a disk root: reading only the servers of the files opened in it", f.display());
+        eprintln!(
+            "cfx-lua-ls: {} is the home folder or a disk root: reading only the servers of the files opened in it",
+            f.display()
+        );
     }
     let started = std::time::Instant::now();
     let mut ws = Workspace::scan(&workspace);
@@ -176,7 +181,11 @@ const DIAGNOSTICS_DELAY: std::time::Duration = std::time::Duration::from_millis(
 /// UTF-8 when the client offers it (no conversion), else UTF-16 (the LSP default).
 fn negotiate_encoding(params: &InitializeParams) -> Encoding {
     let offered = params.capabilities.general.as_ref().and_then(|g| g.position_encodings.as_ref());
-    if offered.is_some_and(|list| list.contains(&PositionEncodingKind::UTF8)) { Encoding::Utf8 } else { Encoding::Utf16 }
+    if offered.is_some_and(|list| list.contains(&PositionEncodingKind::UTF8)) {
+        Encoding::Utf8
+    } else {
+        Encoding::Utf16
+    }
 }
 
 /// The home folder, a folder above it or a disk root.
@@ -209,7 +218,9 @@ fn workspace_folders(params: &InitializeParams) -> Vec<PathBuf> {
 /// (hover, completion, globals) but are not workspace files. A relative path is
 /// taken from the first workspace folder; a folder that does not exist is skipped.
 fn library_folders(settings: Option<&serde_json::Value>, workspace: &[PathBuf]) -> Vec<PathBuf> {
-    let Some(list) = settings.and_then(|s| s.get("workspace")).and_then(|w| w.get("library")).and_then(|l| l.as_array()) else {
+    let Some(list) =
+        settings.and_then(|s| s.get("workspace")).and_then(|w| w.get("library")).and_then(|l| l.as_array())
+    else {
         return Vec::new();
     };
     let mut out: Vec<PathBuf> = Vec::new();
@@ -239,11 +250,13 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
         document_symbol_provider: Some(OneOf::Left(true)),
         folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
         selection_range_provider: Some(SelectionRangeProviderCapability::Simple(true)),
-        semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(SemanticTokensOptions {
-            legend: semantic::legend(),
-            full: Some(SemanticTokensFullOptions::Bool(true)),
-            ..Default::default()
-        })),
+        semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(
+            SemanticTokensOptions {
+                legend: semantic::legend(),
+                full: Some(SemanticTokensFullOptions::Bool(true)),
+                ..Default::default()
+            },
+        )),
         definition_provider: Some(OneOf::Left(true)),
         workspace_symbol_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
@@ -268,7 +281,10 @@ fn capabilities(encoding: Encoding) -> ServerCapabilities {
         }),
         inlay_hint_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(lsp_types::CodeActionProviderCapability::Options(lsp_types::CodeActionOptions {
-            code_action_kinds: Some(vec![lsp_types::CodeActionKind::QUICKFIX, lsp_types::CodeActionKind::REFACTOR_REWRITE]),
+            code_action_kinds: Some(vec![
+                lsp_types::CodeActionKind::QUICKFIX,
+                lsp_types::CodeActionKind::REFACTOR_REWRITE,
+            ]),
             ..Default::default()
         })),
         ..Default::default()
@@ -386,23 +402,28 @@ impl Server<'_> {
             },
             Completion::METHOD => match serde_json::from_value::<lsp_types::CompletionParams>(req.params) {
                 Ok(p) => {
-                    let trigger = p.context.as_ref().and_then(|c| c.trigger_character.as_deref()).and_then(|t| t.chars().next());
+                    let trigger =
+                        p.context.as_ref().and_then(|c| c.trigger_character.as_deref()).and_then(|t| t.chars().next());
                     Response::new_ok(req.id, self.completion(&p.text_document_position, trigger))
                 }
                 Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
             },
-            SignatureHelpRequest::METHOD => match serde_json::from_value::<lsp_types::SignatureHelpParams>(req.params) {
-                Ok(p) => Response::new_ok(req.id, self.signature_help(&p.text_document_position_params)),
-                Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
-            },
+            SignatureHelpRequest::METHOD => {
+                match serde_json::from_value::<lsp_types::SignatureHelpParams>(req.params) {
+                    Ok(p) => Response::new_ok(req.id, self.signature_help(&p.text_document_position_params)),
+                    Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
+                }
+            }
             InlayHintRequest::METHOD => match serde_json::from_value::<lsp_types::InlayHintParams>(req.params) {
                 Ok(p) => Response::new_ok(req.id, self.inlay_hints(&p)),
                 Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
             },
-            WorkspaceSymbolRequest::METHOD => match serde_json::from_value::<lsp_types::WorkspaceSymbolParams>(req.params) {
-                Ok(p) => Response::new_ok(req.id, self.workspace_symbols(&p.query)),
-                Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
-            },
+            WorkspaceSymbolRequest::METHOD => {
+                match serde_json::from_value::<lsp_types::WorkspaceSymbolParams>(req.params) {
+                    Ok(p) => Response::new_ok(req.id, self.workspace_symbols(&p.query)),
+                    Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
+                }
+            }
             CodeActionRequest::METHOD => match serde_json::from_value::<lsp_types::CodeActionParams>(req.params) {
                 Ok(p) => Response::new_ok(req.id, self.code_actions(&p)),
                 Err(e) => Response::new_err(req.id, ErrorCode::InvalidParams as i32, e.to_string()),
@@ -507,7 +528,13 @@ impl Server<'_> {
                 cfx_lua_ide::FileCtx { game: info.game, side: info.side, bridge: info.bridge, ws }
             }
             // GTA V and an unknown side outside resources.
-            None => cfx_lua_ide::FileCtx { ws, ..cfx_lua_ide::FileCtx::plain(cfx_lua_ide::library::Game::Gta5, cfx_lua_ide::manifest::FileSide::Unknown) },
+            None => cfx_lua_ide::FileCtx {
+                ws,
+                ..cfx_lua_ide::FileCtx::plain(
+                    cfx_lua_ide::library::Game::Gta5,
+                    cfx_lua_ide::manifest::FileSide::Unknown,
+                )
+            },
         }
     }
 
@@ -525,7 +552,13 @@ impl Server<'_> {
         let end = convert::offset(&doc.index, &doc.text, p.range.end, self.encoding);
         let path = format::file_path(&p.text_document.uri);
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
-        let hints = cfx_lua_ide::inlay_hints(parse, doc.names()?, &doc.text, cfx_lua_ide::TextRange::new(start, end.max(start)), cx);
+        let hints = cfx_lua_ide::inlay_hints(
+            parse,
+            doc.names()?,
+            &doc.text,
+            cfx_lua_ide::TextRange::new(start, end.max(start)),
+            cx,
+        );
         Some(
             hints
                 .into_iter()
@@ -533,9 +566,14 @@ impl Server<'_> {
                 .map(|h| {
                     let param = h.kind == cfx_lua_ide::InlayKind::Parameter;
                     lsp_types::InlayHint {
-                        position: convert::range(&doc.index, cfx_lua_ide::TextRange::empty(h.offset), self.encoding).start,
+                        position: convert::range(&doc.index, cfx_lua_ide::TextRange::empty(h.offset), self.encoding)
+                            .start,
                         label: lsp_types::InlayHintLabel::String(h.label),
-                        kind: Some(if param { lsp_types::InlayHintKind::PARAMETER } else { lsp_types::InlayHintKind::TYPE }),
+                        kind: Some(if param {
+                            lsp_types::InlayHintKind::PARAMETER
+                        } else {
+                            lsp_types::InlayHintKind::TYPE
+                        }),
                         text_edits: None,
                         tooltip: None,
                         padding_left: None,
@@ -557,7 +595,10 @@ impl Server<'_> {
             && let Some(markdown) = self.asset_hover(&a)
         {
             return Some(lsp_types::Hover {
-                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: markdown }),
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: markdown,
+                }),
                 range: Some(convert::range(&doc.index, a.content, self.encoding)),
             });
         }
@@ -565,7 +606,10 @@ impl Server<'_> {
             && let Some(markdown) = self.item_hover(&it)
         {
             return Some(lsp_types::Hover {
-                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: markdown }),
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: markdown,
+                }),
                 range: Some(convert::range(&doc.index, it.content, self.encoding)),
             });
         }
@@ -574,7 +618,10 @@ impl Server<'_> {
             && let Some(markdown) = self.format_hover(&f)
         {
             return Some(lsp_types::Hover {
-                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: markdown }),
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: markdown,
+                }),
                 range: Some(convert::range(&doc.index, f.content, self.encoding)),
             });
         }
@@ -583,7 +630,10 @@ impl Server<'_> {
             && let Some(markdown) = n.hover
         {
             return Some(lsp_types::Hover {
-                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: markdown }),
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: markdown,
+                }),
                 range: Some(convert::range(&doc.index, n.range, self.encoding)),
             });
         }
@@ -592,19 +642,34 @@ impl Server<'_> {
             && let Some((_, _, decl)) = self.ws.event_declaration(&ev.name)
         {
             return Some(lsp_types::Hover {
-                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent { kind: lsp_types::MarkupKind::Markdown, value: format!("```lua\n{decl}\n```") }),
+                contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: format!("```lua\n{decl}\n```"),
+                }),
                 range: Some(convert::range(&doc.index, ev.content, self.encoding)),
             });
         }
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
         // `Lua.hover.expandAlias` (on unless the client turns it off, as in LuaLS).
-        let expand_alias = self.client_settings.as_ref().and_then(|s| s.get("hover")).and_then(|h| h.get("expandAlias")).and_then(|v| v.as_bool()).unwrap_or(true);
-        let settings = cfx_lua_ide::TypeSettings { expand_alias, special: self.diagnostics.lint.special.clone(), ..Default::default() };
+        let expand_alias = self
+            .client_settings
+            .as_ref()
+            .and_then(|s| s.get("hover"))
+            .and_then(|h| h.get("expandAlias"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let settings = cfx_lua_ide::TypeSettings {
+            expand_alias,
+            special: self.diagnostics.lint.special.clone(),
+            ..Default::default()
+        };
         let h = match cfx_lua_ide::hover_with(doc.parse.as_ref()?, doc.names()?, &doc.text, offset, cx, &settings) {
             Some(h) => h,
             // A type name declared in another file.
             None => {
-                let (range, markdown) = self.ws.type_hover(path.as_deref()?, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f))?;
+                let (range, markdown) =
+                    self.ws
+                        .type_hover(path.as_deref()?, doc.parse.as_ref()?, &doc.text, offset, &|f| self.text_of(f))?;
                 cfx_lua_ide::Hover { range, markdown }
             }
         };
@@ -617,7 +682,11 @@ impl Server<'_> {
         })
     }
 
-    fn completion(&self, p: &lsp_types::TextDocumentPositionParams, trigger: Option<char>) -> Option<lsp_types::CompletionResponse> {
+    fn completion(
+        &self,
+        p: &lsp_types::TextDocumentPositionParams,
+        trigger: Option<char>,
+    ) -> Option<lsp_types::CompletionResponse> {
         let (doc, offset) = self.at(p)?;
         let path = format::file_path(&p.text_document.uri);
         let cx = self.ide_context(&p.text_document.uri, path.as_deref());
@@ -626,7 +695,10 @@ impl Server<'_> {
         }
         // A NUI action or callback name: the page's; a field of the data sent
         // with an action: the fields its listener reads, before the rest.
-        let nui = path.as_deref().and_then(|f| self.ws.nui_at(f, doc.parse.as_ref()?, doc.names()?, &doc.text, offset)).filter(|n| !n.items.is_empty());
+        let nui = path
+            .as_deref()
+            .and_then(|f| self.ws.nui_at(f, doc.parse.as_ref()?, doc.names()?, &doc.text, offset))
+            .filter(|n| !n.items.is_empty());
         let mut nui_fields = Vec::new();
         if let Some(n) = nui {
             let range = convert::range(&doc.index, n.range, self.encoding);
@@ -637,17 +709,27 @@ impl Server<'_> {
                 .into_iter()
                 .enumerate()
                 .map(|(i, (label, detail))| lsp_types::CompletionItem {
-                    kind: Some(if field { lsp_types::CompletionItemKind::PROPERTY } else { lsp_types::CompletionItemKind::EVENT }),
+                    kind: Some(if field {
+                        lsp_types::CompletionItemKind::PROPERTY
+                    } else {
+                        lsp_types::CompletionItemKind::EVENT
+                    }),
                     detail: (!detail.is_empty()).then_some(detail),
                     filter_text: Some(label.clone()),
                     sort_text: Some(format!("{i:05}")),
-                    text_edit: Some(lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit { range, new_text: if field { format!("{label} = ") } else { label.clone() } })),
+                    text_edit: Some(lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit {
+                        range,
+                        new_text: if field { format!("{label} = ") } else { label.clone() },
+                    })),
                     label,
                     ..Default::default()
                 })
                 .collect();
             if !field {
-                return Some(lsp_types::CompletionResponse::List(lsp_types::CompletionList { is_incomplete: false, items }));
+                return Some(lsp_types::CompletionResponse::List(lsp_types::CompletionList {
+                    is_incomplete: false,
+                    items,
+                }));
             }
             nui_fields = items;
         }
@@ -665,7 +747,8 @@ impl Server<'_> {
             return Some(list);
         }
         if self.game_assets(&p.text_document.uri)
-            && let Some(a) = cfx_lua_ide::assets::reference_slot_at(self.ws.plugins(), doc.parse.as_ref()?, &doc.text, offset)
+            && let Some(a) =
+                cfx_lua_ide::assets::reference_slot_at(self.ws.plugins(), doc.parse.as_ref()?, &doc.text, offset)
         {
             return Some(self.asset_completion(doc, &a, offset));
         }
@@ -701,10 +784,19 @@ impl Server<'_> {
                 }),
                 insert_text: i.insert.clone(),
                 additional_text_edits: (!i.edits.is_empty()).then(|| {
-                    i.edits.iter().map(|(r, t)| lsp_types::TextEdit { range: convert::range(&doc.index, *r, self.encoding), new_text: t.clone() }).collect()
+                    i.edits
+                        .iter()
+                        .map(|(r, t)| lsp_types::TextEdit {
+                            range: convert::range(&doc.index, *r, self.encoding),
+                            new_text: t.clone(),
+                        })
+                        .collect()
                 }),
                 text_edit: i.replace.map(|r| {
-                    lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit { range: convert::range(&doc.index, r, self.encoding), new_text: i.label.clone() })
+                    lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit {
+                        range: convert::range(&doc.index, r, self.encoding),
+                        new_text: i.label.clone(),
+                    })
                 }),
                 label: i.label,
                 detail: i.detail,
@@ -716,10 +808,12 @@ impl Server<'_> {
             items
         } else {
             let mut all = nui_fields;
-            all.extend(items.into_iter().filter(|i| i.kind != Some(lsp_types::CompletionItemKind::PROPERTY)).map(|mut i| {
-                i.sort_text = Some(format!("~{}", i.sort_text.take().unwrap_or_else(|| i.label.clone())));
-                i
-            }));
+            all.extend(items.into_iter().filter(|i| i.kind != Some(lsp_types::CompletionItemKind::PROPERTY)).map(
+                |mut i| {
+                    i.sort_text = Some(format!("~{}", i.sort_text.take().unwrap_or_else(|| i.label.clone())));
+                    i
+                },
+            ));
             all
         };
         Some(lsp_types::CompletionResponse::List(lsp_types::CompletionList { is_incomplete: c.incomplete, items }))
@@ -727,7 +821,12 @@ impl Server<'_> {
 
     /// Event names inside an event call's string: names with handlers first
     /// for a trigger, names something triggers first for a handler.
-    fn event_completion(&self, doc: &Document, ev: &cfx_lua_ide::EventAt, offset: cfx_lua_ide::TextSize) -> lsp_types::CompletionResponse {
+    fn event_completion(
+        &self,
+        doc: &Document,
+        ev: &cfx_lua_ide::EventAt,
+        offset: cfx_lua_ide::TextSize,
+    ) -> lsp_types::CompletionResponse {
         const MAX: usize = 300;
         let typed = doc.text[usize::from(ev.content.start())..usize::from(offset)].to_ascii_lowercase();
         // Callbacks by the name written, without their net event prefix.
@@ -740,7 +839,9 @@ impl Server<'_> {
             .map(|(n, h, t)| (if ev.callback { n[prefix.len()..].to_string() } else { n }, h, t))
             .filter(|(n, _, _)| n.to_ascii_lowercase().contains(&typed))
             .collect();
-        names.sort_by_key(|(n, h, t)| (if ev.handler { *t == 0 } else { *h == 0 }, !n.to_ascii_lowercase().starts_with(&typed)));
+        names.sort_by_key(|(n, h, t)| {
+            (if ev.handler { *t == 0 } else { *h == 0 }, !n.to_ascii_lowercase().starts_with(&typed))
+        });
         let incomplete = names.len() > MAX;
         let range = convert::range(&doc.index, ev.content, self.encoding);
         let items = names
@@ -787,14 +888,19 @@ impl Server<'_> {
         use cfx_lua_ide::workspace::WsSymbolKind as K;
         const MAX: usize = 300;
         let found = self.ws.symbols(query, MAX);
-        let mut by_file: std::collections::BTreeMap<&std::path::Path, Vec<&cfx_lua_ide::workspace::WsSymbol>> = std::collections::BTreeMap::new();
+        let mut by_file: std::collections::BTreeMap<&std::path::Path, Vec<&cfx_lua_ide::workspace::WsSymbol>> =
+            std::collections::BTreeMap::new();
         for s in &found {
             by_file.entry(s.path.as_path()).or_default().push(s);
         }
         let mut out = Vec::new();
         for (file, symbols) in by_file {
             // The open document's text over the file on disk.
-            let open = self.docs.iter().find(|(u, _)| format::file_path(u).is_some_and(|p| p == file)).map(|(_, d)| d.text.clone());
+            let open = self
+                .docs
+                .iter()
+                .find(|(u, _)| format::file_path(u).is_some_and(|p| p == file))
+                .map(|(_, d)| d.text.clone());
             let text = match open {
                 Some(t) => t,
                 None => match std::fs::read(file) {
@@ -807,7 +913,10 @@ impl Server<'_> {
             for s in symbols {
                 let start = (s.offset as usize).min(text.len());
                 let end = (start + s.name.len()).min(text.len());
-                let r = cfx_lua_ide::TextRange::new(cfx_lua_ide::TextSize::from(start as u32), cfx_lua_ide::TextSize::from(end as u32));
+                let r = cfx_lua_ide::TextRange::new(
+                    cfx_lua_ide::TextSize::from(start as u32),
+                    cfx_lua_ide::TextSize::from(end as u32),
+                );
                 let range = convert::range(&index, r, self.encoding);
                 let kind = match s.kind {
                     K::Function => SymbolKind::FUNCTION,
@@ -907,7 +1016,8 @@ impl Server<'_> {
     fn references(&self, p: &lsp_types::ReferenceParams) -> Option<Vec<lsp_types::Location>> {
         let (doc, offset) = self.at(&p.text_document_position)?;
         if let Some(ev) = cfx_lua_ide::event_at(doc.parse.as_ref()?, &doc.text, offset) {
-            let sites: Vec<(std::path::PathBuf, u32)> = self.ws.event_sites(&ev.name).into_iter().map(|(f, o, _)| (f, o)).collect();
+            let sites: Vec<(std::path::PathBuf, u32)> =
+                self.ws.event_sites(&ev.name).into_iter().map(|(f, o, _)| (f, o)).collect();
             return Some(self.file_locations(&sites));
         }
         let names = doc.names()?;
@@ -915,7 +1025,11 @@ impl Server<'_> {
         if matches!(names.symbol_at(offset), Some(cfx_lua_ide::Symbol::Global(_)))
             && let Some(sites) = cfx_lua_ide::field_references(doc.parse.as_ref()?, names, offset)
         {
-            return Some(self.locations(&p.text_document_position.text_document.uri, doc, sites.into_iter().map(|(r, _)| r).collect()));
+            return Some(self.locations(
+                &p.text_document_position.text_document.uri,
+                doc,
+                sites.into_iter().map(|(r, _)| r).collect(),
+            ));
         }
         let mut ranges = names.references(&doc.text, offset);
         if ranges.is_empty()
@@ -930,7 +1044,11 @@ impl Server<'_> {
         if ranges.is_empty()
             && let Some(sites) = cfx_lua_ide::field_references(doc.parse.as_ref()?, names, offset)
         {
-            return Some(self.locations(&p.text_document_position.text_document.uri, doc, sites.into_iter().map(|(r, _)| r).collect()));
+            return Some(self.locations(
+                &p.text_document_position.text_document.uri,
+                doc,
+                sites.into_iter().map(|(r, _)| r).collect(),
+            ));
         }
         if ranges.is_empty()
             && let Some(sites) = cfx_lua_ide::function_references(doc.parse.as_ref()?, names, offset)
@@ -944,7 +1062,10 @@ impl Server<'_> {
         Some(self.locations(&p.text_document_position.text_document.uri, doc, ranges))
     }
 
-    fn document_highlight(&self, p: &lsp_types::TextDocumentPositionParams) -> Option<Vec<lsp_types::DocumentHighlight>> {
+    fn document_highlight(
+        &self,
+        p: &lsp_types::TextDocumentPositionParams,
+    ) -> Option<Vec<lsp_types::DocumentHighlight>> {
         let (doc, offset) = self.at(p)?;
         let found = cfx_lua_ide::highlights(doc.parse.as_ref()?, doc.names()?, &doc.text, offset);
         let kind = |k| match k {
@@ -976,13 +1097,20 @@ impl Server<'_> {
         for (file, ranges) in found {
             let (Some(text), Some(uri)) = (self.text_of(&file), format::file_uri(&file)) else { continue };
             let index = line_index::LineIndex::new(&text);
-            out.extend(ranges.into_iter().map(|r| lsp_types::Location { uri: uri.clone(), range: convert::range(&index, r, self.encoding) }));
+            out.extend(
+                ranges
+                    .into_iter()
+                    .map(|r| lsp_types::Location { uri: uri.clone(), range: convert::range(&index, r, self.encoding) }),
+            );
         }
         out
     }
 
     /// The class, alias, enum or class field under the cursor, by type.
-    fn type_target(&self, p: &lsp_types::TextDocumentPositionParams) -> Option<(std::path::PathBuf, cfx_lua_ide::workspace::TypeTarget)> {
+    fn type_target(
+        &self,
+        p: &lsp_types::TextDocumentPositionParams,
+    ) -> Option<(std::path::PathBuf, cfx_lua_ide::workspace::TypeTarget)> {
         let (doc, offset) = self.at(p)?;
         let path = format::file_path(&p.text_document.uri)?;
         let target = self.ws.type_target(&path, &doc.text, offset)?;
@@ -1013,8 +1141,10 @@ impl Server<'_> {
             let edits = found.into_iter().filter_map(|(file, ranges)| {
                 let (text, uri) = (self.text_of(&file)?, format::file_uri(&file)?);
                 let index = line_index::LineIndex::new(&text);
-                let edits: Vec<TextEdit> =
-                    ranges.into_iter().map(|r| TextEdit { range: convert::range(&index, r, self.encoding), new_text: p.new_name.clone() }).collect();
+                let edits: Vec<TextEdit> = ranges
+                    .into_iter()
+                    .map(|r| TextEdit { range: convert::range(&index, r, self.encoding), new_text: p.new_name.clone() })
+                    .collect();
                 Some((uri, edits))
             });
             return Ok(Some(lsp_types::WorkspaceEdit { changes: Some(edits.collect()), ..Default::default() }));
@@ -1143,9 +1273,15 @@ impl Server<'_> {
                 }
                 self.reload_config()?;
                 // Hints turned on or off show without waiting for an edit.
-                if self.inlay_refresh && self.client_settings.as_ref().and_then(|s| s.get("hint")).cloned() != hints_before {
+                if self.inlay_refresh
+                    && self.client_settings.as_ref().and_then(|s| s.get("hint")).cloned() != hints_before
+                {
                     self.next_id += 1;
-                    let req = Request::new(format!("cfx-lua-ls/{}", self.next_id).into(), "workspace/inlayHint/refresh".into(), serde_json::Value::Null);
+                    let req = Request::new(
+                        format!("cfx-lua-ls/{}", self.next_id).into(),
+                        "workspace/inlayHint/refresh".into(),
+                        serde_json::Value::Null,
+                    );
                     self.connection.sender.send(Message::Request(req))?;
                 }
             }
@@ -1166,12 +1302,17 @@ impl Server<'_> {
                     } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("meta")) {
                         // A weapon data file.
                         changed |= self.ws.update_meta(&path);
-                    } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("sql")) {
+                    } else if path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("sql"))
+                    {
                         // An item list or an SQL file that inserts items.
                         changed |= self.ws.update_item_file(&path, event.typ != lsp_types::FileChangeType::DELETED);
                     } else if event.typ == lsp_types::FileChangeType::DELETED {
                         changed |= self.ws.remove(&path);
-                    } else if path.extension().is_some_and(|e| matches!(e.to_str(), Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "vue" | "svelte"))) {
+                    } else if path.extension().is_some_and(|e| {
+                        matches!(e.to_str(), Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "vue" | "svelte"))
+                    }) {
                         // A TypeScript resource's exports and events, a NUI
                         // page's sources.
                         changed |= self.ws.update_ts(&path);
@@ -1318,7 +1459,11 @@ impl Server<'_> {
         let range = convert::text_range(&doc.index, &doc.text, p.range, self.encoding);
         // The lints published for this text; none while its check waits for
         // typing to pause (the editor asks again when they are published).
-        let published = doc.lints.borrow().clone().unwrap_or_else(|| if self.pending.contains(uri) { Vec::new() } else { self.lints(uri, doc) });
+        let published = doc
+            .lints
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| if self.pending.contains(uri) { Vec::new() } else { self.lints(uri, doc) });
         let lints: Vec<Lint> = published.into_iter().filter(|l| l.range.intersect(range).is_some()).collect();
         let edit = |edits: Vec<TextEdit>| lsp_types::WorkspaceEdit {
             changes: Some(HashMap::from([(uri.clone(), edits)])),
@@ -1351,7 +1496,10 @@ impl Server<'_> {
                     let edits = fix
                         .edits
                         .iter()
-                        .map(|(r, t)| TextEdit { range: convert::range(&doc.index, *r, self.encoding), new_text: t.clone() })
+                        .map(|(r, t)| TextEdit {
+                            range: convert::range(&doc.index, *r, self.encoding),
+                            new_text: t.clone(),
+                        })
                         .collect();
                     out.push(lsp_types::CodeActionOrCommand::CodeAction(lsp_types::CodeAction {
                         title: fix.title,
@@ -1470,7 +1618,12 @@ impl Server<'_> {
         self.send_diagnostics(uri, doc, all)
     }
 
-    fn send_diagnostics(&self, uri: &Uri, doc: Option<&Document>, diagnostics: Vec<lsp_types::Diagnostic>) -> Result<(), Error> {
+    fn send_diagnostics(
+        &self,
+        uri: &Uri,
+        doc: Option<&Document>,
+        diagnostics: Vec<lsp_types::Diagnostic>,
+    ) -> Result<(), Error> {
         let params = PublishDiagnosticsParams { uri: uri.clone(), diagnostics, version: doc.map(|d| d.version) };
         let n = Notification::new(PublishDiagnostics::METHOD.into(), params);
         self.connection.sender.send(Message::Notification(n))?;
@@ -1480,13 +1633,15 @@ impl Server<'_> {
     /// A document's syntax errors.
     fn syntax_of(&self, d: &Document) -> Option<Vec<lsp_types::Diagnostic>> {
         let p = d.parse.as_ref()?;
-        let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| lsp_types::Diagnostic {
-            range: convert::range(&d.index, diag.range, self.encoding),
-            severity: Some(DiagnosticSeverity::ERROR),
-            code: Some(NumberOrString::String(diag.code)),
-            source: Some(SYNTAX_SOURCE.into()),
-            message: diag.message,
-            ..Default::default()
+        let syntax = cfx_lua_ide::syntax_diagnostics(p, self.diagnostics.lint.lua_version).into_iter().map(|diag| {
+            lsp_types::Diagnostic {
+                range: convert::range(&d.index, diag.range, self.encoding),
+                severity: Some(DiagnosticSeverity::ERROR),
+                code: Some(NumberOrString::String(diag.code)),
+                source: Some(SYNTAX_SOURCE.into()),
+                message: diag.message,
+                ..Default::default()
+            }
         });
         Some(syntax.collect())
     }

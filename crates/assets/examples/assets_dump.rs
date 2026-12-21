@@ -25,14 +25,20 @@ fn ycd_json(r: &cfx_lua_assets::Resource) -> String {
         .iter()
         .map(|c| {
             let (kind, extra) = match &c.kind {
-                ycd::ClipKind::Single(p) => ("single", format!(",\"start\":{},\"end\":{},\"rate\":{}", p.start, p.end, p.rate)),
+                ycd::ClipKind::Single(p) => {
+                    ("single", format!(",\"start\":{},\"end\":{},\"rate\":{}", p.start, p.end, p.rate))
+                }
                 ycd::ClipKind::List { seconds, parts } => {
                     let parts: Vec<String> = parts.iter().map(|p| p.seconds().to_string()).collect();
                     ("list", format!(",\"duration\":{seconds},\"parts\":[{}]", parts.join(",")))
                 }
                 ycd::ClipKind::Other(k) => ("other", format!(",\"code\":{k}")),
             };
-            format!("{{\"hash\":{},\"name\":\"{}\",\"kind\":\"{kind}\"{extra}}}", c.hash, esc(c.full_name.as_deref().unwrap_or_default()))
+            format!(
+                "{{\"hash\":{},\"name\":\"{}\",\"kind\":\"{kind}\"{extra}}}",
+                c.hash,
+                esc(c.full_name.as_deref().unwrap_or_default())
+            )
         })
         .collect();
     format!("\"clips\":[{}]", items.join(","))
@@ -64,10 +70,18 @@ fn drawable_json(d: &drawable::Drawable) -> String {
     let mut parts = Vec::new();
     for (i, l) in d.lods.iter().enumerate() {
         if let Some(l) = l {
-            parts.push(format!("\"{}\":[{},{},{},{}]", ["High", "Med", "Low", "VLow"][i], l.models, l.geometries, l.vertices, l.indices));
+            parts.push(format!(
+                "\"{}\":[{},{},{},{}]",
+                ["High", "Med", "Low", "VLow"][i],
+                l.models,
+                l.geometries,
+                l.vertices,
+                l.indices
+            ));
         }
     }
-    let tex: Vec<String> = d.textures.iter().map(|t| format!("\"{}\"", esc(t.name.as_deref().unwrap_or_default()))).collect();
+    let tex: Vec<String> =
+        d.textures.iter().map(|t| format!("\"{}\"", esc(t.name.as_deref().unwrap_or_default()))).collect();
     parts.push(format!("\"tex\":[{}]", tex.join(",")));
     parts.push(format!("\"shaders\":{}", d.shaders));
     format!("{{{}}}", parts.join(","))
@@ -84,8 +98,10 @@ fn main() {
             Ok(r) => match ty {
                 AssetType::Ycd => ycd_json(&r),
                 AssetType::Ytd => ytd_json(&r),
-                AssetType::Yft => drawable::yft(&r).map_or("\"error\":\"drawable\"".into(), |d| format!("\"d\":[{}]", drawable_json(&d))),
-                AssetType::Ydr => drawable::ydr(&r).map_or("\"error\":\"drawable\"".into(), |d| format!("\"d\":[{}]", drawable_json(&d))),
+                AssetType::Yft => drawable::yft(&r)
+                    .map_or("\"error\":\"drawable\"".into(), |d| format!("\"d\":[{}]", drawable_json(&d))),
+                AssetType::Ydr => drawable::ydr(&r)
+                    .map_or("\"error\":\"drawable\"".into(), |d| format!("\"d\":[{}]", drawable_json(&d))),
                 AssetType::Ydd => drawable::ydd(&r).map_or("\"error\":\"drawable\"".into(), |l| {
                     let d: Vec<String> = l.iter().map(|(_, d)| drawable_json(d)).collect();
                     let h: Vec<String> = l.iter().map(|(h, _)| h.to_string()).collect();
@@ -95,7 +111,9 @@ fn main() {
             },
         };
         let sizes = match cfx_lua_assets::classify(&bytes) {
-            cfx_lua_assets::Kind::Resource(h) => format!("\"virtual\":{},\"physical\":{},", h.system_size(), h.graphics_size()),
+            cfx_lua_assets::Kind::Resource(h) => {
+                format!("\"virtual\":{},\"physical\":{},", h.system_size(), h.graphics_size())
+            }
             _ => String::new(),
         };
         println!("{{\"path\":\"{}\",{sizes}{body}}}", esc(path));

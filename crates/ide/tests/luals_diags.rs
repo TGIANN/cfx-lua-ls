@@ -59,7 +59,9 @@ fn run(ws: &Workspace, path: &std::path::Path, config: &LintConfig, code: &str, 
         .filter(|l| l.code == code)
         .map(|l| (usize::from(l.range.start()), usize::from(l.range.end())))
         .collect();
-    let shown = |s: &BTreeSet<(usize, usize)>| s.iter().map(|&(a, b)| format!("{:?}", &text[a..b])).collect::<Vec<_>>().join(", ");
+    let shown = |s: &BTreeSet<(usize, usize)>| {
+        s.iter().map(|&(a, b)| format!("{:?}", &text[a..b])).collect::<Vec<_>>().join(", ")
+    };
     let detail = format!("want [{}], got [{}]", shown(&want), shown(&got));
     let outcome = if got == want || (got.is_empty() && want.is_empty()) {
         Outcome::Pass
@@ -74,7 +76,9 @@ fn run(ws: &Workspace, path: &std::path::Path, config: &LintConfig, code: &str, 
 /// The case's LuaLS settings on top of `base`; None for a setting not read here.
 fn with_settings(base: &LintConfig, settings: &serde_json::Map<String, Value>) -> Option<LintConfig> {
     let mut c = base.clone();
-    let strings = |v: &Value| -> Vec<String> { v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+    let strings = |v: &Value| -> Vec<String> {
+        v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
     for (k, v) in settings {
         match k.as_str() {
             "Lua.diagnostics.globals" => c.globals.extend(strings(v)),
@@ -87,7 +91,11 @@ fn with_settings(base: &LintConfig, settings: &serde_json::Map<String, Value>) -
             "Lua.type.castNumberToInteger" => c.cast_number_to_integer = v.as_bool() == Some(true),
             "Lua.type.checkTableShape" => c.check_table_shape = v.as_bool() == Some(true),
             "Lua.runtime.version" => {
-                c.lua_version = if v.as_str() == Some("Lua 5.5") { cfx_lua_ide::LuaVersion::Lua55 } else { cfx_lua_ide::LuaVersion::Lua54 };
+                c.lua_version = if v.as_str() == Some("Lua 5.5") {
+                    cfx_lua_ide::LuaVersion::Lua55
+                } else {
+                    cfx_lua_ide::LuaVersion::Lua54
+                };
             }
             _ => return None,
         }
@@ -98,7 +106,8 @@ fn with_settings(base: &LintConfig, settings: &serde_json::Map<String, Value>) -
 #[test]
 fn luals_diagnostics() {
     let data: Vec<Value> = serde_json::from_str(include_str!("data/luals_diags.json")).unwrap();
-    let listed: BTreeSet<String> = include_str!("data/luals_diags_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
+    let listed: BTreeSet<String> =
+        include_str!("data/luals_diags_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
     let show = std::env::var_os("LUALS_DIAGS_SHOW").is_some();
     let only = std::env::var("LUALS_DIAGS_RULE").ok();
     let root = std::env::temp_dir().join(format!("cfx-luals-diags-{}", std::process::id()));
@@ -131,7 +140,8 @@ fn luals_diagnostics() {
             continue;
         };
         let attempt = |config: &LintConfig| {
-            std::panic::catch_unwind(|| run(&ws, &path, config, code, script)).unwrap_or_else(|_| (Outcome::Extra, "<panic>".to_string()))
+            std::panic::catch_unwind(|| run(&ws, &path, config, code, script))
+                .unwrap_or_else(|_| (Outcome::Extra, "<panic>".to_string()))
         };
         let (mut outcome, detail) = attempt(&config);
         let compat_pass = matches!(attempt(&compat).0, Outcome::Pass);
@@ -157,7 +167,10 @@ fn luals_diagnostics() {
                     entry.2 += 1;
                 }
                 details.insert(id.clone(), detail.clone());
-                if ours.contains(code) && (show || only.as_deref() == Some(code)) && only.as_deref().is_none_or(|o| o == code) {
+                if ours.contains(code)
+                    && (show || only.as_deref() == Some(code))
+                    && only.as_deref().is_none_or(|o| o == code)
+                {
                     println!("--- {id}: {detail}\n{script}");
                 }
             }
@@ -178,18 +191,27 @@ fn luals_diagnostics() {
     }
     for (code, (cases, passed, extra)) in &per_rule {
         if ours.contains(code) {
-            println!("  {code}: {passed}/{cases}{}", if *extra > 0 { format!(", {extra} extra") } else { String::new() });
+            println!(
+                "  {code}: {passed}/{cases}{}",
+                if *extra > 0 { format!(", {extra} extra") } else { String::new() }
+            );
         }
     }
     if std::env::var_os("LUALS_DIAGS_WRITE").is_some() {
         let out: Vec<&str> = passing.iter().map(String::as_str).collect();
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_diags_pass.txt"), out.join("\n") + "\n").unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_diags_pass.txt"), out.join("\n") + "\n")
+            .unwrap();
         return;
     }
     // A listed `code n compat` that no longer passes either way counts too.
     let lost: Vec<String> = listed
         .difference(&passing)
-        .map(|l| format!("{l}: {}", details.get(l.trim_end_matches(" compat")).map_or("passes another way now", String::as_str)))
+        .map(|l| {
+            format!(
+                "{l}: {}",
+                details.get(l.trim_end_matches(" compat")).map_or("passes another way now", String::as_str)
+            )
+        })
         .collect();
     assert!(lost.is_empty(), "listed cases that fail now:\n{}", lost.join("\n"));
     let new: Vec<&String> = passing.difference(&listed).collect();

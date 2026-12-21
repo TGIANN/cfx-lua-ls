@@ -15,14 +15,18 @@ impl<'a> Infer<'a> {
         {
             // `T[]|nil` too: what `x` is when it is there.
             match self.expand(&non_nil(self.expr_type(l))) {
-                T::Generic(n, args) if n == "table" && args.len() == 2 => return (args[0].clone(), (args[1].clone(), args[1].clone())),
+                T::Generic(n, args) if n == "table" && args.len() == 2 => {
+                    return (args[0].clone(), (args[1].clone(), args[1].clone()));
+                }
                 T::Array(inner) => return (name("integer"), ((*inner).clone(), (*inner).clone())),
                 _ => return self.key_value_types(l),
             }
         }
         let t = self.expr_type(e);
         match self.expand(&t) {
-            T::Generic(n, args) if n == "table" && args.len() == 2 => return (args[0].clone(), (args[1].clone(), args[1].clone())),
+            T::Generic(n, args) if n == "table" && args.len() == 2 => {
+                return (args[0].clone(), (args[1].clone(), args[1].clone()));
+            }
             T::Array(inner) => return (name("integer"), ((*inner).clone(), (*inner).clone())),
             // A shape (a field another statement or module set to a constructor:
             // `M.LIST = { 'a' }`): its keys and values.
@@ -57,7 +61,9 @@ impl<'a> Infer<'a> {
             let v = f
                 .children()
                 .last()
-                .map(|v| literal_type(&v).filter(|t| inline && matches!(t, T::Str(..))).unwrap_or_else(|| self.expr_type(&v)))
+                .map(|v| {
+                    literal_type(&v).filter(|t| inline && matches!(t, T::Str(..))).unwrap_or_else(|| self.expr_type(&v))
+                })
                 .unwrap_or_else(unknown);
             match f.kind() {
                 FIELD_NAMED => keys.push(name("string")),
@@ -115,13 +121,18 @@ impl<'a> Infer<'a> {
         // which would depend on which read came first.
         self.table_writes.borrow_mut().insert(id.clone(), vec![(None, unknown())]);
         self.collecting.borrow_mut().insert(id.clone());
-        let same = |r: &TextRange| self.ref_at(*r).is_some_and(|x| x.target == target) && (id.0.is_some() || self.text[*r] == id.1);
-        let mut found: Vec<(TextRange, &SyntaxNode)> = self.name_field_writes().values().flatten().filter(|(r, _)| same(r)).map(|(r, v)| (*r, v)).collect();
+        let same = |r: &TextRange| {
+            self.ref_at(*r).is_some_and(|x| x.target == target) && (id.0.is_some() || self.text[*r] == id.1)
+        };
+        let mut found: Vec<(TextRange, &SyntaxNode)> =
+            self.name_field_writes().values().flatten().filter(|(r, _)| same(r)).map(|(r, v)| (*r, v)).collect();
         found.sort_by_key(|(r, _)| r.start());
         let mut out = Vec::new();
         for (_, var) in found {
             if var.kind() == FUNC_NAME {
-                if let Some(f) = var.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).last() {
+                if let Some(f) =
+                    var.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).last()
+                {
                     out.push((Some(Key::Name(f.text().to_string())), name("function")));
                 }
                 continue;
@@ -176,7 +187,10 @@ impl<'a> Infer<'a> {
                 }
                 let dt = crate::util::token_at(&self.root, decl.range.start())?;
                 let stat = dt.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
-                let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().start() == decl.range.start())?;
+                let i = stat
+                    .children()
+                    .filter(|c| c.kind() == LOCAL_NAME)
+                    .position(|c| c.text_range().start() == decl.range.start())?;
                 let v = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
                 match v.kind() {
                     TABLE_EXPR => Some(v),
@@ -200,7 +214,11 @@ impl<'a> Infer<'a> {
         if !self.globals_only_here.contains(g) {
             return None;
         }
-        let mut writes = self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == g);
+        let mut writes = self
+            .names
+            .refs
+            .iter()
+            .filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == g);
         let w = writes.next()?;
         if writes.next().is_some() {
             return None;
@@ -399,7 +417,11 @@ impl<'a> Infer<'a> {
         // when the value's literal is known.
         if matches!(p, T::Str(..) | T::Int(_) | T::Bool(_)) {
             return match (&ck, &pk) {
-                (Kind::Basic(a), Kind::Basic(b)) if a == b || matches!((*a, *b), ("integer", "number") | ("number", "integer")) => None,
+                (Kind::Basic(a), Kind::Basic(b))
+                    if a == b || matches!((*a, *b), ("integer", "number") | ("number", "integer")) =>
+                {
+                    None
+                }
                 (Kind::Basic(_), Kind::Basic(_)) => Some(false),
                 _ => None,
             };
@@ -408,7 +430,9 @@ impl<'a> Infer<'a> {
             (Kind::Unknown, _) | (_, Kind::Unknown) => None,
             // A table with `__call` is callable.
             (Kind::Basic("table"), Kind::Basic("function")) => None,
-            (Kind::Basic(a), Kind::Basic(b)) => Some(a == b || matches!((a, b), ("integer", "number") | ("number", "integer"))),
+            (Kind::Basic(a), Kind::Basic(b)) => {
+                Some(a == b || matches!((a, b), ("integer", "number") | ("number", "integer")))
+            }
             (Kind::Class(_), Kind::Basic("table")) | (Kind::Basic("table"), Kind::Class(_)) => Some(true),
             (Kind::Class(x), Kind::Class(y)) => {
                 if x == y {
@@ -499,7 +523,9 @@ impl<'a> Infer<'a> {
             T::Optional(i) => self.wants_literal(i, depth),
             T::Union(ps) => ps.iter().any(|p| self.wants_literal(p, depth)),
             T::Name(n) if depth < 8 => self.aliases.get(n).is_some_and(|a| self.wants_literal(a, depth + 1)),
-            T::Generic(n, args) if depth < 8 && self.is_type_op(n) => self.type_op(n, args, 0).is_some_and(|a| self.wants_literal(&a, depth + 1)),
+            T::Generic(n, args) if depth < 8 && self.is_type_op(n) => {
+                self.type_op(n, args, 0).is_some_and(|a| self.wants_literal(&a, depth + 1))
+            }
             _ => false,
         }
     }

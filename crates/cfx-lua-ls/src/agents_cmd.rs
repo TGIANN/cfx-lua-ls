@@ -54,7 +54,11 @@ pub(crate) fn agents_cmd(args: &[String]) {
     // Claude Code reads CLAUDE.md: it imports AGENTS.md.
     let claude = std::fs::read_to_string(folder.join("CLAUDE.md")).unwrap_or_default();
     if !claude.lines().any(|l| l.trim() == IMPORT) {
-        let text = if claude.trim().is_empty() { format!("{IMPORT}\n") } else { format!("{}\n\n{IMPORT}\n", claude.trim_end()) };
+        let text = if claude.trim().is_empty() {
+            format!("{IMPORT}\n")
+        } else {
+            format!("{}\n\n{IMPORT}\n", claude.trim_end())
+        };
         write("CLAUDE.md", &text);
         eprintln!("{} now imports AGENTS.md", folder.join("CLAUDE.md").display());
     }

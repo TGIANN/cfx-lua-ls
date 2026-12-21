@@ -69,7 +69,9 @@ impl Fmt<'_, '_> {
                     for &stmt in &children {
                         if let Some(k) = t.node_kind(stmt) {
                             let line = match k {
-                                Nk::LocalStatement | Nk::AssignStatement => s.line_space_after_local_or_assign_statement,
+                                Nk::LocalStatement | Nk::AssignStatement => {
+                                    s.line_space_after_local_or_assign_statement
+                                }
                                 Nk::IfStatement => s.line_space_after_if_statement,
                                 Nk::DoStatement => s.line_space_after_do_statement,
                                 Nk::WhileStatement => s.line_space_after_while_statement,
@@ -89,7 +91,8 @@ impl Fmt<'_, '_> {
                         } else {
                             match t.token_kind(stmt) {
                                 // C++ falls through from the long comment into the short one.
-                                Some(Tk::LongComment) if t.token_kind(t.next_token(stmt)) == Some(Tk::ShortComment) => {}
+                                Some(Tk::LongComment) if t.token_kind(t.next_token(stmt)) == Some(Tk::ShortComment) => {
+                                }
                                 Some(Tk::LongComment | Tk::ShortComment | Tk::Shebang) => {
                                     self.break_after(stmt, s.line_space_after_comment);
                                 }

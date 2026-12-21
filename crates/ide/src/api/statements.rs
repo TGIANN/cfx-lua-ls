@@ -105,12 +105,21 @@ impl Builder<'_> {
             // `next(Core) and Core or nil`, `ok and value`: the value the
             // expression gives when it gives one.
             BINARY_EXPR => {
-                let op = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
+                let op = e
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+                    .map(|t| t.kind());
                 let mut kids = e.children();
                 let (Some(l), Some(r)) = (kids.next(), kids.next()) else { return Ref::Unknown };
                 match op {
                     Some(AND_KW) => self.reference(&r, depth + 1),
-                    Some(OR_KW) if r.kind() == LITERAL_EXPR && r.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW)) => self.reference(&l, depth + 1),
+                    Some(OR_KW)
+                        if r.kind() == LITERAL_EXPR
+                            && r.first_token().is_some_and(|t| matches!(t.kind(), NIL_KW | FALSE_KW)) =>
+                    {
+                        self.reference(&l, depth + 1)
+                    }
                     _ => Ref::Unknown,
                 }
             }
@@ -118,7 +127,12 @@ impl Builder<'_> {
                 let Some(object) = e.first_child() else { return Ref::Unknown };
                 let field = match crate::lint::field_name(e) {
                     Some(f) => f.text().to_string(),
-                    None => match e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| string_value(self.text, &k.first_token()?)) {
+                    None => match e
+                        .children()
+                        .nth(1)
+                        .filter(|k| k.kind() == LITERAL_EXPR)
+                        .and_then(|k| string_value(self.text, &k.first_token()?))
+                    {
                         Some(s) => s,
                         None => "[]".to_string(),
                     },
@@ -139,11 +153,19 @@ impl Builder<'_> {
                 self.tables.insert(start, i);
                 // A data table (vehicle lists, item lists) keeps its keys, not the
                 // tables under them.
-                let data = e.children().filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED)).nth(MAX_RECORD_FIELDS).is_some();
+                let data = e
+                    .children()
+                    .filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED))
+                    .nth(MAX_RECORD_FIELDS)
+                    .is_some();
                 for field in e.children() {
                     let (name, at, value) = match field.kind() {
                         FIELD_NAMED => {
-                            let Some(n) = field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                            let Some(n) =
+                                field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)
+                            else {
+                                continue;
+                            };
                             (n.text().to_string(), n.text_range().start(), field.children().last())
                         }
                         FIELD_INDEXED => {
@@ -169,7 +191,14 @@ impl Builder<'_> {
                         }
                         doc.push_str(self.text[t.text_range()].trim_start_matches('-').trim());
                     }
-                    self.api.defs.push(Def { owner: Owner::Table(i), path: vec![name], value, offset: u32::from(at), doc, cast });
+                    self.api.defs.push(Def {
+                        owner: Owner::Table(i),
+                        path: vec![name],
+                        value,
+                        offset: u32::from(at),
+                        doc,
+                        cast,
+                    });
                 }
                 Ref::Table(i)
             }
@@ -184,19 +213,26 @@ impl Builder<'_> {
                     // The first column of the first row (a plugin's query call).
                     match crate::plugins::ALL.iter().find_map(|p| p.scalar(&path, e, self.text)) {
                         Some(crate::plugin::Scalar::Column(t, c)) => {
-                            return Ref::Field(Box::new(Ref::Doc(crate::luacats::DocType::Name(crate::sql_schema::column_row(&t, &c)))), c);
+                            return Ref::Field(
+                                Box::new(Ref::Doc(crate::luacats::DocType::Name(crate::sql_schema::column_row(
+                                    &t, &c,
+                                )))),
+                                c,
+                            );
                         }
                         Some(crate::plugin::Scalar::Type(t)) => return Ref::Doc(t),
                         None => {}
                     }
                 }
-                if let Some(event) = self
-                    .callback(e, &callee, false)
-                    .filter(|_| crate::plugin::callback_call(self.text[callee.text_range()].trim()).is_some_and(|c| c.returns && c.result_arg.is_none()))
-                {
+                if let Some(event) = self.callback(e, &callee, false).filter(|_| {
+                    crate::plugin::callback_call(self.text[callee.text_range()].trim())
+                        .is_some_and(|c| c.returns && c.result_arg.is_none())
+                }) {
                     return Ref::Callback(event);
                 }
-                if callee.kind() == NAME_EXPR && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range())) {
+                if callee.kind() == NAME_EXPR
+                    && callee.first_token().is_some_and(|t| is_global(self.names, t.text_range()))
+                {
                     let a = args(e);
                     match &self.text[callee.text_range()] {
                         "require" => {
@@ -219,7 +255,13 @@ impl Builder<'_> {
             // `Config.distance = 15.0`: what another file reads there.
             LITERAL_EXPR => {
                 let name = match e.first_token().map(|t| (t.kind(), t)) {
-                    Some((NUMBER, t)) if t.text().parse::<i64>().is_ok() || t.text().starts_with("0x") || t.text().starts_with("0X") => "integer",
+                    Some((NUMBER, t))
+                        if t.text().parse::<i64>().is_ok()
+                            || t.text().starts_with("0x")
+                            || t.text().starts_with("0X") =>
+                    {
+                        "integer"
+                    }
                     Some((NUMBER, _)) => "number",
                     Some((STRING | LONG_STRING, _)) => "string",
                     Some((TRUE_KW | FALSE_KW, _)) => "boolean",
@@ -231,7 +273,9 @@ impl Builder<'_> {
                 let (Some(object), Some(m)) = (e.first_child(), method_name(e)) else { return Ref::Unknown };
                 match exports_key(self.text, self.names, &object) {
                     Some(ExportsKey::Named(res)) => return Ref::Call(Box::new(Ref::Export(res, m.text().to_string()))),
-                    Some(ExportsKey::Own) => return Ref::Call(Box::new(Ref::Export(String::new(), m.text().to_string()))),
+                    Some(ExportsKey::Own) => {
+                        return Ref::Call(Box::new(Ref::Export(String::new(), m.text().to_string())));
+                    }
                     None => {}
                 }
                 Ref::Method(Box::new(self.reference(&object, depth + 1)), m.text().to_string())
@@ -240,7 +284,15 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn def(&mut self, owner: Owner, path: Vec<String>, value: Ref, offset: u32, stat: &SyntaxNode, cast: bool) {
+    pub(super) fn def(
+        &mut self,
+        owner: Owner,
+        path: Vec<String>,
+        value: Ref,
+        offset: u32,
+        stat: &SyntaxNode,
+        cast: bool,
+    ) {
         if let Owner::Local(d) = owner
             && ((!self.top.contains(&d) && !self.bound.contains_key(&d)) || (path.is_empty() && mentions(&value, d)))
         {
@@ -255,11 +307,8 @@ impl Builder<'_> {
     pub(super) fn stat(&mut self, n: &SyntaxNode) {
         match n.kind() {
             LOCAL_STAT => {
-                let locals: Vec<SyntaxToken> = n
-                    .children()
-                    .filter(|c| c.kind() == LOCAL_NAME)
-                    .filter_map(|c| c.first_token())
-                    .collect();
+                let locals: Vec<SyntaxToken> =
+                    n.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).collect();
                 let values: Vec<SyntaxNode> =
                     n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 let tags = self.stat_tags(n);
@@ -298,21 +347,45 @@ impl Builder<'_> {
                 for t in locals.iter().skip(values.len()) {
                     let Some(&d) = self.decls.get(&t.text_range().start()) else { continue };
                     if let Some(ty) = self.typed.get(&d).cloned() {
-                        self.def(Owner::Local(d), Vec::new(), Ref::Doc(ty), u32::from(t.text_range().start()), n, false);
+                        self.def(
+                            Owner::Local(d),
+                            Vec::new(),
+                            Ref::Doc(ty),
+                            u32::from(t.text_range().start()),
+                            n,
+                            false,
+                        );
                     }
                 }
             }
             // `for _, v in ipairs(t)` / `pairs(t)`: `v` is an element of `t`.
             GENERIC_FOR_STAT => {
-                let vars: Vec<SyntaxToken> =
-                    n.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
+                let vars: Vec<SyntaxToken> = n
+                    .children_with_tokens()
+                    .filter_map(|e| e.into_token())
+                    .take_while(|t| t.kind() != IN_KW)
+                    .filter(|t| t.kind() == NAME)
+                    .collect();
                 let Some(&d) = vars.get(1).and_then(|t| self.decls.get(&t.text_range().start())) else { return };
-                let Some(iter) = n.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|c| c.kind() == CALL_EXPR) else { return };
-                let Some(callee) = iter.first_child().filter(|c| matches!(&self.text[c.text_range()], "ipairs" | "pairs")) else { return };
+                let Some(iter) = n
+                    .children()
+                    .find(|c| c.kind() == EXPR_LIST)
+                    .and_then(|l| l.first_child())
+                    .filter(|c| c.kind() == CALL_EXPR)
+                else {
+                    return;
+                };
+                let Some(callee) =
+                    iter.first_child().filter(|c| matches!(&self.text[c.text_range()], "ipairs" | "pairs"))
+                else {
+                    return;
+                };
                 if !callee.first_token().is_some_and(|t| is_global(self.names, t.text_range())) {
                     return;
                 }
-                let Some(table) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return };
+                let Some(table) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else {
+                    return;
+                };
                 let value = Ref::Field(Box::new(self.reference(&table, 0)), "[]".into());
                 if matches!(value, Ref::Field(ref o, _) if **o == Ref::Unknown) || ref_depth(&value) > MAX_DEPTH {
                     return;
@@ -321,8 +394,11 @@ impl Builder<'_> {
                 self.def(Owner::Local(d), Vec::new(), value, u32::from(vars[1].text_range().start()), n, false);
             }
             LOCAL_FUNCTION_STAT => {
-                let Some(t) = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME) else { return };
-                let (Some(&d), Some(body)) = (self.decls.get(&t.text_range().start()), n.children().find(|c| c.kind() == FUNC_BODY))
+                let Some(t) = n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME) else {
+                    return;
+                };
+                let (Some(&d), Some(body)) =
+                    (self.decls.get(&t.text_range().start()), n.children().find(|c| c.kind() == FUNC_BODY))
                 else {
                     return;
                 };
@@ -335,7 +411,8 @@ impl Builder<'_> {
                 self.def(Owner::Local(d), Vec::new(), Ref::Func(f), u32::from(t.text_range().start()), n, false);
             }
             FUNCTION_STAT => {
-                let (Some(name), Some(body)) = (n.children().find(|c| c.kind() == FUNC_NAME), n.children().find(|c| c.kind() == FUNC_BODY))
+                let (Some(name), Some(body)) =
+                    (n.children().find(|c| c.kind() == FUNC_NAME), n.children().find(|c| c.kind() == FUNC_BODY))
                 else {
                     return;
                 };
@@ -346,7 +423,10 @@ impl Builder<'_> {
                 if parts.len() > MAX_DEPTH {
                     return;
                 }
-                let Some(owner) = self.owner_of(first).or_else(|| self.decls.get(&first.text_range().start()).map(|&d| Owner::Local(d))) else {
+                let Some(owner) = self
+                    .owner_of(first)
+                    .or_else(|| self.decls.get(&first.text_range().start()).map(|&d| Owner::Local(d)))
+                else {
                     return;
                 };
                 let f = self.func(&body, method, last.text_range().start());
@@ -358,8 +438,12 @@ impl Builder<'_> {
             GLOBAL_STAT => {
                 // Lua 5.5 `global x, y = a, b`: a global assignment; `---@type`
                 // or `---@class` above it types the first name.
-                let names: Vec<SyntaxToken> =
-                    n.children().filter(|c| c.kind() == GLOBAL_NAME).filter_map(|c| c.first_token()).filter(|t| t.kind() == NAME).collect();
+                let names: Vec<SyntaxToken> = n
+                    .children()
+                    .filter(|c| c.kind() == GLOBAL_NAME)
+                    .filter_map(|c| c.first_token())
+                    .filter(|t| t.kind() == NAME)
+                    .collect();
                 let values: Vec<SyntaxNode> =
                     n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 let tags = self.stat_tags(n);
@@ -378,7 +462,9 @@ impl Builder<'_> {
                         }
                         for tag in &tags {
                             match tag {
-                                Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
+                                Tag::Type { tys } if tys.first().is_some_and(strong_type) => {
+                                    value = Ref::Doc(tys[0].clone())
+                                }
                                 _ => {}
                             }
                         }
@@ -394,7 +480,8 @@ impl Builder<'_> {
                     n.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 let values: Vec<SyntaxNode> =
                     n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-                let tags = if n.first_token().is_some_and(|t| t.kind() == COMMENT) { self.stat_tags(n) } else { Vec::new() };
+                let tags =
+                    if n.first_token().is_some_and(|t| t.kind() == COMMENT) { self.stat_tags(n) } else { Vec::new() };
                 for (i, t) in targets.iter().enumerate() {
                     let Some((owner, path, offset)) = self.place(t) else { continue };
                     let mut value = values.get(i).map(|v| self.cast_value(v)).unwrap_or(Ref::Unknown);
@@ -415,7 +502,9 @@ impl Builder<'_> {
                         }
                         for tag in &tags {
                             match tag {
-                                Tag::Type { tys } if tys.first().is_some_and(strong_type) => value = Ref::Doc(tys[0].clone()),
+                                Tag::Type { tys } if tys.first().is_some_and(strong_type) => {
+                                    value = Ref::Doc(tys[0].clone())
+                                }
                                 _ => {}
                             }
                         }
@@ -439,7 +528,9 @@ impl Builder<'_> {
                 }
             }
             RETURN_STAT => {
-                let Some(e) = n.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else { return };
+                let Some(e) = n.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else {
+                    return;
+                };
                 // The function the `return` belongs to, or the chunk.
                 let mut up = n.parent();
                 for _ in 0..MAX_UP {
@@ -511,7 +602,10 @@ impl Builder<'_> {
             let name = &self.text[callee.text_range()];
             let root = callee.first_token().filter(|t| t.kind() == NAME);
             let global = root.is_some_and(|t| is_global(self.names, t.text_range()));
-            if global && !matches!(name, "setmetatable" | "rawset") && crate::library::library().get(name).iter().next().is_some() {
+            if global
+                && !matches!(name, "setmetatable" | "rawset")
+                && crate::library::library().get(name).iter().next().is_some()
+            {
                 return;
             }
             only_first = global && name == "setmetatable";
@@ -548,7 +642,11 @@ impl Builder<'_> {
                 _ => break,
             }
         }
-        if lines.is_empty() { Vec::new() } else { crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect() }
+        if lines.is_empty() {
+            Vec::new()
+        } else {
+            crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect()
+        }
     }
 
     /// A local's `---@class` or `---@type`.

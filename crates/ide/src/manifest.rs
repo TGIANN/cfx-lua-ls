@@ -141,7 +141,9 @@ impl Manifest {
             while let Some(inner) = calls.last().and_then(|c| c.first_child()).filter(|c| c.kind() == CALL_EXPR) {
                 calls.push(inner);
             }
-            let Some(head) = calls.last().and_then(|c| c.first_child()).filter(|c| c.kind() == NAME_EXPR) else { continue };
+            let Some(head) = calls.last().and_then(|c| c.first_child()).filter(|c| c.kind() == NAME_EXPR) else {
+                continue;
+            };
             if &text[head.text_range()] == "use_experimental_fxv2_oal" {
                 m.oal = true;
                 continue;
@@ -337,7 +339,8 @@ fn glob_bytes(p: &[u8], s: &[u8]) -> bool {
         let (pp, ss) = (&p[pi..], &s[si..]);
         let v = if pp.starts_with(b"**") {
             // `**/` also matches no folder at all.
-            (pp.get(2) == Some(&b'/') && go(p, s, pi + 3, si, memo)) || (si..=s.len()).any(|i| go(p, s, pi + 2, i, memo))
+            (pp.get(2) == Some(&b'/') && go(p, s, pi + 3, si, memo))
+                || (si..=s.len()).any(|i| go(p, s, pi + 2, i, memo))
         } else {
             match pp.first() {
                 None => ss.is_empty(),
@@ -375,7 +378,10 @@ mod tests {
         assert_eq!(m.side("client/sub/x.lua"), FileSide::Unknown);
         assert_eq!(m.side("server/sub/x.lua"), FileSide::Server);
         assert_eq!(m.side("other.lua"), FileSide::Unknown);
-        assert!(m.loads_import("@ox_lib/init.lua", FileSide::Client) && m.loads_import("@ox_lib/init.lua", FileSide::Server));
+        assert!(
+            m.loads_import("@ox_lib/init.lua", FileSide::Client)
+                && m.loads_import("@ox_lib/init.lua", FileSide::Server)
+        );
         assert_eq!(m.dependencies, ["ox_lib"]);
         assert_eq!(m.game(), Game::Gta5);
         assert!(!m.dynamic);
@@ -406,7 +412,11 @@ mod tests {
         assert!(glob("**/*.lua", "x/y/a.lua"));
         assert!(glob("Client/Main.lua", "client/main.lua"));
         assert!(glob("./a.lua", "a.lua"));
-        assert!(glob("**/x/**/*.lua", "x/a.lua") && glob("**/x/**/*.lua", "a/x/b/c.lua") && !glob("**/x/**/*.lua", "a/y/c.lua"));
+        assert!(
+            glob("**/x/**/*.lua", "x/a.lua")
+                && glob("**/x/**/*.lua", "a/x/b/c.lua")
+                && !glob("**/x/**/*.lua", "a/y/c.lua")
+        );
         // Many wildcards over a long path finish quickly.
         let long = "a".repeat(200);
         assert!(!glob(&format!("{}b", "**".repeat(20)), &long));

@@ -43,7 +43,7 @@ pub(crate) fn span(index: &LineIndex, text: &str, r: TextRange) -> Span {
 
 /// Syntax errors and lint results for one file's text.
 pub(crate) fn diagnose(ws: &Workspace, path: &Path, text: &str, config: &crate::config::Diagnostics) -> Vec<Found> {
-    if cfx_lua_ide::is_escrow(text){
+    if cfx_lua_ide::is_escrow(text) {
         return Vec::new();
     }
     let parse = cfx_lua_ide::parse(text);
@@ -78,9 +78,10 @@ pub(crate) fn found(path: &Path, index: &LineIndex, text: &str, l: &Lint) -> Fou
         severity: l.severity,
         code: l.code.to_string(),
         message: l.message.clone(),
-        fix: l.fix.as_ref().map(|f| {
-            (f.title.clone(), f.edits.iter().map(|(r, t)| (span(index, text, *r), t.clone())).collect())
-        }),
+        fix: l
+            .fix
+            .as_ref()
+            .map(|f| (f.title.clone(), f.edits.iter().map(|(r, t)| (span(index, text, *r), t.clone())).collect())),
     }
 }
 
@@ -163,7 +164,12 @@ pub(crate) fn agent_text(found: &[Found], base: &Path, limit: usize) -> String {
 
 fn relative(path: &Path, base: &Path) -> String {
     // `./a.lua` (a scan of `.`) is `a.lua`: code scanning resolves it against the repository.
-    let p: PathBuf = path.strip_prefix(base).unwrap_or(path).components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
+    let p: PathBuf = path
+        .strip_prefix(base)
+        .unwrap_or(path)
+        .components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .collect();
     p.to_string_lossy().replace('\\', "/")
 }
 
@@ -202,7 +208,9 @@ fn add_server_library(ws: &mut Workspace, folders: &[PathBuf]) {
         .iter()
         .filter_map(|f| {
             let f = std::path::absolute(f).ok()?;
-            f.ancestors().find(|a| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("resources"))).map(Path::to_path_buf)
+            f.ancestors()
+                .find(|a| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("resources")))
+                .map(Path::to_path_buf)
         })
         .collect();
     roots.sort();
@@ -261,7 +269,7 @@ pub(crate) fn fix_text(
     config: &crate::config::Diagnostics,
     min: Severity,
 ) -> Option<(String, usize)> {
-    if !config.enable || cfx_lua_ide::is_escrow(text){
+    if !config.enable || cfx_lua_ide::is_escrow(text) {
         return None;
     }
     let parse = cfx_lua_ide::parse(text);
@@ -335,7 +343,8 @@ pub(crate) fn check_cmd(args: &[String]) {
     let fail_on = fail_on.unwrap_or(if strict { Severity::Warning } else { Severity::Error });
     // `--coverage`: `no-unknown` counts the locals of unknown type; shown only
     // when the settings turn it on.
-    let show_unknown = config.lint.severity.get("no-unknown").is_some_and(Option::is_some) && !config.lint.disable.contains("no-unknown");
+    let show_unknown = config.lint.severity.get("no-unknown").is_some_and(Option::is_some)
+        && !config.lint.disable.contains("no-unknown");
     if coverage && !show_unknown {
         config.lint.disable.remove("no-unknown");
         config.lint.severity.insert("no-unknown".to_string(), Some(Severity::Hint));
@@ -386,7 +395,13 @@ pub(crate) fn check_cmd(args: &[String]) {
         "text" => {
             for f in &found {
                 let [l, c, ..] = f.range;
-                println!("{}:{l}:{c}: {} [{}] {}", relative(&f.file, &base), severity_name(f.severity), f.code, f.message);
+                println!(
+                    "{}:{l}:{c}: {} [{}] {}",
+                    relative(&f.file, &base),
+                    severity_name(f.severity),
+                    f.code,
+                    f.message
+                );
             }
             let mut counts: Vec<(&str, usize)> = Vec::new();
             for f in &found {
@@ -417,7 +432,11 @@ pub(crate) fn check_cmd(args: &[String]) {
     }
     let low = cover.as_ref().zip(min_coverage).is_some_and(|(c, m)| c.percent() < m);
     if low {
-        eprintln!("type coverage {:.1}% is under --min-coverage {}%", cover.as_ref().map_or(0.0, Coverage::percent), min_coverage.unwrap_or(0.0));
+        eprintln!(
+            "type coverage {:.1}% is under --min-coverage {}%",
+            cover.as_ref().map_or(0.0, Coverage::percent),
+            min_coverage.unwrap_or(0.0)
+        );
     }
     if low || found.iter().any(|f| f.severity <= fail_on) {
         std::process::exit(1);
@@ -431,7 +450,11 @@ fn typed_locals(text: &str) -> usize {
     }
     let parse = cfx_lua_ide::parse(text);
     let names = cfx_lua_ide::names(&parse, text);
-    names.decls.iter().filter(|d| matches!(d.kind, cfx_lua_ide::DeclKind::Local | cfx_lua_ide::DeclKind::ForVar) && d.name != "_").count()
+    names
+        .decls
+        .iter()
+        .filter(|d| matches!(d.kind, cfx_lua_ide::DeclKind::Local | cfx_lua_ide::DeclKind::ForVar) && d.name != "_")
+        .count()
 }
 
 /// Type coverage (TypeScript's `type-coverage`): the share of locals whose
@@ -453,9 +476,14 @@ impl Coverage {
             e.0 += locals;
             e.1 += unknown.min(*locals);
         }
-        let mut resources: Vec<(String, usize, usize)> = by.into_iter().filter(|(_, (l, _))| *l > 0).map(|(r, (l, u))| (r, l, u)).collect();
+        let mut resources: Vec<(String, usize, usize)> =
+            by.into_iter().filter(|(_, (l, _))| *l > 0).map(|(r, (l, u))| (r, l, u)).collect();
         resources.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
-        Coverage { locals: resources.iter().map(|r| r.1).sum(), unknown: resources.iter().map(|r| r.2).sum(), resources }
+        Coverage {
+            locals: resources.iter().map(|r| r.1).sum(),
+            unknown: resources.iter().map(|r| r.2).sum(),
+            resources,
+        }
     }
 
     fn percent(&self) -> f64 {
@@ -463,14 +491,20 @@ impl Coverage {
     }
 
     fn print(&self) {
-        eprintln!("type coverage: {:.1}% ({} of {} locals typed)", self.percent(), self.locals - self.unknown, self.locals);
+        eprintln!(
+            "type coverage: {:.1}% ({} of {} locals typed)",
+            self.percent(),
+            self.locals - self.unknown,
+            self.locals
+        );
         for (r, l, u) in self.resources.iter().filter(|r| r.2 > 0).take(10) {
             eprintln!("  {:>5.1}%  {r} ({u} of {l} unknown)", 100.0 * (l - u) as f64 / *l as f64);
         }
     }
 
     fn to_json(&self) -> Value {
-        let resources: Vec<Value> = self.resources.iter().map(|(r, l, u)| json!({ "resource": r, "locals": l, "unknown": u })).collect();
+        let resources: Vec<Value> =
+            self.resources.iter().map(|(r, l, u)| json!({ "resource": r, "locals": l, "unknown": u })).collect();
         json!({ "percent": (self.percent() * 10.0).round() / 10.0, "locals": self.locals, "unknown": self.unknown, "resources": resources })
     }
 }
@@ -627,7 +661,12 @@ mod tests {
         };
         let found = vec![
             at([1, 7, 1, 8], Severity::Hint, "unused-local", None),
-            at([2, 7, 2, 8], Severity::Warning, "undefined-global", Some(("Use `x`".into(), vec![([2, 7, 2, 8], "x".into())]))),
+            at(
+                [2, 7, 2, 8],
+                Severity::Warning,
+                "undefined-global",
+                Some(("Use `x`".into(), vec![([2, 7, 2, 8], "x".into())])),
+            ),
             at([2, 1, 2, 6], Severity::Error, "e3", None),
         ];
         let text = agent_text(&found, &root, 2);
@@ -671,7 +710,9 @@ mod tests {
         std::fs::write(app.join("s.lua"), text).unwrap();
         let mut config = crate::config::Diagnostics::default();
         crate::config::apply(&mut config, &json!({ "cfx.strict": "full" }));
-        let codes = |ws: &Workspace| diagnose(ws, &app.join("s.lua"), text, &config).into_iter().map(|f| f.code).collect::<Vec<_>>();
+        let codes = |ws: &Workspace| {
+            diagnose(ws, &app.join("s.lua"), text, &config).into_iter().map(|f| f.code).collect::<Vec<_>>()
+        };
         // Without the library the callback's parameter has no type.
         assert!(codes(&Workspace::scan(std::slice::from_ref(&app))).iter().any(|c| c == "implicit-any"));
         let (ws, files) = load(std::slice::from_ref(&app));
@@ -684,5 +725,4 @@ mod tests {
         assert_eq!(load_from(std::slice::from_ref(&app), false).0.resource_count(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
-
 }

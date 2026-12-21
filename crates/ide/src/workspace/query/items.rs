@@ -160,7 +160,10 @@ impl<'a> Q<'a> {
             doc,
             // A TypeScript source is no entry: its path as written.
             location: m.location.as_ref().and_then(|(file, o)| {
-                let path = self.entry(file).map(|e| e.path.clone()).or_else(|| Some(PathBuf::from(file)).filter(|p| p.is_absolute() && p.is_file()))?;
+                let path = self
+                    .entry(file)
+                    .map(|e| e.path.clone())
+                    .or_else(|| Some(PathBuf::from(file)).filter(|p| p.is_absolute() && p.is_file()))?;
                 Some((path, *o))
             }),
             side: FileSide::Unknown,
@@ -245,7 +248,11 @@ impl<'a> Q<'a> {
                     if f.params.iter().any(|p| p.name == "...") {
                         return Arity::Unknown;
                     }
-                    let required = f.params.iter().rposition(|p| !p.optional && p.ty.as_ref().is_some_and(required_type)).map_or(0, |i| i + 1);
+                    let required = f
+                        .params
+                        .iter()
+                        .rposition(|p| !p.optional && p.ty.as_ref().is_some_and(required_type))
+                        .map_or(0, |i| i + 1);
                     max = max.max(f.params.len());
                     min = min.min(required);
                 }

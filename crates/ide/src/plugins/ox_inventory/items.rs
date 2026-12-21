@@ -51,7 +51,9 @@ impl Facts {
 /// The list counts in ox_inventory's own `data/items.lua` and `data/weapons.lua`.
 pub(super) fn item_lists<'a>(ws: &'a Workspace, out: &mut ItemLists<'a>) {
     for (path, res, rel, f) in ws.resource_file_facts::<Facts>() {
-        if res.eq_ignore_ascii_case("ox_inventory") && matches!(rel.to_ascii_lowercase().as_str(), "data/items.lua" | "data/weapons.lua") {
+        if res.eq_ignore_ascii_case("ox_inventory")
+            && matches!(rel.to_ascii_lowercase().as_str(), "data/items.lua" | "data/weapons.lua")
+        {
             out.computed |= f.computed;
             out.lists.push((path, format!("{res}/{rel}"), &f.items));
         }

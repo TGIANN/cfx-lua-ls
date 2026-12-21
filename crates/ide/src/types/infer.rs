@@ -65,13 +65,37 @@ impl<'a> Infer<'a> {
         }
         let (mut aliases, alias_generics) = doc_aliases(text);
         aliases.extend(enum_aliases(&root, text));
-        Infer { text, names, root, classes, ext_classes: HashMap::default(), ext_calls: HashMap::default(), decl_events: HashMap::default(), decl_nui: HashMap::default(), decl_states: HashMap::default(), decl_globals: HashMap::default(), ext_globals: HashMap::default(), declared_fields: Default::default(), globals_only_here: Default::default(), sql_column: None, class_method: None, class_field: None, aliases, alias_generics, depth: Cell::new(0), flow_budget: Cell::new(FLOW_BUDGET),
+        Infer {
+            text,
+            names,
+            root,
+            classes,
+            ext_classes: HashMap::default(),
+            ext_calls: HashMap::default(),
+            decl_events: HashMap::default(),
+            decl_nui: HashMap::default(),
+            decl_states: HashMap::default(),
+            decl_globals: HashMap::default(),
+            ext_globals: HashMap::default(),
+            declared_fields: Default::default(),
+            globals_only_here: Default::default(),
+            sql_column: None,
+            class_method: None,
+            class_field: None,
+            aliases,
+            alias_generics,
+            depth: Cell::new(0),
+            flow_budget: Cell::new(FLOW_BUDGET),
             exhausted: Cell::new(false),
             flow_total: Cell::new(FLOW_TOTAL),
             skipped_at: Cell::new(None),
             functions: std::cell::OnceCell::new(),
             class_members: std::cell::OnceCell::new(),
-            path_writes: std::cell::OnceCell::new(), global_writes: Default::default(), global_marks: Default::default(), cast_names: Default::default(), yields: Default::default(),
+            path_writes: std::cell::OnceCell::new(),
+            global_writes: Default::default(),
+            global_marks: Default::default(),
+            cast_names: Default::default(),
+            yields: Default::default(),
             class_vars: std::cell::OnceCell::new(),
             written: std::cell::OnceCell::new(),
             reach: std::cell::OnceCell::new(),
@@ -234,7 +258,9 @@ impl<'a> Infer<'a> {
                     // table written takes the declared type.
                     if let Target::Decl(d) = r.target
                         && self.write_value(&parent).is_some_and(|v| v.kind() == TABLE_EXPR)
-                        && self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. })))
+                        && self
+                            .decl_stat(d)
+                            .is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. })))
                     {
                         return Some(self.decl_type(d));
                     }
@@ -249,7 +275,8 @@ impl<'a> Infer<'a> {
                 if self.assigned_value(&parent).is_some()
                     && let Some(object) = parent.first_child()
                     && let T::Name(c) = non_nil(self.expr_type(&object))
-                    && let Some(f) = self.class_def(&c).and_then(|def| def.fields.iter().find(|f| f.name == tok.text()).cloned())
+                    && let Some(f) =
+                        self.class_def(&c).and_then(|def| def.fields.iter().find(|f| f.name == tok.text()).cloned())
                 {
                     return Some(f.ty);
                 }
@@ -296,7 +323,12 @@ impl<'a> Infer<'a> {
     /// The type a system's plugin gives `global.field` (`cache.serverId`):
     /// a value its code sets under a computed key, as its documentation gives it.
     pub(super) fn system_field(&self, object: &SyntaxNode, field: &str) -> Option<T> {
-        if object.kind() != NAME_EXPR || !object.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global) {
+        if object.kind() != NAME_EXPR
+            || !object
+                .first_token()
+                .and_then(|t| self.ref_at(t.text_range()))
+                .is_some_and(|r| r.target == Target::Global)
+        {
             return None;
         }
         let path = format!("{}.{field}", &self.text[object.text_range()]);
@@ -308,19 +340,30 @@ impl<'a> Infer<'a> {
     /// `---@type` / `---@class` above a statement of this file that sets it.
     pub(super) fn declared_global(&self, global: &str) -> bool {
         self.ext_globals.contains_key(global)
-            || self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global).any(|r| {
-                let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
-                let Some(list) = e.parent().filter(|p| p.kind() == VAR_LIST) else { return false };
-                list.first_child().as_ref() == Some(&e)
-                    && list.parent().filter(|p| p.kind() == ASSIGN_STAT).is_some_and(|stat| crate::luacats::own(&stat_tags(self.text, &stat)).is_some())
-            })
+            || self
+                .names
+                .refs
+                .iter()
+                .filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global)
+                .any(|r| {
+                    let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else {
+                        return false;
+                    };
+                    let Some(list) = e.parent().filter(|p| p.kind() == VAR_LIST) else { return false };
+                    list.first_child().as_ref() == Some(&e)
+                        && list
+                            .parent()
+                            .filter(|p| p.kind() == ASSIGN_STAT)
+                            .is_some_and(|stat| crate::luacats::own(&stat_tags(self.text, &stat)).is_some())
+                })
     }
 
     pub(super) fn assigned_value(&self, target: &SyntaxNode) -> Option<T> {
         let list = target.parent().filter(|p| p.kind() == VAR_LIST)?;
         let stat = list.parent().filter(|p| p.kind() == ASSIGN_STAT)?;
         let i = list.children().position(|c| c == *target)?;
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         if i == 0 {
             match crate::luacats::own(&stat_tags(self.text, &stat)) {
                 Some(crate::luacats::Own::Class(c)) => return Some(name(c)),
@@ -360,7 +403,8 @@ impl<'a> Infer<'a> {
         }) {
             return None;
         }
-        let table = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
+        let table =
+            stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
         if table.children().any(|c| matches!(c.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
             return None;
         }
@@ -383,9 +427,14 @@ impl<'a> Infer<'a> {
                 continue;
             }
             // `t[k] = v`: only a number `k` (`t[#t + 1]`, `t[i]`).
-            if up.kind() == INDEX_EXPR && up.first_child().as_ref() == Some(&parent) && up.parent().is_some_and(|p| p.kind() == VAR_LIST) {
+            if up.kind() == INDEX_EXPR
+                && up.first_child().as_ref() == Some(&parent)
+                && up.parent().is_some_and(|p| p.kind() == VAR_LIST)
+            {
                 let key = up.children().nth(1)?;
-                let append = key.kind() == BINARY_EXPR && self.text[key.text_range()].split_whitespace().collect::<String>() == format!("#{}+1", tok.text());
+                let append = key.kind() == BINARY_EXPR
+                    && self.text[key.text_range()].split_whitespace().collect::<String>()
+                        == format!("#{}+1", tok.text());
                 let k = widen(&non_nil(self.expr_type(&key)));
                 if !append && !(is(&k, "integer") || is(&k, "number")) {
                     return None;
@@ -418,7 +467,12 @@ impl<'a> Infer<'a> {
         }
         let inner = &values[last];
         match inner.kind() {
-            CALL_EXPR | METHOD_CALL_EXPR => self.call_returns(inner).get(k).cloned().or_else(|| self.call_tail(inner)).unwrap_or_else(|| name("nil")),
+            CALL_EXPR | METHOD_CALL_EXPR => self
+                .call_returns(inner)
+                .get(k)
+                .cloned()
+                .or_else(|| self.call_tail(inner))
+                .unwrap_or_else(|| name("nil")),
             VARARG_EXPR => self.vararg_type(inner),
             _ if k == 0 => self.expr_type(&values[last]),
             _ => name("nil"),
@@ -459,9 +513,17 @@ impl<'a> Infer<'a> {
             }
             // `return a, ...` / `return a, f()`; with another `return` of fixed
             // values also nil (LuaLS: `unknown|nil`).
-            let own: Vec<SyntaxNode> = body.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(&body)).collect();
+            let own: Vec<SyntaxNode> = body
+                .descendants()
+                .filter(|n| {
+                    n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(&body)
+                })
+                .collect();
             let is_open = |r: &SyntaxNode| {
-                r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().last()).is_some_and(|v| crate::util::multi_value(&v))
+                r.children()
+                    .find(|c| c.kind() == EXPR_LIST)
+                    .and_then(|l| l.children().last())
+                    .is_some_and(|v| crate::util::multi_value(&v))
             };
             if !own.iter().any(is_open) {
                 return None;
@@ -472,13 +534,20 @@ impl<'a> Infer<'a> {
         // string): what its `---@return T ...` repeats.
         let lib_path = if call.kind() == METHOD_CALL_EXPR {
             let ms = members_of(&non_nil(self.expr_type(&callee)));
-            (!ms.is_empty() && ms.iter().all(|t| is(t, "string") || matches!(t, T::Str(..)))).then(|| crate::api::method_name(call).map(|m| format!("string.{}", m.text()))).flatten()
+            (!ms.is_empty() && ms.iter().all(|t| is(t, "string") || matches!(t, T::Str(..))))
+                .then(|| crate::api::method_name(call).map(|m| format!("string.{}", m.text())))
+                .flatten()
         } else {
             let global = matches!(callee.kind(), NAME_EXPR | INDEX_EXPR)
-                && callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Global);
+                && callee
+                    .first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Global);
             global.then(|| self.text[callee.text_range()].split_whitespace().collect())
         };
-        if let Some(item) = lib_path.and_then(|p| crate::library::function_for(&p, self.game.get(), self.side.get()).cloned()) {
+        if let Some(item) =
+            lib_path.and_then(|p| crate::library::function_for(&p, self.game.get(), self.side.get()).cloned())
+        {
             return tail(&crate::library::return_list(&item));
         }
         match non_nil(self.expr_type(&callee)) {
@@ -552,9 +621,12 @@ impl<'a> Infer<'a> {
                         }
                     }
                 }
-                let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 if let Some(appended) = self.appended_values(d) {
-                    return T::Array(Box::new(union(appended.iter().map(|v| widen_deep(&self.expr_type(v))).collect())));
+                    return T::Array(Box::new(union(
+                        appended.iter().map(|v| widen_deep(&self.expr_type(v))).collect(),
+                    )));
                 }
                 if !values.is_empty() {
                     let t = self.value_at(&values, i);
@@ -566,7 +638,9 @@ impl<'a> Infer<'a> {
                 }
                 // Declared empty: the first value written to it.
                 for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
-                    let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { continue };
+                    let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else {
+                        continue;
+                    };
                     if let Some(v) = self.assigned_value(&e) {
                         return v;
                     }

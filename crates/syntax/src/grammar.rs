@@ -432,7 +432,12 @@ fn func_body(p: &mut Parser) {
                         p.bump();
                         if p.at(NAME) {
                             let at = p.token_pos();
-                            p.lua55_syntax("UNSUPPORT_NAMED_VARARG", "named varargs (`...name`) are Lua 5.5", at, at + 1);
+                            p.lua55_syntax(
+                                "UNSUPPORT_NAMED_VARARG",
+                                "named varargs (`...name`) are Lua 5.5",
+                                at,
+                                at + 1,
+                            );
                             p.bump();
                         }
                         a.complete(p, PARAM);

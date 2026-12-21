@@ -32,13 +32,21 @@ fn is_local(names: &Names, n: &SyntaxNode) -> bool {
 /// the object is a local (`local xPlayer = ...`) or a field of one
 /// (`Player.Functions`); a resource that defines such a method itself (the
 /// framework, a market's `self.Functions.RemoveItem`) means its own.
-fn method_spec(ws: &Workspace, file: &Path, names: &Names, object: &SyntaxNode, method: &str, colon: bool) -> Option<(usize, bool)> {
+fn method_spec(
+    ws: &Workspace,
+    file: &Path,
+    names: &Names,
+    object: &SyntaxNode,
+    method: &str,
+    colon: bool,
+) -> Option<(usize, bool)> {
     let spec = ws.plugins().data.item_methods.get(method)?.iter().find(|m| {
         m.colon == colon
             && match &m.field {
                 None => is_local(names, object),
                 Some(f) => {
-                    crate::lint::field_name(object).is_some_and(|t| t.text() == f) && object.first_child().is_some_and(|p| is_local(names, &p))
+                    crate::lint::field_name(object).is_some_and(|t| t.text() == f)
+                        && object.first_child().is_some_and(|p| is_local(names, &p))
                 }
             }
     })?;

@@ -30,7 +30,13 @@ impl Workspace {
     /// The types other files declare for globals a file uses (`---@type Cfg`
     /// above `Config = ...`), by name: every such write the file's state sees.
     /// A global no other file declares is left out.
-    pub(crate) fn ext_globals(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, globals: &[String]) -> Vec<(String, DocType)> {
+    pub(crate) fn ext_globals(
+        &self,
+        path: &Path,
+        side: Option<FileSide>,
+        overlay: &api::FileApi,
+        globals: &[String],
+    ) -> Vec<(String, DocType)> {
         let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let mut out = Vec::new();
@@ -71,7 +77,13 @@ impl Workspace {
                     let Some(api) = q.api(file) else { continue };
                     for (_, c) in api.class_binds.iter().filter(|(o, _)| matches!(o, api::Owner::Global(n) if n == g)) {
                         let t = DocType::Name(c.clone());
-                        if !types.contains(&t) && (cx.res == dcx.res || !cx.res.zip(dcx.res).is_some_and(|(h, t2)| self.names_unclear(h, t2, std::slice::from_ref(&t)))) {
+                        if !types.contains(&t)
+                            && (cx.res == dcx.res
+                                || !cx
+                                    .res
+                                    .zip(dcx.res)
+                                    .is_some_and(|(h, t2)| self.names_unclear(h, t2, std::slice::from_ref(&t))))
+                        {
                             types.push(t);
                         }
                     }
@@ -91,13 +103,23 @@ impl Workspace {
 
     /// The globals of `globals` that no other file of the file's state writes,
     /// whole or a field of (`G = v`, `G.x = v`, `G[k] = v`).
-    pub(crate) fn globals_only_here(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, globals: &[String]) -> Vec<String> {
+    pub(crate) fn globals_only_here(
+        &self,
+        path: &Path,
+        side: Option<FileSide>,
+        overlay: &api::FileApi,
+        globals: &[String],
+    ) -> Vec<String> {
         let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let files = q.state_files(cx.res, cx.side);
         globals
             .iter()
-            .filter(|g| !files.iter().any(|f| *f != k.as_str() && self.global_owners.get(g.as_str()).is_some_and(|o| o.contains(*f))))
+            .filter(|g| {
+                !files
+                    .iter()
+                    .any(|f| *f != k.as_str() && self.global_owners.get(g.as_str()).is_some_and(|o| o.contains(*f)))
+            })
             .cloned()
             .collect()
     }
@@ -124,7 +146,9 @@ impl Workspace {
                 match (&d.value, written_type(d, q.ws.game_of(&dcx.file), dcx.side, &|| q.ws.bridge_of(&dcx.file))) {
                     // A literal (`G = 5`), not a parameter of that type; or a
                     // library call (`tostring(x)`).
-                    (Ref::Doc(_), Some(t)) if q.api(&dcx.file).is_some_and(|a| a.literal_defs.contains(&d.offset)) => given.push(t),
+                    (Ref::Doc(_), Some(t)) if q.api(&dcx.file).is_some_and(|a| a.literal_defs.contains(&d.offset)) => {
+                        given.push(t)
+                    }
                     (Ref::Call(_), Some(t)) => given.push(t),
                     // A call's value only: a documented parameter given to a
                     // global is left out on purpose (`global_from_a_typed_local`).
@@ -133,7 +157,9 @@ impl Workspace {
                         q.resolve(&d.value, &dcx, &mut out);
                         for o in &out {
                             match o {
-                                Val::Anchor(Anchor { base: Base::Class { name, .. }, path }) if path.is_empty() => given.push(DocType::Name(name.clone())),
+                                Val::Anchor(Anchor { base: Base::Class { name, .. }, path }) if path.is_empty() => {
+                                    given.push(DocType::Name(name.clone()))
+                                }
                                 _ => return Vec::new(),
                             }
                         }
@@ -164,7 +190,13 @@ impl Workspace {
     /// it. A field any write gives another value (a parameter, a table) stays
     /// unknown.
     /// The second list: the paths whose type a `---@type` or a cast declares.
-    pub(crate) fn ext_global_fields(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, reads: &[String]) -> (Vec<(String, DocType)>, Vec<String>) {
+    pub(crate) fn ext_global_fields(
+        &self,
+        path: &Path,
+        side: Option<FileSide>,
+        overlay: &api::FileApi,
+        reads: &[String],
+    ) -> (Vec<(String, DocType)>, Vec<String>) {
         let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, Some((k.as_str(), overlay)));
         let mut out = Vec::new();
@@ -194,7 +226,8 @@ impl Workspace {
                 let defs: Vec<(&Def, Cx)> = anchors.iter().flat_map(|a| q.defs(a, false)).collect();
                 // A field declared with `---@type` is that type, whatever is
                 // written to it later (as in LuaLS).
-                let declared: Vec<DocType> = defs.iter().filter_map(|(d, _)| declared_type(d).or_else(|| cast_type(d))).collect();
+                let declared: Vec<DocType> =
+                    defs.iter().filter_map(|(d, _)| declared_type(d).or_else(|| cast_type(d))).collect();
                 if !declared.is_empty() {
                     for t in declared {
                         if !types.contains(&t) {
@@ -228,7 +261,16 @@ impl Workspace {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn ext_calls(&self, path: &Path, side: Option<FileSide>, overlay: &api::FileApi, text: &str, names: &crate::Names, parse: &crate::Parse, strict: bool) -> Vec<(String, Vec<FunType>)> {
+    pub(crate) fn ext_calls(
+        &self,
+        path: &Path,
+        side: Option<FileSide>,
+        overlay: &api::FileApi,
+        text: &str,
+        names: &crate::Names,
+        parse: &crate::Parse,
+        strict: bool,
+    ) -> Vec<(String, Vec<FunType>)> {
         use cfx_lua_syntax::SyntaxKind::*;
         let mut out: Vec<(String, Vec<FunType>)> = Vec::new();
         let mut tried: HashSet<String> = HashSet::default();
@@ -241,10 +283,12 @@ impl Workspace {
         // `pcall(F, a)` calls `F` too; `F.g` read as a value (`local f =
         // F.g`, `{ g = F.g }`) is kept for its signature, keyed as the callee
         // it would be.
-        let sites = parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)).flat_map(|c| {
-            let inner = crate::types::pcall_target(text, &c).map(|(f, key, shift)| (c.clone(), Some((f, key, shift))));
-            std::iter::once((c, None)).chain(inner)
-        });
+        let sites =
+            parse.syntax().descendants().filter(|n| matches!(n.kind(), CALL_EXPR | METHOD_CALL_EXPR)).flat_map(|c| {
+                let inner =
+                    crate::types::pcall_target(text, &c).map(|(f, key, shift)| (c.clone(), Some((f, key, shift))));
+                std::iter::once((c, None)).chain(inner)
+            });
         let reads = parse.syntax().descendants().filter(crate::types::is_value_read).filter_map(|e| {
             let key = crate::types::callee_key(text, names, &e)?;
             Some((e.clone(), Some((e, key, 0))))
@@ -281,7 +325,11 @@ impl Workspace {
                 continue;
             }
             // No argument to check: kept for what it returns.
-            let no_args = !value_read && call.children().find(|c| c.kind() == ARG_LIST).is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
+            let no_args = !value_read
+                && call
+                    .children()
+                    .find(|c| c.kind() == ARG_LIST)
+                    .is_none_or(|a| a.children().nth(pcalled.as_ref().map_or(0, |p| p.2)).is_none());
             let Some((root, mut fields)) = self.callee_chain(&cx, text, names, &callee) else { continue };
             // A local of the same name (the callee is keyed by its text) is not the
             // global; a lone local holding a function is followed (`local send = F`).
@@ -293,14 +341,21 @@ impl Workspace {
             // A local inside a function is kept only as its first value
             // (`local api = exports.res` in a handler): that value.
             let root = match root {
-                Ref::Local(d) => overlay.inner.binary_search_by_key(&d, |(x, _)| *x).ok().map_or(Ref::Local(d), |i| overlay.inner[i].1.clone()),
+                Ref::Local(d) => overlay
+                    .inner
+                    .binary_search_by_key(&d, |(x, _)| *x)
+                    .ok()
+                    .map_or(Ref::Local(d), |i| overlay.inner[i].1.clone()),
                 r => r,
             };
             tried.insert(key.clone());
             // `exports.res:f(a)`: the `:` passes the proxy, which FiveM drops, so
             // `a` is f's first parameter; `exports.res.f(a)` loses `a` (left alone).
             q.budget.set(BUDGET);
-            let object = fields.iter().take(fields.len().saturating_sub(usize::from(!method_call))).fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
+            let object = fields
+                .iter()
+                .take(fields.len().saturating_sub(usize::from(!method_call)))
+                .fold(root.clone(), |r, f| Ref::Field(Box::new(r), f.clone()));
             let export_call = q.is_exports_proxy(&object, &cx);
             if export_call && !method_call {
                 continue;
@@ -339,7 +394,9 @@ impl Workspace {
                 let mut vals = Vec::new();
                 for v in found {
                     match v {
-                        Val::Anchor(Anchor { base: Base::Global { name, side, .. }, path }) if name == "exports" && path.len() == 2 => {
+                        Val::Anchor(Anchor { base: Base::Global { name, side, .. }, path })
+                            if name == "exports" && path.len() == 2 =>
+                        {
                             for (value, vcx) in q.export_values(&path[0], &path[1], side) {
                                 q.resolve(&value, &vcx, &mut vals);
                             }
@@ -357,7 +414,8 @@ impl Workspace {
                         v => vals.push(v),
                     }
                 }
-                let funs: Vec<&FunType> = vals.iter().filter_map(|v| if let Val::Fun(f, _) = v { Some(f.as_ref()) } else { None }).collect();
+                let funs: Vec<&FunType> =
+                    vals.iter().filter_map(|v| if let Val::Fun(f, _) = v { Some(f.as_ref()) } else { None }).collect();
                 if let Some(&g) = funs.first()
                     && funs.len() == vals.len()
                     && funs.iter().all(|h| *h == g)
@@ -378,9 +436,16 @@ impl Workspace {
             }
             let Some(&&(f, _)) = defs.first() else { continue };
             // A type guard, under its own key (`Infer::guard_effect`).
-            if let Some((i, ty)) = f.guard.clone().filter(|_| !defs.iter().any(|d| d.1.file == k) && defs.iter().all(|d| d.0.guard == f.guard)) {
+            if let Some((i, ty)) = f
+                .guard
+                .clone()
+                .filter(|_| !defs.iter().any(|d| d.1.file == k) && defs.iter().all(|d| d.0.guard == f.guard))
+            {
                 let p = crate::luacats::FunParam { name: i.to_string(), ty: Some(ty), optional: false };
-                out.push((format!("{key} guard"), vec![FunType { params: vec![p], rets: Vec::new(), is_async: false }]));
+                out.push((
+                    format!("{key} guard"),
+                    vec![FunType { params: vec![p], rets: Vec::new(), is_async: false }],
+                ));
             }
             let Some(mut funs) = self.signatures(&q, &k, &cx, &r, &defs, strict) else { continue };
             // A `---@field` of the table's class is one more definition (a
@@ -389,7 +454,9 @@ impl Workspace {
             let mut found = Vec::new();
             q.resolve(&r, &cx, &mut found);
             let agree = found.into_iter().all(|v| match v {
-                Val::Anchor(a) => q.class_field_funs(&a, cx.side).iter().all(|g| matches!(g, Val::Fun(g, _) if funs.contains(g))),
+                Val::Anchor(a) => {
+                    q.class_field_funs(&a, cx.side).iter().all(|g| matches!(g, Val::Fun(g, _) if funs.contains(g)))
+                }
                 _ => true,
             });
             if !agree {
@@ -407,10 +474,17 @@ impl Workspace {
         }
         for (cb, key) in callbacks {
             let Some(rets) = q.callback_returns(&cx, &cb) else { continue };
-            let rets: Vec<_> = rets.into_iter().map(|t| crate::luacats::FunRet { ty: t, name: None, optional: false }).collect();
+            let rets: Vec<_> =
+                rets.into_iter().map(|t| crate::luacats::FunRet { ty: t, name: None, optional: false }).collect();
             // Any arguments when the waiting function has no docs: the handler's
             // parameters are checked by fivem/event-argument-*.
-            let any = || vec![FunType { params: vec![crate::luacats::FunParam { name: "...".to_string(), ty: None, optional: true }], rets: Vec::new(), is_async: false }];
+            let any = || {
+                vec![FunType {
+                    params: vec![crate::luacats::FunParam { name: "...".to_string(), ty: None, optional: true }],
+                    rets: Vec::new(),
+                    is_async: false,
+                }]
+            };
             let mut funs = out.iter().find(|(k, _)| *k == key).map_or_else(any, |(_, f)| f.clone());
             for g in &mut funs {
                 g.rets = rets.clone();
@@ -421,7 +495,10 @@ impl Workspace {
         for (key, funs) in &mut out {
             if let Some(rets) = crate::plugins::ALL.iter().find_map(|p| p.fixed_returns(key)) {
                 for f in funs.iter_mut() {
-                    f.rets = rets.iter().map(|t| crate::luacats::FunRet { ty: t.clone(), name: None, optional: false }).collect();
+                    f.rets = rets
+                        .iter()
+                        .map(|t| crate::luacats::FunRet { ty: t.clone(), name: None, optional: false })
+                        .collect();
                 }
             }
         }
@@ -432,10 +509,20 @@ impl Workspace {
     /// standing for all) gives, as its docs say; None when the file itself
     /// defines one, none is documented, they disagree, or a name in them means
     /// another class in the caller's resource.
-    pub(super) fn signatures(&self, q: &Q<'_>, k: &str, cx: &Cx, r: &Ref, defs: &[&(&FuncDef, Cx)], strict: bool) -> Option<Vec<FunType>> {
+    pub(super) fn signatures(
+        &self,
+        q: &Q<'_>,
+        k: &str,
+        cx: &Cx,
+        r: &Ref,
+        defs: &[&(&FuncDef, Cx)],
+        strict: bool,
+    ) -> Option<Vec<FunType>> {
         let &&(f, ref fcx) = defs.first()?;
         let inferred = |f: &FuncDef| if strict && f.returns.is_empty() { f.inferred_ret.clone() } else { None };
-        if defs.iter().any(|d| d.1.file == k) || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none()) {
+        if defs.iter().any(|d| d.1.file == k)
+            || (f.param_types.is_empty() && f.overloads.is_empty() && f.returns.is_empty() && inferred(f).is_none())
+        {
             return None;
         }
         let signature = |f: &FuncDef| -> Vec<FunType> {
@@ -461,7 +548,10 @@ impl Workspace {
                     .chain(inferred(f))
                     // No `---@return` and no type read from a `return` that gives a
                     // value (`return count`): it gives something unknown, not nothing.
-                    .chain((f.returns.is_empty() && inferred(f).is_none() && f.ret.is_some()).then(|| DocType::Name("unknown".to_string())))
+                    .chain(
+                        (f.returns.is_empty() && inferred(f).is_none() && f.ret.is_some())
+                            .then(|| DocType::Name("unknown".to_string())),
+                    )
                     .map(|ty| crate::luacats::FunRet { ty, name: None, optional: false })
                     .collect(),
                 is_async: false,

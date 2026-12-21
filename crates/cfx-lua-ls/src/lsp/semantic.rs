@@ -66,9 +66,12 @@ mod tests {
         let index = LineIndex::new(text);
         let start = TextSize::from(4);
         let end = TextSize::from(text.find("]]").unwrap() as u32 + 2);
-        let token = HighlightToken { range: TextRange::new(start, end), ty: cfx_lua_ide::TokenType::String, modifiers: 0 };
-        let got: Vec<_> =
-            encode(&index, text, &[token], Encoding::Utf16).iter().map(|t| (t.delta_line, t.delta_start, t.length)).collect();
+        let token =
+            HighlightToken { range: TextRange::new(start, end), ty: cfx_lua_ide::TokenType::String, modifiers: 0 };
+        let got: Vec<_> = encode(&index, text, &[token], Encoding::Utf16)
+            .iter()
+            .map(|t| (t.delta_line, t.delta_start, t.length))
+            .collect();
         // `[[ab` at 4, `çd` (2 UTF-16 units) on the next line, `]]` on the last.
         assert_eq!(got, [(0, 4, 4), (1, 0, 2), (1, 0, 2)]);
     }

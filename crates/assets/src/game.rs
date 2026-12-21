@@ -101,7 +101,9 @@ impl Lines {
     fn find(&self, key: &str) -> Option<&str> {
         let i = self
             .spans
-            .binary_search_by(|&(s, e)| self.text[s as usize..e as usize].split('\t').next().unwrap_or_default().cmp(key))
+            .binary_search_by(|&(s, e)| {
+                self.text[s as usize..e as usize].split('\t').next().unwrap_or_default().cmp(key)
+            })
             .ok()?;
         Some(self.line(i))
     }

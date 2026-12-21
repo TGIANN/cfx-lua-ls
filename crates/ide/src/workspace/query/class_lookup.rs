@@ -8,7 +8,15 @@ impl Workspace {
     /// names), shaped for a `:` call (`method_call`) or a `.` call from the
     /// file at `path`: for a value of the class the file holds in a way
     /// `ext_calls` cannot key (a local inside a function, a parameter).
-    pub(super) fn class_method(&self, path: &Path, side: Option<FileSide>, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
+    pub(super) fn class_method(
+        &self,
+        path: &Path,
+        side: Option<FileSide>,
+        class: &str,
+        m: &str,
+        method_call: bool,
+        strict: bool,
+    ) -> Option<Vec<FunType>> {
         let (k, cx) = self.query_cx_as(path, side);
         let q = Q::new(self, None);
         q.budget.set(BUDGET);
@@ -45,7 +53,9 @@ impl Workspace {
                 if dcx.file == k {
                     return None;
                 }
-                let t = declared_type(d).or_else(|| cast_type(d)).or_else(|| written_type_in(&q, d, &dcx.file, dcx.side))?;
+                let t = declared_type(d)
+                    .or_else(|| cast_type(d))
+                    .or_else(|| written_type_in(&q, d, &dcx.file, dcx.side))?;
                 if let (Some(home), Some(theirs)) = (cx.res, self.files.get(&dcx.file).and_then(|e| e.resource))
                     && home != theirs
                     && self.names_unclear(home, theirs, std::slice::from_ref(&t))
@@ -68,7 +78,14 @@ impl Workspace {
     }
 
     /// `class_field`, each (class, field) asked once per file.
-    pub(crate) fn class_field_cached(&self, memo: &std::cell::RefCell<FieldMemo>, path: &Path, side: Option<FileSide>, class: &str, f: &str) -> Option<DocType> {
+    pub(crate) fn class_field_cached(
+        &self,
+        memo: &std::cell::RefCell<FieldMemo>,
+        path: &Path,
+        side: Option<FileSide>,
+        class: &str,
+        f: &str,
+    ) -> Option<DocType> {
         let k = (class.to_string(), f.to_string());
         if let Some(v) = memo.borrow().get(&k) {
             return v.clone();
@@ -80,7 +97,16 @@ impl Workspace {
 
     /// `class_method`, each (class, method) asked once per file.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn class_method_cached(&self, memo: &std::cell::RefCell<MethodMemo>, path: &Path, side: Option<FileSide>, class: &str, m: &str, method_call: bool, strict: bool) -> Option<Vec<FunType>> {
+    pub(crate) fn class_method_cached(
+        &self,
+        memo: &std::cell::RefCell<MethodMemo>,
+        path: &Path,
+        side: Option<FileSide>,
+        class: &str,
+        m: &str,
+        method_call: bool,
+        strict: bool,
+    ) -> Option<Vec<FunType>> {
         let k = (class.to_string(), m.to_string(), method_call);
         if let Some(v) = memo.borrow().get(&k) {
             return v.clone();

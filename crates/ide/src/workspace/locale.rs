@@ -9,9 +9,9 @@
 use super::Workspace;
 use super::query::Cx;
 use crate::api::Owner;
+use crate::fx::{HashMap, HashSet};
 use crate::manifest::FileSide;
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use crate::fx::{HashMap, HashSet};
 
 /// Keys a reader found in one file; `None` when the file sets them in a way
 /// the text does not show.
@@ -164,7 +164,12 @@ pub(crate) fn lacking<'a>(by_lang: &'a [(String, HashSet<String>)], key: &str) -
 
 /// A key some languages have and others lack: the `code` lint's message, with
 /// `shows` (`<lang>` filled in) as what a player of the first lacking language sees.
-pub(crate) fn lacking_message(by_lang: &[(String, HashSet<String>)], key: &str, code: &'static str, shows: &str) -> Option<(&'static str, String)> {
+pub(crate) fn lacking_message(
+    by_lang: &[(String, HashSet<String>)],
+    key: &str,
+    code: &'static str,
+    shows: &str,
+) -> Option<(&'static str, String)> {
     let langs = lacking(by_lang, key);
     (!langs.is_empty()).then(|| {
         let named = langs.iter().take(4).map(|l| format!("`{l}`")).collect::<Vec<_>>().join(", ");
@@ -202,7 +207,9 @@ impl Workspace {
     fn imported_files(&self, id: usize) -> Vec<(&super::FileEntry, FileSide)> {
         let m = &self.resources[id].manifest;
         let mut out = Vec::new();
-        for (list, side) in [(&m.shared, FileSide::Shared), (&m.client, FileSide::Client), (&m.server, FileSide::Server)] {
+        for (list, side) in
+            [(&m.shared, FileSide::Shared), (&m.client, FileSide::Client), (&m.server, FileSide::Server)]
+        {
             for entry in list.iter().filter(|p| p.starts_with('@')) {
                 let Some((res, file)) = entry[1..].split_once('/') else { continue };
                 let Some(&other) = self.by_name.get(&res.to_lowercase()).filter(|&&o| o != id) else { continue };

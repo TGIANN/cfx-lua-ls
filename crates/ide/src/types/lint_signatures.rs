@@ -30,7 +30,12 @@ impl<'a> FileTypes<'a> {
     /// Whether a declared type surely does not fit another: (both shown).
     pub(crate) fn type_mismatch(&self, got: &T, want: &T) -> Option<(String, String)> {
         let inf = &self.inf;
-        if has_unknown(got) || has_unknown(want) || mentions_any(want) || inf.can_cast(got, want) != Some(false) || inf.exhausted.get() {
+        if has_unknown(got)
+            || has_unknown(want)
+            || mentions_any(want)
+            || inf.can_cast(got, want) != Some(false)
+            || inf.exhausted.get()
+        {
             return None;
         }
         Some((crate::luacats::view(got), crate::luacats::view(want)))
@@ -54,8 +59,11 @@ impl<'a> FileTypes<'a> {
             stat_tags(inf.text, &st).into_iter().any(|t| match t {
                 // A `:` call passes the object as the overload's `self`.
                 Tag::Overload(T::Fun(f)) => {
-                    let skip = usize::from(call.kind() != CALL_EXPR && f.params.first().is_some_and(|p| p.name == "self"));
-                    f.params.get(i + skip).is_some_and(|p| p.ty.as_ref().is_none_or(|w| inf.can_cast(&got, w) != Some(false)))
+                    let skip =
+                        usize::from(call.kind() != CALL_EXPR && f.params.first().is_some_and(|p| p.name == "self"));
+                    f.params
+                        .get(i + skip)
+                        .is_some_and(|p| p.ty.as_ref().is_none_or(|w| inf.can_cast(&got, w) != Some(false)))
                 }
                 _ => false,
             })
@@ -74,41 +82,57 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         // `pcall(f, a)`: `a` against `f`'s parameters (not `f` itself).
-        if let Some((f, _, shift)) = pcall_target(inf.text, &call).filter(|_| matches!(inf.builtin(&callee).as_ref(), "pcall" | "xpcall")) {
+        if let Some((f, _, shift)) =
+            pcall_target(inf.text, &call).filter(|_| matches!(inf.builtin(&callee).as_ref(), "pcall" | "xpcall"))
+        {
             let at = arg.parent()?.children().position(|c| c == *arg)?;
             if at < shift {
                 return None;
             }
-            let own = inf.function_body(&f).is_some() || inf.file_functions().contains_key(&inf.text[f.text_range()].split_whitespace().collect::<String>());
+            let own = inf.function_body(&f).is_some()
+                || inf.file_functions().contains_key(&inf.text[f.text_range()].split_whitespace().collect::<String>());
             if !own && inf.pcall_funs(&call).is_none() {
                 return None;
             }
             callee = f;
         }
         let pcalled = callee != call.first_child()?;
-        let local = pcalled || match call.kind() {
-            // A local function, or `function M.f()` / `function F()` of this
-            // file, or one of the Lua library's (`math.floor`, `ipairs`).
-            CALL_EXPR => {
-                inf.function_body(&callee).is_some()
-                    || {
-                        let want: String = inf.text[callee.text_range()].split_whitespace().collect();
-                        inf.file_functions().contains_key(&want)
-                    }
-                    || self.lua_library_function(&callee)
-            }
-            METHOD_CALL_EXPR => {
-                callee.kind() == NAME_EXPR
-                    && crate::api::method_name(&call).is_some_and(|m| inf.file_functions().contains_key(&format!("{}.{}", &inf.text[callee.text_range()], m.text())))
-            }
-            _ => false,
-        };
+        let local = pcalled
+            || match call.kind() {
+                // A local function, or `function M.f()` / `function F()` of this
+                // file, or one of the Lua library's (`math.floor`, `ipairs`).
+                CALL_EXPR => {
+                    inf.function_body(&callee).is_some()
+                        || {
+                            let want: String = inf.text[callee.text_range()].split_whitespace().collect();
+                            inf.file_functions().contains_key(&want)
+                        }
+                        || self.lua_library_function(&callee)
+                }
+                METHOD_CALL_EXPR => {
+                    callee.kind() == NAME_EXPR
+                        && crate::api::method_name(&call).is_some_and(|m| {
+                            inf.file_functions().contains_key(&format!(
+                                "{}.{}",
+                                &inf.text[callee.text_range()],
+                                m.text()
+                            ))
+                        })
+                }
+                _ => false,
+            };
         // A value a doc types as one function (`---@param cb fun(x: T)`,
         // `---@type fun(x: T)`): its parameters (LuaLS).
-        let typed_fun = call.kind() == CALL_EXPR && !pcalled && matches!(non_nil(inf.fun_value_type(&callee)), T::Fun(_));
+        let typed_fun =
+            call.kind() == CALL_EXPR && !pcalled && matches!(non_nil(inf.fun_value_type(&callee)), T::Fun(_));
         // A documented function of another file counts as the file's own, and
         // a state bag's `:set` of a declared key.
-        if !local && !typed_fun && inf.ext_funs(&call).is_none() && inf.declared_state_set(&call).is_none() && inf.declared_send(&call).is_none() {
+        if !local
+            && !typed_fun
+            && inf.ext_funs(&call).is_none()
+            && inf.declared_state_set(&call).is_none()
+            && inf.declared_send(&call).is_none()
+        {
             return self.class_call_mismatch(&call, &callee, arg);
         }
         let library = !pcalled && call.kind() == CALL_EXPR && self.lua_library_function(&callee);
@@ -163,7 +187,8 @@ impl<'a> FileTypes<'a> {
             let eq = literal.strip_prefix('[')?.bytes().take_while(|&b| b == b'=').count();
             literal.get(eq + 2..literal.len().checked_sub(eq + 2)?)
         };
-        let no_number = arg.kind() == LITERAL_EXPR && crate::util::unquote(literal).or_else(long).is_some_and(|v| !crate::util::lua_number(v));
+        let no_number = arg.kind() == LITERAL_EXPR
+            && crate::util::unquote(literal).or_else(long).is_some_and(|v| !crate::util::lua_number(v));
         // What is checked; the message shows the argument's own type.
         let shown = if arg.kind() == INDEX_EXPR { truthy_shown(inf.expr_type(arg)) } else { got.clone() };
         if library
@@ -185,7 +210,8 @@ impl<'a> FileTypes<'a> {
             && let Some(gf) = inf.function_body(arg).and_then(|b| self.documented_signature(&b))
         {
             let mismatch = !inf.exhausted.get() && self.callback_mismatch(&wf, &gf);
-            return mismatch.then(|| (crate::luacats::view(&T::Fun(Box::new(gf))), crate::luacats::view(&non_nil(want))));
+            return mismatch
+                .then(|| (crate::luacats::view(&T::Fun(Box::new(gf))), crate::luacats::view(&non_nil(want))));
         }
         if inf.exhausted.get() || inf.can_cast(&got, &want) != Some(false) {
             return None;
@@ -205,7 +231,11 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         let mut params = Vec::new();
-        for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
+        for p in body
+            .children()
+            .filter(|c| c.kind() == PARAM_LIST)
+            .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
+        {
             let tok = p.first_token()?;
             let n = if tok.kind() == DOT3 { "...".to_string() } else { tok.text().to_string() };
             let (ty, optional) = tags
@@ -232,7 +262,8 @@ impl<'a> FileTypes<'a> {
     /// a parameter not taking what `want` passes there, a parameter it
     /// requires that `want` never passes, or a return `want` cannot use.
     pub(super) fn callback_mismatch(&self, want: &FunType, got: &FunType) -> bool {
-        if got.params.first().is_some_and(|p| p.name == "self") || want.params.first().is_some_and(|p| p.name == "self") {
+        if got.params.first().is_some_and(|p| p.name == "self") || want.params.first().is_some_and(|p| p.name == "self")
+        {
             return false;
         }
         self.fun_mismatch(want, got)
@@ -277,7 +308,14 @@ impl<'a> FileTypes<'a> {
             }
         }
         // A `void` return takes any (TypeScript: the value is ignored).
-        want.rets.iter().zip(&got.rets).any(|(w, g)| known(&w.ty) && known(&g.ty) && !matches!(g.ty, T::Dots) && !matches!(w.ty, T::Dots) && !is(&w.ty, "void") && inf.cast(&g.ty, &w.ty, 0) == Some(false))
+        want.rets.iter().zip(&got.rets).any(|(w, g)| {
+            known(&w.ty)
+                && known(&g.ty)
+                && !matches!(g.ty, T::Dots)
+                && !matches!(w.ty, T::Dots)
+                && !is(&w.ty, "void")
+                && inf.cast(&g.ty, &w.ty, 0) == Some(false)
+        })
     }
 
     /// `function u() end` / `function h.f() end` writes a function where a
@@ -288,9 +326,12 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn function_stat_mismatch(&self, n: &SyntaxNode) -> Option<(TextRange, &'static str, String)> {
         let inf = &self.inf;
         let fname = n.children().find(|c| c.kind() == FUNC_NAME)?;
-        let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+        let parts: Vec<SyntaxToken> =
+            fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
         let got = name("function");
-        let fits = |want: &T| has_unknown(want) || mentions_any(want) || inf.can_cast(&got, want) != Some(false) || inf.exhausted.get();
+        let fits = |want: &T| {
+            has_unknown(want) || mentions_any(want) || inf.can_cast(&got, want) != Some(false) || inf.exhausted.get()
+        };
         match parts.as_slice() {
             [one] => {
                 let Some(Target::Decl(d)) = inf.ref_at(one.text_range()).map(|r| r.target) else { return None };
@@ -298,12 +339,26 @@ impl<'a> FileTypes<'a> {
                 // the `fun(...)` its function is passed as takes any value.
                 if inf.names.decls[d].kind == DeclKind::Param
                     && !inf.strict_profile.get()
-                    && inf.root.covering_element(inf.names.decls[d].range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
+                    && inf
+                        .root
+                        .covering_element(inf.names.decls[d].range)
+                        .into_token()
+                        .filter(|tok| tok.kind() == NAME)
+                        .is_some_and(|tok| inf.own_param_type(&tok).is_none())
                 {
                     return None;
                 }
                 let want = self.declared_local(d)?;
-                (!fits(&want)).then(|| (one.text_range(), "cast-local-type", format!("This variable is defined as type `{}`. Cannot convert its type to `function`.", crate::luacats::view(&want))))
+                (!fits(&want)).then(|| {
+                    (
+                        one.text_range(),
+                        "cast-local-type",
+                        format!(
+                            "This variable is defined as type `{}`. Cannot convert its type to `function`.",
+                            crate::luacats::view(&want)
+                        ),
+                    )
+                })
             }
             [object, field] if !fname.children_with_tokens().any(|e| e.kind() == COLON) => {
                 let class = match inf.ref_at(object.text_range()).map(|r| r.target) {
@@ -312,7 +367,13 @@ impl<'a> FileTypes<'a> {
                 };
                 let T::Name(class) = class else { return None };
                 let want = self.class_field_type(&class, field.text())?;
-                (!fits(&want)).then(|| (fname.text_range(), "assign-type-mismatch", format!("Cannot assign `function` to `{}`.", crate::luacats::view(&want))))
+                (!fits(&want)).then(|| {
+                    (
+                        fname.text_range(),
+                        "assign-type-mismatch",
+                        format!("Cannot assign `function` to `{}`.", crate::luacats::view(&want)),
+                    )
+                })
             }
             _ => None,
         }
@@ -337,17 +398,21 @@ impl<'a> FileTypes<'a> {
         let body = n.children().find(|c| c.kind() == FUNC_BODY)?;
         let mut got = self.documented_signature(&body)?;
         let (want, colon, range) = match n.kind() {
-            FUNCTION_EXPR => (inf.expected_type(n).map(non_nil).and_then(one_fun)?, false, n.first_token()?.text_range()),
+            FUNCTION_EXPR => {
+                (inf.expected_type(n).map(non_nil).and_then(one_fun)?, false, n.first_token()?.text_range())
+            }
             FUNCTION_STAT => {
                 let fname = n.children().find(|c| c.kind() == FUNC_NAME)?;
-                let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                let parts: Vec<SyntaxToken> =
+                    fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
                 let [object, method] = parts.as_slice() else { return None };
                 let class = match inf.ref_at(object.text_range()).map(|r| r.target) {
                     Some(Target::Decl(d)) => non_nil(inf.decl_type(d)),
                     _ => name(object.text()),
                 };
                 let T::Name(_) = class else { return None };
-                let want = inf.member_of_type(&class, &Key::Name(method.text().to_string())).map(non_nil).and_then(one_fun)?;
+                let want =
+                    inf.member_of_type(&class, &Key::Name(method.text().to_string())).map(non_nil).and_then(one_fun)?;
                 (want, fname.children_with_tokens().any(|e| e.kind() == COLON), fname.text_range())
             }
             _ => return None,
@@ -365,8 +430,9 @@ impl<'a> FileTypes<'a> {
             want.params.remove(0);
             got.params.remove(0);
         }
-        self.fun_mismatch(&want, &got)
-            .then(|| (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
+        self.fun_mismatch(&want, &got).then(|| {
+            (range, crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want))))
+        })
     }
 
     /// `---@type Api` on `local c = Mod` (`cfx.strict`): `Mod` a local table no
@@ -381,7 +447,11 @@ impl<'a> FileTypes<'a> {
         if !(inf.strict_profile.get() || inf.ts_strict.get()) || inf.exhausted.get() {
             return out;
         }
-        let values = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().filter(|v| v.kind() == NAME_EXPR).collect::<Vec<_>>()).unwrap_or_default();
+        let values = stat
+            .children()
+            .find(|c| c.kind() == EXPR_LIST)
+            .map(|l| l.children().filter(|v| v.kind() == NAME_EXPR).collect::<Vec<_>>())
+            .unwrap_or_default();
         for value in values {
             let Some(T::Name(class)) = inf.expected_type(&value).map(non_nil) else { continue };
             if !inf.declared_class(&class).is_some_and(|d| d.exact) {
@@ -391,11 +461,17 @@ impl<'a> FileTypes<'a> {
             let given: Vec<String> = fields.iter().map(|(n, _)| n.clone()).collect();
             if let Some(missing) = self.class_missing(&class, &given).filter(|m| !m.is_empty()) {
                 let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
-                out.push((value.text_range(), "missing-fields", format!("Missing required fields in type `{class}`: {list}")));
+                out.push((
+                    value.text_range(),
+                    "missing-fields",
+                    format!("Missing required fields in type `{class}`: {list}"),
+                ));
             }
             let own = &inf.text[value.text_range()];
             for (field, node) in &fields {
-                let Some(member) = inf.member_of_type(&name(&class), &Key::Name(field.clone())).map(non_nil) else { continue };
+                let Some(member) = inf.member_of_type(&name(&class), &Key::Name(field.clone())).map(non_nil) else {
+                    continue;
+                };
                 let body = match node.kind() {
                     FUNC_BODY => Some(node.clone()),
                     FUNCTION_EXPR | NAME_EXPR => inf.function_body(node),
@@ -408,7 +484,10 @@ impl<'a> FileTypes<'a> {
                         let is_self = |f: &FunType| f.params.first().is_some_and(|p| p.name == "self");
                         // `function Mod:f()` takes the object first: a member
                         // without `self` is another shape.
-                        let colon = body.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME)).is_some_and(|n| n.children_with_tokens().any(|e| e.kind() == COLON));
+                        let colon = body
+                            .parent()
+                            .and_then(|s| s.children().find(|c| c.kind() == FUNC_NAME))
+                            .is_some_and(|n| n.children_with_tokens().any(|e| e.kind() == COLON));
                         if colon {
                             if !is_self(&want) {
                                 continue;
@@ -418,16 +497,26 @@ impl<'a> FileTypes<'a> {
                             want.params.remove(0);
                             got.params.remove(0);
                         }
-                        self.fun_mismatch(&want, &got).then(|| (crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
+                        self.fun_mismatch(&want, &got).then(|| {
+                            (
+                                crate::luacats::view(&T::Fun(Box::new(got))),
+                                crate::luacats::view(&T::Fun(Box::new(want))),
+                            )
+                        })
                     }
                     (None, _) if node.kind() != FUNC_BODY => {
                         let got = inf.expr_type(node);
-                        (!has_unknown(&got) && !mentions_any(&got) && inf.can_cast(&got, &member) == Some(false)).then(|| (crate::luacats::view(&got), crate::luacats::view(&member)))
+                        (!has_unknown(&got) && !mentions_any(&got) && inf.can_cast(&got, &member) == Some(false))
+                            .then(|| (crate::luacats::view(&got), crate::luacats::view(&member)))
                     }
                     _ => None,
                 };
                 if let Some((got, want)) = found {
-                    out.push((value.text_range(), "assign-type-mismatch", format!("Cannot assign `{own}` to `{class}`: its `{field}` is `{got}`, not `{want}`.")));
+                    out.push((
+                        value.text_range(),
+                        "assign-type-mismatch",
+                        format!("Cannot assign `{own}` to `{class}`: its `{field}` is `{got}`, not `{want}`."),
+                    ));
                 }
             }
         }
@@ -460,11 +549,16 @@ impl<'a> FileTypes<'a> {
                 return None;
             }
             if n.kind() == FUNC_NAME {
-                let field = n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1)?;
+                let field =
+                    n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).nth(1)?;
                 out.push((field.text().to_string(), n.parent()?.children().find(|c| c.kind() == FUNC_BODY)?));
                 continue;
             }
-            let Some(var) = n.parent().filter(|i| i.kind() == INDEX_EXPR && i.parent().is_some_and(|l| l.kind() == VAR_LIST)) else { continue };
+            let Some(var) =
+                n.parent().filter(|i| i.kind() == INDEX_EXPR && i.parent().is_some_and(|l| l.kind() == VAR_LIST))
+            else {
+                continue;
+            };
             let field = crate::lint::field_name(&var)?;
             let i = var.parent()?.children().position(|c| c == var)?;
             let v = var.parent()?.parent()?.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?;
@@ -478,7 +572,10 @@ impl<'a> FileTypes<'a> {
     /// its place is (`signature_mismatch`).
     pub(crate) fn named_function_mismatch(&self, e: &SyntaxNode) -> Option<(TextRange, String, String)> {
         let inf = &self.inf;
-        if !(inf.strict_profile.get() || inf.ts_strict.get()) || inf.exhausted.get() || !e.parent().is_some_and(|p| matches!(p.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS)) {
+        if !(inf.strict_profile.get() || inf.ts_strict.get())
+            || inf.exhausted.get()
+            || !e.parent().is_some_and(|p| matches!(p.kind(), FIELD_NAMED | FIELD_INDEXED | FIELD_POS))
+        {
             return None;
         }
         let body = inf.function_body(e)?;
@@ -489,13 +586,23 @@ impl<'a> FileTypes<'a> {
             want.params.remove(0);
             got.params.remove(0);
         }
-        self.fun_mismatch(&want, &got)
-            .then(|| (e.text_range(), crate::luacats::view(&T::Fun(Box::new(got))), crate::luacats::view(&T::Fun(Box::new(want)))))
+        self.fun_mismatch(&want, &got).then(|| {
+            (
+                e.text_range(),
+                crate::luacats::view(&T::Fun(Box::new(got))),
+                crate::luacats::view(&T::Fun(Box::new(want))),
+            )
+        })
     }
 
     /// `C(x)` on a local `---@class C` with `---@overload fun(x: T): C`: an
     /// argument no overload takes.
-    pub(super) fn class_call_mismatch(&self, call: &SyntaxNode, callee: &SyntaxNode, arg: &SyntaxNode) -> Option<(String, String)> {
+    pub(super) fn class_call_mismatch(
+        &self,
+        call: &SyntaxNode,
+        callee: &SyntaxNode,
+        arg: &SyntaxNode,
+    ) -> Option<(String, String)> {
         let inf = &self.inf;
         if call.kind() != CALL_EXPR || callee.kind() != NAME_EXPR {
             return None;
@@ -550,7 +657,9 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let decl = &inf.names.decls[d];
         let declared = match decl.kind {
-            DeclKind::Local => inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))),
+            DeclKind::Local => inf.decl_stat(d).is_some_and(|st| {
+                stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            }),
             DeclKind::Param => true,
             _ => false,
         };

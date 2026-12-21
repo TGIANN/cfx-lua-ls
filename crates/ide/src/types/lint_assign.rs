@@ -14,7 +14,9 @@ impl<'a> FileTypes<'a> {
         match e.kind() {
             PAREN_EXPR => e.first_child().is_some_and(|i| self.doc_typed_value(&i)),
             NAME_EXPR => {
-                let Some(target) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let Some(target) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else {
+                    return false;
+                };
                 let d = match target {
                     Target::Decl(d) => d,
                     // A global a `---@type` or `---@class` declares, in this file
@@ -22,7 +24,8 @@ impl<'a> FileTypes<'a> {
                     Target::Global => return inf.declared_global(&inf.text[e.text_range()]),
                 };
                 let decl = &inf.names.decls[d];
-                let declared = matches!(decl.kind, DeclKind::Local | DeclKind::Param).then(|| self.declared_local(d)).flatten();
+                let declared =
+                    matches!(decl.kind, DeclKind::Local | DeclKind::Param).then(|| self.declared_local(d)).flatten();
                 let Some(want) = declared else { return self.settled_name(d) };
                 let inner = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
                 let Some(inner) = inner.filter(|b| !b.contains_range(decl.range)) else { return true };
@@ -42,14 +45,22 @@ impl<'a> FileTypes<'a> {
                     .take_while(|r| r.range.start() < at)
                     .filter(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
                     .any(|r| {
-                        let Some(n) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else { return false };
-                        let stat = n.parent().filter(|p| p.kind() == VAR_LIST).and_then(|l| l.parent()).unwrap_or_else(|| n.parent().unwrap_or(n));
+                        let Some(n) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()) else {
+                            return false;
+                        };
+                        let stat = n
+                            .parent()
+                            .filter(|p| p.kind() == VAR_LIST)
+                            .and_then(|l| l.parent())
+                            .unwrap_or_else(|| n.parent().unwrap_or(n));
                         matches!(stat.kind(), ASSIGN_STAT | COMPOUND_ASSIGN_STAT)
                             && stat.text_range().end() <= at
                             && stat.parent().is_some_and(|b| {
                                 b.kind() == BLOCK
                                     && b.text_range().contains_range(e.text_range())
-                                    && b.ancestors().find(|a| a.kind() == FUNC_BODY).is_some_and(|f| f.text_range() == inner)
+                                    && b.ancestors()
+                                        .find(|a| a.kind() == FUNC_BODY)
+                                        .is_some_and(|f| f.text_range() == inner)
                             })
                     });
                 written_here || inf.expr_type(e) == want
@@ -86,7 +97,9 @@ impl<'a> FileTypes<'a> {
                 // before any read, so where it stands says nothing).
                 if inf.system_field(&object, field.text()).is_some()
                     && has_unknown(&inf.index_type(&object, &Key::Name(field.text().to_string())))
-                    && inf.global_changes(&format!("{}.{}", &inf.text[object.text_range()], field.text()), None).is_empty()
+                    && inf
+                        .global_changes(&format!("{}.{}", &inf.text[object.text_range()], field.text()), None)
+                        .is_empty()
                 {
                     return true;
                 }
@@ -98,8 +111,12 @@ impl<'a> FileTypes<'a> {
                 // A constructor field with its own `---@type` or a cast.
                 if let Some(ctor) = inf.constructor(&object)
                     && ctor.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
-                        f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field.text())
-                            && (field_doc_type(inf.text, &f).is_some() || f.children().last().is_some_and(|v| cast_after(&v).is_some()))
+                        f.children_with_tokens()
+                            .filter_map(|x| x.into_token())
+                            .find(|t| t.kind() == NAME)
+                            .is_some_and(|t| t.text() == field.text())
+                            && (field_doc_type(inf.text, &f).is_some()
+                                || f.children().last().is_some_and(|v| cast_after(&v).is_some()))
                     })
                 {
                     return true;
@@ -130,7 +147,10 @@ impl<'a> FileTypes<'a> {
                     }
                     // A field of a shape a doc gives the object (`state.job.grade`),
                     // or of what a call returns.
-                    T::Table(fields) => fields.iter().any(|f| f.key == Key::Name(field.text().to_string())) && (self.doc_typed_value(&object) || self.value_field(&object, field.text())),
+                    T::Table(fields) => {
+                        fields.iter().any(|f| f.key == Key::Name(field.text().to_string()))
+                            && (self.doc_typed_value(&object) || self.value_field(&object, field.text()))
+                    }
                     _ => false,
                 }
             }
@@ -147,7 +167,10 @@ impl<'a> FileTypes<'a> {
         if object.kind() != NAME_EXPR {
             return false;
         }
-        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+        else {
+            return false;
+        };
         if inf.names.decls[d].kind != DeclKind::Local || inf.written_decls().contains(&d) {
             return false;
         }
@@ -155,14 +178,23 @@ impl<'a> FileTypes<'a> {
         let Some(v) = table
             .children()
             .filter(|f| f.kind() == FIELD_NAMED)
-            .find(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field))
+            .find(|f| {
+                f.children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .is_some_and(|t| t.text() == field)
+            })
             .and_then(|f| f.children().last())
         else {
             return false;
         };
         // `o.f = v`, `o[k] = v`, `function o.f()`, `function o:f()`.
         let writes = inf.name_field_writes();
-        let written = [field, ""].iter().filter_map(|f| writes.get(*f)).flatten().any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)));
+        let written = [field, ""]
+            .iter()
+            .filter_map(|f| writes.get(*f))
+            .flatten()
+            .any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)));
         if written {
             return false;
         }
@@ -192,12 +224,22 @@ impl<'a> FileTypes<'a> {
         if object.kind() != NAME_EXPR {
             return false;
         }
-        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
-        if inf.names.decls[d].kind != DeclKind::Local || inf.written_decls().contains(&d) || !inf.local_value(object).is_some_and(|v| call(&v) || self.doc_typed_value(&v)) {
+        let Some(Target::Decl(d)) = object.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+        else {
+            return false;
+        };
+        if inf.names.decls[d].kind != DeclKind::Local
+            || inf.written_decls().contains(&d)
+            || !inf.local_value(object).is_some_and(|v| call(&v) || self.doc_typed_value(&v))
+        {
             return false;
         }
         let writes = inf.name_field_writes();
-        ![field, ""].iter().filter_map(|f| writes.get(*f)).flatten().any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)))
+        ![field, ""]
+            .iter()
+            .filter_map(|f| writes.get(*f))
+            .flatten()
+            .any(|(r, _)| inf.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)))
     }
 
     /// `value_mismatch_in` for a `doc_typed_value`: only when none of its
@@ -234,7 +276,9 @@ impl<'a> FileTypes<'a> {
     /// unchecked, so an entry is in exactly one of them.
     pub(super) fn weighed(&self, value: &SyntaxNode) -> Weighed {
         let inf = &self.inf;
-        if matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value) {
+        if matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
+            || inf.fixed_doc_local(value)
+        {
             Weighed::Plain
         } else if self.doc_typed_value(value) {
             Weighed::Doc
@@ -257,24 +301,39 @@ impl<'a> FileTypes<'a> {
         match e.kind() {
             LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR | TABLE_EXPR => true,
             PAREN_EXPR => e.first_child().is_some_and(|i| self.inferred_sound(&i)),
-            BINARY_EXPR => matches!(bin_op(e), Some(EQ2 | NEQ | LT | LTEQ | GT | GTEQ)) || e.children().all(|c| self.inferred_sound(&c)),
+            BINARY_EXPR => {
+                matches!(bin_op(e), Some(EQ2 | NEQ | LT | LTEQ | GT | GTEQ))
+                    || e.children().all(|c| self.inferred_sound(&c))
+            }
             NAME_EXPR => {
                 if inf.fixed_doc_local(e) || self.doc_typed_value(e) {
                     return true;
                 }
-                let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+                let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                else {
+                    return false;
+                };
                 let decl = &inf.names.decls[d];
                 if decl.kind != DeclKind::Local {
                     return false;
                 }
-                let scalar = |m: &T| matches!(m, T::Str(..) | T::Int(_) | T::Bool(_)) || ["string", "number", "integer", "boolean"].iter().any(|n| is(m, n));
+                let scalar = |m: &T| {
+                    matches!(m, T::Str(..) | T::Int(_) | T::Bool(_))
+                        || ["string", "number", "integer", "boolean"].iter().any(|n| is(m, n))
+                };
                 if !members_of(&non_nil(inf.expr_type(e))).iter().all(scalar) {
                     return false;
                 }
-                let func = |at: TextRange| inf.root.covering_element(at).ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                let func = |at: TextRange| {
+                    inf.root.covering_element(at).ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range())
+                };
                 let here = func(e.text_range());
                 func(decl.range) == here
-                    && inf.names.refs.iter().all(|r| r.target != Target::Decl(d) || !matches!(r.access, Access::Write | Access::ReadWrite) || func(r.range) == here)
+                    && inf.names.refs.iter().all(|r| {
+                        r.target != Target::Decl(d)
+                            || !matches!(r.access, Access::Write | Access::ReadWrite)
+                            || func(r.range) == here
+                    })
             }
             _ => self.doc_typed_value(e),
         }
@@ -333,8 +392,10 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn assign_mismatches(&self, stat: &SyntaxNode) -> Vec<(TextRange, &'static str, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
-        let vars: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let vars: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == VAR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         let stat_types: Vec<T> = stat_tags(inf.text, stat)
             .into_iter()
             .find_map(|t| match t {
@@ -346,24 +407,39 @@ impl<'a> FileTypes<'a> {
             // `---@type string` above `x = f()`: the comment says what is written.
             if let Some(got) = stat_types.get(i).filter(|t| !has_unknown(t) && !mentions_any(t))
                 && var.kind() == NAME_EXPR
-                && let Some(Target::Decl(d)) = var.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                && let Some(Target::Decl(d)) =
+                    var.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
                 && let Some(want) = self.declared_local(d)
             {
                 // A declared `number` may be fractional: it does not fit `integer`.
                 let float = is(got, "number") && float_misfits(&want) && !inf.number_to_integer.get();
                 if (float || inf.can_cast(got, &want) == Some(false)) && !inf.exhausted.get() {
                     let (got, want) = (crate::luacats::view(got), crate::luacats::view(&want));
-                    out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
+                    out.push((
+                        var.text_range(),
+                        "cast-local-type",
+                        format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`."),
+                    ));
                 }
                 continue;
             }
             // A call last spreads; only plain one-to-one values are checked, and
             // not names or `a or b` (the flow inference may miss a narrowing);
             // `n and tostring(n)` is (`string?` when `n` may be nil).
-            let Some(value) = values.get(i).filter(|v| !(i + 1 == values.len() && vars.len() > values.len() && matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR))) else { continue };
-            let and = var.kind() == NAME_EXPR && value.kind() == BINARY_EXPR && value.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW);
-            let plain = matches!(value.kind(), LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
-                || and
+            let Some(value) = values.get(i).filter(|v| {
+                !(i + 1 == values.len()
+                    && vars.len() > values.len()
+                    && matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR))
+            }) else {
+                continue;
+            };
+            let and = var.kind() == NAME_EXPR
+                && value.kind() == BINARY_EXPR
+                && value.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW);
+            let plain = matches!(
+                value.kind(),
+                LITERAL_EXPR | TABLE_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR
+            ) || and
                 || inf.fixed_doc_local(value)
                 || (inf.table_shape.get() && value.kind() == NAME_EXPR);
             // A parameter, local or field a doc types: see `doc_value_mismatch`.
@@ -372,7 +448,11 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             let mismatch = |value: &SyntaxNode, want: &T, drop_nil: bool| {
-                if doc_only { self.doc_value_mismatch(value, want, drop_nil) } else { self.value_mismatch_in(value, want, drop_nil) }
+                if doc_only {
+                    self.doc_value_mismatch(value, want, drop_nil)
+                } else {
+                    self.value_mismatch_in(value, want, drop_nil)
+                }
             };
             if inf.exhausted.get() {
                 return out;
@@ -389,7 +469,11 @@ impl<'a> FileTypes<'a> {
                         && let Some(want) = inf.decl_globals.get(&inf.text[var.text_range()])
                     {
                         if let Some((got, want)) = mismatch(value, want, false) {
-                            out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
+                            out.push((
+                                var.text_range(),
+                                "assign-type-mismatch",
+                                format!("Cannot assign `{got}` to `{want}`."),
+                            ));
                         }
                         continue;
                     }
@@ -409,18 +493,33 @@ impl<'a> FileTypes<'a> {
                             // LuaLS: the type of its first value, widened (`0` is `integer`).
                             let Some(init) = first_value_of(inf, d) else { continue };
                             let want = widen_deep(&inf.expr_type(&init));
-                            if has_unknown(&want) || mentions_any(&want) || is(&want, "nil") || (nil_value && init.kind() == TABLE_EXPR) {
+                            if has_unknown(&want)
+                                || mentions_any(&want)
+                                || is(&want, "nil")
+                                || (nil_value && init.kind() == TABLE_EXPR)
+                            {
                                 continue;
                             }
                             if let Some((got, want)) = mismatch(value, &want, false) {
-                                out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
+                                out.push((
+                                    var.text_range(),
+                                    "cast-local-type",
+                                    format!(
+                                        "This variable is defined as type `{want}`. Cannot convert its type to `{got}`."
+                                    ),
+                                ));
                             }
                             continue;
                         }
                     } else if decl.kind != DeclKind::Param {
                         continue;
                     } else if !inf.strict_profile.get()
-                        && inf.root.covering_element(decl.range).into_token().filter(|tok| tok.kind() == NAME).is_some_and(|tok| inf.own_param_type(&tok).is_none())
+                        && inf
+                            .root
+                            .covering_element(decl.range)
+                            .into_token()
+                            .filter(|tok| tok.kind() == NAME)
+                            .is_some_and(|tok| inf.own_param_type(&tok).is_none())
                     {
                         // LuaLS: a parameter typed only by the `fun(...)` its
                         // function is passed as takes any value (`args =
@@ -433,17 +532,27 @@ impl<'a> FileTypes<'a> {
                         continue;
                     }
                     if let Some((got, want)) = mismatch(value, &want, false) {
-                        out.push((var.text_range(), "cast-local-type", format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`.")));
+                        out.push((
+                            var.text_range(),
+                            "cast-local-type",
+                            format!("This variable is defined as type `{want}`. Cannot convert its type to `{got}`."),
+                        ));
                     }
                 }
                 INDEX_EXPR => {
-                    let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else { continue };
+                    let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else {
+                        continue;
+                    };
                     // `Player(src).state.job = v` with `declare state player.job: T`.
                     if let Some(bag) = crate::api::state_family(inf.text, &object)
                         && let Some(want) = inf.decl_states.get(&(bag.to_string(), field.text().to_string()))
                     {
                         if let Some((got, want)) = mismatch(value, want, false) {
-                            out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
+                            out.push((
+                                var.text_range(),
+                                "assign-type-mismatch",
+                                format!("Cannot assign `{got}` to `{want}`."),
+                            ));
                         }
                         continue;
                     }
@@ -461,7 +570,11 @@ impl<'a> FileTypes<'a> {
                     // `t[k] = v`: the slot takes nil.
                     let bracket = var.children_with_tokens().any(|e| e.kind() == L_BRACK);
                     if let Some((got, want)) = mismatch(value, &want, bracket) {
-                        out.push((var.text_range(), "assign-type-mismatch", format!("Cannot assign `{got}` to `{want}`.")));
+                        out.push((
+                            var.text_range(),
+                            "assign-type-mismatch",
+                            format!("Cannot assign `{got}` to `{want}`."),
+                        ));
                     }
                 }
                 _ => {}
@@ -490,13 +603,16 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             let making = if obj.kind() == NAME_EXPR
-                && let Some(Target::Decl(d)) = obj.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                && let Some(Target::Decl(d)) =
+                    obj.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
                 && let Some(decl) = inf.decl_stat(d)
                 && scope(&decl) == scope(stat)
                 && let Some(raw) = decl.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child())
                 && !is_const_cast(&raw)
                 && let value = unwrap_value(raw)
-                && ((value.kind() == TABLE_EXPR && !sets_field(&value, field.text())) || (value.kind() == CALL_EXPR && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
+                && ((value.kind() == TABLE_EXPR && !sets_field(&value, field.text()))
+                    || (value.kind() == CALL_EXPR
+                        && value.first_child().is_some_and(|c| inf.text[c.text_range()].trim() == "setmetatable")))
             {
                 true
             } else {
@@ -515,13 +631,21 @@ impl<'a> FileTypes<'a> {
         let tags = stat_tags(inf.text, stat);
         // `---@class B` above `local b = a`: `b` is a `B`.
         let (class, tys) = match crate::luacats::own(&tags) {
-            Some(crate::luacats::Own::Class(c)) => (tags.iter().any(|t| matches!(t, Tag::Class { name, generics, .. } if name == c && generics.is_empty())).then(|| c.to_string()), None),
+            Some(crate::luacats::Own::Class(c)) => (
+                tags.iter()
+                    .any(|t| matches!(t, Tag::Class { name, generics, .. } if name == c && generics.is_empty()))
+                    .then(|| c.to_string()),
+                None,
+            ),
             Some(crate::luacats::Own::Type(tys)) => (None, Some(tys.to_vec())),
             None => (None, None),
         };
         let Some(tys) = tys else {
             let Some(class) = class else { return out };
-            let (Some(target), Some(value)) = (stat.children().find(|c| c.kind() == LOCAL_NAME), stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child())) else {
+            let (Some(target), Some(value)) = (
+                stat.children().find(|c| c.kind() == LOCAL_NAME),
+                stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()),
+            ) else {
                 return out;
             };
             // `setmetatable({}, { __index = a })`: what `a` is.
@@ -534,22 +658,29 @@ impl<'a> FileTypes<'a> {
             }
             let (want, got) = (name(&class), inf.expr_type(&value));
             // Only classes unrelated either way (`---@class Child: Parent` on a parent's value is left alone).
-            if !inf.exhausted.get() && inf.cast(&got, &want, 0) == Some(false) && inf.cast(&want, &got, 0) == Some(false) {
+            if !inf.exhausted.get()
+                && inf.cast(&got, &want, 0) == Some(false)
+                && inf.cast(&want, &got, 0) == Some(false)
+            {
                 out.push((target.text_range(), crate::luacats::view(&got), crate::luacats::view(&want)));
             }
             return out;
         };
         let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-        let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|v| v.children().collect()).unwrap_or_default();
         for ((name, value), want) in names.iter().zip(&values).zip(&tys) {
-            let plain = matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR) || inf.fixed_doc_local(value);
+            let plain =
+                matches!(value.kind(), LITERAL_EXPR | FUNCTION_EXPR | CALL_EXPR | METHOD_CALL_EXPR | UNARY_EXPR)
+                    || inf.fixed_doc_local(value);
             if !plain && !self.doc_typed_value(value) {
                 continue;
             }
             if is(want, "nil") || has_unknown(want) || mentions_any(want) {
                 continue;
             }
-            let found = if plain { self.value_mismatch(value, want) } else { self.doc_value_mismatch(value, want, false) };
+            let found =
+                if plain { self.value_mismatch(value, want) } else { self.doc_value_mismatch(value, want, false) };
             if let Some((got, want)) = found {
                 out.push((name.text_range(), got, want));
             }
@@ -579,14 +710,18 @@ impl<'a> FileTypes<'a> {
     /// A local whose statement carries `---@type` or `---@class`.
     pub(crate) fn local_doc_typed(&self, d: usize) -> bool {
         let inf = &self.inf;
-        inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })))
+        inf.decl_stat(d).is_some_and(|st| {
+            stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+        })
     }
 
     pub(super) fn declared_local(&self, d: usize) -> Option<T> {
         let inf = &self.inf;
         let decl = &inf.names.decls[d];
         let tagged = match decl.kind {
-            DeclKind::Local => inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))),
+            DeclKind::Local => inf.decl_stat(d).is_some_and(|st| {
+                stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            }),
             DeclKind::Param => true,
             _ => false,
         };
@@ -600,7 +735,10 @@ impl<'a> FileTypes<'a> {
     /// the variable itself is checked against its constructor alone.
     pub(super) fn written_field(&self, class: &str, field: &str, object: &SyntaxNode) -> Option<T> {
         let globals = self.globals.get_or_init(|| self.global_classes_inner());
-        let own = |o: &SyntaxNode| o.kind() == NAME_EXPR && o.first_token().is_some_and(|t| self.token_class(&t, globals).as_deref() == Some(class));
+        let own = |o: &SyntaxNode| {
+            o.kind() == NAME_EXPR
+                && o.first_token().is_some_and(|t| self.token_class(&t, globals).as_deref() == Some(class))
+        };
         let constructor_only = own(object);
         let key = (class.to_string(), field.to_string(), constructor_only);
         if let Some(known) = self.written.borrow().get(&key) {
@@ -637,29 +775,40 @@ impl<'a> FileTypes<'a> {
             let globals = self.globals.get_or_init(|| self.global_classes_inner());
             let mut out: ClassWrites = HashMap::default();
             for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
-                let values: Vec<SyntaxNode> = st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 if let Some(class) = class_tag(inf.text, &st)
                     && let Some(table) = values.first().filter(|v| v.kind() == TABLE_EXPR)
                 {
                     for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-                        if let Some(name) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)
+                        if let Some(name) =
+                            f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)
                             && let Some(v) = f.first_child()
                         {
-                            out.entry(class.clone()).or_default().entry(name.text().to_string()).or_default().push((true, Some(v)));
+                            out.entry(class.clone())
+                                .or_default()
+                                .entry(name.text().to_string())
+                                .or_default()
+                                .push((true, Some(v)));
                         }
                     }
                 }
                 if st.kind() != ASSIGN_STAT {
                     continue;
                 }
-                let vars: Vec<SyntaxNode> = st.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let vars: Vec<SyntaxNode> =
+                    st.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 for (i, var) in vars.iter().enumerate() {
                     if var.kind() == INDEX_EXPR
                         && let Some(field) = crate::lint::field_name(var)
                         && let Some(o) = var.first_child().filter(|o| o.kind() == NAME_EXPR)
                         && let Some(class) = o.first_token().and_then(|t| self.token_class(&t, globals))
                     {
-                        out.entry(class).or_default().entry(field.text().to_string()).or_default().push((false, values.get(i).cloned()));
+                        out.entry(class)
+                            .or_default()
+                            .entry(field.text().to_string())
+                            .or_default()
+                            .push((false, values.get(i).cloned()));
                     }
                 }
             }
@@ -674,7 +823,10 @@ impl<'a> FileTypes<'a> {
         if !inf.classes.contains_key(class) {
             return None;
         }
-        self.typed_fields().get(field)?.iter().find_map(|(object, ty)| (non_nil(inf.expr_type(object)) == T::Name(class.to_string())).then(|| ty.clone()))
+        self.typed_fields()
+            .get(field)?
+            .iter()
+            .find_map(|(object, ty)| (non_nil(inf.expr_type(object)) == T::Name(class.to_string())).then(|| ty.clone()))
     }
 
     /// The type a `---@type` or a cast declares for a field of a table that
@@ -694,10 +846,17 @@ impl<'a> FileTypes<'a> {
                 && o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() != Some(stat)
         };
         // A write with its own `---@type` or cast declares the field itself.
-        if self.typed_fields().get(field.text()).is_some_and(|ws| ws.iter().any(|(o, _)| o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() == Some(stat))) {
+        if self.typed_fields().get(field.text()).is_some_and(|ws| {
+            ws.iter().any(|(o, _)| o.ancestors().find(|a| a.kind() == ASSIGN_STAT).as_ref() == Some(stat))
+        }) {
             return None;
         }
-        if let Some(t) = self.typed_fields().get(field.text()).and_then(|ws| ws.iter().find(|(o, _)| same(o))).map(|(_, t)| t.clone()) {
+        if let Some(t) = self
+            .typed_fields()
+            .get(field.text())
+            .and_then(|ws| ws.iter().find(|(o, _)| same(o)))
+            .map(|(_, t)| t.clone())
+        {
             return Some(t);
         }
         let path = global_field_path(inf.text, inf.names, var)?;
@@ -716,8 +875,14 @@ impl<'a> FileTypes<'a> {
                 if stat.first_token().is_none_or(|t| t.kind() != COMMENT) {
                     continue;
                 }
-                let Some(var) = stat.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()) else { continue };
-                let (Some(f), Some(object)) = (crate::lint::field_name(&var).filter(|_| var.kind() == INDEX_EXPR), var.first_child()) else { continue };
+                let Some(var) = stat.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()) else {
+                    continue;
+                };
+                let (Some(f), Some(object)) =
+                    (crate::lint::field_name(&var).filter(|_| var.kind() == INDEX_EXPR), var.first_child())
+                else {
+                    continue;
+                };
                 let tagged = stat_tags(inf.text, &stat).into_iter().find_map(|t| match t {
                     Tag::Type { tys } => tys.into_iter().next(),
                     _ => None,
@@ -755,12 +920,24 @@ impl<'a> FileTypes<'a> {
         }
         let tok = e.first_token().filter(|_| e.kind() == NAME_EXPR)?;
         let Target::Decl(d) = inf.ref_at(tok.text_range())?.target else { return None };
-        if inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))) {
+        if inf.decl_stat(d).is_some_and(|st| {
+            stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+        }) {
             return None;
         }
         // `---@cast data T` types it too.
-        let cast = |t: &SyntaxToken| t.kind() == COMMENT && t.text().trim_start_matches('-').trim_start().strip_prefix("@cast").and_then(|r| r.split_whitespace().next()) == Some(tok.text());
-        if inf.text.contains("@cast") && inf.root.descendants_with_tokens().filter_map(|x| x.into_token()).any(|t| cast(&t)) {
+        let cast = |t: &SyntaxToken| {
+            t.kind() == COMMENT
+                && t.text()
+                    .trim_start_matches('-')
+                    .trim_start()
+                    .strip_prefix("@cast")
+                    .and_then(|r| r.split_whitespace().next())
+                    == Some(tok.text())
+        };
+        if inf.text.contains("@cast")
+            && inf.root.descendants_with_tokens().filter_map(|x| x.into_token()).any(|t| cast(&t))
+        {
             return None;
         }
         let mut refs = inf.names.refs.iter().filter(|r| r.target == Target::Decl(d));
@@ -791,13 +968,19 @@ impl<'a> FileTypes<'a> {
                     (Key::Index(T::Int(pos)), v, at)
                 }
                 FIELD_NAMED => {
-                    let (Some(k), Some(v)) = (tokens.iter().find(|t| t.kind() == NAME), field.first_child()) else { continue };
+                    let (Some(k), Some(v)) = (tokens.iter().find(|t| t.kind() == NAME), field.first_child()) else {
+                        continue;
+                    };
                     (Key::Name(k.text().to_string()), v, k.text_range())
                 }
                 FIELD_INDEXED => {
                     let nodes: Vec<SyntaxNode> = field.children().collect();
                     let (Some(k), Some(v)) = (nodes.first(), nodes.get(1)) else { continue };
-                    let (Some(open), Some(close)) = (tokens.iter().find(|t| t.kind() == L_BRACK), tokens.iter().find(|t| t.kind() == R_BRACK)) else { continue };
+                    let (Some(open), Some(close)) =
+                        (tokens.iter().find(|t| t.kind() == L_BRACK), tokens.iter().find(|t| t.kind() == R_BRACK))
+                    else {
+                        continue;
+                    };
                     let lit = k.first_token().filter(|_| k.kind() == LITERAL_EXPR);
                     let key = match lit.as_ref().map(|t| (t.kind(), t.text())) {
                         Some((NUMBER, n)) => match n.parse::<i64>() {
@@ -856,7 +1039,12 @@ impl<'a> FileTypes<'a> {
                     (Key::Index(T::Int(pos)), v, format!("[{pos}]"))
                 }
                 FIELD_NAMED => {
-                    let (Some(k), Some(v)) = (field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME), field.first_child()) else { continue };
+                    let (Some(k), Some(v)) = (
+                        field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME),
+                        field.first_child(),
+                    ) else {
+                        continue;
+                    };
                     (Key::Name(k.text().to_string()), v, k.text().to_string())
                 }
                 _ => continue,
@@ -884,7 +1072,13 @@ impl<'a> FileTypes<'a> {
     /// operator, a field no doc types).
     /// Tables inside are walked. (where, the field's path from `path`, the
     /// type wanted, whether the value's type is settled).
-    pub(crate) fn unchecked_against(&self, table: &SyntaxNode, outer: &T, path: &str, out: &mut Vec<(TextRange, String, String, bool)>) {
+    pub(crate) fn unchecked_against(
+        &self,
+        table: &SyntaxNode,
+        outer: &T,
+        path: &str,
+        out: &mut Vec<(TextRange, String, String, bool)>,
+    ) {
         let inf = &self.inf;
         if inf.exhausted.get() || has_unknown(outer) || mentions_any(outer) {
             return;
@@ -895,10 +1089,20 @@ impl<'a> FileTypes<'a> {
                 FIELD_POS => {
                     pos += 1;
                     let Some(v) = field.first_child() else { continue };
-                    (Key::Index(T::Int(pos)), v.clone(), v.text_range(), format!("{}[{pos}]", path.trim_end_matches('.')))
+                    (
+                        Key::Index(T::Int(pos)),
+                        v.clone(),
+                        v.text_range(),
+                        format!("{}[{pos}]", path.trim_end_matches('.')),
+                    )
                 }
                 FIELD_NAMED => {
-                    let (Some(k), Some(v)) = (field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME), field.first_child()) else { continue };
+                    let (Some(k), Some(v)) = (
+                        field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME),
+                        field.first_child(),
+                    ) else {
+                        continue;
+                    };
                     (Key::Name(k.text().to_string()), v, k.text_range(), format!("{path}{}", k.text()))
                 }
                 _ => continue,

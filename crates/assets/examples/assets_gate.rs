@@ -68,7 +68,11 @@ fn main() {
         guard("open", &mut || match open(&bytes, ty) {
             Ok(r) => opened = Some(r),
             Err(skip) => {
-                let key = format!("{ty:?}: {skip}").split(|c: char| c.is_ascii_digit()).next().unwrap_or_default().to_string();
+                let key = format!("{ty:?}: {skip}")
+                    .split(|c: char| c.is_ascii_digit())
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
                 *reasons.lock().unwrap().entry(key).or_default() += 1;
             }
         });

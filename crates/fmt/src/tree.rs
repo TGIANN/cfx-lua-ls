@@ -614,7 +614,8 @@ impl Parser<'_> {
                 }
             }
             Some(Tk::Name)
-                if self.current_text() == "global" && matches!(self.lookahead(), Some(Tk::Lt | Tk::Name | Tk::Star | Tk::Function)) =>
+                if self.current_text() == "global"
+                    && matches!(self.lookahead(), Some(Tk::Lt | Tk::Name | Tk::Star | Tk::Function)) =>
             {
                 self.global_statement()
             }
@@ -1285,7 +1286,8 @@ impl<'a> Tree<'a> {
         let (elems, tokens) = (b.elems, b.tokens);
         let mut prev_tok = vec![0; elems.len() + 1];
         for i in 1..=elems.len() {
-            prev_tok[i] = if matches!(elems[i - 1].data, Data::Token(_)) && i - 1 != 0 { i - 1 } else { prev_tok[i - 1] };
+            prev_tok[i] =
+                if matches!(elems[i - 1].data, Data::Token(_)) && i - 1 != 0 { i - 1 } else { prev_tok[i - 1] };
         }
         Some(Tree { text, elems, tokens, prev_tok, line_starts, eol })
     }

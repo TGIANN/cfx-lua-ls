@@ -9,8 +9,8 @@
 
 use super::Linter;
 use crate::TextRange;
-use cfx_lua_syntax::SyntaxKind::*;
 use crate::fx::HashMap;
+use cfx_lua_syntax::SyntaxKind::*;
 use std::sync::OnceLock;
 
 static DICTIONARY: &str = include_str!("../../data/spell/dictionary.txt");
@@ -192,7 +192,8 @@ fn osa(a: &[u8], b: &[u8]) -> usize {
 /// most 14 words for a misspelt one, with its first letter's case.
 pub fn spell_suggest(word: &str) -> Vec<String> {
     let lower = word.to_ascii_lowercase();
-    if lower.is_empty() || !lower.bytes().all(|c| c.is_ascii_alphabetic()) || dictionary().contains_key(lower.as_str()) {
+    if lower.is_empty() || !lower.bytes().all(|c| c.is_ascii_alphabetic()) || dictionary().contains_key(lower.as_str())
+    {
         return Vec::new();
     }
     let input = lower.as_bytes();

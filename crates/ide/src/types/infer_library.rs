@@ -9,7 +9,10 @@ impl<'a> Infer<'a> {
         let parent = e.parent()?;
         match parent.kind() {
             BINARY_EXPR => {
-                let op = parent.children_with_tokens().filter_map(|x| x.into_token()).find(|t| matches!(t.kind(), EQ2 | NEQ))?;
+                let op = parent
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| matches!(t.kind(), EQ2 | NEQ))?;
                 let lhs = parent.first_child().filter(|l| l != e && l.text_range().end() <= op.text_range().start())?;
                 Some(self.held_type(&lhs))
             }
@@ -40,7 +43,8 @@ impl<'a> Infer<'a> {
                     && method
                     && body.is_none()
                     && let Some(m) = crate::api::method_name(&call)
-                    && let Some(T::Fun(f)) = self.member_of_type(&non_nil(self.expr_type(&callee)), &Key::Name(m.text().to_string()))
+                    && let Some(T::Fun(f)) =
+                        self.member_of_type(&non_nil(self.expr_type(&callee)), &Key::Name(m.text().to_string()))
                     && let Some(t) = f.params.get(i + 1).and_then(|p| p.ty.clone())
                 {
                     all.push(t);
@@ -86,7 +90,8 @@ impl<'a> Infer<'a> {
         let path = dotted(callee)?;
         let lib = crate::library::library();
         let item = lib.get(&path).iter().map(crate::library::resolved).find(|i| i.doc.is_some())?;
-        let (tags, _) = crate::luacats::parse_block(&crate::library::file_text(item.file)[item.doc?], TextSize::from(0));
+        let (tags, _) =
+            crate::luacats::parse_block(&crate::library::file_text(item.file)[item.doc?], TextSize::from(0));
         let tags: Vec<Tag> = tags.into_iter().map(|t| t.tag).collect();
         let bounds: Vec<(String, Option<T>)> = tags
             .iter()
@@ -112,7 +117,13 @@ impl<'a> Infer<'a> {
                     let got = self.expr_type(a);
                     let mut one = HashMap::default();
                     bind(p, &got, &gens, &mut one);
-                    let fits = one.iter().all(|(g, t)| bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.as_ref()).is_none_or(|b| self.cast(t, b, 0) != Some(false)));
+                    let fits = one.iter().all(|(g, t)| {
+                        bounds
+                            .iter()
+                            .find(|(b, _)| b == g)
+                            .and_then(|(_, b)| b.as_ref())
+                            .is_none_or(|b| self.cast(t, b, 0) != Some(false))
+                    });
                     if fits {
                         bind(p, &got, &gens, &mut map);
                     }
@@ -122,20 +133,23 @@ impl<'a> Infer<'a> {
                 T::Name(g) if !map.contains_key(g) => bounds.iter().find(|(b, _)| b == g).and_then(|(_, b)| b.clone()),
                 _ => {
                     // Every generic it names bound (`table.unpack(t)` binds none).
-                    let unbound = gens.iter().any(|g| !map.contains_key(g) && subst(&ty, &HashMap::default(), std::slice::from_ref(g), false) != ty);
+                    let unbound = gens.iter().any(|g| {
+                        !map.contains_key(g) && subst(&ty, &HashMap::default(), std::slice::from_ref(g), false) != ty
+                    });
                     let t = subst(&ty, &map, &gens, true);
                     (!unbound && !has_unknown(&t)).then_some(t)
                 }
             }
         };
         // (name, type, optional) per parameter, for the main signature and each overload.
-        let mut sigs: Vec<Vec<(String, Option<T>, bool)>> = vec![tags
-            .iter()
-            .filter_map(|t| match t {
-                Tag::Param { name, ty, optional, .. } => Some((name.clone(), ty.clone(), *optional)),
-                _ => None,
-            })
-            .collect()];
+        let mut sigs: Vec<Vec<(String, Option<T>, bool)>> = vec![
+            tags.iter()
+                .filter_map(|t| match t {
+                    Tag::Param { name, ty, optional, .. } => Some((name.clone(), ty.clone(), *optional)),
+                    _ => None,
+                })
+                .collect(),
+        ];
         for t in &tags {
             if let Tag::Overload(T::Fun(f)) = t {
                 sigs.push(f.params.iter().map(|p| (p.name.clone(), p.ty.clone(), p.optional)).collect());
@@ -148,12 +162,22 @@ impl<'a> Infer<'a> {
         for sig in sigs {
             let vararg = sig.last().is_some_and(|(name, _, _)| name == "...");
             let fixed = sig.len() - usize::from(vararg);
-            let required = sig.iter().take(fixed).rposition(|(_, t, o)| !o && !t.as_ref().is_some_and(maybe_nil)).map_or(0, |p| p + 1);
+            let required = sig
+                .iter()
+                .take(fixed)
+                .rposition(|(_, t, o)| !o && !t.as_ref().is_some_and(maybe_nil))
+                .map_or(0, |p| p + 1);
             let fits = (n <= fixed || vararg || (open && n - 1 <= fixed)) && (n >= required || open);
             if !fits {
                 continue;
             }
-            let ty = if i < fixed { sig[i].1.clone() } else if vararg { sig.last()?.1.clone() } else { None };
+            let ty = if i < fixed {
+                sig[i].1.clone()
+            } else if vararg {
+                sig.last()?.1.clone()
+            } else {
+                None
+            };
             found.push(generic(ty?, &sig)?);
         }
         (!found.is_empty()).then(|| union(found))
@@ -242,16 +266,33 @@ impl<'a> Infer<'a> {
             }) else {
                 continue;
             };
-            let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) else { continue };
-            let holder = st.children().find(|c| matches!(c.kind(), LOCAL_NAME | VAR_LIST)).and_then(|h| match h.kind() {
-                LOCAL_NAME => h.first_token().map(|t| t.text().to_string()),
-                _ => h.first_child().map(|v| self.text[v.text_range()].trim().to_string()),
-            });
+            let Some(table) = st
+                .children()
+                .find(|c| c.kind() == EXPR_LIST)
+                .and_then(|l| l.first_child())
+                .filter(|t| t.kind() == TABLE_EXPR)
+            else {
+                continue;
+            };
+            let holder =
+                st.children().find(|c| matches!(c.kind(), LOCAL_NAME | VAR_LIST)).and_then(|h| match h.kind() {
+                    LOCAL_NAME => h.first_token().map(|t| t.text().to_string()),
+                    _ => h.first_child().map(|v| self.text[v.text_range()].trim().to_string()),
+                });
             let mut values = Vec::new();
             for f in table.children().filter(|f| matches!(f.kind(), FIELD_NAMED | FIELD_INDEXED)) {
                 let k = match f.kind() {
-                    FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()),
-                    _ => f.first_child().filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token()).filter(|t| t.kind() == STRING).map(|t| crate::util::lua_string(t.text())),
+                    FIELD_NAMED => f
+                        .children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .find(|t| t.kind() == NAME)
+                        .map(|t| t.text().to_string()),
+                    _ => f
+                        .first_child()
+                        .filter(|k| k.kind() == LITERAL_EXPR)
+                        .and_then(|k| k.first_token())
+                        .filter(|t| t.kind() == STRING)
+                        .map(|t| crate::util::lua_string(t.text())),
                 };
                 let (Some(k), Some(v)) = (k, f.children().last()) else { continue };
                 if key {
@@ -293,7 +334,8 @@ impl<'a> Infer<'a> {
     /// to its value, whose aliases expand once more; an alias met again
     /// inside itself stays a name, or leaves a union (`---@alias A 'x' | A`).
     pub(super) fn view_aliases(&self, t: &T) -> T {
-        let alias = |n: &str| self.aliases.get(n).filter(|a| !matches!(a, T::Generic(g, _) if g == OPAQUE_ENUM)).cloned();
+        let alias =
+            |n: &str| self.aliases.get(n).filter(|a| !matches!(a, T::Generic(g, _) if g == OPAQUE_ENUM)).cloned();
         match t {
             T::Name(n) if let Some(a) = alias(n) => {
                 let mut stack = Vec::new();

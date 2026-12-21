@@ -35,7 +35,8 @@ fn undefined_global_names_the_closest_and_never_auto_fixes() {
     let text = "local p = GetPlayerPedd(-1)\nif p == null then print(this, playerPed) end\n";
     let p = parse(text);
     let n = names(&p, text);
-    let lints: Vec<Lint> = lint(&p, text, &n, &Context::default()).into_iter().filter(|l| l.code == "undefined-global").collect();
+    let lints: Vec<Lint> =
+        lint(&p, text, &n, &Context::default()).into_iter().filter(|l| l.code == "undefined-global").collect();
     let msgs: Vec<&str> = lints.iter().map(|l| l.message.as_str()).collect();
     assert_eq!(
         msgs,
@@ -59,7 +60,9 @@ fn documented_functions_of_a_long_file_stay_linear() {
     // documented functions quadratic (3,000 took 2 s in release). Four times
     // the functions must cost about four times as much, not sixteen.
     let time = |n: usize| {
-        let text: String = (0..n).map(|i| format!("---@param x number\n---@return number\nlocal function f{i}(x)\n    return x\nend\n")).collect();
+        let text: String = (0..n)
+            .map(|i| format!("---@param x number\n---@return number\nlocal function f{i}(x)\n    return x\nend\n"))
+            .collect();
         (0..2)
             .map(|_| {
                 let start = std::time::Instant::now();
@@ -79,7 +82,8 @@ fn calls_of_local_functions_stay_linear() {
     // A read of a local function looks back for what set it: the walk stops
     // at its `local function` statement, not at the top of the file.
     let time = |n: usize| {
-        let text: String = (0..n).map(|i| format!("local function f{i}(x)\n    return x\nend\nlocal v{i} = f{i}({i})\n")).collect();
+        let text: String =
+            (0..n).map(|i| format!("local function f{i}(x)\n    return x\nend\nlocal v{i} = f{i}({i})\n")).collect();
         (0..2)
             .map(|_| {
                 let start = std::time::Instant::now();
@@ -141,7 +145,9 @@ fn reads_of_a_global_stay_linear() {
 #[test]
 fn meta_file_declarations_keep_their_parameters() {
     // LuaLS: in a `---@meta` file an empty function only declares a signature.
-    let f = codes("---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n");
+    let f = codes(
+        "---@meta\n\n---@param a number\nlocal function f(a, ...) end\nlocal function g(b) print(1) end\nreturn f, g\n",
+    );
     assert_eq!(only(&f, "unused-local"), ["b"], "{f:?}");
     assert!(only(&f, "unused-vararg").is_empty(), "{f:?}");
     let f = codes("local function f(a, ...) end\nreturn f\n");
@@ -151,7 +157,9 @@ fn meta_file_declarations_keep_their_parameters() {
 
 #[test]
 fn unused_locals_as_luals() {
-    let f = codes("local a = 1\nlocal t = {}\nt.x = 1\nlocal u = get()\nu.x = 1\nlocal _ = 2\nlocal function f(p) end\nprint(xx)\n");
+    let f = codes(
+        "local a = 1\nlocal t = {}\nt.x = 1\nlocal u = get()\nu.x = 1\nlocal _ = 2\nlocal function f(p) end\nprint(xx)\n",
+    );
     assert_eq!(only(&f, "unused-local"), ["a", "t", "t", "f", "p"], "{f:?}");
     // `xx` and `get` are undefined; `print` is in the library.
     assert_eq!(only(&f, "undefined-global"), ["get", "xx"]);
@@ -176,14 +184,19 @@ fn globals() {
     let ctx = Context { globals_unknown: true, ..Context::default() };
     assert!(run("print(Anything)\n", &ctx).is_empty());
     // A RedM-only CFX native: undefined for GTA V, defined for a `common` resource.
-    assert_eq!(only(&codes("RegisterRawKeymap('a', print, print, 1, true)\n"), "undefined-global"), ["RegisterRawKeymap"]);
+    assert_eq!(
+        only(&codes("RegisterRawKeymap('a', print, print, 1, true)\n"), "undefined-global"),
+        ["RegisterRawKeymap"]
+    );
     let common = Context { both_games: true, ..Context::default() };
     assert!(only(&run("RegisterRawKeymap('a', print, print, 1, true)\n", &common), "undefined-global").is_empty());
 }
 
 #[test]
 fn luals_shape_rules() {
-    let f = codes("local x = 1\ndo local x = 2 print(x) end print(x)\nif x then end\nfor i = 10, 1 do print(i) end\nfor i = #t, 1 do print(i) end\nlocal a, b = 1\nlocal c = 1, 2\nprint(a, b, c)\n");
+    let f = codes(
+        "local x = 1\ndo local x = 2 print(x) end print(x)\nif x then end\nfor i = 10, 1 do print(i) end\nfor i = #t, 1 do print(i) end\nlocal a, b = 1\nlocal c = 1, 2\nprint(a, b, c)\n",
+    );
     assert_eq!(only(&f, "redefined-local"), ["x"]);
     assert_eq!(only(&f, "empty-block"), ["if x then end"]);
     assert_eq!(only(&f, "count-down-loop"), ["10, 1", "#t, 1"]);
@@ -204,7 +217,9 @@ fn suppression_comments() {
     let text = "---@diagnostic disable-next-line: undefined-global\nprint(A)\nprint(B) ---@diagnostic disable-line\n---@diagnostic disable: undefined-global\nprint(C)\n---@diagnostic enable: undefined-global\nprint(D)\n";
     assert_eq!(only(&codes(text), "undefined-global"), ["D"]);
     // A note after the directive is not part of it.
-    let f = codes("---@diagnostic disable-next-line: undefined-global -- why\nprint(B)\n---@diagnostic disable -- vendored, kept unchanged\nprint(A)\n");
+    let f = codes(
+        "---@diagnostic disable-next-line: undefined-global -- why\nprint(B)\n---@diagnostic disable -- vendored, kept unchanged\nprint(A)\n",
+    );
     assert!(only(&f, "undefined-global").is_empty(), "{f:?}");
     let mut config = LintConfig::default();
     config.disable.insert("undefined-global".into());
@@ -220,29 +235,40 @@ fn suppression_comments() {
 
 #[test]
 fn fivem_rules() {
-    let f = codes("local h = `adder`\nlocal g = GetHashKey('x')\nCitizen.Wait(0)\nlocal d = Vdist(1,2,3,4,5,6)\nlocal p = GetPlayerPed(-1)\nprint(h, g, d, p)\n");
+    let f = codes(
+        "local h = `adder`\nlocal g = GetHashKey('x')\nCitizen.Wait(0)\nlocal d = Vdist(1,2,3,4,5,6)\nlocal p = GetPlayerPed(-1)\nprint(h, g, d, p)\n",
+    );
     assert!(has(&f, "fivem/backtick-hash", "`adder`"));
     assert!(has(&f, "fivem/gethashkey", "GetHashKey"));
     assert!(has(&f, "fivem/citizen-prefix", "Citizen.Wait"));
     assert!(has(&f, "fivem/native-distance", "Vdist"));
     assert!(has(&f, "fivem/getplayerped-self", "GetPlayerPed(-1)"));
     // A local named like a native is not the native.
-    assert!(only(&codes("local function GetHashKey(x) return x end\nprint(GetHashKey('a'))\n"), "fivem/gethashkey").is_empty());
+    assert!(
+        only(&codes("local function GetHashKey(x) return x end\nprint(GetHashKey('a'))\n"), "fivem/gethashkey")
+            .is_empty()
+    );
 }
 
 #[test]
 fn loops_and_handlers() {
-    let f = codes("CreateThread(function()\n  while true do\n    local p = PlayerPedId()\n    SetEntityHealth(p, 200)\n  end\nend)\n");
+    let f = codes(
+        "CreateThread(function()\n  while true do\n    local p = PlayerPedId()\n    SetEntityHealth(p, 200)\n  end\nend)\n",
+    );
     assert_eq!(only(&f, "fivem/loop-without-wait"), ["while"]);
     // Waits, breaks or calls into unknown code (which may wait) are fine.
     for body in ["Wait(0)", "if x then break end", "Process()", "obj:step()"] {
         let text = format!("while true do\n  {body}\nend\n");
         assert!(only(&codes(&text), "fivem/loop-without-wait").is_empty(), "{body}");
     }
-    let f = codes("for i = 1, 10 do print(PlayerPedId()) end\nwhile true do local p = PlayerPedId() Wait(0) end\nfor _, v in ipairs(GetNearby(PlayerPedId())) do print(v) end\n");
+    let f = codes(
+        "for i = 1, 10 do print(PlayerPedId()) end\nwhile true do local p = PlayerPedId() Wait(0) end\nfor _, v in ipairs(GetNearby(PlayerPedId())) do print(v) end\n",
+    );
     assert_eq!(only(&f, "fivem/invariant-native-in-loop"), ["PlayerPedId()"]);
     // A `for` header runs once.
-    let f = codes("for _, k in ipairs({ 'a', 'b' }) do print(k) end\nfor i = 1, 2 do print(table.concat({ 'a', 'b' })) end\n");
+    let f = codes(
+        "for _, k in ipairs({ 'a', 'b' }) do print(k) end\nfor i = 1, 2 do print(table.concat({ 'a', 'b' })) end\n",
+    );
     assert_eq!(only(&f, "perf/constant-table-in-loop"), ["{ 'a', 'b' }"]);
     let f = codes(
         "RegisterNetEvent('a', function()\n  local src = source\n  Wait(100)\n  print(source)\n  local r = MySQL.query.await('x', { source })\nend)\n",
@@ -257,13 +283,15 @@ fn hashes_and_sides() {
     let f = codes("if model == 2971866336 then end\nlocal t = { [3000000000] = 1 }\nprint(t)\n");
     assert_eq!(only(&f, "fivem/unsigned-hash"), ["2971866336", "3000000000"]);
     // The server's `weaponDamageEvent` sends `weaponType` unsigned; `giveWeaponEvent` signed.
-    let f = codes("AddEventHandler('weaponDamageEvent', function(sender, data)
+    let f = codes(
+        "AddEventHandler('weaponDamageEvent', function(sender, data)
   if data.weaponType == 2725352035 then print(sender) end
 end)
 AddEventHandler('giveWeaponEvent', function(sender, data)
   if data.weaponType == 2725352035 then print(sender) end
 end)
-");
+",
+    );
     assert_eq!(only(&f, "fivem/unsigned-hash"), ["2725352035"]);
     let server = Context { side: FileSide::Server, ..Context::default() };
     let f = run("local p = PlayerPedId()\nprint(p, GetPlayerName(1))\n", &server);
@@ -295,12 +323,22 @@ fn native_handle_kinds() {
     let f = run(text, &client);
     assert_eq!(only(&f, "param-type-mismatch"), ["veh", "PlayerPedId()", "PlayerId()", "AddBlipForEntity(veh)"]);
     assert!(only(&run(text, &Context::default()), "param-type-mismatch").is_empty());
-    assert!(only(&run(&format!("function SetPedArmour(a, b) end\n{text}"), &client), "param-type-mismatch").iter().all(|s| *s != "veh"));
+    assert!(
+        only(&run(&format!("function SetPedArmour(a, b) end\n{text}"), &client), "param-type-mismatch")
+            .iter()
+            .all(|s| *s != "veh")
+    );
     // On the server a player is a source: not a handle kind.
-    let f = run("local ped = GetPlayerPed(source)\nlocal v = GetVehiclePedIsIn(ped, false)\nSetPedArmour(v, 100)\nSetPedArmour(ped, 1)\n", &server);
+    let f = run(
+        "local ped = GetPlayerPed(source)\nlocal v = GetVehiclePedIsIn(ped, false)\nSetPedArmour(v, 100)\nSetPedArmour(ped, 1)\n",
+        &server,
+    );
     assert_eq!(only(&f, "param-type-mismatch"), ["v"]);
     // Network and server ids.
-    let f = run("local veh = GetVehiclePedIsIn(PlayerPedId(), false)\nlocal net = VehToNet(veh)\nIsVehicleDamaged(net)\nIsVehicleDamaged(NetToVeh(net))\nNetworkGetEntityFromNetworkId(veh)\nNetworkGetEntityFromNetworkId(net)\nGetPlayerPed(GetPlayerServerId(PlayerId()))\nGetPlayerFromServerId(PlayerId())\nGetPlayerFromServerId(GetPlayerServerId(PlayerId()))\nlocal function f(vehicle) local vehicle = NetworkGetEntityFromNetworkId(vehicle) return vehicle end\n", &client);
+    let f = run(
+        "local veh = GetVehiclePedIsIn(PlayerPedId(), false)\nlocal net = VehToNet(veh)\nIsVehicleDamaged(net)\nIsVehicleDamaged(NetToVeh(net))\nNetworkGetEntityFromNetworkId(veh)\nNetworkGetEntityFromNetworkId(net)\nGetPlayerPed(GetPlayerServerId(PlayerId()))\nGetPlayerFromServerId(PlayerId())\nGetPlayerFromServerId(GetPlayerServerId(PlayerId()))\nlocal function f(vehicle) local vehicle = NetworkGetEntityFromNetworkId(vehicle) return vehicle end\n",
+        &client,
+    );
     assert_eq!(only(&f, "param-type-mismatch"), ["net", "veh", "GetPlayerServerId(PlayerId())", "PlayerId()"], "{f:?}");
 }
 
@@ -402,13 +440,22 @@ fn a_field_handed_to_a_call_is_not_settled_by_writes_before() {
 fn a_loop_condition_reads_the_fields_its_body_writes() {
     let text = "---@class Job\n---@field value integer|string\n---@return string\nlocal function poll() return 'x' end\n---@param job Job\nlocal function run(job)\n    job.value = 0\n    repeat job.value = poll() until job.value == 'done'\nend\nrun({ value = 1 })\n";
     assert_eq!(only(&codes(text), "type/no-overlap"), Vec::<String>::new());
-    let while_loop = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    while job.value ~= 'done' do job.value = poll() end\n");
+    let while_loop = text.replace(
+        "    repeat job.value = poll() until job.value == 'done'\n",
+        "    while job.value ~= 'done' do job.value = poll() end\n",
+    );
     assert_eq!(only(&codes(&while_loop), "type/no-overlap"), Vec::<String>::new());
     // A polling loop: something else sets the field while it waits.
-    let polling = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    while job.value ~= 'done' do poll() end\n");
+    let polling = text.replace(
+        "    repeat job.value = poll() until job.value == 'done'\n",
+        "    while job.value ~= 'done' do poll() end\n",
+    );
     assert_eq!(only(&codes(&polling), "type/no-overlap"), Vec::<String>::new());
     // After the loop, the walk still reads the statements before it.
-    let after = text.replace("    repeat job.value = poll() until job.value == 'done'\n", "    if job.value == 'done' then return end\n");
+    let after = text.replace(
+        "    repeat job.value = poll() until job.value == 'done'\n",
+        "    if job.value == 'done' then return end\n",
+    );
     assert_eq!(only(&codes(&after), "type/no-overlap"), ["job.value == 'done'"]);
 }
 
@@ -448,7 +495,8 @@ fn or_after_an_always_truthy_and_narrows() {
 fn native_bool_results_are_false_or_an_integer() {
     let src = "---@param b boolean\nlocal function f(b) return b end\n---@param n integer\nlocal function g(n) return n end\nlocal _, hit = GetShapeTestResult(1)\nlocal on, lights = GetVehicleLightsState(1)\nprint(f(hit), g(hit), f(on), g(lights))\nSetEntityVisible(1, IsEntityVisible(2), false)\nSetEntityVisible(1, hit, false)\n";
     assert_eq!(only(&codes(src), "param-type-mismatch"), ["hit", "on"]);
-    let male = "local male = IsPedMale(1)\nif male == true then print(male) end\nif IsPedMale(2) == 1 then print(2) end\n";
+    let male =
+        "local male = IsPedMale(1)\nif male == true then print(male) end\nif IsPedMale(2) == 1 then print(2) end\n";
     assert_eq!(only(&codes(male), "type/no-overlap"), ["male == true"]);
 }
 
@@ -466,22 +514,41 @@ fn native_bool_results_follow_the_bridge() {
     assert_eq!(with(NativeBridge::Both), ["intact == true"]);
     // `GetCurrentPedWeapon`: a client BOOL, a server Hash of the same name.
     let armed = "local armed = GetCurrentPedWeapon(1, true)\nif armed == true or armed == 1 then print(1) end\n";
-    let found = only(&run(armed, &Context { bridge: NativeBridge::Typed, side: crate::manifest::FileSide::Client, ..Context::default() }), "type/no-overlap");
+    let found = only(
+        &run(
+            armed,
+            &Context { bridge: NativeBridge::Typed, side: crate::manifest::FileSide::Client, ..Context::default() },
+        ),
+        "type/no-overlap",
+    );
     assert_eq!(found, ["armed == 1"]);
-    let found = only(&run(armed, &Context { bridge: NativeBridge::Typed, side: crate::manifest::FileSide::Server, ..Context::default() }), "type/no-overlap");
+    let found = only(
+        &run(
+            armed,
+            &Context { bridge: NativeBridge::Typed, side: crate::manifest::FileSide::Server, ..Context::default() },
+        ),
+        "type/no-overlap",
+    );
     assert_eq!(found, ["armed == true"]);
     // A shared file runs on both: a boolean on the client, a Hash on the server.
     for side in [crate::manifest::FileSide::Shared, crate::manifest::FileSide::Unknown] {
-        let found = only(&run(armed, &Context { bridge: NativeBridge::Typed, side, ..Context::default() }), "type/no-overlap");
+        let found =
+            only(&run(armed, &Context { bridge: NativeBridge::Typed, side, ..Context::default() }), "type/no-overlap");
         assert!(found.is_empty(), "{side:?}: {found:?}");
     }
     // RedM: its own natives' facts (`natives_rdr3.lua`).
     let redm = "local mounted = IsPedOnMount(1)\nif mounted == true or mounted == 1 then print(1) end\n";
-    let found = only(&run(redm, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }), "type/no-overlap");
+    let found = only(
+        &run(redm, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }),
+        "type/no-overlap",
+    );
     assert_eq!(found, ["mounted == 1"]);
     // A native only RedM has: `IsPedOpeningDoor` (a `BOOL`).
     let tied = "local tied = IsPedOpeningDoor(1)\nif tied == true or tied == 1 then print(1) end\n";
-    let found = only(&run(tied, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }), "type/no-overlap");
+    let found = only(
+        &run(tied, &Context { bridge: NativeBridge::Typed, game: crate::library::Game::Rdr3, ..Context::default() }),
+        "type/no-overlap",
+    );
     assert_eq!(found, ["tied == 1"]);
 }
 
@@ -522,17 +589,43 @@ fn written_types_follow_the_bridge() {
     let p = parse(src);
     let n = names(&p, src);
     let open = TextRange::at(TextSize::from(src.find("open").unwrap() as u32), TextSize::from(4));
-    let lint = crate::lint::Lint { range: open, code: "inject-field", message: "`Shop` has no field `open`: declare it in `Shop`.".into(), severity: Severity::Error, tag: None, fix: None };
-    let field = super::suggestions(&p, &n, src, &lint, &typed).into_iter().flat_map(|f| f.edits).map(|(_, t)| t).collect::<String>();
+    let lint = crate::lint::Lint {
+        range: open,
+        code: "inject-field",
+        message: "`Shop` has no field `open`: declare it in `Shop`.".into(),
+        severity: Severity::Error,
+        tag: None,
+        fix: None,
+    };
+    let field = super::suggestions(&p, &n, src, &lint, &typed)
+        .into_iter()
+        .flat_map(|f| f.edits)
+        .map(|(_, t)| t)
+        .collect::<String>();
     assert!(field.contains("---@field open boolean"), "{field}");
     // A value that is only nil: `any`.
-    for value in ["local v\nShop.open = v", "local v = nil\nShop.open = v", "---@return nil\nlocal function none() end\nShop.open = none()"] {
+    for value in [
+        "local v\nShop.open = v",
+        "local v = nil\nShop.open = v",
+        "---@return nil\nlocal function none() end\nShop.open = none()",
+    ] {
         let src = format!("---@class Shop\nlocal Shop = {{}}\n{value}\nprint(Shop)\n");
         let p = parse(&src);
         let n = names(&p, &src);
         let open = TextRange::at(TextSize::from(src.find("open").unwrap() as u32), TextSize::from(4));
-        let lint = crate::lint::Lint { range: open, code: "inject-field", message: "`Shop` has no field `open`: declare it in `Shop`.".into(), severity: Severity::Error, tag: None, fix: None };
-        let field = super::suggestions(&p, &n, &src, &lint, &typed).into_iter().flat_map(|f| f.edits).map(|(_, t)| t).collect::<String>();
+        let lint = crate::lint::Lint {
+            range: open,
+            code: "inject-field",
+            message: "`Shop` has no field `open`: declare it in `Shop`.".into(),
+            severity: Severity::Error,
+            tag: None,
+            fix: None,
+        };
+        let field = super::suggestions(&p, &n, &src, &lint, &typed)
+            .into_iter()
+            .flat_map(|f| f.edits)
+            .map(|(_, t)| t)
+            .collect::<String>();
         assert!(field.contains("---@field open any"), "{value}: {field}");
     }
 }
@@ -544,16 +637,31 @@ fn written_types_follow_the_bridge() {
 fn a_vector_is_not_spread_under_the_typed_bridge() {
     use crate::manifest::{FileSide, NativeBridge};
     let src = "local coords = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, coords, false, false, false, false)\nlocal ok = FindSpawnPointInDirection(coords, coords, 10.0)\nprint(ok)\n";
-    let with = |bridge| only(&run(src, &Context { bridge, side: FileSide::Client, ..Context::default() }), "param-type-mismatch");
+    let with = |bridge| {
+        only(&run(src, &Context { bridge, side: FileSide::Client, ..Context::default() }), "param-type-mismatch")
+    };
     assert_eq!(with(NativeBridge::Typed), ["coords"]);
     assert!(with(NativeBridge::Old).is_empty());
     assert!(with(NativeBridge::Both).is_empty());
-    let typed = |src: &str| only(&run(src, &Context { bridge: NativeBridge::Typed, side: FileSide::Client, ..Context::default() }), "param-type-mismatch");
+    let typed = |src: &str| {
+        only(
+            &run(src, &Context { bridge: NativeBridge::Typed, side: FileSide::Client, ..Context::default() }),
+            "param-type-mismatch",
+        )
+    };
     // A local rewritten later, or one that may be no vector: not sure.
-    assert!(typed("local c = vector3(1.0, 2.0, 3.0)\nc = 5.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n").is_empty());
+    assert!(
+        typed(
+            "local c = vector3(1.0, 2.0, 3.0)\nc = 5.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n"
+        )
+        .is_empty()
+    );
     assert!(typed("local c = math.random() > 0.5 and vector3(1.0, 2.0, 3.0) or 1.0\nSetEntityCoords(1, c, 0.0, 0.0, false, false, false, false)\n").is_empty());
     // Coordinates given one by one.
-    assert!(typed("local c = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, c.x, c.y, c.z, false, false, false, false)\n").is_empty());
+    assert!(
+        typed("local c = vector3(1.0, 2.0, 3.0)\nSetEntityCoords(1, c.x, c.y, c.z, false, false, false, false)\n")
+            .is_empty()
+    );
     // A native of one name on the client and the server is checked by the
     // file's side (`GetCurrentPedWeapon`).
     let wrong = "GetCurrentPedWeapon('ped', true)\n";
@@ -567,7 +675,10 @@ fn native_argument_types() {
     let bad = |src: &str| only(&codes(src), "param-type-mismatch");
     // A string or a function for a number or boolean parameter.
     assert_eq!(bad("SetEntityHealth(1, '100')\n"), ["'100'"]);
-    assert_eq!(bad("local h = 'x'\nlocal function cb() end\nSetEntityHealth(h, cb)\nSetEntityHealth(1, function() end)\n"), ["h", "cb", "function() end"]);
+    assert_eq!(
+        bad("local h = 'x'\nlocal function cb() end\nSetEntityHealth(h, cb)\nSetEntityHealth(1, function() end)\n"),
+        ["h", "cb", "function() end"]
+    );
     assert_eq!(bad("SetEntityVisible(1, 'false', false)\n"), ["'false'"]);
     // Left alone: a hash, nil and booleans (0 / 1), a table (`__data`), an
     // unknown value, numbers.
@@ -588,7 +699,9 @@ fn native_argument_types() {
 
 #[test]
 fn renamed_natives() {
-    let f = codes("local v = 1\nprint(GetVehicleCurrentAcceleration(v), N_0x153973ab99fe8980(v, 1), GetVehicleThrottleOffset(v))\n");
+    let f = codes(
+        "local v = 1\nprint(GetVehicleCurrentAcceleration(v), N_0x153973ab99fe8980(v, 1), GetVehicleThrottleOffset(v))\n",
+    );
     assert_eq!(only(&f, "fivem/renamed-native"), ["GetVehicleCurrentAcceleration", "N_0x153973ab99fe8980"]);
     // FiveM defines the hash name too.
     assert!(only(&f, "undefined-global").is_empty(), "{f:?}");
@@ -601,9 +714,21 @@ fn renamed_natives() {
 #[test]
 fn enhanced_only_natives() {
     use crate::manifest::GtaBuilds;
-    let both = Context { side: FileSide::Client, gta_builds: Some(GtaBuilds { legacy: true, enhanced: true }), ..Context::default() };
-    let legacy = Context { side: FileSide::Client, gta_builds: Some(GtaBuilds { legacy: true, enhanced: false }), ..Context::default() };
-    let enhanced = Context { side: FileSide::Client, gta_builds: Some(GtaBuilds { legacy: false, enhanced: true }), ..Context::default() };
+    let both = Context {
+        side: FileSide::Client,
+        gta_builds: Some(GtaBuilds { legacy: true, enhanced: true }),
+        ..Context::default()
+    };
+    let legacy = Context {
+        side: FileSide::Client,
+        gta_builds: Some(GtaBuilds { legacy: true, enhanced: false }),
+        ..Context::default()
+    };
+    let enhanced = Context {
+        side: FileSide::Client,
+        gta_builds: Some(GtaBuilds { legacy: false, enhanced: true }),
+        ..Context::default()
+    };
     let text = "local v = 1
 print(CreateColshapeCircle(v))
 if IsGameEnhancedVersion() then print(CreateColshapeCircle(v)) end
@@ -627,7 +752,11 @@ if v then print(CreateColshapeCircle(v)) end
     let both_server = Context { side: FileSide::Server, ..both };
     assert_eq!(only(&run(text, &both_server), "fivem/enhanced-only-native"), ["SetVehicleEngineHealth"]);
     // A client native Enhanced also has on the server.
-    let server = |legacy: bool, enhanced: bool| Context { side: FileSide::Server, gta_builds: Some(GtaBuilds { legacy, enhanced }), ..Context::default() };
+    let server = |legacy: bool, enhanced: bool| Context {
+        side: FileSide::Server,
+        gta_builds: Some(GtaBuilds { legacy, enhanced }),
+        ..Context::default()
+    };
     let text = "print(GetVehicleNumberOfWheels(1))\n";
     assert_eq!(only(&run(text, &server(true, false)), "fivem/wrong-side-native"), ["GetVehicleNumberOfWheels"]);
     assert_eq!(only(&run(text, &server(true, true)), "fivem/enhanced-only-native"), ["GetVehicleNumberOfWheels"]);
@@ -684,7 +813,10 @@ fn sandbox() {
     );
     assert_eq!(only(&f, "fivem/sandbox-blocked"), ["os.execute('rm -rf /')", "io.popen('curl x')"]);
     assert_eq!(only(&f, "fivem/sandbox-path"), ["io.open('@myres/../x.txt')"]);
-    assert_eq!(only(&f, "fivem/sandbox-write"), ["io.open('@other/data.json', 'w')", "SaveResourceFile('other', 'a.json', '{}', -1)"]);
+    assert_eq!(
+        only(&f, "fivem/sandbox-write"),
+        ["io.open('@other/data.json', 'w')", "SaveResourceFile('other', 'a.json', '{}', -1)"]
+    );
     assert_eq!(only(&f, "fivem/readdir-pairs"), ["pairs(io.readdir('@myres'))"]);
     assert_eq!(only(&f, "fivem/sandbox-setlocale"), ["os.setlocale('C')"]);
 }
@@ -770,7 +902,10 @@ print(w, other, players, pedCount, h)
     // A pool searched by distance, not one filtered by class.
     assert_eq!(only(&f, "ox/closest"), ["GetGamePool('CVehicle')", "ESX.Game.GetClosestPlayer()"]);
     // A key mapping, and a control polled in a loop; not a single test outside one.
-    assert_eq!(only(&f, "ox/keybind"), ["RegisterKeyMapping('cmd', 'desc', 'keyboard', 'e')", "IsControlJustPressed(0, 38)"]);
+    assert_eq!(
+        only(&f, "ox/keybind"),
+        ["RegisterKeyMapping('cmd', 'desc', 'keyboard', 'e')", "IsControlJustPressed(0, 38)"]
+    );
     // `lib.addCommand` exists on the server only: a client command's suggestion is not reported.
     assert!(only(&f, "ox/add-command").is_empty());
     assert_eq!(only(&f, "ox/raycast"), ["StartShapeTestLosProbe(0, 0, 0, 1, 1, 1, -1, 0, 4)"]);
@@ -780,7 +915,8 @@ print(GetShapeTestResult(h))
 ";
     assert!(only(&run(sync, &client_ox()), "ox/raycast").is_empty());
     // Client natives in a server file: none of the client suggestions.
-    let server = Context { side: FileSide::Server, active: crate::plugin::Active::named(&["ox_lib"]), ..Context::default() };
+    let server =
+        Context { side: FileSide::Server, active: crate::plugin::Active::named(&["ox_lib"]), ..Context::default() };
     let f = run(text, &server);
     for code in ["ox/cache-weapon", "ox/text-ui", "ox/keybind", "ox/raycast"] {
         assert!(only(&f, code).is_empty(), "{code}: {f:?}");
@@ -789,7 +925,10 @@ print(GetShapeTestResult(h))
     let f = run("TriggerClientEvent('chat:addSuggestion', -1, '/cmd', 'help')", &server);
     assert_eq!(only(&f, "ox/add-command"), ["TriggerClientEvent('chat:addSuggestion', -1, '/cmd', 'help')"]);
     // A command registered with `lib.addCommand` and turned back on sends its suggestion again: not reported.
-    let f = run("lib.addCommand('cmd', { help = 'help' }, function() end)\nTriggerClientEvent('chat:addSuggestion', -1, '/cmd', 'help')", &server);
+    let f = run(
+        "lib.addCommand('cmd', { help = 'help' }, function() end)\nTriggerClientEvent('chat:addSuggestion', -1, '/cmd', 'help')",
+        &server,
+    );
     assert!(only(&f, "ox/add-command").is_empty());
     // Without ox_lib: nothing.
     assert!(codes(text).iter().all(|(c, _)| !c.starts_with("ox/")));
@@ -808,56 +947,89 @@ local w = GetSelectedPedWeapon(ped)
 local w2 = GetSelectedPedWeapon(PlayerPedId())
 print(ped, id, sid, sid2, veh, w, w2)
 ";
-    let client = Context { side: FileSide::Client, active: crate::plugin::Active::named(&["ox_lib", "ai-lib"]), ..Context::default() };
+    let client = Context {
+        side: FileSide::Client,
+        active: crate::plugin::Active::named(&["ox_lib", "ai-lib"]),
+        ..Context::default()
+    };
     let f = run(text, &client);
     assert_eq!(only(&f, "ai/cache-ped"), ["PlayerPedId()", "PlayerPedId()"]);
     assert_eq!(only(&f, "ai/cache-playerid"), ["PlayerId()"]);
-    assert_eq!(only(&f, "ai/cache-serverid"), ["GetPlayerServerId(PlayerId())", "GetPlayerServerId(aiLib.cache.playerId)"]);
+    assert_eq!(
+        only(&f, "ai/cache-serverid"),
+        ["GetPlayerServerId(PlayerId())", "GetPlayerServerId(aiLib.cache.playerId)"]
+    );
     assert_eq!(only(&f, "ai/cache-vehicle"), ["GetVehiclePedIsIn(aiLib.cache.ped, false)"]);
     assert_eq!(only(&f, "ai/cache-weapon"), ["GetSelectedPedWeapon(PlayerPedId())"]);
     assert!(f.iter().all(|(c, _)| !c.starts_with("ox/cache-")), "{f:?}");
-    let p = parse("local ped = PlayerPedId()
+    let p = parse(
+        "local ped = PlayerPedId()
 print(ped)
-");
-    let n = names(&p, "local ped = PlayerPedId()
+",
+    );
+    let n = names(
+        &p,
+        "local ped = PlayerPedId()
 print(ped)
-");
-    let fixed = lint(&p, "local ped = PlayerPedId()
+",
+    );
+    let fixed = lint(
+        &p,
+        "local ped = PlayerPedId()
 print(ped)
-", &n, &client);
-    assert_eq!(apply_fixes("local ped = PlayerPedId()
+",
+        &n,
+        &client,
+    );
+    assert_eq!(
+        apply_fixes(
+            "local ped = PlayerPedId()
 print(ped)
-", &fixed).0, "local ped = aiLib.cache.ped
+",
+            &fixed
+        )
+        .0,
+        "local ped = aiLib.cache.ped
 print(ped)
-");
-    let server = Context { side: FileSide::Server, active: crate::plugin::Active::named(&["ai-lib"]), ..Context::default() };
+"
+    );
+    let server =
+        Context { side: FileSide::Server, active: crate::plugin::Active::named(&["ai-lib"]), ..Context::default() };
     assert!(run(text, &server).iter().all(|(c, _)| !c.starts_with("ai/")));
     assert!(codes(text).iter().all(|(c, _)| !c.starts_with("ai/")));
 }
 
 #[test]
 fn perf_and_style() {
-    let f = codes("local s = ''\nfor i = 1, 3 do s = s .. i end\ntable.insert(list, 1)\nlocal t = { [1] = 'a', [2] = 'b' }\nlocal u = data[\"name\"]\nlocal fn = load(code)\nprint(s, t, u, fn)\n");
+    let f = codes(
+        "local s = ''\nfor i = 1, 3 do s = s .. i end\ntable.insert(list, 1)\nlocal t = { [1] = 'a', [2] = 'b' }\nlocal u = data[\"name\"]\nlocal fn = load(code)\nprint(s, t, u, fn)\n",
+    );
     assert!(has(&f, "perf/concat-in-loop", "s = s .. i"));
     assert!(has(&f, "perf/table-insert-append", "table.insert(list, 1)"));
     assert!(has(&f, "perf/sequential-index-keys", "{ [1] = 'a', [2] = 'b' }"));
     assert!(has(&f, "style/string-key-access", "[\"name\"]"));
     assert!(only(&codes("local e = exports[\"qb_core\"]\nprint(e)\n"), "style/string-key-access").is_empty());
     assert!(has(&f, "perf/runtime-load", "load(code)"));
-    let f = codes("local a = load(code, ('@%s/x.lua'):format(r), 't', {})
+    let f = codes(
+        "local a = load(code, ('@%s/x.lua'):format(r), 't', {})
 local b = load(code, '@@res/y.lua')
 local c = load(LoadResourceFile('res', 'z.lua'))
 local d = load(code, 'name')
 print(a, b, c, d)
-");
+",
+    );
     assert_eq!(only(&f, "perf/runtime-load"), ["load(code, 'name')"]);
     let f = codes("local function f(a)\n  if a > 1 then return true else return false end\nend\nprint(f)\n");
     assert_eq!(only(&f, "style/redundant-boolean-return").len(), 1);
-    let f = codes("local my_value = 1\nlocal MAX <const> = 3\nlocal limit <const> = 5\nlocal GetEntityCoords <const> = GetEntityCoords\nlocal HTTP_OK = 200\nprint(my_value, MAX, limit, GetEntityCoords, HTTP_OK)\n");
+    let f = codes(
+        "local my_value = 1\nlocal MAX <const> = 3\nlocal limit <const> = 5\nlocal GetEntityCoords <const> = GetEntityCoords\nlocal HTTP_OK = 200\nprint(my_value, MAX, limit, GetEntityCoords, HTTP_OK)\n",
+    );
     assert_eq!(only(&f, "naming/local"), ["my_value"]);
     assert_eq!(only(&f, "naming/const"), ["limit"]);
     // The rename is camelCase: a capitalized first part goes lower-case, an all-caps one stays.
-    for (from, to) in [("my_value", "myValue"), ("Bad_Name", "badName"), ("ESX_data", "ESXData"), ("_private_x", "_privateX")] {
+    for (from, to) in
+        [("my_value", "myValue"), ("Bad_Name", "badName"), ("ESX_data", "ESXData"), ("_private_x", "_privateX")]
+    {
         let text = format!("local {from} = 1\nprint({from})\n");
         let p = parse(&text);
         let n = names(&p, &text);
@@ -870,7 +1042,9 @@ print(a, b, c, d)
 #[test]
 fn flow_rules_beyond_luals() {
     // A `return` inside a loop does not make the rest unreachable: the loop may not run.
-    let f = codes("local function f(t)\n    for _, v in pairs(t) do\n        return v\n    end\n    return nil\nend\nf({})\n");
+    let f = codes(
+        "local function f(t)\n    for _, v in pairs(t) do\n        return v\n    end\n    return nil\nend\nf({})\n",
+    );
     assert!(only(&f, "unreachable-code").is_empty(), "{f:?}");
     // `error()` in every branch does.
     let f = codes("local function f(x)\n    if x then error('a') else error('b') end\n    print(1)\nend\nf(1)\n");
@@ -879,7 +1053,8 @@ fn flow_rules_beyond_luals() {
     let f = codes("while true do\n    for i = 1, 2 do goto out end\nend\n::out::\nprint(1)\n");
     assert!(only(&f, "unreachable-code").is_empty(), "{f:?}");
     // A label after a returning `if` is reached by `goto`; only what comes before it is dead.
-    let f = codes("local function f(x)
+    let f = codes(
+        "local function f(x)
     if x then goto done end
     if x then return 1 else return 2 end
     print(0)
@@ -887,7 +1062,8 @@ fn flow_rules_beyond_luals() {
     print(1)
 end
 f(1)
-");
+",
+    );
     assert_eq!(only(&f, "unreachable-code"), ["print(0)"]);
     // A fallback message is not ambiguous; a fallback number is.
     let f = codes("local t, k = {}, 1\nprint(t[k] or 'Missing: ' .. k, t[k] or 0 + 1)\n");
@@ -900,20 +1076,27 @@ f(1)
 #[test]
 fn doc_rules_beyond_luals() {
     // Codes of other linters are left alone; a typo of a known one is not.
-    let f = codes("---@diagnostic disable-next-line: unused-argument, qbox/prefer-cache, undefined-globl -- why\nprint(1)\n");
+    let f = codes(
+        "---@diagnostic disable-next-line: unused-argument, qbox/prefer-cache, undefined-globl -- why\nprint(1)\n",
+    );
     assert_eq!(only(&f, "unknown-diag-code"), ["undefined-globl"], "{f:?}");
     // Docs on a table field's function, and across a plain comment line.
-    let f = codes("Config = {\n    ---@param a integer\n    f = function(a) end,\n    ---@param b integer\n    -- note\n    g = function(b) end,\n}\n");
+    let f = codes(
+        "Config = {\n    ---@param a integer\n    f = function(a) end,\n    ---@param b integer\n    -- note\n    g = function(b) end,\n}\n",
+    );
     assert!(only(&f, "undefined-doc-param").is_empty(), "{f:?}");
     // Docs that slid above the wrong function.
-    let f = codes("---@param id string\n---@param note string\nlocal function clean(note) return note end\nclean('x')\n");
+    let f =
+        codes("---@param id string\n---@param note string\nlocal function clean(note) return note end\nclean('x')\n");
     assert_eq!(only(&f, "undefined-doc-param"), ["id"]);
     // `---` lines inside a long string are text (they once built a reversed range).
     let f = codes("local s = [[\n---@param x integer\n---@field y integer\n]]\nprint(s)\n");
     assert!(f.iter().all(|(c, _)| !c.contains("doc")), "{f:?}");
     // `self` of a method, `...`; another name on a vararg function names
     // nothing (LuaLS).
-    let f = codes("T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param ... string\nlocal function v(...) end\nv()\n---@param any string\nlocal function w(...) end\nw()\n");
+    let f = codes(
+        "T = {}\n---@param self table\n---@param x integer\nfunction T:m(x) end\n---@param ... string\nlocal function v(...) end\nv()\n---@param any string\nlocal function w(...) end\nw()\n",
+    );
     assert_eq!(only(&f, "undefined-doc-param"), ["any"], "{f:?}");
 }
 
@@ -923,10 +1106,14 @@ fn return_rules_beyond_luals() {
     let f = codes("---@return integer\nfunction cache() end\n");
     assert!(only(&f, "missing-return").is_empty(), "{f:?}");
     // A loop body that returns does not cover the end.
-    let f = codes("---@return integer\nlocal function f(t)\n    for _ = 1, #t do\n        if t then return 1 end\n    end\nend\nf({})\n");
+    let f = codes(
+        "---@return integer\nlocal function f(t)\n    for _ = 1, #t do\n        if t then return 1 end\n    end\nend\nf({})\n",
+    );
     assert_eq!(only(&f, "missing-return").len(), 1, "{f:?}");
     // A call last may give the rest.
-    let f = codes("local function g() return 1, 2 end\n---@return integer, integer\nlocal function f() return g() end\nf()\n");
+    let f = codes(
+        "local function g() return 1, 2 end\n---@return integer, integer\nlocal function f() return g() end\nf()\n",
+    );
     assert!(only(&f, "missing-return-value").is_empty(), "{f:?}");
     // `---@return ...` takes any number.
     let f = codes("---@return ...\nlocal function f() return 1, 2, 3 end\nf()\n");
@@ -948,13 +1135,15 @@ f('s')
     let hits = only(&f, "param-type-mismatch");
     assert_eq!(hits.len(), 1, "{f:?}");
     // A local typed by its first value is reused freely; a `---@type` one is not.
-    let f = codes("local found = false
+    let f = codes(
+        "local found = false
 found = 1
 ---@type integer
 local n = 1
 n = 'a'
 print(found, n)
-");
+",
+    );
     assert_eq!(only(&f, "cast-local-type"), ["n"], "{f:?}");
     // need-check-nil: checks before the use, `x?.f`, upvalues.
     let src = "---@param a? table
@@ -1069,7 +1258,10 @@ fn closures_and_globals_in_loops() {
     config.severity.insert("perf/global-in-loop".into(), Some(Severity::Hint));
     let ctx = Context { config: &config, ..Context::default() };
     // Once per name and loop; not in a loop that waits.
-    let f = run("for i = 1, 9 do\n  print(math.floor(i), math.floor(i / 2), math.max(i, 1))\nend\nfor i = 1, 9 do\n  print(math.floor(i))\n  Wait(0)\nend\n", &ctx);
+    let f = run(
+        "for i = 1, 9 do\n  print(math.floor(i), math.floor(i / 2), math.max(i, 1))\nend\nfor i = 1, 9 do\n  print(math.floor(i))\n  Wait(0)\nend\n",
+        &ctx,
+    );
     assert_eq!(only(&f, "perf/global-in-loop"), ["math.floor", "math.max"], "{f:?}");
 }
 
@@ -1084,12 +1276,17 @@ fn name_style_check() {
     // `Mod` is the module (snake_case), only the first name of a top-level
     // `local a, B` is checked, `Json` passes as a required module and the `for`
     // index is never checked, as in EmmyLuaCodeStyle.
-    assert_eq!(only(&found, "name-style-check"), ["Mod", "GlobalX", "FieldY", "DoIt", "Param", "Inner", "K", "Arg", "LocalF"]);
+    assert_eq!(
+        only(&found, "name-style-check"),
+        ["Mod", "GlobalX", "FieldY", "DoIt", "Param", "Inner", "K", "Arg", "LocalF"]
+    );
     let p = parse(text);
     let n = names(&p, text);
     let first = lint(&p, text, &n, &ctx).into_iter().find(|d| d.code == "name-style-check").unwrap();
     assert_eq!(first.message, "Name 'Mod' does not match rule 'ModuleName', which require 'snake-case'");
-    config.name_style = name_style::NameStyleConfig::parse(&serde_json::json!({ "module_name_style": "pascal_case", "global_variable_name_style": ["pascal_case"] }));
+    config.name_style = name_style::NameStyleConfig::parse(
+        &serde_json::json!({ "module_name_style": "pascal_case", "global_variable_name_style": ["pascal_case"] }),
+    );
     let ctx = Context { config: &config, ..Context::default() };
     let found = only(&run(text, &ctx), "name-style-check");
     assert!(!found.contains(&"Mod".to_string()) && !found.contains(&"GlobalX".to_string()));
@@ -1119,8 +1316,11 @@ fn unnecessary_assert() {
     let ctx = Context { config: &config, ..Context::default() };
     let p = parse(text);
     let n = names(&p, text);
-    let lines: Vec<usize> =
-        lint(&p, text, &n, &ctx).into_iter().filter(|d| d.code == "unnecessary-assert").map(|d| text[..usize::from(d.range.start())].matches('\n').count() + 1).collect();
+    let lines: Vec<usize> = lint(&p, text, &n, &ctx)
+        .into_iter()
+        .filter(|d| d.code == "unnecessary-assert")
+        .map(|d| text[..usize::from(d.range.start())].matches('\n').count() + 1)
+        .collect();
     // Narrower than LuaLS: a typed local (16), an index (21) and a field of a
     // local table (24) are left alone.
     assert_eq!(lines, [1, 2, 3, 17, 18, 22]);
@@ -1149,7 +1349,14 @@ fn codestyle_check_first_per_start() {
     let mut config = LintConfig::default();
     config.severity.insert("codestyle-check".into(), Some(Severity::Warning));
     let mut style = cfx_lua_fmt::Style::default();
-    style.apply(&[("call_arg_parentheses".to_string(), "always".to_string()), ("quote_style".to_string(), "double".to_string())].into_iter().collect());
+    style.apply(
+        &[
+            ("call_arg_parentheses".to_string(), "always".to_string()),
+            ("quote_style".to_string(), "double".to_string()),
+        ]
+        .into_iter()
+        .collect(),
+    );
     let text = "local m = require 'x'\n";
     let p = parse(text);
     let got: Vec<String> = codestyle(&p, text, &style, &config).into_iter().map(|l| l.message).collect();
@@ -1161,7 +1368,8 @@ fn codestyle_check_first_per_start() {
 #[test]
 fn missing_fields_child_overrides_parent() {
     // The child's own optional `image` hides the parent's required one.
-    let f = codes("---@class Base
+    let f = codes(
+        "---@class Base
 ---@field id string
 ---@field image string
 ---@class Item: Base
@@ -1171,21 +1379,24 @@ local a = { id = 'x' }
 ---@type Base
 local b = { id = 'y' }
 print(a, b)
-");
+",
+    );
     assert_eq!(only(&f, "missing-fields"), ["{ id = 'y' }"], "{f:?}");
 }
 
 #[test]
 fn or_drops_false_of_an_optional_union() {
     // `x or nil` with `x: (string|false)?` is `string?` (LuaLS): no mismatch.
-    let f = codes("---@param s? string
+    let f = codes(
+        "---@param s? string
 local function open(s) print(s) end
 ---@param list? string|false
 local function shop(list)
     open(list or nil)
 end
 shop()
-");
+",
+    );
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
 }
 
@@ -1193,7 +1404,8 @@ shop()
 fn missing_fields_under_a_cast() {
     // A cast is an assertion, as TypeScript's `{} as T`: the table is filled
     // later, so its fields are not checked (LuaLS checks them like `---@type T`).
-    let f = codes("---@class State
+    let f = codes(
+        "---@class State
 ---@field n integer
 local s = {} --[[@as State]]
 local t = { n = 1 } --[[@as State]]
@@ -1202,7 +1414,8 @@ local v = {} --@as State
 ---@type State
 local w = {}
 print(s, t, u, v, w)
-");
+",
+    );
     // Only `w`, typed by `---@type`.
     assert_eq!(only(&f, "missing-fields"), ["{}"], "{f:?}");
 }
@@ -1210,7 +1423,8 @@ print(s, t, u, v, w)
 #[test]
 fn or_false_then_or_default() {
     // `c and v or false` is `v|false`; `s or d()` then drops the `false` (LuaLS gives no warning).
-    let f = codes("---@class St
+    let f = codes(
+        "---@class St
 ---@field a integer
 ---@return St
 local function def() return { a = 1 } end
@@ -1221,13 +1435,16 @@ local function h(v)
     use(s or def())
 end
 h({})
-");
+",
+    );
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
 }
 
 #[test]
 fn concat_in_loop_skips_locals_of_the_loop() {
-    let f = codes("local out = {}\nfor i = 1, 3 do\n    local line = tostring(i)\n    if i > 1 then\n        line = line .. ' (b)'\n    end\n    out[#out + 1] = line\n    for j = 1, 2 do line = line .. j end\nend\nprint(out)\n");
+    let f = codes(
+        "local out = {}\nfor i = 1, 3 do\n    local line = tostring(i)\n    if i > 1 then\n        line = line .. ' (b)'\n    end\n    out[#out + 1] = line\n    for j = 1, 2 do line = line .. j end\nend\nprint(out)\n",
+    );
     // The inner loop still grows `line` on every one of its iterations.
     assert_eq!(only(&f, "perf/concat-in-loop").len(), 1, "{f:?}");
     assert!(has(&f, "perf/concat-in-loop", "line = line .. j"));
@@ -1235,7 +1452,8 @@ fn concat_in_loop_skips_locals_of_the_loop() {
 
 #[test]
 fn type_tests_narrow_when_false() {
-    let f = codes("---@param s string
+    let f = codes(
+        "---@param s string
 local function S(s) return s end
 ---@param x string|number
 local function f1(x)
@@ -1266,14 +1484,16 @@ local function f6(x)
     return S(x)
 end
 print(f1, f2, f3, f4, f5, f6)
-");
+",
+    );
     // Only `f6`: there `x` is a number.
     assert_eq!(only(&f, "param-type-mismatch").len(), 1, "{f:?}");
 }
 
 #[test]
 fn type_test_with_a_write_in_the_branch_narrows_after_it() {
-    let f = codes("---@param n integer
+    let f = codes(
+        "---@param n integer
 local function I(n) return n end
 ---@param s string
 ---@return integer
@@ -1296,7 +1516,8 @@ local function f3(m)
     return I(m)
 end
 print(f1, f2, f3)
-");
+",
+    );
     // Only `f2`: its write is not on every path of the branch.
     assert_eq!(only(&f, "param-type-mismatch").len(), 1, "{f:?}");
 }
@@ -1362,7 +1583,10 @@ local cfg <const> = { on = true }
     let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
     let fix = super::generate_class(&p, &n, src, at("shopItem"), &cx()).expect("a class for shopItem");
     assert_eq!(fix.title, "Generate class ShopItem");
-    assert_eq!(fix.edits[0].1, "---@class ShopItem\n---@field name string\n---@field price integer\n---@field weight number\n---@field tags table\n---@field onBuy function\n---@field extra any\n");
+    assert_eq!(
+        fix.edits[0].1,
+        "---@class ShopItem\n---@field name string\n---@field price integer\n---@field weight number\n---@field tags table\n---@field onBuy function\n---@field extra any\n"
+    );
     // Not on the value, a documented table, positional fields, several names.
     assert!(super::generate_class(&p, &n, src, at("price"), &cx()).is_none());
     assert!(super::generate_class(&p, &n, src, at("done ="), &cx()).is_none());
@@ -1374,7 +1598,6 @@ local cfg <const> = { on = true }
     let fix = super::generate_class(&p, &n, src, at("Settings"), &cx()).expect("a class for Settings");
     assert_eq!(fix.edits[0].1, "    ---@class Settings\n    ---@field debug boolean\n");
 }
-
 
 #[test]
 fn unchecked_framework_players() {
@@ -1597,7 +1820,31 @@ end
     assert!(only(&codes(src), "need-check-nil").is_empty());
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "need-check-nil"), ["rows[1]", "first", "n[1]", "w[1]", "MySQL.query.await('SELECT name FROM users', {})[1]", "x[1]", "z[1]", "n1[1]", "s1[1]", "k2[1]", "k4[1]", "k5[1]", "t1[1]", "t2[1]", "t3[1]", "t6[1]", "t8[1]", "t9[1]", "u5[1]"], "{f:?}");
+    assert_eq!(
+        only(&f, "need-check-nil"),
+        [
+            "rows[1]",
+            "first",
+            "n[1]",
+            "w[1]",
+            "MySQL.query.await('SELECT name FROM users', {})[1]",
+            "x[1]",
+            "z[1]",
+            "n1[1]",
+            "s1[1]",
+            "k2[1]",
+            "k4[1]",
+            "k5[1]",
+            "t1[1]",
+            "t2[1]",
+            "t3[1]",
+            "t6[1]",
+            "t8[1]",
+            "t9[1]",
+            "u5[1]"
+        ],
+        "{f:?}"
+    );
     // A local table of the same name is not the system's.
     let src = "local MySQL = { query = {} }\nlocal rows = MySQL.query.await('SELECT name FROM users', {})\nprint(rows[1].name)\n";
     assert!(only(&run(src, &Context { config: &config, ..Context::default() }), "need-check-nil").is_empty());
@@ -1674,14 +1921,24 @@ f('a')
     assert_eq!(apply_fixes(src, &lints).0, src);
     let nil = lints.iter().find(|l| l.code == "need-check-nil").expect("need-check-nil");
     let fixes = super::suggestions(&p, &n, src, nil, &cx());
-    assert!(apply(src, &fixes[0]).contains("    local t = find()
+    assert!(
+        apply(src, &fixes[0]).contains(
+            "    local t = find()
     if not t then return end
-    print(t.x)"), "{fixes:?}");
+    print(t.x)"
+        ),
+        "{fixes:?}"
+    );
     let mismatch = lints.iter().find(|l| l.code == "param-type-mismatch").expect("param-type-mismatch");
     let fixes = super::suggestions(&p, &n, src, mismatch, &cx());
-    assert!(apply(src, &fixes[0]).contains("    local v = s
+    assert!(
+        apply(src, &fixes[0]).contains(
+            "    local v = s
     ---@cast v number
-    want(v)"), "{fixes:?}");
+    want(v)"
+        ),
+        "{fixes:?}"
+    );
     // inject-field (a workspace rule): the field joins the file's class.
     let src = "---@class Car
 ---@field speed number
@@ -1702,11 +1959,16 @@ car.color = 'red'
         fix: None,
     };
     let fixes = super::suggestions(&p, &n, src, &l, &cx());
-    assert!(apply(src, &fixes[0]).starts_with("---@class Car
+    assert!(
+        apply(src, &fixes[0]).starts_with(
+            "---@class Car
 ---@field speed number
 ---@field color string
 
-"), "{fixes:?}");
+"
+        ),
+        "{fixes:?}"
+    );
     // undefined-field: a field the class of the value read lacks.
     let src = "---@class Car
 ---@field speed number
@@ -1722,12 +1984,25 @@ drive({ speed = 1 })
     let n = names(&p, src);
     let field = |name: &str, len: u32| {
         let at = src.find(name).unwrap() as u32;
-        Lint { range: TextRange::new(at.into(), (at + len).into()), code: "undefined-field", message: "Undefined field.".into(), severity: Severity::Warning, tag: None, fix: None }
+        Lint {
+            range: TextRange::new(at.into(), (at + len).into()),
+            code: "undefined-field",
+            message: "Undefined field.".into(),
+            severity: Severity::Warning,
+            tag: None,
+            fix: None,
+        }
     };
     let fixes = super::suggestions(&p, &n, src, &field("colour", 6), &cx());
-    assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field colour any\n"), "{fixes:?}");
+    assert!(
+        apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field colour any\n"),
+        "{fixes:?}"
+    );
     let fixes = super::suggestions(&p, &n, src, &field("honk", 4), &cx());
-    assert!(apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field honk function\n"), "{fixes:?}");
+    assert!(
+        apply(src, &fixes[0]).starts_with("---@class Car\n---@field speed number\n---@field honk function\n"),
+        "{fixes:?}"
+    );
     // assign-type-mismatch: a cast of the local assigned.
     let src = "---@param s string|number
 local function f(s)
@@ -1743,7 +2018,10 @@ f(1)
     let lints = lint(&p, src, &n, &Context { config: &config, ..Context::default() });
     let mismatch = lints.iter().find(|l| l.code == "assign-type-mismatch").expect("assign-type-mismatch");
     let fixes = super::suggestions(&p, &n, src, mismatch, &cx());
-    assert!(apply(src, &fixes[0]).contains("    ---@cast s string\n    ---@type string\n    local v = s"), "{fixes:?} {mismatch:?}");
+    assert!(
+        apply(src, &fixes[0]).contains("    ---@cast s string\n    ---@type string\n    local v = s"),
+        "{fixes:?} {mismatch:?}"
+    );
 }
 
 #[test]
@@ -1773,7 +2051,10 @@ print(done(1))
     let n = names(&p, src);
     let at = |s: &str| TextSize::from(src.find(s).unwrap() as u32);
     let fix = super::generate_doc(&p, &n, src, at("local function price"), &cx()).expect("a doc for price");
-    assert_eq!(fix.edits[0].1, "---@param car Car\n---@param tax number\n---@param label? string\n---@return number?\n");
+    assert_eq!(
+        fix.edits[0].1,
+        "---@param car Car\n---@param tax number\n---@param label? string\n---@return number?\n"
+    );
     // Not inside the body, not on a documented function.
     assert!(super::generate_doc(&p, &n, src, at("return car.speed"), &cx()).is_none());
     assert!(super::generate_doc(&p, &n, src, at("local function done"), &cx()).is_none());
@@ -1784,7 +2065,8 @@ print(done(1))
     let src = "local function outer()\n    -- adds\n    local function add(a, b)\n        return a + b\n    end\n    return add(1, 2)\nend\n";
     let p = parse(src);
     let n = names(&p, src);
-    let fix = super::generate_doc(&p, &n, src, TextSize::from(src.find("add(a").unwrap() as u32), &cx()).expect("a doc for add");
+    let fix = super::generate_doc(&p, &n, src, TextSize::from(src.find("add(a").unwrap() as u32), &cx())
+        .expect("a doc for add");
     assert_eq!(fix.edits[0].1, "    ---@param a integer\n    ---@param b integer\n    ---@return integer\n");
     assert_eq!(fix.edits[0].0, TextRange::empty(TextSize::from(src.find("    local function add").unwrap() as u32)));
 }
@@ -1969,7 +2251,19 @@ f('car', 1, '', { kind = 'car' })
 ";
     let f = codes(src);
     // `busy` is never assigned again: it holds `false`.
-    assert_eq!(only(&f, "type/no-overlap"), ["kind == 'bike'", "n == 'x'", "s == 1", "v.kind ~= 'plane'", "o == 'c'", "type(n) == 'tabel'", "busy == 'yes'"], "{f:?}");
+    assert_eq!(
+        only(&f, "type/no-overlap"),
+        [
+            "kind == 'bike'",
+            "n == 'x'",
+            "s == 1",
+            "v.kind ~= 'plane'",
+            "o == 'c'",
+            "type(n) == 'tabel'",
+            "busy == 'yes'"
+        ],
+        "{f:?}"
+    );
     // An earlier test of the same unwritten local ruled the value out; a
     // written one, a closure and a loop that may break are left alone.
     let src = "---@param kind 'car'|'boat'|'bike'
@@ -2090,7 +2384,8 @@ fn and_value_that_may_be_nil_does_not_fit_a_parameter() {
     // LuaLS (nil checked): `n and tostring(n)` is `string?`, the parameter takes no nil.
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
     let ctx = Context { config: &config, ..Context::default() };
-    let f = run("---@param x string|number
+    let f = run(
+        "---@param x string|number
 ---@param n number?
 local function f(x, n)
     x = n and tostring(n)
@@ -2103,7 +2398,9 @@ local function g(x, n)
     return x
 end
 print(f, g)
-", &ctx);
+",
+        &ctx,
+    );
     assert_eq!(only(&f, "cast-local-type"), ["x"], "{f:?}");
 }
 
@@ -2112,7 +2409,8 @@ fn optional_parameters_and_pcall_arguments() {
     // Nil checked: `x?` takes nil; `pcall(f, a)` checks `a` against `f`.
     let config = crate::lint::LintConfig { weak_nil_check: Some(false), ..Default::default() };
     let ctx = Context { config: &config, ..Context::default() };
-    let f = run("---@param job string
+    let f = run(
+        "---@param job string
 ---@param before? number
 local function page(job, before) return job, before end
 ---@param x any
@@ -2124,13 +2422,16 @@ local function use(x)
     xpcall(page, print, 'a', 'b')
 end
 use(1)
-", &ctx);
+",
+        &ctx,
+    );
     assert_eq!(only(&f, "param-type-mismatch"), ["tonumber(x)", "1", "'b'"], "{f:?}");
 }
 
 #[test]
 fn type_test_of_a_field_narrows_the_field() {
-    let f = codes("---@param s string
+    let f = codes(
+        "---@param s string
 local function S(s) return s end
 ---@param t { kind: string, value: string|number }
 local function f(t)
@@ -2148,7 +2449,8 @@ local function f(t)
     return ok
 end
 print(f)
-");
+",
+    );
     // The write and the closure: the field may be anything there.
     assert_eq!(only(&f, "param-type-mismatch").len(), 2, "{f:?}");
 }
@@ -2156,14 +2458,17 @@ print(f)
 #[test]
 fn doc_above_blank_line_is_not_bound() {
     // LuaLS: the `---@class` above the blank line does not type `Api`.
-    let f = codes("---@class Res\n---@field ok boolean\n\nApi = {}\n\n---@param a string\n---@return boolean\nfunction Api.F(a) return a ~= '' end\n\n---@param name string\n---@param fn function\nlocal function Exp(name, fn) print(name, fn) end\nExp('F', Api.F)\nprint(Api.G)\n");
+    let f = codes(
+        "---@class Res\n---@field ok boolean\n\nApi = {}\n\n---@param a string\n---@return boolean\nfunction Api.F(a) return a ~= '' end\n\n---@param name string\n---@param fn function\nlocal function Exp(name, fn) print(name, fn) end\nExp('F', Api.F)\nprint(Api.G)\n",
+    );
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
     assert!(only(&f, "undefined-field").is_empty(), "{f:?}");
 }
 
 #[test]
 fn literal_tests_narrow_a_literal_union() {
-    let f = codes("---@param p 'premium'|'verified'
+    let f = codes(
+        "---@param p 'premium'|'verified'
 local function plan(p) return p end
 ---@param n integer
 local function num(n) return n end
@@ -2175,7 +2480,8 @@ local function set(badge, id)
     if badge == 'government' then plan(badge) end
 end
 set('verified', 1)
-");
+",
+    );
     // Only the last call: `'government'` is no plan.
     assert_eq!(only(&f, "param-type-mismatch").len(), 1, "{f:?}");
 }
@@ -2191,11 +2497,20 @@ fn lua55_incompatibilities() {
     let p = parse(src);
     let n = names(&p, src);
     let d = lint(&p, src, &n, &Context::default());
-    let fixed: Vec<_> = d.iter().filter_map(|d| d.fix.as_ref()).map(|f| (src[f.edits[0].0].to_string(), f.edits[0].1.clone())).collect();
-    assert_eq!(fixed, [("global".to_string(), "[\"global\"]".to_string()), (".global".to_string(), "[\"global\"]".to_string())]);
+    let fixed: Vec<_> = d
+        .iter()
+        .filter_map(|d| d.fix.as_ref())
+        .map(|f| (src[f.edits[0].0].to_string(), f.edits[0].1.clone()))
+        .collect();
+    assert_eq!(
+        fixed,
+        [("global".to_string(), "[\"global\"]".to_string()), (".global".to_string(), "[\"global\"]".to_string())]
+    );
 
     // Only the control variable is read only, also from a closure; a shadowing local is the fix.
-    let f = codes("for i = 1, 3 do i = i + 1 end\nfor k, v in pairs({}) do v = 1 k = nil end\nfor i = 1, 3 do local i = i i = 2 end\nfor j = 1, 3 do local g = function() j += 1 end end\n");
+    let f = codes(
+        "for i = 1, 3 do i = i + 1 end\nfor k, v in pairs({}) do v = 1 k = nil end\nfor i = 1, 3 do local i = i i = 2 end\nfor j = 1, 3 do local g = function() j += 1 end end\n",
+    );
     assert_eq!(only(&f, "fivem/lua55-for-variable"), ["i", "k", "j"]);
 
     let f = codes("error()\nerror(nil)\nerror('x')\nerror(nil, 2)\n");
@@ -2205,7 +2520,9 @@ fn lua55_incompatibilities() {
 
     // RedM stays on Lua 5.4.
     let rdr = Context { game: crate::library::Game::Rdr3, ..Context::default() };
-    assert!(run("local global = 1\nfor i = 1, 2 do i = 3 end\n", &rdr).iter().all(|(c, _)| !c.starts_with("fivem/lua55")));
+    assert!(
+        run("local global = 1\nfor i = 1, 2 do i = 3 end\n", &rdr).iter().all(|(c, _)| !c.starts_with("fivem/lua55"))
+    );
 
     // `runtime.version: "Lua 5.5"`: the file does not compile, so an error; a configured level stands.
     let src = "local global = 1\nfor i = 1, 2 do i = 3 end\nerror()\n";
@@ -2322,7 +2639,11 @@ print(all, some, split, optional, flag)
     let msgs: Vec<String> = {
         let p = parse(src);
         let n = names(&p, src);
-        lint(&p, src, &n, &Context::default()).into_iter().filter(|d| d.code == "missing-return").map(|d| d.message).collect()
+        lint(&p, src, &n, &Context::default())
+            .into_iter()
+            .filter(|d| d.code == "missing-return")
+            .map(|d| d.message)
+            .collect()
     };
     assert_eq!(only(&f, "missing-return").len(), 2, "{f:?}");
     assert!(msgs.iter().any(|m| m.contains("`'bike'` reaches the end")), "{msgs:?}");
@@ -2369,7 +2690,26 @@ print(math.floor('0x10'), math.floor([=[ 0x10 ]=]), math.floor('inf'), math.floo
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
     // With `cfx.strict` the string itself is the argument that does not fit.
-    assert_eq!(only(&f, "param-type-mismatch"), ["'x'", "5", "5", "os.date('%H')", "'99'", "hour", "n", "[[ab]]", "[==[12]==]", "sb", "'0x10'", "[=[ 0x10 ]=]", "'inf'", "'--5'"], "{f:?}");
+    assert_eq!(
+        only(&f, "param-type-mismatch"),
+        [
+            "'x'",
+            "5",
+            "5",
+            "os.date('%H')",
+            "'99'",
+            "hour",
+            "n",
+            "[[ab]]",
+            "[==[12]==]",
+            "sb",
+            "'0x10'",
+            "[=[ 0x10 ]=]",
+            "'inf'",
+            "'--5'"
+        ],
+        "{f:?}"
+    );
 }
 
 #[test]
@@ -2500,12 +2840,19 @@ fn arithmetic_types_as_luals_gives_them() {
         ("1.5|2", "// 1", None),
     ];
     for (ty, op, want) in cases {
-        let src = format!("---@param b boolean\nlocal function needBool(b) end\n---@type {ty}\nlocal v\nneedBool(v {op})\n");
+        let src =
+            format!("---@param b boolean\nlocal function needBool(b) end\n---@type {ty}\nlocal v\nneedBool(v {op})\n");
         let p = parse(&src);
         let n = names(&p, &src);
-        let got: Vec<String> = lint(&p, &src, &n, &Context::default()).into_iter().filter(|d| d.code == "param-type-mismatch").map(|d| d.message).collect();
+        let got: Vec<String> = lint(&p, &src, &n, &Context::default())
+            .into_iter()
+            .filter(|d| d.code == "param-type-mismatch")
+            .map(|d| d.message)
+            .collect();
         match want {
-            Some(w) => assert!(got.len() == 1 && got[0].contains(&format!("Cannot assign `{w}`")), "{ty} {op}: {got:?}"),
+            Some(w) => {
+                assert!(got.len() == 1 && got[0].contains(&format!("Cannot assign `{w}`")), "{ty} {op}: {got:?}")
+            }
             None => assert!(got.is_empty(), "{ty} {op}: {got:?}"),
         }
     }
@@ -2602,7 +2949,11 @@ print(c)
     assert_eq!(only(&codes(src), "type/bad-operand"), ["true", "n", "ok", "n < '3'", "guess"]);
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "type/bad-operand"), ["true", "n", "ok", "n < '3'", "s", "mixed", "guess", "'2'", "g.l"], "{f:?}");
+    assert_eq!(
+        only(&f, "type/bad-operand"),
+        ["true", "n", "ok", "n < '3'", "s", "mixed", "guess", "'2'", "g.l"],
+        "{f:?}"
+    );
 }
 
 #[test]
@@ -2619,10 +2970,17 @@ print(string.format('%s %s', ...))
 local s = '1'
 print(string.format('%d', s))
 ";
-    assert_eq!(only(&codes(src), "type/format-argument"), ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'"]);
+    assert_eq!(
+        only(&codes(src), "type/format-argument"),
+        ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'"]
+    );
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
     let f = run(src, &Context { config: &config, ..Context::default() });
-    assert_eq!(only(&f, "type/format-argument"), ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'", "s"], "{f:?}");
+    assert_eq!(
+        only(&f, "type/format-argument"),
+        ["string.format('%s %s', 'a')", "true", "1.5", "'b'", "'%y'", "s"],
+        "{f:?}"
+    );
 }
 
 #[test]
@@ -3033,7 +3391,11 @@ fn field_read_mismatch_shows_boolean() {
     let src = "---@class F\n---@field a boolean\n---@field b boolean?\n\n---@param s string\nlocal function f(s) return s end\n\n---@type F\nlocal x = { a = false }\n---@type string\nlocal p = x.a\n---@type string\nlocal q = x.b\nprint(p, q, f(x.a))\n";
     let p = parse(src);
     let n = names(&p, src);
-    let got: Vec<String> = lint(&p, src, &n, &Context::default()).into_iter().filter(|d| d.code.ends_with("type-mismatch")).map(|d| d.message).collect();
+    let got: Vec<String> = lint(&p, src, &n, &Context::default())
+        .into_iter()
+        .filter(|d| d.code.ends_with("type-mismatch"))
+        .map(|d| d.message)
+        .collect();
     assert_eq!(got.len(), 3, "{got:?}");
     assert!(got.iter().all(|m| m.contains("`boolean`") && !m.contains("`true`")), "{got:?}");
 }
@@ -3055,14 +3417,24 @@ fn field_read_after_a_write_in_its_block() {
 fn field_read_after_a_call_that_may_set_it() {
     let head = "---@class Box\n---@field v integer|string\n\n---@param n integer\nlocal function need(n) return n end\nlocal function other() end\n";
     let found = |body: &str| -> Vec<String> {
-        codes(&format!("{head}{body}")).into_iter().filter(|(c, _)| *c == "param-type-mismatch").map(|(_, t)| t).collect()
+        codes(&format!("{head}{body}"))
+            .into_iter()
+            .filter(|(c, _)| *c == "param-type-mismatch")
+            .map(|(_, t)| t)
+            .collect()
     };
     // No other code reaches it: the write holds.
     assert_eq!(found("---@type Box\nlocal t = {}\nt.v = 1\nother()\nneed(t.v)\n"), Vec::<String>::new());
     // A closure that writes it: the call may have.
-    assert_eq!(found("---@type Box\nlocal t = {}\nlocal function reset() t.v = 'x' end\nt.v = 1\nreset()\nneed(t.v)\n"), ["t.v"]);
+    assert_eq!(
+        found("---@type Box\nlocal t = {}\nlocal function reset() t.v = 'x' end\nt.v = 1\nreset()\nneed(t.v)\n"),
+        ["t.v"]
+    );
     // One that only reads it changes nothing.
-    assert_eq!(found("---@type Box\nlocal t = {}\nlocal function show() print(t.v) end\nt.v = 1\nshow()\nneed(t.v)\n"), Vec::<String>::new());
+    assert_eq!(
+        found("---@type Box\nlocal t = {}\nlocal function show() print(t.v) end\nt.v = 1\nshow()\nneed(t.v)\n"),
+        Vec::<String>::new()
+    );
     // Stored in a global: any call may reach it.
     assert_eq!(found("---@type Box\nlocal t = {}\nShared = t\nt.v = 1\nother()\nneed(t.v)\n"), ["t.v"]);
     // The write after its own call still gives its value.
@@ -3107,7 +3479,9 @@ fn type_operators_and_utility_types() {
 fn void_function_types_take_any_return() {
     // TypeScript: a `void` function type takes a function returning a value;
     // a function declared `void` itself may not return one.
-    let f = codes("---@param cb fun(): void\nlocal function run(cb) cb() end\n---@return boolean\nlocal function rb() return true end\nrun(rb)\n---@type fun(a: integer): void\nlocal f2 = function(a) return a end\n---@return void\nlocal function own() return 1 end\nprint(f2, own)\n");
+    let f = codes(
+        "---@param cb fun(): void\nlocal function run(cb) cb() end\n---@return boolean\nlocal function rb() return true end\nrun(rb)\n---@type fun(a: integer): void\nlocal f2 = function(a) return a end\n---@return void\nlocal function own() return 1 end\nprint(f2, own)\n",
+    );
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
     assert_eq!(only(&f, "return-type-mismatch"), ["1"], "{f:?}");
 }
@@ -3118,7 +3492,9 @@ fn nil_declarations_and_method_overloads() {
     let f = codes("---@param x nil\nlocal function f(x) print(x) end\nf('a')\n");
     assert!(only(&f, "param-type-mismatch").is_empty(), "{f:?}");
     // A `:` call passes the object as an overload's `self`.
-    let m = codes("local M = {}\n---@overload fun(self: table, a: string): string\n---@param a integer\n---@return integer\nfunction M:get(a) return a end\nprint(M:get('x'), M:get(true))\n");
+    let m = codes(
+        "local M = {}\n---@overload fun(self: table, a: string): string\n---@param a integer\n---@return integer\nfunction M:get(a) return a end\nprint(M:get('x'), M:get(true))\n",
+    );
     assert_eq!(only(&m, "param-type-mismatch"), ["true"], "{m:?}");
 }
 
@@ -3351,7 +3727,6 @@ fn function_statement_on_a_callback_parameter() {
     assert_eq!(codes_of(&f, "cast-local-type"), ["s"], "{f:?}");
 }
 
-
 /// Strict profile: a table local's type is fixed where it is made;
 /// functions put in it stay allowed; the fix writes what the writes give.
 #[test]
@@ -3395,7 +3770,11 @@ print(t, o, list, m, arr, typed, M, unknown)
         let n = names(&p, src);
         let config = full.for_file();
         let ctx = Context { config: &config, ..Context::default() };
-        lint(&p, src, &n, &ctx).into_iter().filter(|d| d.code == "table-shape").map(|d| (src[d.range].to_string(), d.fix.map(|f| f.edits[0].1.clone()))).collect()
+        lint(&p, src, &n, &ctx)
+            .into_iter()
+            .filter(|d| d.code == "table-shape")
+            .map(|d| (src[d.range].to_string(), d.fix.map(|f| f.edits[0].1.clone())))
+            .collect()
     };
     let fix = |t: &str| Some(format!("---@type {t}\n"));
     assert_eq!(
@@ -3426,6 +3805,7 @@ fn line_cast_comment_casts_the_value_before_it() {
     // `--@as T` ending a line casts the value before it, as `--[[@as T]]` does;
     // on the next line it casts nothing.
     let text = "---@param v any\nlocal function f(v)\n    local a = v --@as integer\n    local b = v --[=[@as string]=]\n    local c = v\n    --@as integer\n    ---@type boolean\n    local x = a\n    ---@type boolean\n    local y = b\n    return x, y, c\nend\nreturn f\n";
-    let found: Vec<String> = codes(text).into_iter().filter(|(c, _)| *c == "assign-type-mismatch").map(|(_, m)| m).collect();
+    let found: Vec<String> =
+        codes(text).into_iter().filter(|(c, _)| *c == "assign-type-mismatch").map(|(_, m)| m).collect();
     assert_eq!(found, ["x", "y"]);
 }

@@ -22,10 +22,17 @@ pub(super) fn sql_query_arg(l: &Linter, call: &SyntaxNode) -> Option<SyntaxNode>
                 };
                 matches!(
                     rest,
-                    [
-                        "query" | "single" | "scalar" | "insert" | "update" | "prepare" | "rawExecute" | "execute" | "fetchAll"
-                            | "fetchScalar" | "fetchSingle"
-                    ]
+                    ["query"
+                        | "single"
+                        | "scalar"
+                        | "insert"
+                        | "update"
+                        | "prepare"
+                        | "rawExecute"
+                        | "execute"
+                        | "fetchAll"
+                        | "fetchScalar"
+                        | "fetchSingle"]
                 )
             }
         }
@@ -107,7 +114,10 @@ fn without_comments(sql: &str) -> std::borrow::Cow<'_, str> {
                 }
                 i += 1;
             }
-            b'#' | b'-' if b[i] == b'#' || (b.get(i + 1) == Some(&b'-') && b.get(i + 2).is_none_or(|c| c.is_ascii_whitespace())) => {
+            b'#' | b'-'
+                if b[i] == b'#'
+                    || (b.get(i + 1) == Some(&b'-') && b.get(i + 2).is_none_or(|c| c.is_ascii_whitespace())) =>
+            {
                 out.push_str(&sql[from..i]);
                 i = sql[i..].find('\n').map_or(b.len(), |n| i + n);
                 out.push(' ');
@@ -161,6 +171,7 @@ pub(super) fn aggregates_only(sql: &str, part: bool) -> bool {
     items.iter().all(|item| {
         let item = item.trim();
         ["count(", "sum(", "max(", "min(", "avg(", "group_concat("].iter().any(|f| item.starts_with(f))
-            || (["coalesce(", "ifnull("].iter().any(|f| item.starts_with(f)) && ["count(", "sum(", "max(", "min(", "avg("].iter().any(|f| item.contains(f)))
+            || (["coalesce(", "ifnull("].iter().any(|f| item.starts_with(f))
+                && ["count(", "sum(", "max(", "min(", "avg("].iter().any(|f| item.contains(f)))
     })
 }

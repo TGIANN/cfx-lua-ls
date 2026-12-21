@@ -27,7 +27,12 @@ impl Plugin for TgiannCore {
         &["addItem", "removeItem", "getItemByName", "search"]
     }
 
-    fn file_facts(&self, text: &str, root: &cfx_lua_syntax::SyntaxNode, out: &mut Vec<Box<dyn crate::plugin::FileFacts>>) {
+    fn file_facts(
+        &self,
+        text: &str,
+        root: &cfx_lua_syntax::SyntaxNode,
+        out: &mut Vec<Box<dyn crate::plugin::FileFacts>>,
+    ) {
         if let Some(f) = locale::Facts::read(text, root) {
             out.push(Box::new(f));
         }
@@ -39,7 +44,12 @@ impl Plugin for TgiannCore {
 
     /// The admin lib's modules in every state that loads
     /// `@tgiann-lib/adminPanel/init.lua`.
-    fn state_files<'a>(&self, q: &crate::workspace::query::Q<'a>, side: crate::manifest::FileSide, files: &mut Vec<&'a str>) {
+    fn state_files<'a>(
+        &self,
+        q: &crate::workspace::query::Q<'a>,
+        side: crate::manifest::FileSide,
+        files: &mut Vec<&'a str>,
+    ) {
         admin::state_files(q, side, files);
     }
 
@@ -49,7 +59,12 @@ impl Plugin for TgiannCore {
     }
 
     /// The admin lib's side modules, which `AdminPanel.Define` loads.
-    fn init_defers(&self, root: &std::path::Path, entry: &str, side: crate::manifest::FileSide) -> Option<(&'static str, Vec<String>)> {
+    fn init_defers(
+        &self,
+        root: &std::path::Path,
+        entry: &str,
+        side: crate::manifest::FileSide,
+    ) -> Option<(&'static str, Vec<String>)> {
         admin::init_defers(root, entry, side)
     }
 
@@ -59,7 +74,12 @@ impl Plugin for TgiannCore {
 
     /// The resource's own `t('key')` (or a wrapper of it) over its
     /// `<config>.langs.<lang>` tables.
-    fn translation(&self, ws: &Workspace, call: &TranslationCall<'_>, state: &mut Option<Box<dyn Any>>) -> Option<Option<(&'static str, String)>> {
+    fn translation(
+        &self,
+        ws: &Workspace,
+        call: &TranslationCall<'_>,
+        state: &mut Option<Box<dyn Any>>,
+    ) -> Option<Option<(&'static str, String)>> {
         if call.method_call {
             return None;
         }
@@ -67,9 +87,17 @@ impl Plugin for TgiannCore {
         let own = own.downcast_ref::<Option<OwnLang>>()?.as_ref().filter(|own| own.takes_key(call.name, call.side))?;
         let key = call.key;
         Some(if own.keys.contains(key) {
-            lacking_message(&own.by_lang, key, "fivem/incomplete-translation", &format!("`[{key}] Missing translation`"))
+            lacking_message(
+                &own.by_lang,
+                key,
+                "fivem/incomplete-translation",
+                &format!("`[{key}] Missing translation`"),
+            )
         } else {
-            Some(("fivem/missing-translation", format!("No language table of the resource (`<config>.langs.<lang>`) has `{key}`.")))
+            Some((
+                "fivem/missing-translation",
+                format!("No language table of the resource (`<config>.langs.<lang>`) has `{key}`."),
+            ))
         })
     }
 }

@@ -28,7 +28,9 @@
 use cfx_lua_ide::library::{Game, Origin, library};
 use cfx_lua_ide::manifest::FileSide;
 use cfx_lua_ide::workspace::Workspace;
-use cfx_lua_ide::{CompleteOptions, CompletionKind, FileCtx, ShowWord, TextSize, TypeSettings, complete_with, hover_with, names, parse};
+use cfx_lua_ide::{
+    CompleteOptions, CompletionKind, FileCtx, ShowWord, TextSize, TypeSettings, complete_with, hover_with, names, parse,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -41,8 +43,14 @@ const HOVER_NOT_SCORED: &[(u64, &str)] = &[
     (43, "CfxLua's `utf8` holds `strcmputf8i` and `strlenutf8` too, which plain Lua 5.4 lacks"),
     (58, "`_G` in FiveM holds the thousands of CFX and GTA natives, not only Lua 5.4's globals"),
     (107, "LuaLS's Chinese locale text for an alias (`展开为`); this port writes `Expand to`"),
-    (192, "a hover on the `*` of Lua 5.5's `global *`: LuaLS shows the declaration as `(global) any`; this port gives no hover on a symbol"),
-    (139, "LuaLS reads `//` as a comment there (`runtime.nonstandardSymbol`); in CfxLua it is Lua 5.4 floor division (`TK_IDIV` in `ref/cfxlua/llex.h`), so `1 // 2` is 0"),
+    (
+        192,
+        "a hover on the `*` of Lua 5.5's `global *`: LuaLS shows the declaration as `(global) any`; this port gives no hover on a symbol",
+    ),
+    (
+        139,
+        "LuaLS reads `//` as a comment there (`runtime.nonstandardSymbol`); in CfxLua it is Lua 5.4 floor division (`TK_IDIV` in `ref/cfxlua/llex.h`), so `1 // 2` is 0",
+    ),
 ];
 
 /// The text without LuaLS's `<?x?>` / `<??>` markers and the first marked
@@ -119,7 +127,10 @@ fn hover_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut Score
     for c in &data {
         // The only other switch in these cases: `Lua.hover.expandAlias`, whose
         // value there differs from the suite's `true`.
-        let settings = TypeSettings { expand_alias: !c["config"].as_array().unwrap().iter().any(|k| k == "Lua.hover.expandAlias"), ..Default::default() };
+        let settings = TypeSettings {
+            expand_alias: !c["config"].as_array().unwrap().iter().any(|k| k == "Lua.hover.expandAlias"),
+            ..Default::default()
+        };
         let Some(want) = c["expect"].as_str() else { continue };
         let want = want.trim_matches(['\r', '\n']).replace("\r\n", "\n");
         let (text, Some((at, _))) = marked(c["script"].as_str().unwrap()) else { continue };
@@ -131,8 +142,10 @@ fn hover_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut Score
         let got = std::panic::catch_unwind(|| {
             let p = parse(&text);
             let names = names(&p, &text);
-            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
-            hover_with(&p, &names, &text, TextSize::from(at as u32), cx, &settings).and_then(|h| first_lua_block(&h.markdown))
+            let cx =
+                FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
+            hover_with(&p, &names, &text, TextSize::from(at as u32), cx, &settings)
+                .and_then(|h| first_lua_block(&h.markdown))
         })
         .unwrap_or_else(|_| Some("<panic>".to_string()))
         .unwrap_or_default();
@@ -182,7 +195,8 @@ fn completion_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut 
         let got: Option<BTreeSet<(String, String)>> = std::panic::catch_unwind(|| {
             let p = parse(&text);
             let names = names(&p, &text);
-            let cx = FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
+            let cx =
+                FileCtx { game: Game::Any, side: FileSide::Unknown, bridge: Default::default(), ws: Some((ws, path)) };
             // CFX natives and runtime globals: not in LuaLS's world.
             let cfx = |label: &str| {
                 let items = library().get(label);
@@ -192,8 +206,13 @@ fn completion_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut 
             let trigger = text[..at].chars().last().filter(|c| *c != '\n' && !c.is_alphanumeric() && *c != '_');
             // LuaLS's completion tests run with `showWord = "Enable"`.
             let opts = CompleteOptions { trigger, show_word: ShowWord::Enable };
-            complete_with(&p, &names, &text, TextSize::from(at as u32), cx, opts)
-                .map(|r| r.items.into_iter().filter(|i| !cfx(&i.label)).map(|i| (i.label, kind_name(i.kind).to_string())).collect())
+            complete_with(&p, &names, &text, TextSize::from(at as u32), cx, opts).map(|r| {
+                r.items
+                    .into_iter()
+                    .filter(|i| !cfx(&i.label))
+                    .map(|i| (i.label, kind_name(i.kind).to_string()))
+                    .collect()
+            })
         })
         // A panic fails the case (it is no "no result").
         .unwrap_or_else(|_| Some([("<panic>".to_string(), "<panic>".to_string())].into()));
@@ -201,7 +220,8 @@ fn completion_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut 
         let any = !got_set.is_empty();
         // Snippets and functions are left out on both sides (LuaLS's are built
         // at run time, its function items are labelled `f(a, b)`).
-        let got_set: BTreeSet<(String, String)> = got_set.into_iter().filter(|(_, k)| k != "Snippet" && k != "Function").collect();
+        let got_set: BTreeSet<(String, String)> =
+            got_set.into_iter().filter(|(_, k)| k != "Snippet" && k != "Function").collect();
         let ok = match &want {
             None if expect.as_str() == Some("<exists>") => any,
             None => got_set.is_empty(),
@@ -223,7 +243,8 @@ fn completion_cases(ws: &Workspace, path: &std::path::Path, show: bool, s: &mut 
 
 #[test]
 fn luals_hover_and_completion() {
-    let listed: BTreeSet<String> = include_str!("data/luals_assist_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
+    let listed: BTreeSet<String> =
+        include_str!("data/luals_assist_pass.txt").lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
     let show = std::env::var("LUALS_ASSIST_SHOW").unwrap_or_default();
     let root = std::env::temp_dir().join(format!("cfx-luals-assist-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
@@ -240,7 +261,8 @@ fn luals_hover_and_completion() {
     println!("hover cases not scored: {:?}", HOVER_NOT_SCORED.iter().map(|(n, _)| n).collect::<Vec<_>>());
     if std::env::var_os("LUALS_ASSIST_WRITE").is_some() {
         let out: Vec<&str> = s.passing.iter().map(String::as_str).collect();
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_assist_pass.txt"), out.join("\n") + "\n").unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/luals_assist_pass.txt"), out.join("\n") + "\n")
+            .unwrap();
         return;
     }
     let lost: Vec<&String> = listed.difference(&s.passing).collect();

@@ -16,7 +16,10 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &c
             let name = &text[lint.range];
             if let Some(stat) = statement_at(&root, lint.range.start()) {
                 let (at, indent) = line_start(text, stat.text_range().start());
-                out.push(Fix { title: format!("Add `if not {name} then return end`"), edits: vec![(TextRange::empty(at), format!("{indent}if not {name} then return end\n"))] });
+                out.push(Fix {
+                    title: format!("Add `if not {name} then return end`"),
+                    edits: vec![(TextRange::empty(at), format!("{indent}if not {name} then return end\n"))],
+                });
             }
         }
         // `---@field f T` in the file's own `---@class C`.
@@ -26,23 +29,37 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &c
                 && let Some(at) = class_block_end(text, class)
             {
                 let ty = written_type(parse, names, text, lint.range, cx);
-                out.push(Fix { title: format!("Add `---@field {field} {ty}` to `{class}`"), edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}\n"))] });
+                out.push(Fix {
+                    title: format!("Add `---@field {field} {ty}` to `{class}`"),
+                    edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}\n"))],
+                });
             }
         }
         // `---@field f any` in the file's own `---@class C` of the value read.
         "undefined-field" => {
             let field = &text[lint.range];
             let tok = crate::util::token_at(&root, lint.range.start());
-            let holder = tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | METHOD_CALL_EXPR)));
+            let holder =
+                tok.and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), INDEX_EXPR | METHOD_CALL_EXPR)));
             if let Some(holder) = holder
                 && let Some(object) = holder.first_child()
-                && let Some(class) = cx.types(parse, names, text).type_view_at(object.text_range().end() - TextSize::from(1), &crate::types::TypeSettings::default())
+                && let Some(class) = cx
+                    .types(parse, names, text)
+                    .type_view_at(object.text_range().end() - TextSize::from(1), &crate::types::TypeSettings::default())
                 && class.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
                 && let Some(at) = class_block_end(text, &class)
             {
                 let ty = if holder.kind() == METHOD_CALL_EXPR { "function" } else { "any" };
-                out.push(Fix { title: format!("Add `---@field {field} {ty}` to `{class}`"), edits: vec![(TextRange::empty(at), format!("---@field {field} {ty}
-"))] });
+                out.push(Fix {
+                    title: format!("Add `---@field {field} {ty}` to `{class}`"),
+                    edits: vec![(
+                        TextRange::empty(at),
+                        format!(
+                            "---@field {field} {ty}
+"
+                        ),
+                    )],
+                });
             }
         }
         // `---@cast x T` above the call that passes the name `x` / the
@@ -52,7 +69,9 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &c
             let arg = arg.as_node().cloned().or_else(|| arg.parent());
             let arg = if lint.code == "assign-type-mismatch" { arg.and_then(|t| assigned_value(&t)) } else { arg };
             // A local or parameter: `---@cast` names no global.
-            let local = |a: &SyntaxNode| names.refs.iter().any(|r| r.range == a.text_range() && matches!(r.target, crate::Target::Decl(_)));
+            let local = |a: &SyntaxNode| {
+                names.refs.iter().any(|r| r.range == a.text_range() && matches!(r.target, crate::Target::Decl(_)))
+            };
             let whole = |a: &SyntaxNode| lint.code == "assign-type-mismatch" || a.text_range() == lint.range;
             if let Some(arg) = arg.filter(|a| a.kind() == NAME_EXPR && whole(a) && local(a))
                 && let Some(want) = backticked(&lint.message, 1)
@@ -62,7 +81,10 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &c
                 let name = &text[arg.text_range()];
                 // Above the statement's doc lines (`---@type T`), which lead it.
                 let (at, indent) = line_start(text, doc_start(text, stat.text_range().start()));
-                out.push(Fix { title: format!("Add `---@cast {name} {want}`"), edits: vec![(TextRange::empty(at), format!("{indent}---@cast {name} {want}\n"))] });
+                out.push(Fix {
+                    title: format!("Add `---@cast {name} {want}`"),
+                    edits: vec![(TextRange::empty(at), format!("{indent}---@cast {name} {want}\n"))],
+                });
             }
         }
         _ => {}
@@ -76,21 +98,31 @@ pub fn suggestions(parse: &Parse, names: &Names, text: &str, lint: &Lint, cx: &c
 pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: &crate::FileCtx) -> Option<Fix> {
     let root = parse.syntax();
     let tok = crate::util::token_at(&root, offset)?;
-    let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+    let stat = tok
+        .parent_ancestors()
+        .find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
     let body = stat.descendants().find(|n| n.kind() == FUNC_BODY)?;
     // `local f = function(a)` / `M.f = function(a)`: the value is the function.
-    if matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT) && body.parent().and_then(|f| f.parent()).and_then(|l| l.parent()).as_ref() != Some(&stat) {
+    if matches!(stat.kind(), LOCAL_STAT | ASSIGN_STAT)
+        && body.parent().and_then(|f| f.parent()).and_then(|l| l.parent()).as_ref() != Some(&stat)
+    {
         return None;
     }
     // Only on the header: the statement's start to the end of its parameters.
-    let header_end = body.children().find(|c| c.kind() == PARAM_LIST).map_or(body.text_range().start(), |l| l.text_range().end());
+    let header_end =
+        body.children().find(|c| c.kind() == PARAM_LIST).map_or(body.text_range().start(), |l| l.text_range().end());
     if offset > header_end {
         return None;
     }
     // Documented: `---` lines lead the statement (inside it, as its leading
     // comments, or right above it).
-    let leading = stat.children_with_tokens().map_while(|e| e.into_token()).take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
-    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---")) || doc_start(text, stat.text_range().start()) != stat.text_range().start() {
+    let leading = stat
+        .children_with_tokens()
+        .map_while(|e| e.into_token())
+        .take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
+    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---"))
+        || doc_start(text, stat.text_range().start()) != stat.text_range().start()
+    {
         return None;
     }
     let lines = crate::doc_complete::doc_lines(parse, names, text, &body, cx);
@@ -98,7 +130,10 @@ pub fn generate_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize, 
         return None;
     }
     // Right above the statement's code: below a plain `--` comment it leads with.
-    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+    let first = stat
+        .descendants_with_tokens()
+        .filter_map(|e| e.into_token())
+        .find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
     let (at, indent) = line_start(text, first.text_range().start());
     let block: String = lines.iter().map(|l| format!("{indent}---{l}\n")).collect();
     Some(Fix { title: "Generate doc comment".to_string(), edits: vec![(TextRange::empty(at), block)] })
@@ -114,25 +149,39 @@ pub fn generate_class(parse: &Parse, names: &Names, text: &str, offset: TextSize
     let stat = tok.parent_ancestors().find(|a| matches!(a.kind(), LOCAL_STAT | ASSIGN_STAT))?;
     // One name and one value, the value a constructor; the offset on the name.
     let (targets, values): (Vec<SyntaxNode>, Vec<SyntaxNode>) = match stat.kind() {
-        LOCAL_STAT => (stat.children().filter(|c| c.kind() == LOCAL_NAME).collect(), stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect()),
+        LOCAL_STAT => (
+            stat.children().filter(|c| c.kind() == LOCAL_NAME).collect(),
+            stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect(),
+        ),
         _ => {
             let mut lists = stat.children().filter(|c| matches!(c.kind(), VAR_LIST | EXPR_LIST));
             (lists.next()?.children().collect(), lists.next()?.children().collect())
         }
     };
     let ([target], [table]) = (targets.as_slice(), values.as_slice()) else { return None };
-    if table.kind() != TABLE_EXPR || !(target.kind() == LOCAL_NAME || target.kind() == NAME_EXPR) || !target.text_range().contains_inclusive(offset) {
+    if table.kind() != TABLE_EXPR
+        || !(target.kind() == LOCAL_NAME || target.kind() == NAME_EXPR)
+        || !target.text_range().contains_inclusive(offset)
+    {
         return None;
     }
-    let leading = stat.children_with_tokens().map_while(|e| e.into_token()).take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
-    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---")) || doc_start(text, stat.text_range().start()) != stat.text_range().start() {
+    let leading = stat
+        .children_with_tokens()
+        .map_while(|e| e.into_token())
+        .take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE));
+    if leading.into_iter().any(|t| t.kind() == COMMENT && t.text().starts_with("---"))
+        || doc_start(text, stat.text_range().start()) != stat.text_range().start()
+    {
         return None;
     }
     let fields = crate::types::constructor_fields(parse, names, text, table.text_range().start(), cx)?;
     let name = target.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)?;
     let mut chars = name.text().chars();
     let class: String = chars.next()?.to_uppercase().chain(chars).collect();
-    let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+    let first = stat
+        .descendants_with_tokens()
+        .filter_map(|e| e.into_token())
+        .find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
     let (at, indent) = line_start(text, first.text_range().start());
     let mut block = format!("{indent}---@class {class}\n");
     block.extend(fields.iter().map(|(f, t)| format!("{indent}---@field {f} {t}\n")));
@@ -153,12 +202,6 @@ fn written_type(parse: &Parse, names: &Names, text: &str, range: TextRange, cx: 
         _ => cx.types(parse, names, text).written_view(&v),
     })
 }
-
-
-
-
-
-
 
 /// The value a `local` / assignment statement gives the target `t`.
 fn assigned_value(t: &SyntaxNode) -> Option<SyntaxNode> {
@@ -206,11 +249,7 @@ fn line_start(text: &str, offset: TextSize) -> (TextSize, String) {
     let o = usize::from(offset);
     let start = text[..o].rfind('\n').map_or(0, |i| i + 1);
     let before = &text[start..o];
-    if before.trim().is_empty() {
-        (TextSize::from(start as u32), before.to_string())
-    } else {
-        (offset, String::new())
-    }
+    if before.trim().is_empty() { (TextSize::from(start as u32), before.to_string()) } else { (offset, String::new()) }
 }
 
 /// Where a new `---@field` line goes: after the last `---` line of the doc
@@ -221,9 +260,15 @@ fn class_block_end(text: &str, name: &str) -> Option<TextSize> {
     while let Some(line) = lines.next() {
         offset += line.len();
         let t = line.trim_start();
-        let declares = t.strip_prefix("---@class").map(str::trim_start).map(|r| r.strip_prefix("(exact)").map_or(r, str::trim_start)).is_some_and(|r| {
-            r.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == ':' || c == '<'))
-        });
+        let declares = t
+            .strip_prefix("---@class")
+            .map(str::trim_start)
+            .map(|r| r.strip_prefix("(exact)").map_or(r, str::trim_start))
+            .is_some_and(|r| {
+                r.strip_prefix(name).is_some_and(|rest| {
+                    rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == ':' || c == '<')
+                })
+            });
         if !declares {
             continue;
         }

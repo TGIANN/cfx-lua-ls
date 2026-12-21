@@ -3,8 +3,8 @@
 //! steps over comments, strings, template literals and regular expressions and
 //! reads calls whose first argument is a string literal.
 
-use crate::manifest::FileSide;
 use crate::fx::HashMap;
+use crate::manifest::FileSide;
 use std::path::{Path, PathBuf};
 
 /// One export a TypeScript file registers.
@@ -49,7 +49,22 @@ pub(crate) struct TsIndex {
 }
 
 /// Folders that hold no resource code (dependencies, build output, the NUI).
-const SKIP: &[&str] = &["node_modules", ".git", "dist", "build", "out", "web", "ui", "nui", "html", "stream", "stream_enhanced", "test", "tests", "__tests__"];
+const SKIP: &[&str] = &[
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    "out",
+    "web",
+    "ui",
+    "nui",
+    "html",
+    "stream",
+    "stream_enhanced",
+    "test",
+    "tests",
+    "__tests__",
+];
 
 /// Whether a changed file is one `index` reads, from its path inside the
 /// resource (`rel`, `/` separators).
@@ -81,7 +96,10 @@ fn sources(root: &Path) -> Vec<(PathBuf, FileSide)> {
                     };
                     go(&path, side, out, depth + 1);
                 }
-            } else if (name.ends_with(".ts") || name.ends_with(".tsx") || name.ends_with(".mts") || name.ends_with(".cts"))
+            } else if (name.ends_with(".ts")
+                || name.ends_with(".tsx")
+                || name.ends_with(".mts")
+                || name.ends_with(".cts"))
                 && !name.ends_with(".d.ts")
                 && !name.contains(".test.")
                 && !name.contains(".spec.")
@@ -146,14 +164,27 @@ pub(crate) fn index(root: &Path) -> TsIndex {
         let decls = super::nui::declarations(texts.iter().map(|(_, t)| t.as_str()));
         let mut own: HashMap<PathBuf, HashMap<String, super::nui::Decl>> = HashMap::default();
         for e in &mut out.exports {
-            let decls = match texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| package_imports(t)).filter(|n| n.iter().any(|n| decls.contains_key(n))) {
-                Some(names) => own.entry(e.file.clone()).or_insert_with(|| decls.iter().filter(|(k, _)| !names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()),
+            let decls = match texts
+                .iter()
+                .find(|(f, _)| *f == e.file)
+                .map(|(_, t)| package_imports(t))
+                .filter(|n| n.iter().any(|n| decls.contains_key(n)))
+            {
+                Some(names) => own.entry(e.file.clone()).or_insert_with(|| {
+                    decls.iter().filter(|(k, _)| !names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()
+                }),
                 None => &decls,
             };
             // `import { Mode as M } from './types'`: the file's `M` is `Mode`.
-            let renames = texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| super::nui::local_aliases(t)).unwrap_or_default();
+            let renames =
+                texts.iter().find(|(f, _)| *f == e.file).map(|(_, t)| super::nui::local_aliases(t)).unwrap_or_default();
             let ty = |t: &str| super::nui::lua_type(&super::nui::unalias(t, &renames), decls);
-            e.param_types = e.params.iter().flatten().map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(ty)).collect();
+            e.param_types = e
+                .params
+                .iter()
+                .flatten()
+                .map(|(n, t, _)| t.as_deref().filter(|_| !n.starts_with("...")).and_then(ty))
+                .collect();
             e.ret = e.ret_text.as_deref().and_then(ty);
         }
     }
@@ -163,7 +194,9 @@ pub(crate) fn index(root: &Path) -> TsIndex {
 /// The calls a scan reads, with what the first string names.
 enum Kind {
     /// `registerExport(name, fn)` (also under the first letter's other case).
-    Export { twin: bool },
+    Export {
+        twin: bool,
+    },
     /// `provideExport(resource, name, fn)`.
     Provide,
     Handler,
@@ -177,9 +210,20 @@ fn kind(name: &str) -> Option<Kind> {
         "exports" => Kind::Export { twin: false },
         "registerExport" => Kind::Export { twin: true },
         "provideExport" => Kind::Provide,
-        "on" | "onNet" | "addEventListener" | "addNetEventListener" | "AddEventHandler" | "RegisterNetEvent" | "onClientEvent"
+        "on"
+        | "onNet"
+        | "addEventListener"
+        | "addNetEventListener"
+        | "AddEventHandler"
+        | "RegisterNetEvent"
+        | "onClientEvent"
         | "onServerEvent" => Kind::Handler,
-        "emit" | "emitNet" | "TriggerEvent" | "TriggerServerEvent" | "TriggerClientEvent" | "TriggerLatentServerEvent"
+        "emit"
+        | "emitNet"
+        | "TriggerEvent"
+        | "TriggerServerEvent"
+        | "TriggerClientEvent"
+        | "TriggerLatentServerEvent"
         | "TriggerLatentClientEvent" => Kind::Trigger,
         "onClientCallback" | "onServerCallback" => Kind::CallbackHandler,
         "triggerServerCallback" | "triggerClientCallback" => Kind::CallbackTrigger,
@@ -262,13 +306,16 @@ pub(crate) fn scan(text: &str, file: &Path, side: FileSide, out: &mut TsIndex) {
         Tok::Word { word, start, end, prev, prev_word } => {
             let member = prev == b'.';
             // `globalThis.exports(` / `global.exports(`.
-            let global_member = member && word == "exports" && (text[..start].ends_with("globalThis.") || text[..start].ends_with("global."));
+            let global_member = member
+                && word == "exports"
+                && (text[..start].ends_with("globalThis.") || text[..start].ends_with("global."));
             if (!member || global_member)
                 && prev_word != "function"
                 && let Some(k) = kind(word)
                 && let Some(open) = next_char(b, end).filter(|&j| b[j] == b'(')
             {
-                let doc_text = doc.as_ref().filter(|(_, e)| only_space_or_export(&text[*e..start])).map(|(d, _)| d.clone());
+                let doc_text =
+                    doc.as_ref().filter(|(_, e)| only_space_or_export(&text[*e..start])).map(|(d, _)| d.clone());
                 call(text, open, k, doc_text.unwrap_or_default(), file, side, out);
             }
         }
@@ -292,7 +339,8 @@ fn call(text: &str, open: usize, k: Kind, doc: String, file: &Path, side: FileSi
             let (params, ret_text) = (sig.as_ref().map(|s| s.params.clone()), sig.as_ref().and_then(lua_ret));
             let mut names = vec![first.clone()];
             if twin && let Some(c) = first.chars().next() {
-                let other: String = if c.is_uppercase() { c.to_lowercase().collect() } else { c.to_uppercase().collect() };
+                let other: String =
+                    if c.is_uppercase() { c.to_lowercase().collect() } else { c.to_uppercase().collect() };
                 let twin = format!("{other}{}", &first[c.len_utf8()..]);
                 if twin != first {
                     names.push(twin);
@@ -314,10 +362,25 @@ fn call(text: &str, open: usize, k: Kind, doc: String, file: &Path, side: FileSi
             }
         }
         Kind::Provide => {
-            let Some((name, name_at, after)) = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| string_arg(text, j + 1)) else { return };
+            let Some((name, name_at, after)) =
+                next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| string_arg(text, j + 1))
+            else {
+                return;
+            };
             let sig = next_char(b, after).filter(|&j| b[j] == b',').and_then(|j| value_signature(text, j + 1));
             let (params, ret_text) = (sig.as_ref().map(|s| s.params.clone()), sig.as_ref().and_then(lua_ret));
-            out.exports.push(TsExport { name, provided: Some(first), side, file: file.to_path_buf(), offset: name_at as u32, params, doc, ret_text, param_types: Vec::new(), ret: None });
+            out.exports.push(TsExport {
+                name,
+                provided: Some(first),
+                side,
+                file: file.to_path_buf(),
+                offset: name_at as u32,
+                params,
+                doc,
+                ret_text,
+                param_types: Vec::new(),
+                ret: None,
+            });
         }
     }
 }
@@ -334,7 +397,12 @@ pub(super) fn string_arg(text: &str, at: usize) -> Option<(String, usize, usize)
     }
     let end = if q == b'`' { skip_template(b, s) } else { skip_string(b, s) };
     let inner = text.get(s + 1..end.checked_sub(1)?)?;
-    if inner.contains('\\') || inner.contains('\n') || (q == b'`' && inner.contains("${")) || inner.is_empty() || inner.len() > 200 {
+    if inner.contains('\\')
+        || inner.contains('\n')
+        || (q == b'`' && inner.contains("${"))
+        || inner.is_empty()
+        || inner.len() > 200
+    {
         return None;
     }
     Some((inner.to_string(), s, end))
@@ -392,7 +460,9 @@ fn value_signature(text: &str, at: usize) -> Option<Signature> {
             // (not a call such as `wrap(inner)`).
             next_char(b, end).filter(|&j| b[j] == b'=' && b.get(j + 1) != Some(&b'=')).map(|j| j + 1).filter(|&v| {
                 let Some(s) = next_char(b, v) else { return false };
-                let word = text[s..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).unwrap_or(text.len() - s);
+                let word = text[s..]
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+                    .unwrap_or(text.len() - s);
                 matches!(b[s], b'(' | b'<')
                     || matches!(&text[s..s + word], "async" | "function")
                     || (word > 0 && next_char(b, s + word).is_some_and(|k| text[k..].starts_with("=>")))
@@ -543,7 +613,12 @@ fn split_top_eq(s: &str) -> Option<usize> {
             b'(' | b'[' | b'{' | b'<' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
             b'>' if i > 0 && b[i - 1] != b'=' => depth -= 1,
-            b'=' if depth == 0 && b.get(i + 1) != Some(&b'>') && (i == 0 || !matches!(b[i - 1], b'=' | b'!' | b'<' | b'>')) => return Some(i),
+            b'=' if depth == 0
+                && b.get(i + 1) != Some(&b'>')
+                && (i == 0 || !matches!(b[i - 1], b'=' | b'!' | b'<' | b'>')) =>
+            {
+                return Some(i);
+            }
             _ => {}
         }
     }
@@ -659,9 +734,45 @@ pub(super) fn skip_template(b: &[u8], at: usize) -> usize {
 /// Whether a `/` after this byte (or keyword) starts a regular expression.
 fn regex_allowed(prev: u8, word: &str) -> bool {
     if !word.is_empty() {
-        return matches!(word, "return" | "typeof" | "case" | "do" | "else" | "in" | "of" | "new" | "delete" | "void" | "throw" | "yield" | "await");
+        return matches!(
+            word,
+            "return"
+                | "typeof"
+                | "case"
+                | "do"
+                | "else"
+                | "in"
+                | "of"
+                | "new"
+                | "delete"
+                | "void"
+                | "throw"
+                | "yield"
+                | "await"
+        );
     }
-    matches!(prev, b'(' | b',' | b'=' | b':' | b'[' | b'!' | b'&' | b'|' | b'?' | b'{' | b'}' | b';' | b'+' | b'-' | b'*' | b'%' | b'<' | b'>' | b'~' | b'^')
+    matches!(
+        prev,
+        b'(' | b','
+            | b'='
+            | b':'
+            | b'['
+            | b'!'
+            | b'&'
+            | b'|'
+            | b'?'
+            | b'{'
+            | b'}'
+            | b';'
+            | b'+'
+            | b'-'
+            | b'*'
+            | b'%'
+            | b'<'
+            | b'>'
+            | b'~'
+            | b'^'
+    )
 }
 
 /// The byte after a regular expression literal starting at `at`.
@@ -748,20 +859,40 @@ onClientCallback("app:shop", { args: ([a]) => [a] }, (source, a) => a);
 triggerServerCallback("app:other", []);
 "#;
         let x = run(text);
-        let names: Vec<(&str, Option<&str>)> = x.exports.iter().map(|e| (e.name.as_str(), e.provided.as_deref())).collect();
+        let names: Vec<(&str, Option<&str>)> =
+            x.exports.iter().map(|e| (e.name.as_str(), e.provided.as_deref())).collect();
         assert_eq!(
             names,
-            [("AddMoney", None), ("addMoney", None), ("getCore", None), ("GetCore", None), ("Plain", None), ("GetCoreObject", Some("qb-core"))]
+            [
+                ("AddMoney", None),
+                ("addMoney", None),
+                ("getCore", None),
+                ("GetCore", None),
+                ("Plain", None),
+                ("GetCoreObject", Some("qb-core"))
+            ]
         );
         let add = &x.exports[0];
         assert_eq!(add.doc, "Adds money.\n@param source the player");
-        let p: Vec<(&str, Option<&str>, bool)> = add.params.as_ref().unwrap().iter().map(|(n, t, o)| (n.as_str(), t.as_deref(), *o)).collect();
-        assert_eq!(p, [("source", Some("number"), false), ("account", Some("string"), false), ("amount", None, true), ("reason", Some("string"), true)]);
+        let p: Vec<(&str, Option<&str>, bool)> =
+            add.params.as_ref().unwrap().iter().map(|(n, t, o)| (n.as_str(), t.as_deref(), *o)).collect();
+        assert_eq!(
+            p,
+            [
+                ("source", Some("number"), false),
+                ("account", Some("string"), false),
+                ("amount", None, true),
+                ("reason", Some("string"), true)
+            ]
+        );
         assert!(x.exports[2].params.is_none());
         let p: Vec<&str> = x.exports[4].params.as_ref().unwrap().iter().map(|(n, ..)| n.as_str()).collect();
         assert_eq!(p, ["a", "options", "...rest"]);
         let events: Vec<(&str, bool)> = x.events.iter().map(|e| (e.name.as_str(), e.handler)).collect();
-        assert_eq!(events, [("app:buy", true), ("app:done", false), ("aicore:cb:app:shop", true), ("aicore:cb:app:other", false)]);
+        assert_eq!(
+            events,
+            [("app:buy", true), ("app:done", false), ("aicore:cb:app:shop", true), ("aicore:cb:app:other", false)]
+        );
         assert_eq!(&text[add.offset as usize..add.offset as usize + 10], "\"AddMoney\"");
     }
 }

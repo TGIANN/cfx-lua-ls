@@ -82,26 +82,66 @@ fn almost_same(input: &str, other: &str) -> bool {
 }
 
 const DOC_TAGS: &[&str] = &[
-    "class", "type", "alias", "param", "return", "field", "generic", "vararg", "overload", "deprecated", "meta", "version", "see",
-    "diagnostic", "module", "async", "nodiscard", "cast", "operator", "source", "enum", "package", "private", "protected",
-    "event", "state", "export",
+    "class",
+    "type",
+    "alias",
+    "param",
+    "return",
+    "field",
+    "generic",
+    "vararg",
+    "overload",
+    "deprecated",
+    "meta",
+    "version",
+    "see",
+    "diagnostic",
+    "module",
+    "async",
+    "nodiscard",
+    "cast",
+    "operator",
+    "source",
+    "enum",
+    "package",
+    "private",
+    "protected",
+    "event",
+    "state",
+    "export",
 ];
 
 const DIAGNOSTIC_MODES: &[&str] = &["disable-next-line", "disable-line", "disable", "enable", "expect-error"];
 
 const OPERATORS: &[&str] = &[
-    "unm", "bnot", "len", "add", "sub", "mul", "div", "mod", "pow", "idiv", "band", "bor", "bxor", "shl", "shr", "concat", "call",
+    "unm", "bnot", "len", "add", "sub", "mul", "div", "mod", "pow", "idiv", "band", "bor", "bxor", "shl", "shr",
+    "concat", "call",
 ];
 
 fn item(label: impl Into<String>, kind: CompletionKind) -> Completion {
-    Completion { label: label.into(), kind, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() }
+    Completion {
+        label: label.into(),
+        kind,
+        detail: None,
+        deprecated: false,
+        replace: None,
+        insert: None,
+        edits: Vec::new(),
+    }
 }
 
 /// Completion when `offset` is inside a `---` comment: None elsewhere, and in a
 /// doc comment where nothing applies.
-pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx) -> Option<Vec<Completion>> {
+pub(crate) fn complete(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: FileCtx,
+) -> Option<Vec<Completion>> {
     let root = parse.syntax();
-    let tok = token_at(&root, offset).left_biased().filter(|t| t.kind() == COMMENT && t.text_range().start() < offset)?;
+    let tok =
+        token_at(&root, offset).left_biased().filter(|t| t.kind() == COMMENT && t.text_range().start() < offset)?;
     let start = usize::from(tok.text_range().start());
     let line = &text[start..usize::from(offset)];
     let after = line.strip_prefix("---")?;
@@ -126,20 +166,34 @@ pub(crate) fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSiz
             // `---@class B : A, Z|`: the parents.
             let own = before.split(|c: char| c == ':' || c.is_whitespace()).find(|s| !s.is_empty()).unwrap_or("");
             // The file's classes, read once.
-            let own_classes: crate::fx::HashSet<String> = crate::api::doc_classes(text).into_iter().map(|c| c.name).collect();
-            before.contains(':').then(|| types(Some(own)).into_iter().filter(|c| c.kind == CompletionKind::Class && class_name(&own_classes, cx, &c.label)).collect())
+            let own_classes: crate::fx::HashSet<String> =
+                crate::api::doc_classes(text).into_iter().map(|c| c.name).collect();
+            before.contains(':').then(|| {
+                types(Some(own))
+                    .into_iter()
+                    .filter(|c| c.kind == CompletionKind::Class && class_name(&own_classes, cx, &c.label))
+                    .collect()
+            })
         }
         "type" | "return" | "see" | "vararg" | "overload" => Some(types(None)),
         "param" | "field" | "alias" | "generic" if !before.is_empty() => Some(types(None)),
         "param" => Some(param_names(&root, offset, word)),
         "cast" if before.is_empty() => Some(visible_locals(parse, names, offset, word)),
-        "operator" if before.is_empty() => Some(OPERATORS.iter().filter(|o| matchkey(word, o)).map(|o| item(*o, CompletionKind::Operator)).collect()),
+        "operator" if before.is_empty() => {
+            Some(OPERATORS.iter().filter(|o| matchkey(word, o)).map(|o| item(*o, CompletionKind::Operator)).collect())
+        }
         "diagnostic" => {
             if before.contains(':') {
                 let codes: BTreeSet<&str> = crate::lint::diagnostic_names().collect();
                 Some(codes.into_iter().filter(|c| matchkey(word, c)).map(|c| item(c, CompletionKind::Value)).collect())
             } else {
-                Some(DIAGNOSTIC_MODES.iter().filter(|m| matchkey(word, m)).map(|m| item(*m, CompletionKind::Enum)).collect())
+                Some(
+                    DIAGNOSTIC_MODES
+                        .iter()
+                        .filter(|m| matchkey(word, m))
+                        .map(|m| item(*m, CompletionKind::Enum))
+                        .collect(),
+                )
             }
         }
         _ => None,
@@ -153,9 +207,17 @@ const PROBE: &str = "__cfx_lua_ls_probe";
 /// The literal values the position takes (`"a"` of `---@param x "a"|"b"`), and
 /// whether they stand alone: in a string (re-quoted with its quote) or before
 /// anything is typed. In a table constructor, the keys its type lacks, alone.
-pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: crate::FileCtx) -> Option<(Vec<Completion>, bool)> {
+pub(crate) fn values(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: crate::FileCtx,
+) -> Option<(Vec<Completion>, bool)> {
     let root = parse.syntax();
-    if let Some(tok) = token_at(&root, offset).left_biased().filter(|t| t.kind() == STRING && t.text_range().start() < offset) {
+    if let Some(tok) =
+        token_at(&root, offset).left_biased().filter(|t| t.kind() == STRING && t.text_range().start() < offset)
+    {
         let raw = tok.text();
         let q = raw.chars().next()?;
         // Past the closing quote.
@@ -167,7 +229,12 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
         let holder = tok.parent()?;
         let spot = match holder.kind() {
             ARG_LIST => true,
-            LITERAL_EXPR => holder.parent().is_some_and(|p| matches!(p.kind(), ARG_LIST | BINARY_EXPR | EXPR_LIST | FIELD_POS | FIELD_NAMED | FIELD_INDEXED | INDEX_EXPR)),
+            LITERAL_EXPR => holder.parent().is_some_and(|p| {
+                matches!(
+                    p.kind(),
+                    ARG_LIST | BINARY_EXPR | EXPR_LIST | FIELD_POS | FIELD_NAMED | FIELD_INDEXED | INDEX_EXPR
+                )
+            }),
             _ => false,
         };
         if !spot {
@@ -178,7 +245,11 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
         // `f 'x'`: the call's only argument.
         if holder.kind() == ARG_LIST {
             let call = holder.parent()?;
-            let items: Vec<Completion> = types.bare_arg_choices(&call).into_iter().filter_map(|c| value_item(c, &typed, q, tok.text_range())).collect();
+            let items: Vec<Completion> = types
+                .bare_arg_choices(&call)
+                .into_iter()
+                .filter_map(|c| value_item(c, &typed, q, tok.text_range()))
+                .collect();
             return (!items.is_empty()).then_some((items, true));
         }
         let lit = Some(holder).filter(|p| p.kind() == LITERAL_EXPR)?;
@@ -204,7 +275,8 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
             return (!items.is_empty()).then_some((items, true));
         }
         let choices = types.value_choices(&lit);
-        let items: Vec<Completion> = choices.into_iter().filter_map(|c| value_item(c, &typed, q, tok.text_range())).collect();
+        let items: Vec<Completion> =
+            choices.into_iter().filter_map(|c| value_item(c, &typed, q, tok.text_range())).collect();
         return (!items.is_empty()).then_some((items, true));
     }
     let end = usize::from(offset);
@@ -234,7 +306,8 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
     }
     let probe = format!("{}{PROBE}{}", &text[..end], &text[end..]);
     let parse = crate::parse(&probe);
-    let tok = token_at(&parse.syntax(), offset).right_biased().filter(|t| t.kind() == NAME && t.text().ends_with(PROBE))?;
+    let tok =
+        token_at(&parse.syntax(), offset).right_biased().filter(|t| t.kind() == NAME && t.text().ends_with(PROBE))?;
     let e = tok.parent().filter(|p| p.kind() == NAME_EXPR)?;
     let names = crate::names::names(&parse, &probe);
     let types = cx.types(&parse, &names, &probe);
@@ -242,7 +315,12 @@ pub(crate) fn values(parse: &Parse, names: &Names, text: &str, offset: TextSize,
     // (`y?` for an optional one).
     // Only where a key may start: after `{`, `,` or `;` (`{aaa |}` is not).
     let key_spot = text[..end - typed].trim_end().ends_with(['{', ',', ';']);
-    if let Some(table) = e.parent().filter(|f| f.kind() == FIELD_POS && key_spot).and_then(|f| f.parent()).filter(|t| t.kind() == TABLE_EXPR) {
+    if let Some(table) = e
+        .parent()
+        .filter(|f| f.kind() == FIELD_POS && key_spot)
+        .and_then(|f| f.parent())
+        .filter(|t| t.kind() == TABLE_EXPR)
+    {
         let word = &text[end - typed..end];
         let keys: Vec<Completion> = types
             .table_keys(&table)
@@ -277,9 +355,15 @@ fn fun_item(label: String, params: &[String]) -> Completion {
 /// written with that quote over the whole string.
 fn value_item(c: Choice, typed: &str, q: char, string: TextRange) -> Option<Completion> {
     Some(match c {
-        Choice::Str(s) if matchkey(typed, &s) => {
-            Completion { label: quote(&s, q), kind: CompletionKind::EnumMember, detail: None, deprecated: false, replace: Some(string), insert: None, edits: Vec::new() }
-        }
+        Choice::Str(s) if matchkey(typed, &s) => Completion {
+            label: quote(&s, q),
+            kind: CompletionKind::EnumMember,
+            detail: None,
+            deprecated: false,
+            replace: Some(string),
+            insert: None,
+            edits: Vec::new(),
+        },
         Choice::Str(s) => item(quote(&s, '"'), CompletionKind::EnumMember),
         Choice::Code(c) => item(c, CompletionKind::EnumMember),
         Choice::Fun { label, params } => fun_item(label, &params),
@@ -321,8 +405,10 @@ fn type_names(text: &str, cx: FileCtx, word: &str, range: TextRange, exclude: Op
             if let Some(rest) = t.strip_prefix(tag).filter(|r| r.starts_with([' ', '\t'])) {
                 let rest = rest.trim_start();
                 // `---@enum (key) Name`.
-                let rest = if rest.starts_with('(') { rest.split_once(')').map_or("", |(_, r)| r.trim_start()) } else { rest };
-                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-')).collect();
+                let rest =
+                    if rest.starts_with('(') { rest.split_once(')').map_or("", |(_, r)| r.trim_start()) } else { rest };
+                let name: String =
+                    rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-')).collect();
                 if !name.is_empty() {
                     all.insert(name);
                 }
@@ -337,7 +423,15 @@ fn type_names(text: &str, cx: FileCtx, word: &str, range: TextRange, exclude: Op
         .filter(|n| Some(n.as_str()) != exclude && matchkey(word, n))
         .map(|n| {
             let replace = n.contains(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).then_some(range);
-            Completion { label: n, kind: CompletionKind::Class, detail: None, deprecated: false, replace, insert: None, edits: Vec::new() }
+            Completion {
+                label: n,
+                kind: CompletionKind::Class,
+                detail: None,
+                deprecated: false,
+                replace,
+                insert: None,
+                edits: Vec::new(),
+            }
         })
         .collect()
 }
@@ -351,12 +445,19 @@ fn next_function(root: &SyntaxNode, offset: TextSize) -> Option<SyntaxNode> {
 fn params(body: &SyntaxNode) -> Vec<String> {
     let mut out = Vec::new();
     let method = body.parent().is_some_and(|h| {
-        h.kind() == FUNCTION_STAT && h.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|n| n.children_with_tokens().any(|t| t.kind() == COLON))
+        h.kind() == FUNCTION_STAT
+            && h.children()
+                .find(|c| c.kind() == FUNC_NAME)
+                .is_some_and(|n| n.children_with_tokens().any(|t| t.kind() == COLON))
     });
     if method {
         out.push("self".to_string());
     }
-    for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
+    for p in body
+        .children()
+        .filter(|c| c.kind() == PARAM_LIST)
+        .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
+    {
         if let Some(t) = p.first_token() {
             out.push(t.text().to_string());
         }
@@ -368,7 +469,8 @@ fn params(body: &SyntaxNode) -> Vec<String> {
 fn param_names(root: &SyntaxNode, offset: TextSize, word: &str) -> Vec<Completion> {
     let Some(body) = next_function(root, offset) else { return Vec::new() };
     let names = params(&body);
-    let mut out: Vec<Completion> = names.iter().filter(|n| matchkey(word, n)).map(|n| item(n.clone(), CompletionKind::Interface)).collect();
+    let mut out: Vec<Completion> =
+        names.iter().filter(|n| matchkey(word, n)).map(|n| item(n.clone(), CompletionKind::Interface)).collect();
     let own: Vec<&String> = names.iter().filter(|n| *n != "self").collect();
     if word.is_empty() && own.len() > 1 {
         out.insert(0, item(own.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "), CompletionKind::Snippet));
@@ -379,7 +481,11 @@ fn param_names(root: &SyntaxNode, offset: TextSize, word: &str) -> Vec<Completio
 /// The `---@param` names written above the function of a parameter list
 /// (`function f(|)` under `---@param xyz T`), and all of them at once.
 pub(crate) fn documented_params(text: &str, list: &SyntaxNode, word: &str) -> Vec<Completion> {
-    let Some(stat) = list.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT)) else { return Vec::new() };
+    let Some(stat) =
+        list.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))
+    else {
+        return Vec::new();
+    };
     let mut names: Vec<String> = Vec::new();
     for t in stat.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| t.kind().is_trivia()) {
         if t.kind() != COMMENT {
@@ -387,13 +493,15 @@ pub(crate) fn documented_params(text: &str, list: &SyntaxNode, word: &str) -> Ve
         }
         let line = &text[t.text_range()];
         if let Some(rest) = line.strip_prefix("---@param").filter(|r| r.starts_with([' ', '\t'])) {
-            let name: String = rest.trim_start().chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).collect();
+            let name: String =
+                rest.trim_start().chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).collect();
             if !name.is_empty() && !names.contains(&name) {
                 names.push(name);
             }
         }
     }
-    let mut out: Vec<Completion> = names.iter().filter(|n| matchkey(word, n)).map(|n| item(n.clone(), CompletionKind::Interface)).collect();
+    let mut out: Vec<Completion> =
+        names.iter().filter(|n| matchkey(word, n)).map(|n| item(n.clone(), CompletionKind::Interface)).collect();
     if names.len() > 1 {
         out.insert(0, item(names.join(", "), CompletionKind::Snippet));
     }
@@ -408,7 +516,10 @@ fn visible_locals(parse: &Parse, names: &Names, offset: TextSize, word: &str) ->
         .iter()
         .filter(|d| d.kind != DeclKind::Label && d.range.end() <= offset && matchkey(word, &d.name))
         // A comment at the end of the file lies after the file's block.
-        .filter(|d| crate::assist::scope(parse, d).is_some_and(|s| s.contains_inclusive(offset) || (s.start() == TextSize::from(0) && s.end() <= offset)))
+        .filter(|d| {
+            crate::assist::scope(parse, d)
+                .is_some_and(|s| s.contains_inclusive(offset) || (s.start() == TextSize::from(0) && s.end() <= offset))
+        })
         .filter(|d| seen.insert(d.name.clone()))
         .map(|d| item(d.name.clone(), CompletionKind::Local))
         .collect()
@@ -421,7 +532,9 @@ fn function_doc(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: 
     let body = next_function(&root, offset)?;
     // Only the function right below the comment.
     let holder = body.parent()?;
-    let stat = holder.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+    let stat = holder
+        .ancestors()
+        .find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
     if !stat.text_range().contains(offset) && stat.text_range().start() < offset {
         return None;
     }
@@ -440,7 +553,8 @@ pub(crate) fn doc_lines(parse: &Parse, names: &Names, text: &str, body: &SyntaxN
     let Some((ps, rets)) = crate::types::inferred_signature(parse, names, text, body.text_range().start(), cx) else {
         return params(body).into_iter().filter(|p| p != "self").map(|p| format!("@param {p} any")).collect();
     };
-    let mut lines: Vec<String> = ps.into_iter().map(|(p, t, opt)| format!("@param {p}{} {t}", if opt { "?" } else { "" })).collect();
+    let mut lines: Vec<String> =
+        ps.into_iter().map(|(p, t, opt)| format!("@param {p}{} {t}", if opt { "?" } else { "" })).collect();
     lines.extend(rets.into_iter().map(|r| format!("@return {r}")));
     lines
 }
@@ -463,7 +577,13 @@ mod tests {
         let valid_first = up == o0.to_ascii_uppercase() || {
             let ob: Vec<char> = other.chars().collect();
             match ob.iter().skip(1).position(|&c| c == up).map(|p| p + 1) {
-                None => up.is_ascii_uppercase() && ob.windows(2).skip(1).any(|w| !w[0].is_ascii_alphabetic() && w[1] == first.to_ascii_lowercase()),
+                None => {
+                    up.is_ascii_uppercase()
+                        && ob
+                            .windows(2)
+                            .skip(1)
+                            .any(|w| !w[0].is_ascii_alphabetic() && w[1] == first.to_ascii_lowercase())
+                }
                 Some(pos) => !ob[pos].is_ascii_uppercase() || !ob[pos - 1].is_ascii_uppercase(),
             }
         };
@@ -487,9 +607,57 @@ mod tests {
     #[test]
     fn matchkey_same_as_reference() {
         let words = [
-            "a", "A", "ab", "zac", "zabc", "GetEntityCoords", "getentitycoords", "gec", "GEC", "Gec", "b", "B", "a_b", "a_B", "_b", "x1", "1x",
-            "PlayerPedId", "ped", "Ped", "PPI", "pPi", "isDead", "IsDead", "dead", "D", "d_e_a_d", "ABC", "AbC", "aBc", "CB", "cb", "ğüş", "Ğ",
-            "aĞb", "_", "__", "a__b", "Config", "cfg", "CFG", "ConfigItems", "ci", "CI", "Ci", "items", "Itmes", "seat", "sat", "set", "tset",
+            "a",
+            "A",
+            "ab",
+            "zac",
+            "zabc",
+            "GetEntityCoords",
+            "getentitycoords",
+            "gec",
+            "GEC",
+            "Gec",
+            "b",
+            "B",
+            "a_b",
+            "a_B",
+            "_b",
+            "x1",
+            "1x",
+            "PlayerPedId",
+            "ped",
+            "Ped",
+            "PPI",
+            "pPi",
+            "isDead",
+            "IsDead",
+            "dead",
+            "D",
+            "d_e_a_d",
+            "ABC",
+            "AbC",
+            "aBc",
+            "CB",
+            "cb",
+            "ğüş",
+            "Ğ",
+            "aĞb",
+            "_",
+            "__",
+            "a__b",
+            "Config",
+            "cfg",
+            "CFG",
+            "ConfigItems",
+            "ci",
+            "CI",
+            "Ci",
+            "items",
+            "Itmes",
+            "seat",
+            "sat",
+            "set",
+            "tset",
         ];
         for a in words {
             for b in words {
@@ -498,4 +666,3 @@ mod tests {
         }
     }
 }
-

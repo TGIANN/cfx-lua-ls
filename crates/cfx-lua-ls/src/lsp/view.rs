@@ -15,12 +15,12 @@ const MAX_SIDE: u16 = 1024;
 const POSE_FPS: f32 = 30.0;
 const MAX_POSE_FRAMES: usize = 450;
 
-
 fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
-        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        let n =
+            (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
         for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
             out.push(if i <= c.len() { char::from(ABC[(n >> shift) as usize & 63]) } else { '=' });
         }
@@ -53,7 +53,9 @@ fn drawables(r: &Resource, ty: AssetType) -> Vec<(u64, drawable::Drawable)> {
     let base = cfx_lua_assets::SYSTEM_BASE;
     match ty {
         AssetType::Ydr => drawable::ydr(r).map(|d| vec![(base, d)]).unwrap_or_default(),
-        AssetType::Yft => r.u64(base + 0x30).and_then(|at| Some(vec![(at, drawable::drawable_at(r, at)?)])).unwrap_or_default(),
+        AssetType::Yft => {
+            r.u64(base + 0x30).and_then(|at| Some(vec![(at, drawable::drawable_at(r, at)?)])).unwrap_or_default()
+        }
         AssetType::Ydd => {
             let (Some(list), Some(n)) = (r.u64(base + 0x30), r.u16(base + 0x38)) else { return Vec::new() };
             let names = drawable::ydd(r).unwrap_or_default();
@@ -69,7 +71,9 @@ fn texture_json(t: &ytd::Texture) -> Value {
 
 fn info(r: &Resource, ty: AssetType) -> Value {
     match ty {
-        AssetType::Ytd => json!({ "kind": "textures", "textures": ytd::textures(r).unwrap_or_default().iter().map(texture_json).collect::<Vec<_>>() }),
+        AssetType::Ytd => {
+            json!({ "kind": "textures", "textures": ytd::textures(r).unwrap_or_default().iter().map(texture_json).collect::<Vec<_>>() })
+        }
         AssetType::Ycd => {
             let clips: Vec<Value> = ycd::clips(r)
                 .unwrap_or_default()
@@ -128,9 +132,12 @@ fn texture(r: &Resource, ty: AssetType, drawable_index: Option<usize>, index: us
         None => Vec::new(),
     };
     let t = list.get(index).ok_or("no such texture")?;
-    let level = (0..t.levels.max(1)).find(|&l| (t.width >> l) <= MAX_SIDE && (t.height >> l) <= MAX_SIDE).ok_or("no small enough mip level")?;
+    let level = (0..t.levels.max(1))
+        .find(|&l| (t.width >> l) <= MAX_SIDE && (t.height >> l) <= MAX_SIDE)
+        .ok_or("no small enough mip level")?;
     let (w, h, data) = t.mip(r, level).ok_or("the pixels are not in the file")?;
-    let (format, bytes) = pixels(&t.format.name(), w, h, data).ok_or_else(|| format!("no preview for {}", t.format.name()))?;
+    let (format, bytes) =
+        pixels(&t.format.name(), w, h, data).ok_or_else(|| format!("no preview for {}", t.format.name()))?;
     Ok(json!({ "width": w, "height": h, "level": level, "format": format, "data": base64(&bytes) }))
 }
 

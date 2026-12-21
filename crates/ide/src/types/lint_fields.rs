@@ -40,9 +40,14 @@ impl<'a> FileTypes<'a> {
                 INDEX_EXPR if n.parent().is_some_and(|p| p.kind() == VAR_LIST) => {
                     crate::lint::field_name(&n).map(|f| (f, n.first_child().map_or(Writer::Unknown, Writer::Node)))
                 }
-                FIELD_NAMED => n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|f| (f, Writer::Unknown)),
+                FIELD_NAMED => n
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .map(|f| (f, Writer::Unknown)),
                 FUNC_NAME => {
-                    let parts: Vec<SyntaxToken> = n.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).collect();
+                    let parts: Vec<SyntaxToken> =
+                        n.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).collect();
                     let w = if parts.len() == 2 { Writer::Token(parts[0].clone()) } else { Writer::Unknown };
                     parts.last().cloned().map(|f| (f, w))
                 }
@@ -52,17 +57,23 @@ impl<'a> FileTypes<'a> {
                 written.entry(self.text_of(t.text_range())).or_default().push(w);
             }
             // A computed write (`t[k] = v`, `rawset`) may set any name.
-            if n.kind() == INDEX_EXPR && n.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&n).is_none() {
+            if n.kind() == INDEX_EXPR
+                && n.parent().is_some_and(|p| p.kind() == VAR_LIST)
+                && crate::lint::field_name(&n).is_none()
+            {
                 computed = true;
                 computed_on.extend(n.first_child());
             }
         }
         // The types computed writes write on, asked once and only on a miss.
         let computed_types: std::cell::OnceCell<Vec<T>> = std::cell::OnceCell::new();
-        let computed_types = || computed_types.get_or_init(|| computed_on.iter().map(|o| non_nil(inf.expr_type(o))).collect());
+        let computed_types =
+            || computed_types.get_or_init(|| computed_on.iter().map(|o| non_nil(inf.expr_type(o))).collect());
         // `rec[k] = v` with `rec` a `Rec` may set any field of `Rec`; a write on
         // another table (or on a value of no known type) does not (LuaLS).
-        let computed_hides_class = |names: &[String]| computed && computed_types().iter().any(|t| matches!(t, T::Name(c) if names.contains(c)));
+        let computed_hides_class = |names: &[String]| {
+            computed && computed_types().iter().any(|t| matches!(t, T::Name(c) if names.contains(c)))
+        };
         let globals = self.global_classes();
         let mut chains: HashMap<String, Option<ClassChain>> = HashMap::default();
         // Whether a write of the name may be on a value of these classes.
@@ -84,13 +95,18 @@ impl<'a> FileTypes<'a> {
         let mut item = None;
         for n in root.descendants() {
             let (object, field) = match n.kind() {
-                INDEX_EXPR if n.parent().is_none_or(|p| p.kind() != VAR_LIST) => match (n.first_child(), crate::lint::field_name(&n)) {
-                    (Some(o), Some(f)) => (o, f),
-                    _ => continue,
-                },
+                INDEX_EXPR if n.parent().is_none_or(|p| p.kind() != VAR_LIST) => {
+                    match (n.first_child(), crate::lint::field_name(&n)) {
+                        (Some(o), Some(f)) => (o, f),
+                        _ => continue,
+                    }
+                }
                 METHOD_CALL_EXPR => {
                     let Some(o) = n.first_child() else { continue };
-                    let Some(f) = n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                    let Some(f) = n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)
+                    else {
+                        continue;
+                    };
                     (o, f)
                 }
                 _ => continue,
@@ -116,12 +132,16 @@ impl<'a> FileTypes<'a> {
             // types (any value with `cfx.strict`) that is only
             // numbers, booleans and strings, and a field strings lack too.
             let parts = inf.open_aliases(members_of(&ot));
-            let basic = |m: &T| matches!(m, T::Int(_) | T::Str(..) | T::Bool(_)) || ["number", "integer", "boolean", "string"].iter().any(|b| is(m, b));
+            let basic = |m: &T| {
+                matches!(m, T::Int(_) | T::Str(..) | T::Bool(_))
+                    || ["number", "integer", "boolean", "string"].iter().any(|b| is(m, b))
+            };
             if !parts.is_empty()
                 && parts.iter().all(basic)
                 && doc_typed != Some(false)
                 && !written.contains_key(field.text())
-                && !(parts.iter().any(|m| matches!(m, T::Str(..)) || is(m, "string")) && !crate::library::library().get(&format!("string.{}", field.text())).is_empty())
+                && !(parts.iter().any(|m| matches!(m, T::Str(..)) || is(m, "string"))
+                    && !crate::library::library().get(&format!("string.{}", field.text())).is_empty())
             {
                 out.push((field.text_range(), Vec::new()));
                 continue;
@@ -129,7 +149,8 @@ impl<'a> FileTypes<'a> {
             // `---@type { name: string }`, `item.nmae`: a value a doc types as a
             // shape (an alias of one, or a union of them) without `[K]` fields,
             // none of which has the field, and no code writes the name.
-            let shape = |m: &T| matches!(m, T::Table(fs) if !fs.is_empty() && fs.iter().all(|f| matches!(f.key, Key::Name(_))));
+            let shape =
+                |m: &T| matches!(m, T::Table(fs) if !fs.is_empty() && fs.iter().all(|f| matches!(f.key, Key::Name(_))));
             let parts: Vec<T> = parts.into_iter().flat_map(|m| members_of(&inf.expand(&m))).collect();
             if !parts.is_empty() && parts.iter().all(shape) {
                 let lacks = |m: &T| matches!(m, T::Table(fs) if !fs.iter().any(|f| matches!(&f.key, Key::Name(n) if n == field.text())));
@@ -148,28 +169,44 @@ impl<'a> FileTypes<'a> {
             // A basic member has no fields but a string's library functions
             // (`Box|string`, `res.v` after `pcall` without testing `ok`).
             if let T::Union(ms) = &ot
-                && let Some(rows) = inf.open_aliases(ms.clone()).iter().map(|m| match m {
-                    T::Name(c) if inf.declared_class(c).is_some() => self.class_chain(c).map(|(chain, fields)| (chain, fields.contains(field.text()), false)),
-                    m if basic(m) => {
-                        let stringy = matches!(m, T::Str(..)) || is(m, "string");
-                        let has = stringy && !crate::library::library().get(&format!("string.{}", field.text())).is_empty();
-                        Some((vec![crate::luacats::view(&widen(m))], has, true))
-                    }
-                    _ => None,
-                }).collect::<Option<Vec<(Vec<String>, bool, bool)>>>()
+                && let Some(rows) = inf
+                    .open_aliases(ms.clone())
+                    .iter()
+                    .map(|m| match m {
+                        T::Name(c) if inf.declared_class(c).is_some() => {
+                            self.class_chain(c).map(|(chain, fields)| (chain, fields.contains(field.text()), false))
+                        }
+                        m if basic(m) => {
+                            let stringy = matches!(m, T::Str(..)) || is(m, "string");
+                            let has = stringy
+                                && !crate::library::library().get(&format!("string.{}", field.text())).is_empty();
+                            Some((vec![crate::luacats::view(&widen(m))], has, true))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<(Vec<String>, bool, bool)>>>()
             {
                 // A write of the name may be on one of the classes; no write gives
                 // a string or a number a field.
                 let lacking: Vec<&(Vec<String>, bool, bool)> = rows.iter().filter(|(_, has, _)| !has).collect();
-                let classes: Vec<String> = lacking.iter().filter(|r| !r.2).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
+                let classes: Vec<String> =
+                    lacking.iter().filter(|r| !r.2).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
                 let open = !classes.is_empty() && (hidden(field.text(), &classes) || computed_hides_class(&classes));
                 // None has it: a basic member alone (`string|Box`, no write gives a
                 // string a field) does not make it known.
                 let none = lacking.len() == rows.len() && !classes.is_empty() && !open;
                 if none {
                     out.push((field.text_range(), classes));
-                } else if inf.ts_strict.get() && !lacking.is_empty() && lacking.len() < rows.len() && (!open || lacking.iter().any(|r| r.2)) {
-                    let names: Vec<String> = lacking.iter().filter(|r| r.2 || !open).flat_map(|(chain, _, _)| chain.iter().cloned()).collect();
+                } else if inf.ts_strict.get()
+                    && !lacking.is_empty()
+                    && lacking.len() < rows.len()
+                    && (!open || lacking.iter().any(|r| r.2))
+                {
+                    let names: Vec<String> = lacking
+                        .iter()
+                        .filter(|r| r.2 || !open)
+                        .flat_map(|(chain, _, _)| chain.iter().cloned())
+                        .collect();
                     out.push((field.text_range(), names));
                 }
                 continue;
@@ -185,7 +222,11 @@ impl<'a> FileTypes<'a> {
                 continue;
             }
             // `---@generic T: A|B`: a field of neither.
-            let classes = if inf.declared_class(&class).is_some() { vec![class] } else { self.generic_bound_classes(&object, &class) };
+            let classes = if inf.declared_class(&class).is_some() {
+                vec![class]
+            } else {
+                self.generic_bound_classes(&object, &class)
+            };
             if classes.is_empty() {
                 continue;
             }
@@ -222,19 +263,39 @@ impl<'a> FileTypes<'a> {
             }) else {
                 continue;
             };
-            let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) else { continue };
+            let Some(table) = st
+                .children()
+                .find(|c| c.kind() == EXPR_LIST)
+                .and_then(|l| l.first_child())
+                .filter(|t| t.kind() == TABLE_EXPR)
+            else {
+                continue;
+            };
             if table.children().any(|f| f.kind() != FIELD_NAMED) {
                 continue;
             }
-            let keys = table.children().filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)).map(|t| t.text().to_string()).collect();
+            let keys = table
+                .children()
+                .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME))
+                .map(|t| t.text().to_string())
+                .collect();
             let target = match st.kind() {
                 LOCAL_STAT => {
                     let Some(n) = st.children().find(|c| c.kind() == LOCAL_NAME) else { continue };
-                    let Some(d) = inf.decl_at(n.first_token().map_or(n.text_range(), |t| t.text_range())) else { continue };
+                    let Some(d) = inf.decl_at(n.first_token().map_or(n.text_range(), |t| t.text_range())) else {
+                        continue;
+                    };
                     Ok(d)
                 }
                 _ => {
-                    let Some(v) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == NAME_EXPR) else { continue };
+                    let Some(v) = st
+                        .children()
+                        .find(|c| c.kind() == VAR_LIST)
+                        .and_then(|l| l.first_child())
+                        .filter(|v| v.kind() == NAME_EXPR)
+                    else {
+                        continue;
+                    };
                     Err(inf.text[v.text_range()].to_string())
                 }
             };
@@ -244,7 +305,11 @@ impl<'a> FileTypes<'a> {
     }
 
     /// The enum a name reads, with its keys.
-    pub(super) fn enum_of<'e>(&self, object: &SyntaxNode, enums: &'e [(Result<usize, String>, String, crate::fx::HashSet<String>)]) -> Option<(String, &'e crate::fx::HashSet<String>)> {
+    pub(super) fn enum_of<'e>(
+        &self,
+        object: &SyntaxNode,
+        enums: &'e [(Result<usize, String>, String, crate::fx::HashSet<String>)],
+    ) -> Option<(String, &'e crate::fx::HashSet<String>)> {
         let inf = &self.inf;
         if object.kind() != NAME_EXPR || enums.is_empty() {
             return None;
@@ -263,14 +328,18 @@ impl<'a> FileTypes<'a> {
     /// The classes a `---@generic T: A|B` of the function around `e` is bound to.
     pub(super) fn generic_bound_classes(&self, e: &SyntaxNode, g: &str) -> Vec<String> {
         let inf = &self.inf;
-        let Some(st) = e.ancestors().find(|a| a.kind() == FUNC_BODY).and_then(|b| inf.doc_stat_of(&b)) else { return Vec::new() };
+        let Some(st) = e.ancestors().find(|a| a.kind() == FUNC_BODY).and_then(|b| inf.doc_stat_of(&b)) else {
+            return Vec::new();
+        };
         let bound = stat_tags(inf.text, &st).into_iter().find_map(|t| match t {
             Tag::Generic { names } => names.into_iter().find(|(n, _)| n == g).and_then(|(_, b)| b),
             _ => None,
         });
         let members = match bound {
             Some(T::Name(c)) => vec![c],
-            Some(T::Union(ps)) => ps.into_iter().filter_map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect(),
+            Some(T::Union(ps)) => {
+                ps.into_iter().filter_map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect()
+            }
             _ => return Vec::new(),
         };
         if members.iter().all(|c| inf.classes.contains_key(c)) { members } else { Vec::new() }
@@ -298,7 +367,11 @@ impl<'a> FileTypes<'a> {
                     DeclKind::SelfParam => {
                         let colon = crate::util::token_at(&inf.root, decl.range.start())?;
                         let fname = colon.parent().filter(|p| p.kind() == FUNC_NAME)?;
-                        let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                        let parts: Vec<SyntaxToken> = fname
+                            .children_with_tokens()
+                            .filter_map(|e| e.into_token())
+                            .filter(|t| t.kind() == NAME)
+                            .collect();
                         if parts.len() != 2 {
                             return None;
                         }
@@ -312,13 +385,26 @@ impl<'a> FileTypes<'a> {
 
     /// Field names of each class's own table in this file: the constructor
     /// under `---@class C` and the writes on a variable of the class.
-    pub(super) fn class_table_fields(&self, globals: &HashMap<String, String>) -> HashMap<String, crate::fx::HashSet<String>> {
+    pub(super) fn class_table_fields(
+        &self,
+        globals: &HashMap<String, String>,
+    ) -> HashMap<String, crate::fx::HashSet<String>> {
         let inf = &self.inf;
         let mut out: HashMap<String, crate::fx::HashSet<String>> = HashMap::default();
         for st in inf.root.descendants().filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)) {
             let Some(class) = class_tag(inf.text, &st) else { continue };
-            let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|v| v.kind() == TABLE_EXPR) else { continue };
-            let names = table.children().filter(|f| f.kind() == FIELD_NAMED).filter_map(|f| crate::fields::table_key(&f).map(|(k, ..)| k));
+            let Some(table) = st
+                .children()
+                .find(|c| c.kind() == EXPR_LIST)
+                .and_then(|l| l.first_child())
+                .filter(|v| v.kind() == TABLE_EXPR)
+            else {
+                continue;
+            };
+            let names = table
+                .children()
+                .filter(|f| f.kind() == FIELD_NAMED)
+                .filter_map(|f| crate::fields::table_key(&f).map(|(k, ..)| k));
             out.entry(class).or_default().extend(names);
         }
         for (o, f, _, _) in self.field_writes() {
@@ -338,7 +424,14 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let mut out = HashMap::default();
         for st in inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
-            let Some(target) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == NAME_EXPR) else { continue };
+            let Some(target) = st
+                .children()
+                .find(|c| c.kind() == VAR_LIST)
+                .and_then(|v| v.first_child())
+                .filter(|t| t.kind() == NAME_EXPR)
+            else {
+                continue;
+            };
             let Some(tok) = target.first_token() else { continue };
             if inf.ref_at(tok.text_range()).is_some_and(|r| r.target == Target::Global)
                 && let Some(c) = class_tag(inf.text, &st)
@@ -358,13 +451,18 @@ impl<'a> FileTypes<'a> {
         for n in self.inf.root.descendants() {
             match n.kind() {
                 INDEX_EXPR if n.parent().is_some_and(|p| p.kind() == VAR_LIST) => {
-                    let (Some(o), Some(f)) = (n.first_child().filter(|o| self.name_path(o).is_some()), crate::lint::field_name(&n)) else { continue };
+                    let (Some(o), Some(f)) =
+                        (n.first_child().filter(|o| self.name_path(o).is_some()), crate::lint::field_name(&n))
+                    else {
+                        continue;
+                    };
                     if let Some(t) = o.first_token() {
                         out.push((t, f, false, Some(o)));
                     }
                 }
                 FUNC_NAME => {
-                    let parts: Vec<SyntaxToken> = n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
+                    let parts: Vec<SyntaxToken> =
+                        n.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).collect();
                     if parts.len() == 2 {
                         let colon = n.children_with_tokens().any(|e| e.kind() == COLON);
                         out.push((parts[0].clone(), parts[1].clone(), colon, None));
@@ -380,7 +478,10 @@ impl<'a> FileTypes<'a> {
     pub(super) fn name_path(&self, e: &SyntaxNode) -> Option<String> {
         let path: String = self.inf.text[e.text_range()].split_whitespace().collect();
         let ok = matches!(e.kind(), NAME_EXPR | INDEX_EXPR)
-            && path.split('.').all(|p| p.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            && path.split('.').all(|p| {
+                p.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                    && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            });
         ok.then_some(path)
     }
 
@@ -390,7 +491,14 @@ impl<'a> FileTypes<'a> {
         let inf = &self.inf;
         let mut out = HashMap::default();
         for st in inf.root.descendants().filter(|s| s.kind() == ASSIGN_STAT) {
-            let Some(target) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).filter(|t| t.kind() == INDEX_EXPR) else { continue };
+            let Some(target) = st
+                .children()
+                .find(|c| c.kind() == VAR_LIST)
+                .and_then(|v| v.first_child())
+                .filter(|t| t.kind() == INDEX_EXPR)
+            else {
+                continue;
+            };
             if let (Some(path), Some(c)) = (self.name_path(&target), class_tag(inf.text, &st)) {
                 out.insert(path, c);
             }
@@ -436,7 +544,11 @@ impl<'a> FileTypes<'a> {
         // inline type), or another file's function's return (G9).
         let shape_doc = inf.text.contains("---@") && inf.text.contains('{');
         let tables = shape_doc
-            || inf.ext_calls.values().flatten().any(|f| f.rets.iter().any(|r| crate::luacats::view(&r.ty).contains('{')));
+            || inf
+                .ext_calls
+                .values()
+                .flatten()
+                .any(|f| f.rets.iter().any(|r| crate::luacats::view(&r.ty).contains('{')));
         // Excess constructor fields, and writes on an `(exact)` class or
         // `interface`: another file's classes too.
         if inf.classes.is_empty() && !tables && inf.ext_classes.is_empty() {
@@ -473,7 +585,11 @@ impl<'a> FileTypes<'a> {
             }
             defined.entry(c).or_default().extend(names.iter().map(|t| t.text().to_string()));
         }
-        let message = |class: &str, field: &str, fix: String| format!("Fields cannot be injected into the reference of `{class}` for `{field}`. {fix}").trim_end().to_string();
+        let message = |class: &str, field: &str, fix: String| {
+            format!("Fields cannot be injected into the reference of `{class}` for `{field}`. {fix}")
+                .trim_end()
+                .to_string()
+        };
         for (c, names) in exact_tables {
             let Some((chain, fields)) = self.class_chain(&c) else { continue };
             for t in names.iter().filter(|t| !fields.contains(t.text())) {
@@ -492,13 +608,27 @@ impl<'a> FileTypes<'a> {
                 let classes: Vec<String> = match inf.expected_type(&table).map(non_nil) {
                     Some(T::Name(c)) => vec![c],
                     Some(T::Union(ps)) => {
-                        let Some(cs) = ps.into_iter().filter(|p| !is(p, "nil")).map(|p| if let T::Name(c) = p { Some(c) } else { None }).collect::<Option<Vec<String>>>() else { continue };
+                        let Some(cs) = ps
+                            .into_iter()
+                            .filter(|p| !is(p, "nil"))
+                            .map(|p| if let T::Name(c) = p { Some(c) } else { None })
+                            .collect::<Option<Vec<String>>>()
+                        else {
+                            continue;
+                        };
                         cs
                     }
                     _ => continue,
                 };
-                let Some(chains) = classes.iter().map(|c| self.class_chain(c)).collect::<Option<Vec<ClassChain>>>() else { continue };
-                let known = |f: &str| chains.iter().any(|(chain, fields)| fields.contains(f) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(f))));
+                let Some(chains) = classes.iter().map(|c| self.class_chain(c)).collect::<Option<Vec<ClassChain>>>()
+                else {
+                    continue;
+                };
+                let known = |f: &str| {
+                    chains.iter().any(|(chain, fields)| {
+                        fields.contains(f) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(f)))
+                    })
+                };
                 let all: Vec<String> = chains.iter().flat_map(|(chain, _)| chain.iter().cloned()).collect();
                 let view = classes.join("|");
                 let named: Vec<SyntaxToken> = table
@@ -528,7 +658,9 @@ impl<'a> FileTypes<'a> {
             let own = own_class(o, object);
             let nested = object.as_ref().is_some_and(|e| e.kind() == INDEX_EXPR);
             if let Some(c) = &own {
-                let self_node = inf.ref_at(o.text_range()).is_some_and(|r| matches!(r.target, Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam));
+                let self_node = inf.ref_at(o.text_range()).is_some_and(
+                    |r| matches!(r.target, Target::Decl(d) if inf.names.decls[d].kind == DeclKind::SelfParam),
+                );
                 if !inf.classes.get(c).is_some_and(|d| d.exact) || (*method && !self_node) {
                     continue;
                 }
@@ -540,7 +672,9 @@ impl<'a> FileTypes<'a> {
             // check: its writes skip the read at the write.
             if target == Some(Target::Global)
                 && !nested
-                && !members_of(&inf.expand_aliases(&non_nil(inf.global_type(o.text())), 0)).iter().any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
+                && !members_of(&inf.expand_aliases(&non_nil(inf.global_type(o.text())), 0))
+                    .iter()
+                    .any(|m| matches!(m, T::Table(_)) || matches!(m, T::Name(n) if self.class_chain(n).is_some()))
             {
                 continue;
             }
@@ -557,13 +691,23 @@ impl<'a> FileTypes<'a> {
             // `---@type Al` with `---@alias Al State`: the class.
             let t = match inf.expand_aliases(&non_nil(t), 0) {
                 T::Union(parts) => {
-                    let parts: Vec<T> = parts.into_iter().filter(|p| !is(p, "nil") && !matches!(p, T::Bool(false)) && !is(p, "false")).collect();
+                    let parts: Vec<T> = parts
+                        .into_iter()
+                        .filter(|p| !is(p, "nil") && !matches!(p, T::Bool(false)) && !is(p, "false"))
+                        .collect();
                     if parts.len() != 1 {
-                        if own.is_none() && !nested
+                        if own.is_none()
+                            && !nested
                             && let Some((chain, msg)) = self.union_injected(&parts, f.text(), &defined)
                         {
-                            let var = object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
-                            out.push((f.text_range(), chain, message(&msg, f.text(), format!("To do so, use `---@class` for `{var}`.")), false));
+                            let var =
+                                object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
+                            out.push((
+                                f.text_range(),
+                                chain,
+                                message(&msg, f.text(), format!("To do so, use `---@class` for `{var}`.")),
+                                false,
+                            ));
                         }
                         continue;
                     }
@@ -588,7 +732,8 @@ impl<'a> FileTypes<'a> {
                     let msg = if exact && inf.strict_profile.get() {
                         format!("`{class}` has no field `{}`: declare it in `{class}`.", f.text())
                     } else if own.is_none() {
-                        let var = object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
+                        let var =
+                            object.as_ref().and_then(|e| self.name_path(e)).unwrap_or_else(|| o.text().to_string());
                         message(&class, f.text(), format!("To do so, use `---@class` for `{var}`."))
                     } else {
                         message(&class, f.text(), String::new())
@@ -600,11 +745,18 @@ impl<'a> FileTypes<'a> {
                     // `pcall` and `ipairs`, G9): a constructor is a `table`, which
                     // takes any field.
                     let Some(Target::Decl(_)) = inf.ref_at(o.text_range()).map(|r| r.target) else { continue };
-                    if shape.iter().any(|s| !matches!(s.key, Key::Name(_))) || shape.iter().any(|s| matches!(&s.key, Key::Name(n) if n == f.text())) {
+                    if shape.iter().any(|s| !matches!(s.key, Key::Name(_)))
+                        || shape.iter().any(|s| matches!(&s.key, Key::Name(n) if n == f.text()))
+                    {
                         continue;
                     }
                     let view = crate::luacats::view(&T::Table(shape));
-                    out.push((f.text_range(), Vec::new(), message(&view, f.text(), "To allow injection, add `[any]: any` to the definition.".to_string()), false));
+                    out.push((
+                        f.text_range(),
+                        Vec::new(),
+                        message(&view, f.text(), "To allow injection, add `[any]: any` to the definition.".to_string()),
+                        false,
+                    ));
                 }
                 _ => {}
             }
@@ -617,11 +769,18 @@ impl<'a> FileTypes<'a> {
     /// that no member has, as LuaLS's inject-field: none if a member is
     /// `table`, `any`, `unknown` or a shape, or a member is no class or
     /// primitive. (Every member's chain, the union's view.)
-    pub(super) fn union_injected(&self, parts: &[T], field: &str, defined: &HashMap<String, crate::fx::HashSet<String>>) -> Option<(Vec<String>, String)> {
+    pub(super) fn union_injected(
+        &self,
+        parts: &[T],
+        field: &str,
+        defined: &HashMap<String, crate::fx::HashSet<String>>,
+    ) -> Option<(Vec<String>, String)> {
         let mut chains = Vec::new();
         for p in parts {
             match p {
-                T::Name(n) if matches!(n.as_str(), "string" | "number" | "integer" | "boolean" | "function" | "true") => {
+                T::Name(n)
+                    if matches!(n.as_str(), "string" | "number" | "integer" | "boolean" | "function" | "true") =>
+                {
                     // `s.len = v` on a string: a string library name.
                     if n == "string" && !crate::library::library().get(&format!("string.{field}")).is_empty() {
                         return None;
@@ -629,7 +788,8 @@ impl<'a> FileTypes<'a> {
                 }
                 T::Name(n) => {
                     let (chain, fields) = self.class_chain(n)?;
-                    if fields.contains(field) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(field))) {
+                    if fields.contains(field) || chain.iter().any(|c| defined.get(c).is_some_and(|d| d.contains(field)))
+                    {
                         return None;
                     }
                     chains.extend(chain);
@@ -651,12 +811,24 @@ impl<'a> FileTypes<'a> {
     /// `function C:f()`, `self.f = v` in its methods).
     /// `lua`: the names are Lua patterns found anywhere in the field name
     /// (`Lua.doc.regengine` `lua`), else whole-name globs.
-    pub(crate) fn invisible_fields(&self, private: &[String], protected: &[String], lua: bool) -> Vec<(TextRange, String, String)> {
+    pub(crate) fn invisible_fields(
+        &self,
+        private: &[String],
+        protected: &[String],
+        lua: bool,
+    ) -> Vec<(TextRange, String, String)> {
         let inf = &self.inf;
         let mut out = Vec::new();
         let named = !private.is_empty() || !protected.is_empty();
         if !named
-            && !inf.classes.values().chain(inf.ext_classes.values()).any(|c| c.fields.iter().any(|f| matches!(f.visibility, Some(crate::luacats::Visibility::Private | crate::luacats::Visibility::Protected))))
+            && !inf.classes.values().chain(inf.ext_classes.values()).any(|c| {
+                c.fields.iter().any(|f| {
+                    matches!(
+                        f.visibility,
+                        Some(crate::luacats::Visibility::Private | crate::luacats::Visibility::Protected)
+                    )
+                })
+            })
         {
             return out;
         }
@@ -664,7 +836,10 @@ impl<'a> FileTypes<'a> {
         let table_fields = self.class_table_fields(&globals);
         // A field the class's own table is given (constructor, `C.f = v`,
         // `self.f = v` in its methods, here or in another file).
-        let own_table = |c: &str, f: &str| table_fields.get(c).is_some_and(|s| s.contains(f)) || self.ext_table_fields.contains(&(c.to_string(), f.to_string()));
+        let own_table = |c: &str, f: &str| {
+            table_fields.get(c).is_some_and(|s| s.contains(f))
+                || self.ext_table_fields.contains(&(c.to_string(), f.to_string()))
+        };
         let mut item = None;
         for n in inf.root.descendants() {
             let (object, field) = match n.kind() {
@@ -685,7 +860,15 @@ impl<'a> FileTypes<'a> {
             let Some((owner, vis)) = self.field_owner(&class, field.text(), &own_table) else { continue };
             use crate::luacats::Visibility as V;
             // `doc.privateName` before `doc.protectedName`, as LuaLS reads them.
-            let by_name = |names: &[String]| names.iter().any(|g| if lua { crate::luapat::find(field.text(), g) } else { crate::manifest::glob_exact(g, field.text()) });
+            let by_name = |names: &[String]| {
+                names.iter().any(|g| {
+                    if lua {
+                        crate::luapat::find(field.text(), g)
+                    } else {
+                        crate::manifest::glob_exact(g, field.text())
+                    }
+                })
+            };
             let vis = vis.or_else(|| {
                 if by_name(private) {
                     Some(V::Private)
@@ -715,8 +898,13 @@ impl<'a> FileTypes<'a> {
             };
             if !visible {
                 let message = match vis {
-                    V::Private => format!("Field `{}` is private, it can only be accessed in class `{owner}`.", field.text()),
-                    _ => format!("Field `{}` is protected, it can only be accessed in class `{owner}` and its subclasses.", field.text()),
+                    V::Private => {
+                        format!("Field `{}` is private, it can only be accessed in class `{owner}`.", field.text())
+                    }
+                    _ => format!(
+                        "Field `{}` is protected, it can only be accessed in class `{owner}` and its subclasses.",
+                        field.text()
+                    ),
                 };
                 out.push((field.text_range(), owner, message));
             }

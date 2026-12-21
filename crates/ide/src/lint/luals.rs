@@ -1,13 +1,13 @@
 //! LuaLS's rules (`script/core/diagnostics`), same messages and ranges.
 
 use super::{Fix, Linter, Severity, Tag};
+use crate::fx::{HashMap, HashSet};
 use crate::library::library;
 use crate::names::{Access, DeclKind, Target, Value};
 use crate::util::trimmed;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use crate::fx::{HashMap, HashSet};
 
 /// The rules that only need the name resolution.
 pub(super) fn names(l: &mut Linter) {
@@ -49,7 +49,14 @@ pub(super) fn names(l: &mut Linter) {
             continue;
         }
         // `typeof x` in a type reads it (a top-level local).
-        if matches!(decl.kind, DeclKind::Local | DeclKind::LocalFunction) && typeof_names.get_or_insert_with(|| if l.text.contains("typeof") { crate::types::typeof_heads(&l.root) } else { Vec::new() }).contains(&decl.name) && top_level(l, decl) {
+        if matches!(decl.kind, DeclKind::Local | DeclKind::LocalFunction)
+            && typeof_names
+                .get_or_insert_with(|| {
+                    if l.text.contains("typeof") { crate::types::typeof_heads(&l.root) } else { Vec::new() }
+                })
+                .contains(&decl.name)
+            && top_level(l, decl)
+        {
             continue;
         }
         // A `---@meta` file declares signatures with empty bodies.
@@ -81,12 +88,20 @@ pub(super) fn names(l: &mut Linter) {
     // `_ENV` locals and global `_ENV = v` assignments, found once.
     let (env_locals, env_sets): (Vec<usize>, Vec<SyntaxNode>) = if l.text.contains("_ENV") {
         (
-            n.decls.iter().enumerate().filter(|(_, d)| d.name == "_ENV" && matches!(d.kind, DeclKind::Local | DeclKind::Param)).map(|(i, _)| i).collect(),
+            n.decls
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.name == "_ENV" && matches!(d.kind, DeclKind::Local | DeclKind::Param))
+                .map(|(i, _)| i)
+                .collect(),
             l.root
                 .descendants()
                 .filter(|s| s.kind() == ASSIGN_STAT)
                 .filter(|s| {
-                    s.children().find(|c| c.kind() == VAR_LIST).and_then(|v| v.first_child()).is_some_and(|t| t.kind() == NAME_EXPR && l.src(t.text_range()) == "_ENV")
+                    s.children()
+                        .find(|c| c.kind() == VAR_LIST)
+                        .and_then(|v| v.first_child())
+                        .is_some_and(|t| t.kind() == NAME_EXPR && l.src(t.text_range()) == "_ENV")
                 })
                 .collect(),
         )
@@ -108,7 +123,11 @@ pub(super) fn names(l: &mut Linter) {
                 }
                 Some(Env::Class(class, value)) => {
                     if !env_has(l, &class, value.as_deref(), name) {
-                        l.push("undefined-env-child", r.range, format!("Undefined variable `{name}` (overloaded `_ENV` )."));
+                        l.push(
+                            "undefined-env-child",
+                            r.range,
+                            format!("Undefined variable `{name}` (overloaded `_ENV` )."),
+                        );
                     }
                     continue;
                 }
@@ -126,7 +145,11 @@ pub(super) fn names(l: &mut Linter) {
                 && !has_class_doc_at(l, r.range.start())
                 && !(l.ctx.used_elsewhere)(name)
             {
-                l.push("lowercase-global", r.range, "Global variable in lowercase initial, Did you miss `local` or misspell it?");
+                l.push(
+                    "lowercase-global",
+                    r.range,
+                    "Global variable in lowercase initial, Did you miss `local` or misspell it?",
+                );
             }
             continue;
         }
@@ -187,29 +210,37 @@ pub(super) fn names(l: &mut Linter) {
                     crate::assets::closest(
                         name,
                         lib.names()
-                            .filter(|(_, items)| items.iter().any(|i| i.game == crate::library::Game::Any || i.game == game))
+                            .filter(|(_, items)| {
+                                items.iter().any(|i| i.game == crate::library::Game::Any || i.game == game)
+                            })
                             .map(|(n, _)| n)
                             .chain(written.iter().map(String::as_str))
                             .filter(|c| upper(c) == upper(name) || (c.eq_ignore_ascii_case(name) && !upper(c))),
                     )
-                    .filter(|c| match crate::assets::within(lower.as_bytes(), c.to_ascii_lowercase().as_bytes(), 2) {
-                        Some(0) => true,
-                        Some(1) => name.len() >= 5,
-                        Some(2) => name.len() >= 10,
-                        _ => false,
+                    .filter(|c| {
+                        match crate::assets::within(lower.as_bytes(), c.to_ascii_lowercase().as_bytes(), 2) {
+                            Some(0) => true,
+                            Some(1) => name.len() >= 5,
+                            Some(2) => name.len() >= 10,
+                            _ => false,
+                        }
                     })
                 }
             };
             match replace {
                 Some(c) => {
                     msg.push_str(&format!(" Did you mean `{c}`?"));
-                    l.push_fix("undefined-global", r.range, msg, Fix { title: format!("Change to `{c}`"), edits: vec![(r.range, c.to_string())] });
+                    l.push_fix(
+                        "undefined-global",
+                        r.range,
+                        msg,
+                        Fix { title: format!("Change to `{c}`"), edits: vec![(r.range, c.to_string())] },
+                    );
                 }
                 None => l.push("undefined-global", r.range, msg),
             }
         }
     }
-
 }
 
 /// What `_ENV` holds where a global name is used.
@@ -221,7 +252,6 @@ enum Env {
     /// Anything else (`{}`, a parameter): any name may be there.
     Other,
 }
-
 
 fn env_at(l: &Linter, at: TextSize, locals: &[usize], sets: &[SyntaxNode]) -> Option<Env> {
     let n = l.names;
@@ -243,11 +273,15 @@ fn env_at(l: &Linter, at: TextSize, locals: &[usize], sets: &[SyntaxNode]) -> Op
     if value.as_ref().is_none_or(|v| v.kind() == LITERAL_EXPR && l.src(v.text_range()) == "nil") {
         return Some(Env::Nil);
     }
-    let class = stat.children_with_tokens().filter_map(|e| e.into_token()).take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE)).find_map(|t| {
-        let rest = t.text().strip_prefix("---@type")?.trim();
-        let c: String = rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).collect();
-        (!c.is_empty() && c.len() == rest.len()).then_some(c)
-    });
+    let class = stat
+        .children_with_tokens()
+        .filter_map(|e| e.into_token())
+        .take_while(|t| matches!(t.kind(), COMMENT | WHITESPACE))
+        .find_map(|t| {
+            let rest = t.text().strip_prefix("---@type")?.trim();
+            let c: String = rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).collect();
+            (!c.is_empty() && c.len() == rest.len()).then_some(c)
+        });
     Some(match class {
         Some(c) => Env::Class(c, value.map(|v| l.src(v.text_range()).to_string())),
         None => Env::Other,
@@ -370,7 +404,13 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 && let (Some(a), Some(b)) = (trimmed(&stats[i + 1]), trimmed(stats.last().unwrap()))
             {
                 let r = TextRange::new(a.start(), b.end());
-                l.push_full("code-after-break", r, "Unable to execute code after `break`.".into(), Some(Tag::Unnecessary), None);
+                l.push_full(
+                    "code-after-break",
+                    r,
+                    "Unable to execute code after `break`.".into(),
+                    Some(Tag::Unnecessary),
+                    None,
+                );
             }
         }
         LOCAL_STAT | ASSIGN_STAT => balance(l, n),
@@ -489,11 +529,7 @@ fn newline_call(l: &mut Linter, call: &SyntaxNode) {
     if !between.contains('\n') {
         return;
     }
-    let msg = format!(
-        "Will be interpreted as `{}{}`. It may be necessary to add a `,`.",
-        l.src(callee_r),
-        a
-    );
+    let msg = format!("Will be interpreted as `{}{}`. It may be necessary to add a `,`.", l.src(callee_r), a);
     l.push("newline-call", TextRange::new(callee_r.start(), args.text_range().end()), msg);
 }
 
@@ -522,7 +558,14 @@ fn count_down(l: &mut Linter, stat: &SyntaxNode) {
 /// A local of the file's top level.
 fn top_level(l: &Linter, decl: &crate::names::Decl) -> bool {
     crate::util::token_at(&l.root, decl.range.start())
-        .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), cfx_lua_syntax::SyntaxKind::LOCAL_STAT | cfx_lua_syntax::SyntaxKind::LOCAL_FUNCTION_STAT)))
+        .and_then(|t| {
+            t.parent_ancestors().find(|a| {
+                matches!(
+                    a.kind(),
+                    cfx_lua_syntax::SyntaxKind::LOCAL_STAT | cfx_lua_syntax::SyntaxKind::LOCAL_FUNCTION_STAT
+                )
+            })
+        })
         .and_then(|s| s.parent())
         .and_then(|b| b.parent())
         .is_some_and(|f| f.kind() == cfx_lua_syntax::SyntaxKind::SOURCE_FILE)

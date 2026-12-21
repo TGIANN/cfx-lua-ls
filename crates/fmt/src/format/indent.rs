@@ -48,7 +48,9 @@ impl Fmt<'_, '_> {
                     }
                     if s.allow_non_indented_comments {
                         for c in t.children(n) {
-                            if matches!(t.token_kind(c), Some(Tk::ShortComment | Tk::LongComment)) && t.start_col(c) == 0 {
+                            if matches!(t.token_kind(c), Some(Tk::ShortComment | Tk::LongComment))
+                                && t.start_col(c) == 0
+                            {
                                 self.add_indenter(c, Kind::Keep, 0);
                             }
                         }

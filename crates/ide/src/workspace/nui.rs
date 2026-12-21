@@ -7,9 +7,9 @@
 //! the project folder (with `package.json`) holding the manifest's `ui_page`.
 
 use super::ts::{Tok, fn_params, matching, next_char, skip_string, skip_template, split_top, string_arg, tokens};
+use crate::fx::HashMap;
 use crate::luacats::{DocType, Key, Quote, TableField};
 use crate::plugin::NuiPage;
-use crate::fx::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -182,7 +182,11 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         .filter_map(|f| super::read_capped(&f, 4 << 20).map(|b| (f, String::from_utf8_lossy(&b).into_owned())))
         .collect();
     let aliases = path_aliases(root);
-    let mut found: Vec<NuiIndex> = pages.iter().map(|p| index_by(root, &texts, &aliases, p, unread)).filter(|i| !i.handlers.is_empty() || !i.requests.is_empty()).collect();
+    let mut found: Vec<NuiIndex> = pages
+        .iter()
+        .map(|p| index_by(root, &texts, &aliases, p, unread))
+        .filter(|i| !i.handlers.is_empty() || !i.requests.is_empty())
+        .collect();
     let mut out = match found.len() {
         0 => NuiIndex { root: root.to_path_buf(), ..Default::default() },
         1 => found.remove(0),
@@ -249,7 +253,9 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
     let mut callbacks = HashMap::default();
     for (name, t) in members(page.callback_types.as_ref()).0 {
         let DocType::Table(parts) = t else { continue };
-        let part = |keys: &[String]| parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone());
+        let part = |keys: &[String]| {
+            parts.iter().find(|f| matches!(&f.key, Key::Name(k) if keys.contains(k))).map(|f| f.ty.clone())
+        };
         let data = match part(&page.callback_data) {
             Some(t) if is_nil(&t) => DocType::Table(Vec::new()),
             Some(t) => t,
@@ -262,10 +268,18 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
 }
 
 fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &NuiPage, unread: bool) -> NuiIndex {
-    let mut out = NuiIndex { root: root.to_path_buf(), page: Some(page.clone()), handlers_known: !unread, calls_known: !unread, payload_known: true, ..Default::default() };
+    let mut out = NuiIndex {
+        root: root.to_path_buf(),
+        page: Some(page.clone()),
+        handlers_known: !unread,
+        calls_known: !unread,
+        payload_known: true,
+        ..Default::default()
+    };
     // The library's own hooks only: imported from it (when the plugin says
     // so), and not a listener of the same name from another package.
-    let sources: Vec<&str> = texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s, aliases)).collect();
+    let sources: Vec<&str> =
+        texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s, aliases)).collect();
     if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
         || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
     {
@@ -277,12 +291,18 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &
     // take the name from it (an import, a re-export between them); a file
     // that takes it from the package still calls one.
     let package = page.package.as_deref();
-    let owned: Vec<&str> = page.other_requests.iter().map(|(r, _)| r.as_str()).filter(|r| texts.iter().any(|(_, t)| own_def(t, r, package))).collect();
+    let owned: Vec<&str> = page
+        .other_requests
+        .iter()
+        .map(|(r, _)| r.as_str())
+        .filter(|r| texts.iter().any(|(_, t)| own_def(t, r, package)))
+        .collect();
     let mut decls: HashMap<String, Option<Decl>> = HashMap::default();
     let mut written: Vec<(String, Option<String>)> = Vec::new();
     for (file, text) in texts {
         let mut own = page.clone();
-        own.other_requests.retain(|(r, _)| !owned.contains(&r.as_str()) || !own_binding(texts, aliases, file, text, r, package, 0));
+        own.other_requests
+            .retain(|(r, _)| !owned.contains(&r.as_str()) || !own_binding(texts, aliases, file, text, r, package, 0));
         scan(file, text, &own, &mut out, &mut decls, &mut written);
     }
     let decls: HashMap<String, Decl> = decls.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
@@ -326,7 +346,10 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, unread: &mut bool, depth: usize, in_
             if depth < 12 && !SKIP.contains(&name.as_str()) {
                 walk(&path, out, unread, depth + 1, in_src || name == "src");
             }
-        } else if name.ends_with(".ts") || name.ends_with(".tsx") || (in_src && (name.ends_with(".js") || name.ends_with(".jsx"))) {
+        } else if name.ends_with(".ts")
+            || name.ends_with(".tsx")
+            || (in_src && (name.ends_with(".js") || name.ends_with(".jsx")))
+        {
             if !name.contains(".test.") && !name.contains(".spec.") && !name.contains(".config.") {
                 out.push(path);
             }
@@ -347,7 +370,11 @@ pub(super) enum Decl {
 /// An import source inside the page (relative, `@/`, `~/`, absolute or a
 /// path alias of its `tsconfig`).
 fn local(src: &str, aliases: &[Alias]) -> bool {
-    src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/') || aliases.iter().any(|a| a.apply(src).is_some())
+    src.starts_with('.')
+        || src.starts_with("@/")
+        || src.starts_with("~/")
+        || src.starts_with('/')
+        || aliases.iter().any(|a| a.apply(src).is_some())
 }
 
 /// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to
@@ -376,7 +403,11 @@ impl Alias {
 /// `extends` followed, the longest pattern first as TypeScript picks.
 pub(super) fn path_aliases(root: &Path) -> Vec<Alias> {
     fn read(file: &Path, depth: usize, out: &mut Vec<Alias>) {
-        let Some(json) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&jsonc(&t)).ok()) else { return };
+        let Some(json) =
+            std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&jsonc(&t)).ok())
+        else {
+            return;
+        };
         let dir = file.parent().unwrap_or(Path::new(""));
         if depth < 4
             && let Some(base) = json.get("extends").and_then(|e| e.as_str()).filter(|e| e.starts_with('.'))
@@ -389,7 +420,8 @@ pub(super) fn path_aliases(root: &Path) -> Vec<Alias> {
         let base = dir.join(options.and_then(|o| o.get("baseUrl")).and_then(|b| b.as_str()).unwrap_or("."));
         let Some(paths) = options.and_then(|o| o.get("paths")).and_then(|p| p.as_object()) else { return };
         for (pattern, targets) in paths {
-            let targets = targets.as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(|t| base.join(t)).collect();
+            let targets =
+                targets.as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(|t| base.join(t)).collect();
             out.retain(|a| a.pattern != *pattern);
             out.push(Alias { pattern: pattern.clone(), targets });
         }
@@ -428,7 +460,8 @@ fn jsonc(text: &str) -> String {
 /// the package too and hands it on (`function fetchNuiRetry(name) {
 /// retryFromPackage(name) }`).
 fn own_def(text: &str, name: &str, package: Option<&str>) -> bool {
-    (text.contains(&format!("function {name}")) || text.contains(&format!("{name} ="))) && imported_from(text, name) != package
+    (text.contains(&format!("function {name}")) || text.contains(&format!("{name} =")))
+        && imported_from(text, name) != package
 }
 
 /// `name` in this file is the page's own function: defined here, or taken
@@ -436,11 +469,22 @@ fn own_def(text: &str, name: &str, package: Option<&str>) -> bool {
 /// imports from) from a file of the page where it is. A source this does not
 /// read (the package, another npm package, a path alias) is not: a call it
 /// cannot place is counted.
-fn own_binding(texts: &[(PathBuf, String)], aliases: &[Alias], file: &Path, text: &str, name: &str, package: Option<&str>, depth: usize) -> bool {
+fn own_binding(
+    texts: &[(PathBuf, String)],
+    aliases: &[Alias],
+    file: &Path,
+    text: &str,
+    name: &str,
+    package: Option<&str>,
+    depth: usize,
+) -> bool {
     if own_def(text, name, package) {
         return true;
     }
-    let from = |src: &str| resolve(texts, aliases, file, src).is_some_and(|(next, t)| depth < 8 && own_binding(texts, aliases, next, t, name, package, depth + 1));
+    let from = |src: &str| {
+        resolve(texts, aliases, file, src)
+            .is_some_and(|(next, t)| depth < 8 && own_binding(texts, aliases, next, t, name, package, depth + 1))
+    };
     match bound_from(text, name) {
         Some(src) => from(src),
         // A barrel's `export *` binds nothing in the file itself.
@@ -451,7 +495,14 @@ fn own_binding(texts: &[(PathBuf, String)], aliases: &[Alias], file: &Path, text
 /// The sources of the file's `export * from 'x'` lines.
 fn star_exports(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter_map(|l| {
-        let rest = l.trim_start().strip_prefix("export")?.trim_start().strip_prefix('*')?.trim_start().strip_prefix("from")?.trim_start();
+        let rest = l
+            .trim_start()
+            .strip_prefix("export")?
+            .trim_start()
+            .strip_prefix('*')?
+            .trim_start()
+            .strip_prefix("from")?
+            .trim_start();
         let q = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
         rest[1..].split(q).next()
     })
@@ -469,7 +520,8 @@ fn bound_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     if let Some(src) = imported_from(text, name) {
         return Some(src);
     }
-    let word = |head: &str| head.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name);
+    let word =
+        |head: &str| head.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name);
     for line in text.lines().map(str::trim_start) {
         if let Some((head, tail)) = line.strip_prefix("import ").and_then(|l| l.split_once(" from ")) {
             if head.split(',').next().is_some_and(|d| d.trim() == name) {
@@ -488,7 +540,12 @@ fn bound_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 /// The page file a local import source names (`./x`, `../x/index`, `@/x`
 /// and `~/x` from the page's `src`, a `tsconfig` path alias), with the usual
 /// extensions.
-fn resolve<'t>(texts: &'t [(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> Option<(&'t Path, &'t str)> {
+fn resolve<'t>(
+    texts: &'t [(PathBuf, String)],
+    aliases: &[Alias],
+    from: &Path,
+    src: &str,
+) -> Option<(&'t Path, &'t str)> {
     let normal = |p: &Path| {
         let mut out = PathBuf::new();
         for c in p.components() {
@@ -526,7 +583,9 @@ fn imported_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
         let after = &rest[i + "import".len()..];
         let Some(from) = after.find("from") else { break };
         let names = &after[..from];
-        if names.contains('{') && names.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name) {
+        if names.contains('{')
+            && names.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$')).any(|w| w == name)
+        {
             let src = after[from + 4..].trim_start();
             let q = src.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
             return src[1..].split(q).next();
@@ -538,7 +597,14 @@ fn imported_from<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 
 /// Reads one file: its handlers, calls and type declarations (a name declared
 /// twice is `None`).
-fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut HashMap<String, Option<Decl>>, written: &mut Vec<(String, Option<String>)>) {
+fn scan(
+    file: &Path,
+    text: &str,
+    page: &NuiPage,
+    out: &mut NuiIndex,
+    decls: &mut HashMap<String, Option<Decl>>,
+    written: &mut Vec<(String, Option<String>)>,
+) {
     let b = text.as_bytes();
     let renames = local_aliases(text);
     let (listen, request) = (page.listen.as_str(), page.request.as_str());
@@ -552,7 +618,11 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
     if hook && !(text.contains(&format!(".{action}")) || text.contains(&format!("{{ {action}"))) {
         out.handlers_known = false;
     }
-    if hook && ![format!(".data.{data}"), format!("{data} }} = event.data"), format!("{data}}} = event.data")].iter().any(|p| text.contains(p.as_str())) {
+    if hook
+        && ![format!(".data.{data}"), format!("{data} }} = event.data"), format!("{data}}} = event.data")]
+            .iter()
+            .any(|p| text.contains(p.as_str()))
+    {
         out.payload_known = false;
     }
     tokens(text, |t| {
@@ -566,7 +636,9 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     decls.entry(name).and_modify(|d| *d = None).or_insert(Some(decl));
                 }
             }
-            w if (w == listen || w == request || page.other_requests.iter().any(|(r, _)| r == w)) && prev_word != "function" => {
+            w if (w == listen || w == request || page.other_requests.iter().any(|(r, _)| r == w))
+                && prev_word != "function" =>
+            {
                 // `listen<T>(` / `request<T>(`: a call (not the import or the
                 // definition).
                 let Some(mut at) = next_char(b, end) else { return };
@@ -605,12 +677,27 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                     return;
                 };
                 if w != listen {
-                    let generics = generic.as_deref().map(|g| split_top(g).into_iter().map(|t| unalias(t.trim(), &renames)).collect()).unwrap_or_default();
+                    let generics = generic
+                        .as_deref()
+                        .map(|g| split_top(g).into_iter().map(|t| unalias(t.trim(), &renames)).collect())
+                        .unwrap_or_default();
                     let data = if other.is_some() { Payload::Unknown } else { payload(text, after) };
-                    let then = matching(b, at, b'(', b')').and_then(|c| next_char(b, c + 1)).is_some_and(|j| b[j] == b'.');
+                    let then =
+                        matching(b, at, b'(', b')').and_then(|c| next_char(b, c + 1)).is_some_and(|j| b[j] == b'.');
                     let used = other.is_none()
-                        && (then || matches!(prev_word, "await" | "return" | "yield") || (prev_word.is_empty() && matches!(prev, b'=' | b'(' | b',' | b':' | b'?' | b'[' | b'>' | b'&' | b'|')));
-                    out.requests.entry(name).or_default().push(Request { file: file.to_path_buf(), offset: start as u32, generics, data, reply: None, sent: None, used });
+                        && (then
+                            || matches!(prev_word, "await" | "return" | "yield")
+                            || (prev_word.is_empty()
+                                && matches!(prev, b'=' | b'(' | b',' | b':' | b'?' | b'[' | b'>' | b'&' | b'|')));
+                    out.requests.entry(name).or_default().push(Request {
+                        file: file.to_path_buf(),
+                        offset: start as u32,
+                        generics,
+                        data,
+                        reply: None,
+                        sent: None,
+                        used,
+                    });
                     return;
                 }
                 out.handler_sites.entry(name.clone()).or_default().push((file.to_path_buf(), start as u32));
@@ -622,7 +709,10 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
                 written.push((name, ty.map(|t| unalias(&t, &renames))));
             }
             "addEventListener" => {
-                let message = next_char(b, end).filter(|&j| b[j] == b'(').and_then(|j| string_arg(text, j + 1)).is_some_and(|(n, ..)| n == "message");
+                let message = next_char(b, end)
+                    .filter(|&j| b[j] == b'(')
+                    .and_then(|j| string_arg(text, j + 1))
+                    .is_some_and(|(n, ..)| n == "message");
                 if message && !hook {
                     out.handlers_known = false;
                 }
@@ -630,7 +720,9 @@ fn scan(file: &Path, text: &str, page: &NuiPage, out: &mut NuiIndex, decls: &mut
             "onmessage" => out.handlers_known = false,
             // `post` only as a call (`axios.post(`, `$.post(`): a field or a
             // variable of that name (`res.post`) sends nothing.
-            "post" if !own_request && next_char(b, end).is_some_and(|j| matches!(b[j], b'(' | b'<')) => out.calls_known = false,
+            "post" if !own_request && next_char(b, end).is_some_and(|j| matches!(b[j], b'(' | b'<')) => {
+                out.calls_known = false
+            }
             "fetch" | "GetParentResourceName" | "axios" if !own_request => out.calls_known = false,
             _ => {}
         }
@@ -650,7 +742,8 @@ pub(super) fn local_aliases(text: &str) -> Vec<(String, String)> {
         rest = &rest[i + 7..];
         let Some(from) = rest.find(" from ") else { break };
         let (head, spec) = (&rest[..from], rest[from + 6..].trim_start());
-        let local = spec.get(1..).is_some_and(|s| s.starts_with(['.', '/']) || s.starts_with("@/") || s.starts_with("~/"));
+        let local =
+            spec.get(1..).is_some_and(|s| s.starts_with(['.', '/']) || s.starts_with("@/") || s.starts_with("~/"));
         if !at_start || head.contains(';') || !local {
             continue;
         }
@@ -710,7 +803,10 @@ fn payload(text: &str, after: usize) -> Payload {
             Some(i) => (entry[..i].trim(), Some(entry[i + 1..].trim())),
             None => (entry, None),
         };
-        if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$') || key.as_bytes()[0].is_ascii_digit() {
+        if key.is_empty()
+            || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$')
+            || key.as_bytes()[0].is_ascii_digit()
+        {
             return Payload::Unknown;
         }
         fields.push((key.to_string(), value.and_then(literal_type)));
@@ -728,7 +824,9 @@ fn literal_type(v: &str) -> Option<&'static str> {
         _ if v == "true" || v == "false" => Some("boolean"),
         _ => {
             let n = v.strip_prefix('-').unwrap_or(v).as_bytes();
-            (n.first().is_some_and(u8::is_ascii_digit) && n.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_'))).then_some("number")
+            (n.first().is_some_and(u8::is_ascii_digit)
+                && n.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_')))
+            .then_some("number")
         }
     }
 }
@@ -961,7 +1059,13 @@ fn convert(s: &str, decls: &HashMap<String, Decl>, seen: &mut Vec<String>) -> Do
         return object(&s[1..s.len() - 1], &[], decls, seen);
     }
     if s.starts_with('[') && s.ends_with(']') {
-        return DocType::Tuple(split_at(&s[1..s.len() - 1], b',').into_iter().filter(|p| !p.trim().is_empty()).map(|p| convert(p, decls, seen)).collect());
+        return DocType::Tuple(
+            split_at(&s[1..s.len() - 1], b',')
+                .into_iter()
+                .filter(|p| !p.trim().is_empty())
+                .map(|p| convert(p, decls, seen))
+                .collect(),
+        );
     }
     if let Some(q) = s.chars().next().filter(|c| matches!(c, '\'' | '"')) {
         return match s[1..].strip_suffix(q) {
@@ -988,7 +1092,9 @@ fn convert(s: &str, decls: &HashMap<String, Decl>, seen: &mut Vec<String>) -> Do
         let args = split_at(&s[open + 1..s.len() - 1], b',');
         return match (&s[..open], args.as_slice()) {
             ("Array" | "ReadonlyArray", [t]) => DocType::Array(Box::new(convert(t, decls, seen))),
-            ("Record", [k, v]) => DocType::Generic("table".to_string(), vec![convert(k, decls, seen), convert(v, decls, seen)]),
+            ("Record", [k, v]) => {
+                DocType::Generic("table".to_string(), vec![convert(k, decls, seen), convert(v, decls, seen)])
+            }
             _ => any(),
         };
     }
@@ -1114,7 +1220,10 @@ mod tests {
         let mut names: Vec<&String> = i.handlers.keys().collect();
         names.sort();
         assert_eq!(names, ["close", "counts", "mode", "open"]);
-        assert_eq!(shown(&i, "open"), "{ id: number, label: string, icon?: string, kind: 'a'|\"b\", items: { name: string, count: number }[], extra?: string|nil }");
+        assert_eq!(
+            shown(&i, "open"),
+            "{ id: number, label: string, icon?: string, kind: 'a'|\"b\", items: { name: string, count: number }[], extra?: string|nil }"
+        );
         assert_eq!(i.handlers["open"].as_ref().unwrap().0, "Open");
         assert_eq!(shown(&i, "mode"), "'on'|'off'");
         assert_eq!(shown(&i, "counts"), "table<string, number>");
@@ -1130,7 +1239,8 @@ mod tests {
         assert!(!read(&[("src/App.vue", "<script></script>")]).handlers_known);
         // The boilerplate's own hook: its listener is the hook's.
         let hook = "export const useNuiEvent = <T,>(action: string, handler: (data: T) => void) => {\n  window.addEventListener('message', (e) => { if (e.data.action === action) handler(e.data.data) });\n};\nexport async function fetchNui<T>(name: string, data?: unknown): Promise<T> {\n  return (await fetch(`https://${GetParentResourceName()}/${name}`)).json();\n}\n";
-        let i = read(&[("src/hooks.ts", hook), ("src/App.tsx", "useNuiEvent<number>('n', () => {});\nfetchNui('go');\n")]);
+        let i =
+            read(&[("src/hooks.ts", hook), ("src/App.tsx", "useNuiEvent<number>('n', () => {});\nfetchNui('go');\n")]);
         assert!(i.handlers_known && i.calls_known, "{i:?}");
         // A hook handing the handler the whole message: names, but no types.
         let whole = "export function useNuiEvent<T>(action: string, handler: (m: T) => void) {\n  window.addEventListener('message', (event) => { const data = event.data; if (data.action === action) handler(data) });\n}\n";
@@ -1140,7 +1250,10 @@ mod tests {
         assert!(!read(&[("src/App.tsx", "fetch(`https://${GetParentResourceName()}/go`);\n")]).calls_known);
         assert!(!read(&[("src/App.tsx", "axios.post(`https://x/go`, {});\n$.post('https://x/go');\n")]).calls_known);
         // A field or a variable named `post` is not a request.
-        let i = read(&[("src/hooks.ts", hook), ("src/App.tsx", "const post = res.post;\nconst { post: p } = res;\nfetchNui('go', { id: post.id });\n")]);
+        let i = read(&[
+            ("src/hooks.ts", hook),
+            ("src/App.tsx", "const post = res.post;\nconst { post: p } = res;\nfetchNui('go', { id: post.id });\n"),
+        ]);
         assert!(i.calls_known, "{i:?}");
     }
 }

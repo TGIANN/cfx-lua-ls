@@ -151,7 +151,8 @@ impl<'a> Q<'a> {
         if !seen.insert(a.clone()) || !self.step() {
             return false;
         }
-        self.defs(a, true).iter().any(|(d, _)| d.path.last().is_some_and(|n| n == "[]")) || self.aliases(a, false).iter().any(|al| self.computed_write(al, seen))
+        self.defs(a, true).iter().any(|(d, _)| d.path.last().is_some_and(|n| n == "[]"))
+            || self.aliases(a, false).iter().any(|al| self.computed_write(al, seen))
     }
 
     pub(super) fn members(&self, a: &Anchor, out: &mut Vec<Member>, seen: &mut HashSet<Anchor>) {
@@ -160,9 +161,16 @@ impl<'a> Q<'a> {
 
     /// `members`, for the side the walk started on: a class reached through a
     /// table (`---@class` above `t = {}` in a shared file) takes that side.
-    pub(super) fn members_on(&self, a: &Anchor, asking: Option<FileSide>, out: &mut Vec<Member>, seen: &mut HashSet<Anchor>) {
+    pub(super) fn members_on(
+        &self,
+        a: &Anchor,
+        asking: Option<FileSide>,
+        out: &mut Vec<Member>,
+        seen: &mut HashSet<Anchor>,
+    ) {
         let asking = asking.or(match &a.base {
-            Base::Global { side: s @ (FileSide::Client | FileSide::Server), .. } | Base::Class { side: s @ (FileSide::Client | FileSide::Server), .. } => Some(*s),
+            Base::Global { side: s @ (FileSide::Client | FileSide::Server), .. }
+            | Base::Class { side: s @ (FileSide::Client | FileSide::Server), .. } => Some(*s),
             _ => None,
         });
         let a = &match (&a.base, asking) {
@@ -219,7 +227,10 @@ impl<'a> Q<'a> {
                 .collect();
             // A class whose fields server files and client files declare apart
             // (a library's functions per side): only the asking side's.
-            let other = split_side(*side, defs.iter().zip(&cxs).filter(|((d, _), _)| !d.fields.is_empty()).map(|(_, c)| c.side));
+            let other = split_side(
+                *side,
+                defs.iter().zip(&cxs).filter(|((d, _), _)| !d.fields.is_empty()).map(|(_, c)| c.side),
+            );
             for ((def, file), cx) in defs.iter().zip(&cxs) {
                 let file = *file;
                 if other == Some(cx.side) {
@@ -243,7 +254,8 @@ impl<'a> Q<'a> {
                     }
                 }
                 for p in &def.parents {
-                    let parent = Anchor { base: Base::Class { name: p.clone(), res: *res, side: *side }, path: Vec::new() };
+                    let parent =
+                        Anchor { base: Base::Class { name: p.clone(), res: *res, side: *side }, path: Vec::new() };
                     self.members_on(&parent, asking, out, seen);
                 }
             }
@@ -257,7 +269,12 @@ impl<'a> Q<'a> {
             for p in crate::plugin::hooked(name) {
                 for (module, file) in p.lazy_fields(self, *side, &files) {
                     if !out.iter().any(|m| m.name == module) {
-                        let mut m = Member { name: module.to_string(), values: Vec::new(), doc: String::new(), location: Some((file.to_string(), 0)) };
+                        let mut m = Member {
+                            name: module.to_string(),
+                            values: Vec::new(),
+                            doc: String::new(),
+                            location: Some((file.to_string(), 0)),
+                        };
                         // `function lib.name()` in the module file gives the doc and value.
                         let sub = Anchor { base: a.base.clone(), path: vec![module.to_string()] };
                         if let Some((d, cx)) = self.defs(&sub, false).into_iter().next() {

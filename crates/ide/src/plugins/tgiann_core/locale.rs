@@ -1,11 +1,14 @@
 //! A resource's own `t` function over `<config>.langs.<lang> = { ... }`
 //! tables (the tgiann layout), and the global functions that pass it a key.
 
-use crate::workspace::locale::{ByLang, Keys, LangKeys, Nesting, add_lang, assignment, field_value, first_arg, index, is_name, merge_langs, table_keys};
+use crate::fx::HashSet;
 use crate::manifest::FileSide;
 use crate::workspace::Workspace;
+use crate::workspace::locale::{
+    ByLang, Keys, LangKeys, Nesting, add_lang, assignment, field_value, first_arg, index, is_name, merge_langs,
+    table_keys,
+};
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use crate::fx::HashSet;
 
 /// What one file adds to its resource's own translations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +23,8 @@ pub(super) struct Facts {
     functions: Vec<(String, Option<FileSide>, bool)>,
 }
 
-static DEFAULT: Facts = Facts { langs: Some(Vec::new()), langs_found: false, langs_by_lang: Some(Vec::new()), functions: Vec::new() };
+static DEFAULT: Facts =
+    Facts { langs: Some(Vec::new()), langs_found: false, langs_by_lang: Some(Vec::new()), functions: Vec::new() };
 
 impl Facts {
     /// `None` when the file adds nothing (the default).
@@ -158,9 +162,7 @@ pub(super) fn own_lang(ws: &Workspace, id: usize) -> Option<OwnLang> {
     // A name counts on a side only when no definition that also runs there skips `t`.
     let wrappers = defs
         .iter()
-        .filter(|(name, side, passes)| {
-            *passes && !defs.iter().any(|(n, d, p)| n == name && !p && overlap(*d, *side))
-        })
+        .filter(|(name, side, passes)| *passes && !defs.iter().any(|(n, d, p)| n == name && !p && overlap(*d, *side)))
         .map(|(n, s, _)| (n.to_string(), *s))
         .collect();
     let by_lang = merge_langs(facts.iter().map(|(_, _, f)| &f.unwrap_or(&DEFAULT).langs_by_lang));

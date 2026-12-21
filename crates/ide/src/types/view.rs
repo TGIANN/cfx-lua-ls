@@ -138,7 +138,8 @@ impl<'a> FileTypes<'a> {
         {
             let written = self.local_fields(m);
             if let Some(Some(index)) = written.iter().find(|(n, _)| n == "__index").map(|(_, v)| v.clone())
-                && let Some(Target::Decl(target)) = index.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                && let Some(Target::Decl(target)) =
+                    index.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
             {
                 for (n, _) in self.local_fields(target) {
                     if !out.iter().any(|(o, _)| *o == n) {
@@ -151,7 +152,11 @@ impl<'a> FileTypes<'a> {
         if let Some(table) = value.filter(|t| t.kind() == TABLE_EXPR) {
             for f in table.children() {
                 let key = match f.kind() {
-                    FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()),
+                    FIELD_NAMED => f
+                        .children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .find(|t| t.kind() == NAME)
+                        .map(|t| t.text().to_string()),
                     FIELD_INDEXED => f
                         .first_child()
                         .filter(|k| k.kind() == LITERAL_EXPR)
@@ -192,14 +197,21 @@ impl<'a> FileTypes<'a> {
             }
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(var) = crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
+            let Some(var) =
+                crate::util::token_at(&inf.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent())
+            else {
+                continue;
+            };
             if var.kind() != INDEX_EXPR || var.parent().is_none_or(|l| l.kind() != VAR_LIST) {
                 continue;
             }
             let Some(field) = crate::lint::field_name(&var) else { continue };
             let stat = var.parent().and_then(|l| l.parent());
             let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
-            let v = stat.and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i)).filter(|v| v.kind() == NAME_EXPR);
+            let v = stat
+                .and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST))
+                .and_then(|l| l.children().nth(i))
+                .filter(|v| v.kind() == NAME_EXPR);
             out.push((field.text().to_string(), v));
         }
         out
@@ -258,7 +270,12 @@ impl<'a> FileTypes<'a> {
         let written: Vec<String> = table
             .children()
             .filter(|f| f.kind() == FIELD_NAMED)
-            .filter_map(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()))
+            .filter_map(|f| {
+                f.children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .map(|t| t.text().to_string())
+            })
             .collect();
         keys.retain(|(n, _)| !written.contains(n));
         keys.sort();
@@ -280,7 +297,10 @@ impl<'a> FileTypes<'a> {
     pub(crate) fn bare_arg_choices(&self, call: &SyntaxNode) -> Vec<Choice> {
         let inf = &self.inf;
         let Some(callee) = call.first_child() else { return Vec::new() };
-        let want = if call.kind() == CALL_EXPR && inf.function_body(&callee).is_none() && let Some(t) = inf.library_param(&callee, 0) {
+        let want = if call.kind() == CALL_EXPR
+            && inf.function_body(&callee).is_none()
+            && let Some(t) = inf.library_param(&callee, 0)
+        {
             Some(t)
         } else {
             inf.callee_info(&callee).and_then(|i| i.params.first().cloned().flatten())
@@ -322,7 +342,8 @@ impl<'a> FileTypes<'a> {
         // The type the hover shows when the file alone does not know it (a
         // class of the workspace or the library).
         if (has_unknown(&t) || is(&t, "any"))
-            && let Some(c) = shown.filter(|c| inf.classes.contains_key(*c) || crate::library::classes().contains_key(*c))
+            && let Some(c) =
+                shown.filter(|c| inf.classes.contains_key(*c) || crate::library::classes().contains_key(*c))
         {
             t = name(c);
         }
@@ -360,8 +381,15 @@ impl<'a> FileTypes<'a> {
     pub(super) fn local_shape(&self, d: usize, shape: &mut Shape, class: Option<&str>) {
         let inf = &self.inf;
         if let Some(st) = inf.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT)
-            && let Some(index) = st.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(inf.names.decls[d].range))
-            && let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().nth(index)).filter(|v| v.kind() == TABLE_EXPR)
+            && let Some(index) = st
+                .children()
+                .filter(|c| c.kind() == LOCAL_NAME)
+                .position(|n| n.text_range().contains_range(inf.names.decls[d].range))
+            && let Some(table) = st
+                .children()
+                .find(|c| c.kind() == EXPR_LIST)
+                .and_then(|l| l.children().nth(index))
+                .filter(|v| v.kind() == TABLE_EXPR)
         {
             self.constructor_shape(&table, shape);
         }
@@ -372,7 +400,11 @@ impl<'a> FileTypes<'a> {
                 if let Some(fname) = tok.parent().filter(|p| p.kind() == FUNC_NAME)
                     && fname.first_token().as_ref() == Some(&tok)
                 {
-                    let parts: Vec<SyntaxToken> = fname.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).collect();
+                    let parts: Vec<SyntaxToken> = fname
+                        .children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .filter(|t| t.kind() == NAME)
+                        .collect();
                     if let [_, f] = parts.as_slice()
                         && let Some(stat) = fname.parent()
                     {
@@ -432,7 +464,9 @@ impl<'a> FileTypes<'a> {
     /// `[k]` of a constructor or an index, by its literal value: written
     /// literals and the constants names hold (`[enum.a]`), not computed keys.
     pub(super) fn key_text(&self, k: &SyntaxNode) -> Option<String> {
-        if !matches!(k.kind(), LITERAL_EXPR | UNARY_EXPR | NAME_EXPR | INDEX_EXPR | PAREN_EXPR) || (k.kind() == UNARY_EXPR && k.first_token().is_some_and(|t| t.kind() == HASH)) {
+        if !matches!(k.kind(), LITERAL_EXPR | UNARY_EXPR | NAME_EXPR | INDEX_EXPR | PAREN_EXPR)
+            || (k.kind() == UNARY_EXPR && k.first_token().is_some_and(|t| t.kind() == HASH))
+        {
             return None;
         }
         let v = crate::consts::literal_shown(&self.inf.root, self.inf.names, self.inf.text, k)?;
@@ -444,7 +478,10 @@ impl<'a> FileTypes<'a> {
         for f in table.children() {
             let (key, value) = match f.kind() {
                 FIELD_NAMED => {
-                    let Some(name) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+                    let Some(name) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)
+                    else {
+                        continue;
+                    };
                     (name.text().to_string(), f.children().last())
                 }
                 FIELD_INDEXED => {
@@ -479,7 +516,9 @@ impl<'a> FileTypes<'a> {
         use crate::luacats::Visibility;
         let inf = &self.inf;
         match t {
-            T::Name(class) | T::Generic(class, _) if inf.classes.contains_key(class) || crate::library::classes().contains_key(class) => {
+            T::Name(class) | T::Generic(class, _)
+                if inf.classes.contains_key(class) || crate::library::classes().contains_key(class) =>
+            {
                 // Parents of the variable's own class, for `---@protected`.
                 let own_line = own.map(|o| self.class_line(o)).unwrap_or_default();
                 for c in self.class_line(class) {
@@ -584,7 +623,10 @@ impl<'a> FileTypes<'a> {
             }
             let parents: Vec<String> = match self.inf.classes.get(&c) {
                 Some(d) => d.parents.clone(),
-                None => crate::library::classes().get(&c).map(|v| v.iter().flat_map(|d| d.parents.clone()).collect()).unwrap_or_default(),
+                None => crate::library::classes()
+                    .get(&c)
+                    .map(|v| v.iter().flat_map(|d| d.parents.clone()).collect())
+                    .unwrap_or_default(),
             };
             stack.extend(parents.into_iter().rev());
             out.push(c);
@@ -604,7 +646,11 @@ impl<'a> FileTypes<'a> {
         });
         let tags = stat.map(|s| stat_tags(inf.text, &s)).unwrap_or_default();
         let mut params = Vec::new();
-        for p in body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()) {
+        for p in body
+            .children()
+            .filter(|c| c.kind() == PARAM_LIST)
+            .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())
+        {
             let Some(tok) = p.first_token() else { continue };
             if tok.kind() == DOT3 {
                 let ty = tags
@@ -650,7 +696,11 @@ impl<'a> FileTypes<'a> {
             let map: HashMap<String, T> = generics.iter().map(|g| (g.clone(), name(&format!("<{g}>")))).collect();
             crate::luacats::view(&subst(t, &map, &generics, true))
         };
-        for (p, raw) in params.iter_mut().zip(body.children().filter(|c| c.kind() == PARAM_LIST).flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>())) {
+        for (p, raw) in params.iter_mut().zip(
+            body.children()
+                .filter(|c| c.kind() == PARAM_LIST)
+                .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).collect::<Vec<_>>()),
+        ) {
             if let Some(tok) = raw.first_token().filter(|t| t.kind() == NAME)
                 && !generics.is_empty()
             {
@@ -663,17 +713,27 @@ impl<'a> FileTypes<'a> {
         let rets: Vec<(Option<String>, String)> = if doc.is_empty() {
             // `return y()` of a function nothing knows gives no value.
             let unknown_calls = body.children().find(|c| c.kind() == BLOCK).is_some_and(|b| {
-                let rs: Vec<SyntaxNode> = b.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)).collect();
+                let rs: Vec<SyntaxNode> = b
+                    .descendants()
+                    .filter(|n| {
+                        n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)
+                    })
+                    .collect();
                 !rs.is_empty()
                     && rs.iter().all(|r| {
-                        r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().last()).is_some_and(|e| {
-                            e.kind() == CALL_EXPR
-                                && e.first_child().filter(|c| c.kind() == NAME_EXPR).and_then(|c| c.first_token()).is_some_and(|t| {
-                                    inf.ref_at(t.text_range()).is_some_and(|r| r.target == Target::Global)
-                                        && crate::library::library().get(t.text()).is_empty()
-                                        && !inf.file_functions().contains_key(t.text())
-                                })
-                        })
+                        r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.children().last()).is_some_and(
+                            |e| {
+                                e.kind() == CALL_EXPR
+                                    && e.first_child()
+                                        .filter(|c| c.kind() == NAME_EXPR)
+                                        .and_then(|c| c.first_token())
+                                        .is_some_and(|t| {
+                                            inf.ref_at(t.text_range()).is_some_and(|r| r.target == Target::Global)
+                                                && crate::library::library().get(t.text()).is_empty()
+                                                && !inf.file_functions().contains_key(t.text())
+                                        })
+                            },
+                        )
                     })
             });
             let found = inf.body_returns(body);
@@ -685,7 +745,8 @@ impl<'a> FileTypes<'a> {
         } else {
             doc.into_iter()
                 .map(|r| {
-                    let ty = if r.optional && !matches!(r.ty, T::Optional(_)) { T::Optional(Box::new(r.ty)) } else { r.ty };
+                    let ty =
+                        if r.optional && !matches!(r.ty, T::Optional(_)) { T::Optional(Box::new(r.ty)) } else { r.ty };
                     if ty == T::Dots { (Some("...".to_string()), "unknown".to_string()) } else { (r.name, open(&ty)) }
                 })
                 .collect()

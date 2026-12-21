@@ -24,7 +24,14 @@ const GENERIC_FOR_HIDDEN: usize = 4;
 pub(crate) fn validate(root: &GreenNodeData, errors: &mut Vec<SyntaxError>, globals: bool) {
     let root = Node { data: root, offset: TextSize::from(0) };
     let main = Func { vararg: true, locals: Vec::new(), pending: 0, limit_reported: false, first_scope: 0 };
-    let mut v = Validator { funcs: vec![main], scopes: Vec::new(), statements: Vec::new(), global_statements: Vec::new(), globals, errors };
+    let mut v = Validator {
+        funcs: vec![main],
+        scopes: Vec::new(),
+        statements: Vec::new(),
+        global_statements: Vec::new(),
+        globals,
+        errors,
+    };
     let mut stack: Vec<(Node, Elements)> = Vec::new();
     v.enter(root, &stack);
     stack.push((root, root.elements()));
@@ -237,7 +244,9 @@ impl<'g> Validator<'g, '_> {
             NAME_EXPR if self.globals => {
                 // Assignment targets are checked by their statement.
                 let target = parent.is_some_and(|p| {
-                    p.kind() == VAR_LIST || (p.kind() == COMPOUND_ASSIGN_STAT && p.nodes().next().is_some_and(|n| n.range() == node.range()))
+                    p.kind() == VAR_LIST
+                        || (p.kind() == COMPOUND_ASSIGN_STAT
+                            && p.nodes().next().is_some_and(|n| n.range() == node.range()))
                 });
                 if !target && let Some(name) = node.token(NAME) {
                     self.check_read(name);
@@ -501,11 +510,20 @@ impl<'g> Validator<'g, '_> {
         if !self.globals {
             return false;
         }
-        let env = self.funcs.iter().rev().flat_map(|f| f.locals.iter().rev()).find(|l| l.name.is_some_and(|n| n.text() == "_ENV"));
+        let env = self
+            .funcs
+            .iter()
+            .rev()
+            .flat_map(|f| f.locals.iter().rev())
+            .find(|l| l.name.is_some_and(|n| n.text() == "_ENV"));
         if !env.is_some_and(|l| l.global) {
             return false;
         }
-        self.error55(name.range(), "ENV_IS_GLOBAL", format!("_ENV is global when accessing variable '{}'", name.text()));
+        self.error55(
+            name.range(),
+            "ENV_IS_GLOBAL",
+            format!("_ENV is global when accessing variable '{}'", name.text()),
+        );
         true
     }
 

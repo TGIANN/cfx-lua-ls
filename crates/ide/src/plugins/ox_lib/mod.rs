@@ -5,13 +5,13 @@ mod lint;
 mod locale;
 mod modules;
 
+use crate::fx::HashSet;
 use crate::lint::{Context, Linter, Severity};
 use crate::manifest::FileSide;
-use crate::workspace::{FileInfo, Workspace};
-use std::path::Path;
 use crate::plugin::{Plugin, Rule};
 use crate::workspace::query::{Cx, FileCx, Q};
-use crate::fx::HashSet;
+use crate::workspace::{FileInfo, Workspace};
+use std::path::Path;
 
 pub(crate) struct OxLib;
 
@@ -38,7 +38,15 @@ impl Plugin for OxLib {
             "lib.callback" => (false, 3, Some(2)),
             _ => return None,
         };
-        Some(crate::plugin::CallbackCall { register, prefix: "__ox_cb_", skip, shift: (1, Some(0)), returns: true, optional_cb: false, result_arg })
+        Some(crate::plugin::CallbackCall {
+            register,
+            prefix: "__ox_cb_",
+            skip,
+            shift: (1, Some(0)),
+            returns: true,
+            optional_cb: false,
+            result_arg,
+        })
     }
 
     fn lint_node(&self, l: &mut Linter<'_>, n: &cfx_lua_syntax::SyntaxNode) {
@@ -52,7 +60,15 @@ impl Plugin for OxLib {
     /// What ox_lib sets on its own `lib` (`resource/**`) is exported, and an
     /// importer's `lib.x` falls back to that export; `lib.<module>` is also its
     /// module's files.
-    fn global_files<'a>(&self, q: &Q<'a>, path: &[String], res: Option<usize>, side: FileSide, files: &[&'a str], out: &mut Vec<(&'a str, Cx)>) {
+    fn global_files<'a>(
+        &self,
+        q: &Q<'a>,
+        path: &[String],
+        res: Option<usize>,
+        side: FileSide,
+        files: &[&'a str],
+        out: &mut Vec<(&'a str, Cx)>,
+    ) {
         let Some(ox) = modules::ox_lib(q, files) else { return };
         if Some(ox) != res {
             let module = |f: &&str| q.file_place(f).is_some_and(|(_, rel)| rel.starts_with("imports/"));
@@ -102,7 +118,11 @@ impl Plugin for OxLib {
                 && let Some(keys) = locale_keys.get_or_insert_with(|| locale::locale_keys(f.ws, f.cx)).as_ref()
                 && !keys.contains(key)
             {
-                push("ox/missing-locale", first.text_range(), format!("No locale file of the resource has `{key}`: `locale` returns the key itself."));
+                push(
+                    "ox/missing-locale",
+                    first.text_range(),
+                    format!("No locale file of the resource has `{key}`: `locale` returns the key itself."),
+                );
             }
         }
     }
@@ -110,7 +130,8 @@ impl Plugin for OxLib {
     /// The manifest loads `@ox_lib/init.lua` for the file's side, or the file is
     /// ox_lib's own.
     fn active(&self, ws: &Workspace, path: &Path, info: &FileInfo) -> bool {
-        ws.loads_import(path, "@ox_lib/init.lua") || info.resource.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("ox_lib"))
+        ws.loads_import(path, "@ox_lib/init.lua")
+            || info.resource.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("ox_lib"))
     }
 
     fn local_ped(&self, ctx: &Context<'_>) -> Option<&'static str> {
@@ -124,7 +145,9 @@ impl Plugin for OxLib {
         let int = || DocType::Name("integer".into());
         match path {
             "cache.ped" | "cache.playerId" | "cache.serverId" => Some(int()),
-            "cache.vehicle" | "cache.seat" | "cache.weapon" | "cache.mount" => Some(DocType::Union(vec![int(), DocType::Bool(false)])),
+            "cache.vehicle" | "cache.seat" | "cache.weapon" | "cache.mount" => {
+                Some(DocType::Union(vec![int(), DocType::Bool(false)]))
+            }
             _ => None,
         }
     }
@@ -143,7 +166,6 @@ impl Plugin for OxLib {
         };
         crate::luacats::parse_type(ty)
     }
-
 
     /// `lib.raycast.*`: its docs give `hit` as `boolean`, but it returns the
     /// shape test's `hit`, which FiveM gives Lua as `0` or `1`.
@@ -173,8 +195,9 @@ impl Plugin for OxLib {
     }
 
     fn missing_global_hint(&self, name: &str) -> Option<&'static str> {
-        matches!(name, "lib" | "cache")
-            .then_some(" ox_lib is not loaded for this file: add '@ox_lib/init.lua' to shared_scripts in fxmanifest.lua.")
+        matches!(name, "lib" | "cache").then_some(
+            " ox_lib is not loaded for this file: add '@ox_lib/init.lua' to shared_scripts in fxmanifest.lua.",
+        )
     }
 
     /// `cache.resource`: ox_lib's `GetCurrentResourceName()`.
@@ -184,20 +207,80 @@ impl Plugin for OxLib {
 }
 
 const RULES: &[Rule] = &[
-    Rule { code: "ox/missing-locale", severity: Some(Severity::Warning), doc: "`locale('key')` with a key none of the resource's `locales/*.json` files has: ox_lib returns the key itself." },
-    Rule { code: "ox/cache-ped", severity: Some(Severity::Information), doc: "ox_lib keeps the local ped in `cache.ped`." },
-    Rule { code: "ox/cache-playerid", severity: Some(Severity::Information), doc: "ox_lib keeps the local player id in `cache.playerId`." },
-    Rule { code: "ox/cache-serverid", severity: Some(Severity::Information), doc: "ox_lib keeps the local player's server id in `cache.serverId`." },
-    Rule { code: "ox/cache-vehicle", severity: Some(Severity::Information), doc: "ox_lib keeps the local player's vehicle in `cache.vehicle` (`false` on foot, not `0`)." },
-    Rule { code: "ox/cache-weapon", severity: Some(Severity::Hint), doc: "ox_lib keeps the current weapon in `cache.weapon` (`false` when unarmed)." },
-    Rule { code: "ox/cache-resource", severity: Some(Severity::Information), doc: "ox_lib keeps the resource name in `cache.resource`." },
-    Rule { code: "ox/request-asset", severity: Some(Severity::Information), doc: "A request-and-wait loop for a model / dict / asset that does nothing else: `lib.requestModel` and friends do it with a timeout." },
-    Rule { code: "ox/callback", severity: Some(Severity::Hint), doc: "Framework callbacks (ESX / QBCore): `lib.callback` / `lib.callback.register`." },
+    Rule {
+        code: "ox/missing-locale",
+        severity: Some(Severity::Warning),
+        doc: "`locale('key')` with a key none of the resource's `locales/*.json` files has: ox_lib returns the key itself.",
+    },
+    Rule {
+        code: "ox/cache-ped",
+        severity: Some(Severity::Information),
+        doc: "ox_lib keeps the local ped in `cache.ped`.",
+    },
+    Rule {
+        code: "ox/cache-playerid",
+        severity: Some(Severity::Information),
+        doc: "ox_lib keeps the local player id in `cache.playerId`.",
+    },
+    Rule {
+        code: "ox/cache-serverid",
+        severity: Some(Severity::Information),
+        doc: "ox_lib keeps the local player's server id in `cache.serverId`.",
+    },
+    Rule {
+        code: "ox/cache-vehicle",
+        severity: Some(Severity::Information),
+        doc: "ox_lib keeps the local player's vehicle in `cache.vehicle` (`false` on foot, not `0`).",
+    },
+    Rule {
+        code: "ox/cache-weapon",
+        severity: Some(Severity::Hint),
+        doc: "ox_lib keeps the current weapon in `cache.weapon` (`false` when unarmed).",
+    },
+    Rule {
+        code: "ox/cache-resource",
+        severity: Some(Severity::Information),
+        doc: "ox_lib keeps the resource name in `cache.resource`.",
+    },
+    Rule {
+        code: "ox/request-asset",
+        severity: Some(Severity::Information),
+        doc: "A request-and-wait loop for a model / dict / asset that does nothing else: `lib.requestModel` and friends do it with a timeout.",
+    },
+    Rule {
+        code: "ox/callback",
+        severity: Some(Severity::Hint),
+        doc: "Framework callbacks (ESX / QBCore): `lib.callback` / `lib.callback.register`.",
+    },
     Rule { code: "ox/notify", severity: Some(Severity::Hint), doc: "Native or framework notifications: `lib.notify`." },
-    Rule { code: "ox/text-ui", severity: Some(Severity::Hint), doc: "Per-frame help text: `lib.showTextUI` / `lib.hideTextUI`." },
-    Rule { code: "ox/progress", severity: Some(Severity::Hint), doc: "Framework progress bars: `lib.progressBar` / `lib.progressCircle`." },
-    Rule { code: "ox/closest", severity: Some(Severity::Hint), doc: "Entity pool scans that measure distances (`#(a - b)`, `GetDistanceBetweenCoords`, `Vdist` in the function after the scan; not a pool filtered by owner or class) and framework closest-entity helpers: `lib.getClosest*` / `lib.getNearby*`." },
-    Rule { code: "ox/keybind", severity: Some(Severity::Hint), doc: "Key polling in a loop or `RegisterKeyMapping`: `lib.addKeybind`; not in a loop that draws, blocks controls or calls a `*ThisFrame` native every frame anyway." },
-    Rule { code: "ox/add-command", severity: Some(Severity::Hint), doc: "Manual `chat:addSuggestion` in a server file that does not use `lib.addCommand` (server only), which registers the command with its suggestion and permissions." },
-    Rule { code: "ox/raycast", severity: Some(Severity::Hint), doc: "Hand-rolled asynchronous shape tests: `lib.raycast.fromCoords` / `lib.raycast.cam`." },
+    Rule {
+        code: "ox/text-ui",
+        severity: Some(Severity::Hint),
+        doc: "Per-frame help text: `lib.showTextUI` / `lib.hideTextUI`.",
+    },
+    Rule {
+        code: "ox/progress",
+        severity: Some(Severity::Hint),
+        doc: "Framework progress bars: `lib.progressBar` / `lib.progressCircle`.",
+    },
+    Rule {
+        code: "ox/closest",
+        severity: Some(Severity::Hint),
+        doc: "Entity pool scans that measure distances (`#(a - b)`, `GetDistanceBetweenCoords`, `Vdist` in the function after the scan; not a pool filtered by owner or class) and framework closest-entity helpers: `lib.getClosest*` / `lib.getNearby*`.",
+    },
+    Rule {
+        code: "ox/keybind",
+        severity: Some(Severity::Hint),
+        doc: "Key polling in a loop or `RegisterKeyMapping`: `lib.addKeybind`; not in a loop that draws, blocks controls or calls a `*ThisFrame` native every frame anyway.",
+    },
+    Rule {
+        code: "ox/add-command",
+        severity: Some(Severity::Hint),
+        doc: "Manual `chat:addSuggestion` in a server file that does not use `lib.addCommand` (server only), which registers the command with its suggestion and permissions.",
+    },
+    Rule {
+        code: "ox/raycast",
+        severity: Some(Severity::Hint),
+        doc: "Hand-rolled asynchronous shape tests: `lib.raycast.fromCoords` / `lib.raycast.cam`.",
+    },
 ];

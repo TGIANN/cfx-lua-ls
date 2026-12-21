@@ -84,7 +84,11 @@ fn main() {
 /// The ranges `tools/luals_range_format.lua` asks for.
 fn ranges(text: &str) -> Vec<(usize, usize)> {
     let lines = text.matches('\n').count() + 1;
-    [0.1, 0.3, 0.5, 0.7, 0.9].iter().map(|f| ((lines as f64 * f).floor() as usize, 0)).map(|(s, _)| (s, s + 3)).collect()
+    [0.1, 0.3, 0.5, 0.7, 0.9]
+        .iter()
+        .map(|f| ((lines as f64 * f).floor() as usize, 0))
+        .map(|(s, _)| (s, s + 3))
+        .collect()
 }
 
 /// `(start, end, Some((text, replaced_start, replaced_end)))` per range.

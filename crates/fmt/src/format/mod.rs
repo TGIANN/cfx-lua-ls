@@ -391,8 +391,7 @@ impl<'t, 'a> Fmt<'t, 'a> {
             TokenStrategy::Origin => self.write_token(n, kind),
             TokenStrategy::StmtEndSemicolon | TokenStrategy::Remove => {}
             TokenStrategy::StringSingleQuote | TokenStrategy::StringDoubleQuote => {
-                let (del, from) =
-                    if r.token == TokenStrategy::StringSingleQuote { ('\'', '"') } else { ('"', '\'') };
+                let (del, from) = if r.token == TokenStrategy::StringSingleQuote { ('\'', '"') } else { ('"', '\'') };
                 let text = t.node_text(n);
                 if kind == Tk::String && text.len() >= 2 && text.starts_with(from) && !exist_del(del, text) {
                     self.write_char(del);

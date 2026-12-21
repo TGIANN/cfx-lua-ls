@@ -87,11 +87,7 @@ fn editorconfig(file: &Path, workspace: &[PathBuf]) -> Option<EditorConfig> {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    if cfg!(windows) {
-        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
-    } else {
-        a == b
-    }
+    if cfg!(windows) { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) } else { a == b }
 }
 
 /// The local path of a `file:` URI.
@@ -156,7 +152,9 @@ mod tests {
 
     #[test]
     fn settings_from_the_pushed_object() {
-        let s = settings(&json!({ "Lua": { "format": { "enable": false, "defaultConfig": { "indent_size": "2", "max_line_length": 80, "x": [] } } } }));
+        let s = settings(
+            &json!({ "Lua": { "format": { "enable": false, "defaultConfig": { "indent_size": "2", "max_line_length": 80, "x": [] } } } }),
+        );
         assert!(!s.enable);
         assert_eq!(s.default_config.get("indent_size").map(String::as_str), Some("2"));
         assert_eq!(s.default_config.get("max_line_length").map(String::as_str), Some("80"));

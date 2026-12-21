@@ -1,10 +1,10 @@
 //! Lua performance, readability and naming rules (`docs/RULES.md`).
 
 use super::{Fix, Linter};
+use crate::TextRange;
 use crate::library::library;
 use crate::names::{Target, is_name};
 use crate::util::trimmed;
-use crate::TextRange;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
 
@@ -34,16 +34,25 @@ fn concat_in_loop(l: &mut Linter, stat: &SyntaxNode) {
     if !l.in_loop() {
         return;
     }
-    let Some(var) = stat.children().find(|c| c.kind() == VAR_LIST).filter(|v| v.children().count() == 1).and_then(|v| v.first_child())
+    let Some(var) = stat
+        .children()
+        .find(|c| c.kind() == VAR_LIST)
+        .filter(|v| v.children().count() == 1)
+        .and_then(|v| v.first_child())
     else {
         return;
     };
-    let Some(value) = stat.children().find(|c| c.kind() == EXPR_LIST).filter(|v| v.children().count() == 1).and_then(|v| v.first_child())
+    let Some(value) = stat
+        .children()
+        .find(|c| c.kind() == EXPR_LIST)
+        .filter(|v| v.children().count() == 1)
+        .and_then(|v| v.first_child())
     else {
         return;
     };
     let is_concat = value.kind() == BINARY_EXPR && value.children_with_tokens().any(|e| e.kind() == DOT2);
-    let same = value.first_child().is_some_and(|f| f.kind() == var.kind() && l.src(f.text_range()) == l.src(var.text_range()));
+    let same =
+        value.first_child().is_some_and(|f| f.kind() == var.kind() && l.src(f.text_range()) == l.src(var.text_range()));
     // A local declared in the loop starts over on every iteration.
     let fresh = || {
         let Some(lp) = enclosing_loop(stat) else { return false };
@@ -87,7 +96,8 @@ fn runtime_load(l: &mut Linter, call: &SyntaxNode) {
     let literal = first.is_some_and(|a| a.kind() == LITERAL_EXPR);
     // Loading a file (a module or data loader) has no function to call instead: the chunk is named as a file
     // (`@path`, Lua's convention) or its source is read with `LoadResourceFile` right there.
-    let text = |a: &SyntaxNode| l.src(a.text_range()).trim_start_matches(|c: char| c == '(' || c.is_whitespace()).to_string();
+    let text =
+        |a: &SyntaxNode| l.src(a.text_range()).trim_start_matches(|c: char| c == '(' || c.is_whitespace()).to_string();
     let file_chunk = args.get(1).is_some_and(|a| {
         let t = text(a);
         t.starts_with("\"@") || t.starts_with("'@") || t.starts_with("[[@")
@@ -215,7 +225,9 @@ fn closure_in_loop(l: &mut Linter, f: &SyntaxNode) {
 /// The loop waits (`Wait`, `coroutine.yield`): it is paced, not hot.
 fn yields(l: &Linter, lp: &SyntaxNode) -> bool {
     lp.descendants().filter(|c| c.kind() == CALL_EXPR).any(|c| {
-        c.first_child().is_some_and(|f| matches!(l.src(f.text_range()), "Wait" | "Citizen.Wait" | "coroutine.yield" | "Citizen.Await"))
+        c.first_child().is_some_and(|f| {
+            matches!(l.src(f.text_range()), "Wait" | "Citizen.Wait" | "coroutine.yield" | "Citizen.Await")
+        })
     })
 }
 
@@ -258,7 +270,8 @@ fn global_in_loop(l: &mut Linter, e: &SyntaxNode) {
 
 /// `if c then return true else return false end`.
 fn boolean_return(l: &mut Linter, stat: &SyntaxNode) {
-    let clauses: Vec<SyntaxNode> = stat.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)).collect();
+    let clauses: Vec<SyntaxNode> =
+        stat.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)).collect();
     if clauses.len() != 1 || clauses[0].kind() != ELSE_CLAUSE {
         return;
     }
@@ -284,9 +297,7 @@ fn boolean_return(l: &mut Linter, stat: &SyntaxNode) {
     let Some(r) = trimmed(stat) else { return };
     let c = l.src(trimmed(&cond).unwrap_or(cond.text_range()));
     let boolean = match cond.kind() {
-        BINARY_EXPR => cond
-            .children_with_tokens()
-            .any(|e| matches!(e.kind(), EQ2 | NEQ | LT | GT | LTEQ | GTEQ)),
+        BINARY_EXPR => cond.children_with_tokens().any(|e| matches!(e.kind(), EQ2 | NEQ | LT | GT | LTEQ | GTEQ)),
         UNARY_EXPR => cond.first_token().is_some_and(|t| t.kind() == NOT_KW),
         _ => false,
     };
@@ -297,7 +308,11 @@ fn boolean_return(l: &mut Linter, stat: &SyntaxNode) {
         l.push_fix("style/redundant-boolean-return", r, msg, fix);
     } else {
         // `c` may not be a boolean: `return c` would change the returned value.
-        let msg = format!("`return {}{c}{}` returns the condition as a boolean.", if negate { "not " } else { "not not (" }, if negate { "" } else { ")" });
+        let msg = format!(
+            "`return {}{c}{}` returns the condition as a boolean.",
+            if negate { "not " } else { "not not (" },
+            if negate { "" } else { ")" }
+        );
         l.push("style/redundant-boolean-return", r, msg);
     }
 }
@@ -305,7 +320,9 @@ fn boolean_return(l: &mut Linter, stat: &SyntaxNode) {
 fn string_key(l: &mut Linter, expr: &SyntaxNode) {
     let mut tokens = expr.children_with_tokens().filter_map(|e| e.into_token());
     let Some(open) = tokens.find(|t| t.kind() == L_BRACK) else { return };
-    let Some(close) = expr.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == R_BRACK) else { return };
+    let Some(close) = expr.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == R_BRACK) else {
+        return;
+    };
     let Some(key) = expr.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR) else { return };
     let s = l.src(key.text_range()).trim();
     let Some(name) = crate::util::unquote(s) else { return };
@@ -333,7 +350,8 @@ fn to_camel(name: &str) -> String {
     let mut upper = false;
     let core = &name[lead..];
     let mut chars = core.chars();
-    let capitalized = matches!((chars.next(), chars.next()), (Some(a), Some(b)) if a.is_ascii_uppercase() && b.is_ascii_lowercase());
+    let capitalized =
+        matches!((chars.next(), chars.next()), (Some(a), Some(b)) if a.is_ascii_uppercase() && b.is_ascii_lowercase());
     let core = if capitalized { format!("{}{}", core[..1].to_ascii_lowercase(), &core[1..]) } else { core.to_string() };
     for c in core.chars() {
         if c == '_' {
@@ -349,7 +367,8 @@ fn to_camel(name: &str) -> String {
 }
 
 fn is_upper_snake(name: &str) -> bool {
-    name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && name.chars().any(|c| c.is_ascii_uppercase())
+    name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && name.chars().any(|c| c.is_ascii_uppercase())
 }
 
 fn naming(l: &mut Linter, stat: &SyntaxNode) {
@@ -389,7 +408,9 @@ fn naming(l: &mut Linter, stat: &SyntaxNode) {
         let name = l.src(token.text_range());
         if constant {
             // Only literal constants: `local GetEntityCoords <const> = GetEntityCoords` is a cached function.
-            let literal = value.as_ref().is_some_and(|v| v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| matches!(t.kind(), NUMBER | STRING)));
+            let literal = value.as_ref().is_some_and(|v| {
+                v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| matches!(t.kind(), NUMBER | STRING))
+            });
             if literal && !is_upper_snake(name) {
                 l.push("naming/const", token.text_range(), format!("Constant `{name}` is not in UPPER_SNAKE_CASE."));
             }

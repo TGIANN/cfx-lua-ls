@@ -87,9 +87,15 @@ fn part(r: &Resource, at: u64) -> Option<Part> {
 fn clip(r: &Resource, hash: u32, at: u64) -> Option<Clip> {
     let len = usize::from(r.u16(at + 0x20)?).min(MAX_NAME);
     let ptr = r.u64(at + 0x18)?;
-    let full_name = if ptr == 0 || len == 0 { None } else { Some(String::from_utf8_lossy(r.bytes(ptr, len)?).into_owned()) };
+    let full_name =
+        if ptr == 0 || len == 0 { None } else { Some(String::from_utf8_lossy(r.bytes(ptr, len)?).into_owned()) };
     let kind = match r.u32(at + 0x10)? {
-        1 => ClipKind::Single(Part { start: r.f32(at + 0x58)?, end: r.f32(at + 0x5C)?, rate: r.f32(at + 0x60)?, animation: r.u64(at + 0x50)? }),
+        1 => ClipKind::Single(Part {
+            start: r.f32(at + 0x58)?,
+            end: r.f32(at + 0x5C)?,
+            rate: r.f32(at + 0x60)?,
+            animation: r.u64(at + 0x50)?,
+        }),
         2 => {
             let count = usize::from(r.u16(at + 0x58)?);
             if count > MAX_PARTS {

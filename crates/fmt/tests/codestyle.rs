@@ -174,7 +174,9 @@ fn set(s: &mut Style, key: &str, v: &str) -> Result<(), String> {
             let a = single_arg(v)?;
             s.space_before_function_call_single_arg = SpaceBeforeSingleArg { table: a, string: a };
         }
-        "space_before_function_call_single_arg.string" => s.space_before_function_call_single_arg.string = single_arg(v)?,
+        "space_before_function_call_single_arg.string" => {
+            s.space_before_function_call_single_arg.string = single_arg(v)?
+        }
         "space_before_function_call_single_arg.table" => s.space_before_function_call_single_arg.table = single_arg(v)?,
         "space_before_inline_comment" => {
             s.space_before_inline_comment = match v {

@@ -20,13 +20,15 @@ fn is_player_getter(l: &Linter, e: &SyntaxNode) -> bool {
         CALL_EXPR => {
             let Some(callee) = e.first_child().filter(|c| c.kind() == INDEX_EXPR) else { return false };
             let Some(name) = crate::lint::field_name(&callee) else { return false };
-            let functions = callee.first_child().filter(|o| o.kind() == INDEX_EXPR).and_then(|o| crate::lint::field_name(&o));
+            let functions =
+                callee.first_child().filter(|o| o.kind() == INDEX_EXPR).and_then(|o| crate::lint::field_name(&o));
             getter(name.text()) && functions.is_some_and(|f| f.text() == "Functions")
         }
         METHOD_CALL_EXPR => {
             let (Some(object), Some(m)) = (e.first_child(), crate::api::method_name(e)) else { return false };
             getter(m.text())
-                && crate::api::exports_resource(l.text, l.names, &object).is_some_and(|r| matches!(r.as_str(), "qbx_core" | "qb-core"))
+                && crate::api::exports_resource(l.text, l.names, &object)
+                    .is_some_and(|r| matches!(r.as_str(), "qbx_core" | "qb-core"))
         }
         _ => false,
     }
@@ -34,10 +36,16 @@ fn is_player_getter(l: &Linter, e: &SyntaxNode) -> bool {
 
 /// `local Player = QBCore.Functions.GetPlayer(src)` whose first use indexes it.
 fn unchecked_player(l: &mut Linter, stat: &SyntaxNode) {
-    let Some((tok, range)) = crate::lint::getter_local_used(l, stat, |v| is_player_getter(l, v), |_| false) else { return };
+    let Some((tok, range)) = crate::lint::getter_local_used(l, stat, |v| is_player_getter(l, v), |_| false) else {
+        return;
+    };
     l.push(
         "qb/unchecked-player",
         range,
-        format!("`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).", tok.text(), tok.text()),
+        format!(
+            "`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).",
+            tok.text(),
+            tok.text()
+        ),
     );
 }

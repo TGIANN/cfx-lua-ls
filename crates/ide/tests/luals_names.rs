@@ -19,7 +19,11 @@ struct Typed {
 impl Typed {
     fn new(text: &str, at: TextSize) -> Typed {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let root = std::env::temp_dir().join(format!("cfx-names-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!(
+            "cfx-names-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.lua");
@@ -56,15 +60,60 @@ const SKIP: &[(&str, &str, usize, &str)] = &[
     ("references", "all", 5, "case commented out in LuaLS"),
     ("references", "common", 29, "case commented out in LuaLS"),
     ("rename", "init", 3, "a field of a global: rename refuses, other files may use it"),
-    ("rename", "init", 6, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 7, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 8, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 9, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 10, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 11, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 12, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 13, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
-    ("rename", "init", 14, "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua"),
+    (
+        "rename",
+        "init",
+        6,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        7,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        8,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        9,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        10,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        11,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        12,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        13,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
+    (
+        "rename",
+        "init",
+        14,
+        "rename refuses a new name that is not a Lua name; LuaLS rewrites the code to `_ENV[\"!!!\"]` / `t[\"!!!\"]` and in cases 9 and 10 leaves `mt:!!!()`, which is not Lua",
+    ),
 ];
 
 /// The script without its markers and the marked ranges per marker character.
@@ -185,7 +234,8 @@ fn luals_name_cases() {
     let mut errors = Vec::new();
     let (mut passed, mut skipped) = (0, 0);
     for case in data.as_array().unwrap() {
-        let key = (case["suite"].as_str().unwrap(), case["file"].as_str().unwrap(), case["n"].as_u64().unwrap() as usize);
+        let key =
+            (case["suite"].as_str().unwrap(), case["file"].as_str().unwrap(), case["n"].as_u64().unwrap() as usize);
         let skip = SKIP.iter().any(|&(s, f, n, _)| (s, f, n) == key);
         match (run(case), skip) {
             (None, false) => passed += 1,

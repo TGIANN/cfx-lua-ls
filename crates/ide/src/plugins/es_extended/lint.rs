@@ -15,7 +15,10 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
 /// player who is not loaded or has left.
 fn is_player_getter(e: &SyntaxNode) -> bool {
     e.kind() == CALL_EXPR
-        && e.first_child().filter(|c| c.kind() == INDEX_EXPR).and_then(|c| crate::lint::field_name(&c)).is_some_and(|n| matches!(n.text(), "GetPlayerFromId" | "GetPlayerFromIdentifier"))
+        && e.first_child()
+            .filter(|c| c.kind() == INDEX_EXPR)
+            .and_then(|c| crate::lint::field_name(&c))
+            .is_some_and(|n| matches!(n.text(), "GetPlayerFromId" | "GetPlayerFromIdentifier"))
 }
 
 /// `local xPlayer = ESX.GetPlayerFromId(src)` whose first use indexes it.
@@ -24,6 +27,10 @@ fn unchecked_player(l: &mut Linter, stat: &SyntaxNode) {
     l.push(
         "esx/unchecked-player",
         range,
-        format!("`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).", tok.text(), tok.text()),
+        format!(
+            "`{}` is `nil` when the player is not loaded or has left; check it first (`if not {} then return end`).",
+            tok.text(),
+            tok.text()
+        ),
     );
 }

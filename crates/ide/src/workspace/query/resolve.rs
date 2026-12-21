@@ -14,7 +14,9 @@ impl<'a> Q<'a> {
     pub(super) fn defs_at(&self, a: &Anchor, path: &[String], fields: bool) -> Vec<(&'a Def, Cx)> {
         let mut out = Vec::new();
         if let Base::Class { name, side: class_side, .. } = &a.base {
-            let ok = |d: &Def| if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
+            let ok = |d: &Def| {
+                if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path }
+            };
             // A write of another file runs in that file's state: a read on one
             // side sees that side's files and the shared ones, a shared read
             // only the shared ones.
@@ -37,10 +39,18 @@ impl<'a> Q<'a> {
                         Owner::Global(g) => {
                             // On the side the class is read on (a shared file's global is both sides'),
                             // in the files that write the global.
-                            let side = if matches!(class_side, FileSide::Client | FileSide::Server) { *class_side } else { cx.side };
+                            let side = if matches!(class_side, FileSide::Client | FileSide::Server) {
+                                *class_side
+                            } else {
+                                cx.side
+                            };
                             let owners = self.ws.global_owners.get(g.as_str());
                             let edited = self.overlay.map(|o| o.0);
-                            for f in self.state_files(cx.res, side).iter().filter(|f| **f != file && (owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f)) && sees(f)) {
+                            for f in self.state_files(cx.res, side).iter().filter(|f| {
+                                **f != file
+                                    && (owners.is_some_and(|o| o.contains(**f)) || edited == Some(**f))
+                                    && sees(f)
+                            }) {
                                 let Some(fapi) = self.api(f) else { continue };
                                 let fcx = Cx { file: f.to_string(), res: cx.res, side };
                                 out.extend(fapi.defs_of(owner).iter().filter(|d| ok(d)).map(|d| (d, fcx.clone())));
@@ -75,11 +85,8 @@ impl<'a> Q<'a> {
             }
             let Some(api) = self.api(file) else { continue };
             for d in api.defs_of(&owner) {
-                let ok = if fields {
-                        d.path.len() == path.len() + 1 && d.path.starts_with(path)
-                    } else {
-                        d.path == path
-                    };
+                let ok =
+                    if fields { d.path.len() == path.len() + 1 && d.path.starts_with(path) } else { d.path == path };
                 if ok {
                     out.push((d, cx.clone()));
                 }
@@ -101,11 +108,14 @@ impl<'a> Q<'a> {
     pub(super) fn resolve_inner(&self, r: &Ref, cx: &Cx, out: &mut Vec<Val>) {
         match r {
             Ref::Unknown => {}
-            Ref::Global(n) => {
-                out.push(Val::Anchor(Anchor { base: Base::Global { res: cx.res, side: cx.side, name: n.clone() }, path: Vec::new() }))
-            }
+            Ref::Global(n) => out.push(Val::Anchor(Anchor {
+                base: Base::Global { res: cx.res, side: cx.side, name: n.clone() },
+                path: Vec::new(),
+            })),
             Ref::Local(d) => out.push(Val::Anchor(Anchor { base: self.local_base(cx, *d), path: Vec::new() })),
-            Ref::Table(t) => out.push(Val::Anchor(Anchor { base: Base::Table { file: cx.file.clone(), id: *t }, path: Vec::new() })),
+            Ref::Table(t) => {
+                out.push(Val::Anchor(Anchor { base: Base::Table { file: cx.file.clone(), id: *t }, path: Vec::new() }))
+            }
             Ref::Func(f) => out.push(Val::Func { file: cx.file.clone(), id: *f, cx: cx.clone() }),
             Ref::Field(object, name) => {
                 let mut inner = Vec::new();
@@ -125,7 +135,9 @@ impl<'a> Q<'a> {
                 let found = !funcs.is_empty();
                 for (f, mut fcx) in funcs {
                     // A function of a shared file runs in the caller's state.
-                    if matches!(fcx.side, FileSide::Shared | FileSide::Unknown) && matches!(cx.side, FileSide::Client | FileSide::Server) {
+                    if matches!(fcx.side, FileSide::Shared | FileSide::Unknown)
+                        && matches!(cx.side, FileSide::Client | FileSide::Server)
+                    {
                         fcx.side = cx.side;
                     }
                     if let Some(ret) = &f.ret {
@@ -143,7 +155,11 @@ impl<'a> Q<'a> {
                     && docs.is_empty()
                     && let Ref::Global(name) = &**callee
                     && crate::library::function_for(name, self.ws.game_of(&cx.file), cx.side).is_some()
-                    && let Some(ty) = crate::library::returns_for(name, self.ws.game_of(&cx.file), cx.side, || self.ws.bridge_of(&cx.file)).into_iter().next()
+                    && let Some(ty) = crate::library::returns_for(name, self.ws.game_of(&cx.file), cx.side, || {
+                        self.ws.bridge_of(&cx.file)
+                    })
+                    .into_iter()
+                    .next()
                 {
                     self.resolve_doc(&ty, cx, out);
                 }
@@ -231,7 +247,11 @@ impl<'a> Q<'a> {
         }
         let files = ws.event_handler_files.get(event).into_iter().flatten();
         // A handler handing on something other than a table: not known.
-        if files.clone().filter_map(|f| self.api(f)).any(|a| a.callback_sent.iter().any(|(n, r)| n == event && *r == Ref::Unknown)) {
+        if files
+            .clone()
+            .filter_map(|f| self.api(f))
+            .any(|a| a.callback_sent.iter().any(|(n, r)| n == event && *r == Ref::Unknown))
+        {
             return;
         }
         for file in files {
@@ -289,7 +309,9 @@ impl<'a> Q<'a> {
                 if home.is_some() && res != home {
                     continue;
                 }
-                let Some((owner, _)) = self.api(f).and_then(|a| a.typeof_binds.iter().find(|(_, n)| n == name)) else { continue };
+                let Some((owner, _)) = self.api(f).and_then(|a| a.typeof_binds.iter().find(|(_, n)| n == name)) else {
+                    continue;
+                };
                 return match owner {
                     Owner::Local(d) => Some(Base::Local { file: f.clone(), decl: *d, side: cx.side }),
                     Owner::Global(g) => Some(Base::Global { res, side: cx.side, name: g.clone() }),

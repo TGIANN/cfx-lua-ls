@@ -37,9 +37,17 @@ impl Workspace {
 
     /// `crate::assist::chain` of a callee, with `exports[GetCurrentResourceName()]`
     /// (`api::ExportsKey::Own`) read as the file's own resource.
-    pub(super) fn callee_chain(&self, cx: &Cx, text: &str, names: &crate::Names, callee: &cfx_lua_syntax::SyntaxNode) -> Option<(Ref, Vec<String>)> {
+    pub(super) fn callee_chain(
+        &self,
+        cx: &Cx,
+        text: &str,
+        names: &crate::Names,
+        callee: &cfx_lua_syntax::SyntaxNode,
+    ) -> Option<(Ref, Vec<String>)> {
         crate::assist::chain(text, names, callee).or_else(|| match api::exports_key(text, names, callee)? {
-            api::ExportsKey::Own => Some((Ref::Global("exports".to_string()), vec![self.resources[cx.res?].name.clone()])),
+            api::ExportsKey::Own => {
+                Some((Ref::Global("exports".to_string()), vec![self.resources[cx.res?].name.clone()]))
+            }
             api::ExportsKey::Named(_) => None,
         })
     }
@@ -63,7 +71,13 @@ impl Workspace {
     /// The fields of `root.fields...` seen from a file. `root` is a `Ref` of the
     /// file (`Ref::Global`, `Ref::Local` by declaration index); `overlay` is the
     /// file's current summary when the stored one may be older.
-    pub fn api_members(&self, file: &Path, overlay: Option<&api::FileApi>, root: &Ref, fields: &[String]) -> Vec<ApiItem> {
+    pub fn api_members(
+        &self,
+        file: &Path,
+        overlay: Option<&api::FileApi>,
+        root: &Ref,
+        fields: &[String],
+    ) -> Vec<ApiItem> {
         let (k, cx) = self.query_cx(file);
         let q = Q::new(self, overlay.map(|o| (k.as_str(), o)));
         let mut vals = Vec::new();
@@ -81,7 +95,13 @@ impl Workspace {
     }
 
     /// One field (`fields` not empty) or global, seen from a file.
-    pub fn api_item(&self, file: &Path, overlay: Option<&api::FileApi>, root: &Ref, fields: &[String]) -> Option<ApiItem> {
+    pub fn api_item(
+        &self,
+        file: &Path,
+        overlay: Option<&api::FileApi>,
+        root: &Ref,
+        fields: &[String],
+    ) -> Option<ApiItem> {
         let (k, cx) = self.query_cx(file);
         let q = Q::new(self, overlay.map(|o| (k.as_str(), o)));
         q.member_item(&cx, root, fields)
@@ -141,7 +161,9 @@ impl Workspace {
         let mut out: Vec<String> = Vec::new();
         for r in &self.resources {
             let has = r.files.iter().any(|f| {
-                self.files.get(f).is_some_and(|e| !e.api.exports.is_empty() || !e.api.export_calls.is_empty() || !e.api.exports_from.is_empty())
+                self.files.get(f).is_some_and(|e| {
+                    !e.api.exports.is_empty() || !e.api.export_calls.is_empty() || !e.api.exports_from.is_empty()
+                })
             }) || !r.manifest.client_exports.is_empty()
                 || !r.manifest.server_exports.is_empty();
             if has {
@@ -182,7 +204,12 @@ impl Workspace {
 
     /// For each of `globals` (names the file can read): the value as an item
     /// (its parameters or type) and its members, read in one parse of the file.
-    pub fn globals_overview(&self, file: &Path, file_text: &str, globals: &[String]) -> Vec<(Option<ApiItem>, Vec<ApiItem>)> {
+    pub fn globals_overview(
+        &self,
+        file: &Path,
+        file_text: &str,
+        globals: &[String],
+    ) -> Vec<(Option<ApiItem>, Vec<ApiItem>)> {
         const NAME: &str = "__cfx_lua_ls_q";
         // `local all = { G = G, ... }`: its members are the globals as items.
         let fields: Vec<String> = globals.iter().map(|g| format!("{g} = {g}")).collect();
@@ -200,7 +227,9 @@ impl Workspace {
             .enumerate()
             .map(|(i, g)| {
                 let item = items.iter().position(|it| it.name == *g).map(|at| items.swap_remove(at));
-                let members = local(&format!("{NAME}{i}")).map(|r| self.api_members(file, Some(&overlay), &r, &[])).unwrap_or_default();
+                let members = local(&format!("{NAME}{i}"))
+                    .map(|r| self.api_members(file, Some(&overlay), &r, &[]))
+                    .unwrap_or_default();
                 (item, members)
             })
             .collect()
@@ -220,9 +249,13 @@ impl Workspace {
             for d in &api.defs {
                 let (name, container) = match (&d.owner, d.path.split_last()) {
                     (Owner::Global(g), None) => (g.as_str(), String::new()),
-                    (Owner::Global(g), Some((last, parent))) if parent.len() < 3 => {
-                        (last.as_str(), std::iter::once(g.as_str()).chain(parent.iter().map(String::as_str)).collect::<Vec<_>>().join("."))
-                    }
+                    (Owner::Global(g), Some((last, parent))) if parent.len() < 3 => (
+                        last.as_str(),
+                        std::iter::once(g.as_str())
+                            .chain(parent.iter().map(String::as_str))
+                            .collect::<Vec<_>>()
+                            .join("."),
+                    ),
                     _ => continue,
                 };
                 if !fuzzy(name, query) {
@@ -235,15 +268,31 @@ impl Workspace {
                 };
                 out.push(WsSymbol { name: name.to_string(), container, kind, path: e.path.clone(), offset: d.offset });
             }
-            let exports = api.exports.iter().map(|x| (&x.name, x.offset)).chain(api.export_calls.iter().map(|x| (&x.name, x.offset)));
+            let exports = api
+                .exports
+                .iter()
+                .map(|x| (&x.name, x.offset))
+                .chain(api.export_calls.iter().map(|x| (&x.name, x.offset)));
             for (n, o) in exports {
                 if fuzzy(n, query) {
-                    out.push(WsSymbol { name: n.clone(), container: format!("exports.{res}"), kind: WsSymbolKind::Export, path: e.path.clone(), offset: o + 1 });
+                    out.push(WsSymbol {
+                        name: n.clone(),
+                        container: format!("exports.{res}"),
+                        kind: WsSymbolKind::Export,
+                        path: e.path.clone(),
+                        offset: o + 1,
+                    });
                 }
             }
             for (n, o) in &api.events_handled {
                 if fuzzy(n, query) {
-                    out.push(WsSymbol { name: n.clone(), container: "event".into(), kind: WsSymbolKind::Event, path: e.path.clone(), offset: o + 1 });
+                    out.push(WsSymbol {
+                        name: n.clone(),
+                        container: "event".into(),
+                        kind: WsSymbolKind::Event,
+                        path: e.path.clone(),
+                        offset: o + 1,
+                    });
                 }
             }
         }
@@ -300,9 +349,17 @@ impl Workspace {
         let mut out = Vec::new();
         for e in self.files.values() {
             out.extend(e.api.events_handled.iter().filter(|(n, _)| n == name).map(|(_, o)| (e.path.clone(), *o, true)));
-            out.extend(e.api.events_triggered.iter().filter(|(n, _)| n == name).map(|(_, o)| (e.path.clone(), *o, false)));
+            out.extend(
+                e.api.events_triggered.iter().filter(|(n, _)| n == name).map(|(_, o)| (e.path.clone(), *o, false)),
+            );
         }
-        out.extend(self.resources.iter().flat_map(|r| &r.ts.events).filter(|e| e.name == name).map(|e| (e.file.clone(), e.offset, e.handler)));
+        out.extend(
+            self.resources
+                .iter()
+                .flat_map(|r| &r.ts.events)
+                .filter(|e| e.name == name)
+                .map(|e| (e.file.clone(), e.offset, e.handler)),
+        );
         out.sort();
         out
     }

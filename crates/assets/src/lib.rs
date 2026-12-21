@@ -143,11 +143,17 @@ pub enum Skip {
     NotResource([u8; 4]),
     /// `RSC7` with a version this type does not have in GTA V Legacy (Enhanced /
     /// Gen9 layouts differ and are not read).
-    Version { found: u32, expected: u32 },
+    Version {
+        found: u32,
+        expected: u32,
+    },
     /// The pages declare more than [`MAX_PAGES`] bytes.
     TooLarge(u64),
     /// The compressed data ends before the pages it declares.
-    Truncated { declared: u64, got: u64 },
+    Truncated {
+        declared: u64,
+        got: u64,
+    },
     /// The compressed data is not valid deflate.
     Damaged,
 }
@@ -159,7 +165,9 @@ impl fmt::Display for Skip {
             Self::Empty => f.write_str("empty file"),
             Self::Xml => f.write_str("XML export, not a game resource"),
             Self::NotResource(h) => write!(f, "not a game resource (starts with {h:02x?})"),
-            Self::Version { found, expected } => write!(f, "resource version {found}, this type is {expected} in GTA V"),
+            Self::Version { found, expected } => {
+                write!(f, "resource version {found}, this type is {expected} in GTA V")
+            }
             Self::TooLarge(n) => write!(f, "declares {n} bytes, over the {MAX_PAGES} byte limit"),
             Self::Truncated { declared, got } => write!(f, "damaged: {got} of {declared} bytes"),
             Self::Damaged => f.write_str("damaged: not valid compressed data"),

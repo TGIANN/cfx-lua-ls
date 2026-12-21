@@ -11,7 +11,8 @@ impl<'a> Infer<'a> {
             return None;
         }
         let arg = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
-        let is_d = arg.kind() == NAME_EXPR && arg.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d));
+        let is_d = arg.kind() == NAME_EXPR
+            && arg.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d));
         if !is_d || lit.kind() != LITERAL_EXPR {
             return None;
         }
@@ -21,10 +22,14 @@ impl<'a> Infer<'a> {
     /// `not x and x`: both that `x` is nil and that it is set.
     pub(super) fn contradicts(&self, cond: &SyntaxNode, d: usize) -> bool {
         let mut c = cond.clone();
-        while c.kind() == PAREN_EXPR && let Some(i) = c.first_child() {
+        while c.kind() == PAREN_EXPR
+            && let Some(i) = c.first_child()
+        {
             c = i;
         }
-        if c.kind() != BINARY_EXPR || !c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW) {
+        if c.kind() != BINARY_EXPR
+            || !c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == AND_KW)
+        {
             return false;
         }
         let sides: Vec<Option<bool>> = c.children().map(|k| self.checks(&k, d)).collect();
@@ -37,16 +42,26 @@ impl<'a> Infer<'a> {
     pub(super) fn field_effect(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
         match cond.kind() {
             PAREN_EXPR => return self.field_effect(&cond.first_child()?, d, truth),
-            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => return self.field_effect(&cond.first_child()?, d, !truth),
+            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => {
+                return self.field_effect(&cond.first_child()?, d, !truth);
+            }
             INDEX_EXPR if self.ts_strict.get() => return self.field_truth_effect(cond, d, truth),
             BINARY_EXPR => {}
             _ => return None,
         }
         let mut kids = cond.children();
         let (l, r) = (kids.next()?, kids.next()?);
-        let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+        let op = cond
+            .children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+            .kind();
         if op == AND_KW {
-            return if truth { self.field_effect(&l, d, true).or_else(|| self.field_effect(&r, d, true)) } else { None };
+            return if truth {
+                self.field_effect(&l, d, true).or_else(|| self.field_effect(&r, d, true))
+            } else {
+                None
+            };
         }
         if !matches!(op, EQ2 | NEQ) {
             return None;
@@ -64,7 +79,10 @@ impl<'a> Infer<'a> {
         let mut hits = Vec::new();
         for m in members_of(&self.decl_type(d)).iter().flat_map(|m| members_of(&self.expand(m))) {
             let T::Name(c) = &m else { continue };
-            let Some(f) = self.class_def(c).and_then(|def| def.fields.iter().find(|f| f.name == key.text()).cloned()) else { continue };
+            let Some(f) = self.class_def(c).and_then(|def| def.fields.iter().find(|f| f.name == key.text()).cloned())
+            else {
+                continue;
+            };
             let vals = members_of(&self.expand(&f.ty));
             if vals.contains(&lit) {
                 hits.push((m.clone(), vals.len() > 1));
@@ -90,7 +108,11 @@ impl<'a> Infer<'a> {
         let key = crate::lint::field_name(field)?;
         let mut kept = Vec::new();
         let mut dropped = Vec::new();
-        let members: Vec<T> = members_of(&self.decl_type(d)).iter().flat_map(|m| members_of(&self.expand(m))).filter(|m| !is(m, "nil")).collect();
+        let members: Vec<T> = members_of(&self.decl_type(d))
+            .iter()
+            .flat_map(|m| members_of(&self.expand(m)))
+            .filter(|m| !is(m, "nil"))
+            .collect();
         if members.len() < 2 {
             return None;
         }
@@ -98,8 +120,14 @@ impl<'a> Infer<'a> {
             let T::Name(c) = &m else { return None };
             let f = self.class_def(c)?.fields.iter().find(|f| f.name == key.text()).cloned()?;
             let vals = members_of(&self.expand(&f.ty));
-            let falsy = |v: &T| matches!(v, T::Bool(false)) || is(v, "nil") || is(v, "boolean") || is(v, "any") || is(v, "unknown");
-            let fits = if truth { vals.iter().any(|v| !matches!(v, T::Bool(false)) && !is(v, "nil")) } else { vals.iter().any(falsy) };
+            let falsy = |v: &T| {
+                matches!(v, T::Bool(false)) || is(v, "nil") || is(v, "boolean") || is(v, "any") || is(v, "unknown")
+            };
+            let fits = if truth {
+                vals.iter().any(|v| !matches!(v, T::Bool(false)) && !is(v, "nil"))
+            } else {
+                vals.iter().any(falsy)
+            };
             if fits { kept.push(m) } else { dropped.push(m) }
         }
         match (kept.as_slice(), dropped.as_slice()) {
@@ -121,7 +149,11 @@ impl<'a> Infer<'a> {
         }
         let mut kids = cond.children();
         let (l, r) = (kids.next()?, kids.next()?);
-        let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+        let op = cond
+            .children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+            .kind();
         // `x ~= nil and type(x) == 'number'`: both sides hold.
         if op == AND_KW {
             return self.type_check(&l, d).or_else(|| self.type_check(&r, d));
@@ -133,7 +165,12 @@ impl<'a> Infer<'a> {
         if op != EQ2 {
             return None;
         }
-        let is_d = |n: &SyntaxNode| n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d));
+        let is_d = |n: &SyntaxNode| {
+            n.kind() == NAME_EXPR
+                && n.first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Decl(d))
+        };
         // `x == 1`: the literal (LuaLS narrows to its name; a union of literals,
         // `'a'|'b'|'c'`, keeps the one tested, see `Effect::Narrow`).
         for (a, b) in [(&l, &r), (&r, &l)] {
@@ -151,7 +188,11 @@ impl<'a> Infer<'a> {
                 return None;
             }
             let arg = call.children().find(|c| c.kind() == ARG_LIST)?.first_child()?;
-            let is_d = arg.kind() == NAME_EXPR && arg.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d));
+            let is_d = arg.kind() == NAME_EXPR
+                && arg
+                    .first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Decl(d));
             if !is_d {
                 return None;
             }
@@ -176,16 +217,30 @@ impl<'a> Infer<'a> {
                 Some(a) => self.type_effect(&a, d, truth),
                 None => self.sibling_effect(cond, d, truth),
             },
-            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.type_effect(&cond.first_child()?, d, !truth),
+            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => {
+                self.type_effect(&cond.first_child()?, d, !truth)
+            }
             BINARY_EXPR => {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);
-                let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+                let op = cond
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+                    .kind();
                 // `err == nil` / `err ~= nil`: as `not err` / `err` for a
                 // sibling whose values are never `false`.
                 if matches!(op, EQ2 | NEQ) {
-                    let nil = |n: &SyntaxNode| n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NIL_KW);
-                    let other = if nil(&r) { Some(&l) } else if nil(&l) { Some(&r) } else { None };
+                    let nil = |n: &SyntaxNode| {
+                        n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NIL_KW)
+                    };
+                    let other = if nil(&r) {
+                        Some(&l)
+                    } else if nil(&l) {
+                        Some(&r)
+                    } else {
+                        None
+                    };
                     if let Some(o) = other.filter(|o| o.kind() == NAME_EXPR)
                         && let Some(f) = self.sibling_effect_nil(o, d, (op == NEQ) == truth)
                     {
@@ -207,26 +262,41 @@ impl<'a> Infer<'a> {
                     OR_KW if !truth => sides(false),
                     // `x == 'a' or x == K` true: one side held, each says x is set.
                     OR_KW => match (self.type_effect(&l, d, true)?, self.type_effect(&r, d, true)?) {
-                        (a @ (Effect::Narrow(_) | Effect::Truthy), b @ (Effect::Narrow(_) | Effect::Truthy)) => Some(Effect::Any(vec![a, b])),
+                        (a @ (Effect::Narrow(_) | Effect::Truthy), b @ (Effect::Narrow(_) | Effect::Truthy)) => {
+                            Some(Effect::Any(vec![a, b]))
+                        }
                         _ => None,
                     },
                     EQ2 | NEQ => {
                         let is_d = |n: &SyntaxNode| {
-                            n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+                            n.kind() == NAME_EXPR
+                                && n.first_token()
+                                    .and_then(|t| self.ref_at(t.text_range()))
+                                    .is_some_and(|r| r.target == Target::Decl(d))
                         };
-                        if let Some(lit) = [(&l, &r), (&r, &l)].into_iter().find(|(a, _)| is_d(a)).and_then(|(_, b)| literal_type(b)) {
+                        if let Some(lit) =
+                            [(&l, &r), (&r, &l)].into_iter().find(|(a, _)| is_d(a)).and_then(|(_, b)| literal_type(b))
+                        {
                             return Some(if (op == EQ2) == truth { Effect::Narrow(lit) } else { Effect::Exclude(lit) });
                         }
                         // `x == K` true, with `K` never nil or false: x is set (only
                         // that way round: `x ~= K` says nothing of x being nil).
-                        if (op == EQ2) == truth && [(&l, &r), (&r, &l)].into_iter().any(|(a, b)| is_d(a) && !is_d(b) && self.surely_truthy(b)) {
+                        if (op == EQ2) == truth
+                            && [(&l, &r), (&r, &l)]
+                                .into_iter()
+                                .any(|(a, b)| is_d(a) && !is_d(b) && self.surely_truthy(b))
+                        {
                             return Some(Effect::Truthy);
                         }
                         let lit = self.type_name_test(&l, &r, d).or_else(|| self.type_name_test(&r, &l, d))?;
                         if lit == "nil" {
                             return None;
                         }
-                        Some(if (op == EQ2) == truth { Effect::Narrow(name(&lit)) } else { Effect::Exclude(name(&lit)) })
+                        Some(if (op == EQ2) == truth {
+                            Effect::Narrow(name(&lit))
+                        } else {
+                            Effect::Exclude(name(&lit))
+                        })
                     }
                     _ => None,
                 }
@@ -246,7 +316,12 @@ impl<'a> Infer<'a> {
             return None;
         }
         let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST)?.children().collect();
-        let k = args.iter().position(|a| a.kind() == NAME_EXPR && a.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d)))?;
+        let k = args.iter().position(|a| {
+            a.kind() == NAME_EXPR
+                && a.first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Decl(d))
+        })?;
         let callee = call.first_child()?;
         // A declared predicate (`TypeGuard<T>`): `T` when true, nothing when
         // false (EmmyLua narrows only the true branch).
@@ -264,15 +339,27 @@ impl<'a> Infer<'a> {
         };
         let stats: Vec<SyntaxNode> = body.children().find(|c| c.kind() == BLOCK)?.children().collect();
         let [ret] = stats.as_slice() else { return None };
-        let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
+        let values: Vec<SyntaxNode> =
+            ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
         let [e] = values.as_slice() else { return None };
-        let param = body.children().find(|c| c.kind() == PARAM_LIST)?.children().filter(|p| p.kind() == PARAM).nth(k)?;
+        let param =
+            body.children().find(|c| c.kind() == PARAM_LIST)?.children().filter(|p| p.kind() == PARAM).nth(k)?;
         let pd = self.decl_at(param.first_token().filter(|t| t.kind() == NAME)?.text_range())?;
         self.depth.set(depth + 1);
         let effect = self.type_effect(e, pd, truth);
         self.depth.set(depth);
         // Only what holds of any value: a type, truthiness.
-        effect.filter(|f| matches!(f, Effect::Narrow(_) | Effect::Exclude(_) | Effect::Truthy | Effect::NonNil | Effect::Then(_) | Effect::Any(_)))
+        effect.filter(|f| {
+            matches!(
+                f,
+                Effect::Narrow(_)
+                    | Effect::Exclude(_)
+                    | Effect::Truthy
+                    | Effect::NonNil
+                    | Effect::Then(_)
+                    | Effect::Any(_)
+            )
+        })
     }
 
     /// The type of the value a `typeof x` names: a local of the file's top
@@ -282,13 +369,21 @@ impl<'a> Infer<'a> {
         for stat in block.children().filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT)) {
             // `local function f()`: its signature.
             if stat.kind() == LOCAL_FUNCTION_STAT {
-                if stat.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == x) {
+                if stat
+                    .children_with_tokens()
+                    .filter_map(|e| e.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .is_some_and(|t| t.text() == x)
+                {
                     return self.body_fun(&stat.children().find(|c| c.kind() == FUNC_BODY)?);
                 }
                 continue;
             }
             let names: Vec<SyntaxNode> = stat.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-            let Some(i) = names.iter().position(|n| self.text[n.text_range()].split_whitespace().next() == Some(x)) else { continue };
+            let Some(i) = names.iter().position(|n| self.text[n.text_range()].split_whitespace().next() == Some(x))
+            else {
+                continue;
+            };
             if let Some(t) = match crate::luacats::own(&stat_tags(self.text, &stat)) {
                 Some(crate::luacats::Own::Type(tys)) => tys.get(i).cloned(),
                 Some(crate::luacats::Own::Class(c)) if i == 0 => Some(name(c)),
@@ -304,12 +399,18 @@ impl<'a> Infer<'a> {
             // file writes on it by name too (`M.x = v`, `function M.f()`,
             // `function M:m()`), as its own reads see them.
             return match (shape, self.decl_at(names[i].first_token()?.text_range())) {
-                (Some(T::Table(fields)), Some(d)) if value.kind() == TABLE_EXPR && !self.written_decls().contains(&d) => {
+                (Some(T::Table(fields)), Some(d))
+                    if value.kind() == TABLE_EXPR && !self.written_decls().contains(&d) =>
+                {
                     let mut fields = self.written_fields(d, fields);
                     // Keys the code cannot name (`M[k] = v`, a metatable):
                     // any other key reads as `any`.
                     if self.keys_unnamed(d) {
-                        fields.push(crate::luacats::TableField { key: Key::Index(name("string")), ty: name("any"), optional: false });
+                        fields.push(crate::luacats::TableField {
+                            key: Key::Index(name("string")),
+                            ty: name("any"),
+                            optional: false,
+                        });
                     }
                     Some(T::Table(fields))
                 }
@@ -321,7 +422,11 @@ impl<'a> Infer<'a> {
             return self.body_fun(body);
         }
         // A global this file writes: its value; another file's: its type there.
-        let write = self.names.refs.iter().find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x);
+        let write = self
+            .names
+            .refs
+            .iter()
+            .find(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == x);
         let e = write.and_then(|w| crate::util::token_at(&self.root, w.range.start())).and_then(|t| t.parent());
         match e.and_then(|e| self.write_value(&e)) {
             Some(value) => self.value_shape(&value, 0),
@@ -334,13 +439,19 @@ impl<'a> Infer<'a> {
     /// a call other than `KEY_SAFE_CALLS` (`setmetatable`, `rawset`, a mixin).
     pub(super) fn keys_unnamed(&self, d: usize) -> bool {
         self.names.refs.iter().filter(|r| r.target == Target::Decl(d)).any(|r| {
-            let Some(user) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { return false };
+            let Some(user) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else {
+                return false;
+            };
             if user.kind() == FUNC_NAME {
                 return self.self_keys(&user).is_none();
             }
             let Some(at) = user.parent() else { return false };
             match at.kind() {
-                INDEX_EXPR => at.first_child().as_ref() == Some(&user) && at.parent().is_some_and(|p| p.kind() == VAR_LIST) && crate::lint::field_name(&at).is_none(),
+                INDEX_EXPR => {
+                    at.first_child().as_ref() == Some(&user)
+                        && at.parent().is_some_and(|p| p.kind() == VAR_LIST)
+                        && crate::lint::field_name(&at).is_none()
+                }
                 ARG_LIST => !self.arg_keeps_keys(&user, &at),
                 _ => false,
             }
@@ -352,7 +463,11 @@ impl<'a> Infer<'a> {
     /// `setmetatable(obj, M)` (only `obj` gets one); not a local of that name.
     pub(super) fn arg_keeps_keys(&self, arg: &SyntaxNode, list: &SyntaxNode) -> bool {
         let Some(callee) = list.parent().and_then(|c| c.first_child()) else { return false };
-        if callee.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| matches!(r.target, Target::Decl(_))) {
+        if callee
+            .first_token()
+            .and_then(|t| self.ref_at(t.text_range()))
+            .is_some_and(|r| matches!(r.target, Target::Decl(_)))
+        {
             return false;
         }
         let name = self.builtin(&callee);
@@ -368,7 +483,11 @@ impl<'a> Infer<'a> {
             return Some(Vec::new());
         }
         let Some(colon) = fname.children_with_tokens().find(|e| e.kind() == COLON) else { return Some(Vec::new()) };
-        let Some(me) = self.names.decls.iter().position(|d| d.kind == DeclKind::SelfParam && d.range == colon.text_range()) else { return Some(Vec::new()) };
+        let Some(me) =
+            self.names.decls.iter().position(|d| d.kind == DeclKind::SelfParam && d.range == colon.text_range())
+        else {
+            return Some(Vec::new());
+        };
         let mut keys = Vec::new();
         for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(me)) {
             let user = crate::util::token_at(&self.root, r.range.start())?.parent()?;
@@ -390,12 +509,20 @@ impl<'a> Infer<'a> {
     /// `fields` (a local table's constructor), then each field the file writes
     /// on local `d` by name, first write kept: `function M.f()` / `M:m()` as
     /// its signature (a method takes `self` first), `M.x = v` as `v`'s type.
-    pub(super) fn written_fields(&self, d: usize, mut fields: Vec<crate::luacats::TableField>) -> Vec<crate::luacats::TableField> {
+    pub(super) fn written_fields(
+        &self,
+        d: usize,
+        mut fields: Vec<crate::luacats::TableField>,
+    ) -> Vec<crate::luacats::TableField> {
         let mut writes: Vec<(TextSize, String, SyntaxNode)> = self
             .name_field_writes()
             .iter()
             .filter(|(k, _)| !k.is_empty())
-            .flat_map(|(k, ws)| ws.iter().filter(|(r, _)| self.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d))).map(move |(_, n)| (n.text_range().start(), k.clone(), n.clone())))
+            .flat_map(|(k, ws)| {
+                ws.iter()
+                    .filter(|(r, _)| self.ref_at(*r).is_some_and(|r| r.target == Target::Decl(d)))
+                    .map(move |(_, n)| (n.text_range().start(), k.clone(), n.clone()))
+            })
             .collect();
         writes.sort_by_key(|(at, ..)| *at);
         for (_, key, node) in writes {
@@ -407,7 +534,10 @@ impl<'a> Infer<'a> {
                 let body = node.parent().and_then(|s| s.children().find(|c| c.kind() == FUNC_BODY));
                 match body.and_then(|b| self.body_fun(&b)) {
                     Some(T::Fun(mut f)) if method => {
-                        f.params.insert(0, crate::luacats::FunParam { name: "self".to_string(), ty: None, optional: false });
+                        f.params.insert(
+                            0,
+                            crate::luacats::FunParam { name: "self".to_string(), ty: None, optional: false },
+                        );
                         Some(T::Fun(f))
                     }
                     t => t,
@@ -415,10 +545,17 @@ impl<'a> Infer<'a> {
             } else {
                 let list = node.parent();
                 let i = list.as_ref().and_then(|l| l.children().position(|c| c == node));
-                let value = list.and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|e| e.children().nth(i?));
+                let value = list
+                    .and_then(|l| l.parent())
+                    .and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST))
+                    .and_then(|e| e.children().nth(i?));
                 value.and_then(|v| self.value_shape(&v, 1)).map(|t| widen_deep(&t))
             };
-            fields.push(crate::luacats::TableField { key: Key::Name(key), ty: ty.unwrap_or_else(unknown), optional: false });
+            fields.push(crate::luacats::TableField {
+                key: Key::Name(key),
+                ty: ty.unwrap_or_else(unknown),
+                optional: false,
+            });
         }
         fields
     }
@@ -430,7 +567,17 @@ impl<'a> Infer<'a> {
         if !info.generics.is_empty() {
             return None;
         }
-        let names = body.children().find(|c| c.kind() == PARAM_LIST).map(|l| l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).map(|t| t.text().to_string()).collect()).unwrap_or_else(Vec::new);
+        let names = body
+            .children()
+            .find(|c| c.kind() == PARAM_LIST)
+            .map(|l| {
+                l.children()
+                    .filter(|p| p.kind() == PARAM)
+                    .filter_map(|p| p.first_token())
+                    .map(|t| t.text().to_string())
+                    .collect()
+            })
+            .unwrap_or_else(Vec::new);
         let params = names
             .into_iter()
             .zip(info.params)
@@ -450,14 +597,20 @@ impl<'a> Infer<'a> {
         }
         let fields: Vec<SyntaxNode> = v.children().collect();
         if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS) {
-            return T::Tuple(fields.iter().filter_map(|f| f.first_child()).map(|x| self.const_shape(&x, depth + 1)).collect());
+            return T::Tuple(
+                fields.iter().filter_map(|f| f.first_child()).map(|x| self.const_shape(&x, depth + 1)).collect(),
+            );
         }
         let mut out = Vec::new();
         let mut pos = 0;
         for f in &fields {
             let Some(key) = const_key(f, &mut pos) else { continue };
             let Some(value) = f.children().last() else { continue };
-            out.push(crate::luacats::TableField { key, ty: readonly(self.const_shape(&value, depth + 1)), optional: false });
+            out.push(crate::luacats::TableField {
+                key,
+                ty: readonly(self.const_shape(&value, depth + 1)),
+                optional: false,
+            });
         }
         T::Table(out)
     }
@@ -485,7 +638,9 @@ impl<'a> Infer<'a> {
         }
         let mut fields = Vec::new();
         for f in v.children().filter(|f| f.kind() == FIELD_NAMED) {
-            let Some(key) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
+            let Some(key) = f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else {
+                continue;
+            };
             let Some(value) = f.children().last() else { continue };
             let ty = self.value_shape(&value, depth + 1).map_or_else(unknown, |t| widen_deep(&t));
             fields.push(crate::luacats::TableField { key: Key::Name(key.text().to_string()), ty, optional: false });
@@ -520,15 +675,28 @@ impl<'a> Infer<'a> {
         // An upvalue's type on entry leaves out what its own function writes:
         // only a local of the function the `if` is in.
         let home = s.ancestors().find(|a| a.kind() == FUNC_BODY);
-        if crate::util::token_at(&self.root, self.names.decls[d].range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) != home {
+        if crate::util::token_at(&self.root, self.names.decls[d].range.start())
+            .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+            != home
+        {
             return None;
         }
-        let conds: Vec<SyntaxNode> = std::iter::once(s.first_child()?).chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE).filter_map(|c| c.first_child())).collect();
-        if conds.iter().any(|c| self.checks(c, d).is_some() || self.type_effect(c, d, true).is_some() || self.field_effect(c, d, true).is_some()) {
+        let conds: Vec<SyntaxNode> = std::iter::once(s.first_child()?)
+            .chain(s.children().filter(|c| c.kind() == ELSEIF_CLAUSE).filter_map(|c| c.first_child()))
+            .collect();
+        if conds.iter().any(|c| {
+            self.checks(c, d).is_some()
+                || self.type_effect(c, d, true).is_some()
+                || self.field_effect(c, d, true).is_some()
+        }) {
             return None;
         }
         let blocks: Vec<SyntaxNode> = std::iter::once(s.children().find(|c| c.kind() == BLOCK)?)
-            .chain(s.children().filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE)).filter_map(|c| c.children().find(|b| b.kind() == BLOCK)))
+            .chain(
+                s.children()
+                    .filter(|c| matches!(c.kind(), ELSEIF_CLAUSE | ELSE_CLAUSE))
+                    .filter_map(|c| c.children().find(|b| b.kind() == BLOCK)),
+            )
             .collect();
         let has_else = s.children().any(|c| c.kind() == ELSE_CLAUSE);
         let mut any = false;
@@ -537,7 +705,10 @@ impl<'a> Infer<'a> {
             let stats: Vec<SyntaxNode> = block.children().collect();
             let leaves = stats.last().is_some_and(|l| {
                 matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
-                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+                    || l.kind() == CALL_STAT
+                        && l.first_child()
+                            .and_then(|c| c.first_child())
+                            .is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
             });
             // Casts are left out: a cast in a branch may name a local of the
             // branch that hides `x`.
@@ -580,7 +751,10 @@ impl<'a> Infer<'a> {
         let leaves = |block: &SyntaxNode| {
             block.children().last().is_some_and(|l| {
                 matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
-                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+                    || l.kind() == CALL_STAT
+                        && l.first_child()
+                            .and_then(|c| c.first_child())
+                            .is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
             })
         };
         let block_of = |c: &SyntaxNode| c.children().find(|b| b.kind() == BLOCK);
@@ -594,17 +768,22 @@ impl<'a> Infer<'a> {
             return None;
         }
         // Conditions that say nothing of `d`: `branches_effect`.
-        if !arms.iter().any(|(c, _)| self.cond_effect(c, d, true).is_some() || self.cond_effect(c, d, false).is_some()) {
+        if !arms.iter().any(|(c, _)| self.cond_effect(c, d, true).is_some() || self.cond_effect(c, d, false).is_some())
+        {
             return None;
         }
         // What a branch's statements do, as `branches_effect` takes them:
         // only for a local of the function the `if` is in.
         let home = s.ancestors().find(|a| a.kind() == FUNC_BODY);
-        let own = crate::util::token_at(&self.root, self.names.decls[d].range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home;
+        let own = crate::util::token_at(&self.root, self.names.decls[d].range.start())
+            .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+            == home;
         if writes && !own {
             return None;
         }
-        let inner = |block: &SyntaxNode| -> Vec<Effect> { if own { block.children().filter_map(|st| self.stat_effect(&st, d)).collect() } else { Vec::new() } };
+        let inner = |block: &SyntaxNode| -> Vec<Effect> {
+            if own { block.children().filter_map(|st| self.stat_effect(&st, d)).collect() } else { Vec::new() }
+        };
         let mut kept = Vec::new();
         let mut before: Vec<Effect> = Vec::new();
         for (cond, block) in &arms {
@@ -633,7 +812,11 @@ impl<'a> Infer<'a> {
     pub(super) fn leaving_effect(&self, cond: &SyntaxNode, block: &SyntaxNode, d: usize) -> Option<Option<Effect>> {
         let last = block.children().last()?;
         let jumps = matches!(last.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT);
-        let stops = last.kind() == CALL_STAT && last.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"));
+        let stops = last.kind() == CALL_STAT
+            && last
+                .first_child()
+                .and_then(|c| c.first_child())
+                .is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"));
         if !jumps && !stops {
             return None;
         }
@@ -642,7 +825,9 @@ impl<'a> Infer<'a> {
         }
         match self.checks(cond, d) {
             Some(false) => Some(Some(self.guard(cond, d))),
-            Some(true) if jumps && cond.kind() == NAME_EXPR && self.condition_alias(cond, d).is_none() => Some(Some(Effect::Falsy)),
+            Some(true) if jumps && cond.kind() == NAME_EXPR && self.condition_alias(cond, d).is_none() => {
+                Some(Some(Effect::Falsy))
+            }
             _ => Some(None),
         }
     }
@@ -658,7 +843,9 @@ impl<'a> Infer<'a> {
             .filter(|x| x.target == Target::Decl(d) && x.access == Access::Write)
             // A write inside a function defined here runs later, if at all.
             .filter(|x| {
-                crate::util::token_at(&self.root, x.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home
+                crate::util::token_at(&self.root, x.range.start())
+                    .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+                    == home
             })
             .collect();
         let declares = self.names.decls[d].range;
@@ -668,14 +855,18 @@ impl<'a> Infer<'a> {
         }
         if s.kind() == LOCAL_STAT && r.contains_range(declares) {
             // `local x` with no value and no type: nothing is known yet.
-            if s.children().all(|c| c.kind() != EXPR_LIST) && !stat_tags(self.text, s).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })) {
+            if s.children().all(|c| c.kind() != EXPR_LIST)
+                && !stat_tags(self.text, s).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            {
                 return Some(Effect::Set(name(UNSET)));
             }
             return Some(Effect::Set(self.decl_type(d)));
         }
         // A local with a declared type (`---@type Sh[]?`, `local s: Sh[]?`).
         let typed = self.names.decls[d].kind == DeclKind::Local
-            && self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })));
+            && self.decl_stat(d).is_some_and(|st| {
+                stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            });
         let value_of = |w: &crate::names::NameRef| {
             let e = crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent())?;
             // Given a table constructor (`shares = {}`): the declared type
@@ -718,7 +909,10 @@ impl<'a> Infer<'a> {
                 // the script (`error()`).
                 let then_leaves = then.children().last().is_some_and(|l| {
                     matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
-                        || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+                        || l.kind() == CALL_STAT
+                            && l.first_child()
+                                .and_then(|c| c.first_child())
+                                .is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
                 });
                 // `if c1 then return elseif c2 then return end` with no `else`:
                 // after it, as after `if c1 then return end if c2 then return end`.
@@ -757,7 +951,13 @@ impl<'a> Infer<'a> {
                 // its last write (a statement of the branch itself, not a nested one).
                 if simple
                     && let Some(last) = writes.last()
-                    && writes.iter().all(|w| crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref() == Some(&then))
+                    && writes.iter().all(|w| {
+                        crate::util::token_at(&self.root, w.range.start())
+                            .and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT))
+                            .and_then(|a| a.parent())
+                            .as_ref()
+                            == Some(&then)
+                    })
                     && let Some(f) = self.type_effect(&cond, d, false)
                     && let Some(v) = value_of(last)
                 {
@@ -771,7 +971,9 @@ impl<'a> Infer<'a> {
                     let leaves = last.as_ref().is_some_and(|l| {
                         matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
                             || l.kind() == CALL_STAT
-                                && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
+                                && l.first_child()
+                                    .and_then(|c| c.first_child())
+                                    .is_some_and(|c| matches!(self.builtin(&c).as_ref(), "error" | "os.exit"))
                     });
                     if leaves {
                         return Some(self.guard(&cond, d));
@@ -779,7 +981,11 @@ impl<'a> Infer<'a> {
                     if fills_then {
                         // `if not x then x = f(); if not x then return end end`: what
                         // the branch's own statements after its last write say.
-                        let last = writes.last().and_then(|w| crate::util::token_at(&self.root, w.range.start())?.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT));
+                        let last = writes.last().and_then(|w| {
+                            crate::util::token_at(&self.root, w.range.start())?
+                                .parent_ancestors()
+                                .find(|a| a.kind() == ASSIGN_STAT)
+                        });
                         if let Some(last) = last.filter(|a| a.parent().as_ref() == Some(&then))
                             && let Some(mut t) = writes.last().and_then(|w| value_of(w))
                         {
@@ -810,7 +1016,10 @@ impl<'a> Infer<'a> {
                 }
                 // `if x then ... else x = V end`, `if not x then x = V else ... end`:
                 // set either way, by the branch where it was nil writing it last.
-                if let Some(else_block) = s.children().find(|c| c.kind() == ELSE_CLAUSE).and_then(|e| e.children().find(|c| c.kind() == BLOCK))
+                if let Some(else_block) = s
+                    .children()
+                    .find(|c| c.kind() == ELSE_CLAUSE)
+                    .and_then(|e| e.children().find(|c| c.kind() == BLOCK))
                     && !s.children().any(|c| c.kind() == ELSEIF_CLAUSE)
                     && !writes.is_empty()
                     && let Some(filled) = match self.checks(&cond, d) {
@@ -819,7 +1028,10 @@ impl<'a> Infer<'a> {
                         None => None,
                     }
                     && writes.iter().all(|w| {
-                        crate::util::token_at(&self.root, w.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT)).and_then(|a| a.parent()).as_ref()
+                        crate::util::token_at(&self.root, w.range.start())
+                            .and_then(|t| t.parent_ancestors().find(|a| a.kind() == ASSIGN_STAT))
+                            .and_then(|a| a.parent())
+                            .as_ref()
                             == Some(filled)
                     })
                 {
@@ -829,10 +1041,15 @@ impl<'a> Infer<'a> {
                 // through `local v = t and t.x` (`v` false leaves `t` open).
                 let joined = |c: &SyntaxNode| {
                     let mut c = c.clone();
-                    while c.kind() == PAREN_EXPR && let Some(inner) = c.first_child() {
+                    while c.kind() == PAREN_EXPR
+                        && let Some(inner) = c.first_child()
+                    {
                         c = inner;
                     }
-                    c.kind() == BINARY_EXPR && c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), AND_KW | OR_KW))
+                    c.kind() == BINARY_EXPR
+                        && c.children_with_tokens()
+                            .filter_map(|x| x.into_token())
+                            .any(|t| matches!(t.kind(), AND_KW | OR_KW))
                 };
                 if simple
                     && writes.is_empty()
@@ -845,12 +1062,15 @@ impl<'a> Infer<'a> {
                 }
                 // `x ~= nil` / `x == nil` (a truthiness test keeps `T?`).
                 let mut c = cond.clone();
-                while c.kind() == PAREN_EXPR && let Some(inner) = c.first_child() {
+                while c.kind() == PAREN_EXPR
+                    && let Some(inner) = c.first_child()
+                {
                     c = inner;
                 }
                 let nil_compare = c.kind() == BINARY_EXPR
                     && c.children_with_tokens().filter_map(|x| x.into_token()).any(|t| matches!(t.kind(), EQ2 | NEQ))
-                    && c.children().any(|k| k.kind() == LITERAL_EXPR && k.first_token().is_some_and(|t| t.kind() == NIL_KW))
+                    && c.children()
+                        .any(|k| k.kind() == LITERAL_EXPR && k.first_token().is_some_and(|t| t.kind() == NIL_KW))
                     && self.checks(&c, d).is_some();
                 if writes.is_empty() && nil_compare {
                     return Some(Effect::Split);
@@ -906,14 +1126,19 @@ impl<'a> Infer<'a> {
             // `while not x do x = f() end`, `repeat x = f() until x`: what the
             // loop writes, then set (no `break`, every value written known).
             WHILE_STAT | REPEAT_STAT
-                if !s.descendants().any(|n| n.kind() == BREAK_STAT) && !writes.is_empty() && writes.iter().all(|w| value_of(w).is_some()) =>
+                if !s.descendants().any(|n| n.kind() == BREAK_STAT)
+                    && !writes.is_empty()
+                    && writes.iter().all(|w| value_of(w).is_some()) =>
             {
                 let cond = if s.kind() == WHILE_STAT { s.first_child()? } else { s.children().last()? };
                 let wanted = if s.kind() == WHILE_STAT { Some(false) } else { Some(true) };
                 if cond.kind() == BLOCK || self.checks(&cond, d) != wanted {
                     return Some(Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()));
                 }
-                Some(Effect::Then(vec![Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()), self.guard(&cond, d)]))
+                Some(Effect::Then(vec![
+                    Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect()),
+                    self.guard(&cond, d),
+                ]))
             }
             _ => (!writes.is_empty()).then(|| Effect::Also(writes.iter().filter_map(|w| value_of(w)).collect())),
         }

@@ -26,20 +26,35 @@ impl<'a> Infer<'a> {
                 let Some(class) = class_tag(self.text, &st) else { continue };
                 match st.kind() {
                     LOCAL_STAT => {
-                        let Some(t) = st.children().find(|c| c.kind() == LOCAL_NAME).and_then(|n| n.first_token()) else { continue };
+                        let Some(t) = st.children().find(|c| c.kind() == LOCAL_NAME).and_then(|n| n.first_token())
+                        else {
+                            continue;
+                        };
                         let Some(d) = self.decl_at(t.text_range()) else { continue };
                         vars.insert(format!("#{d}"), class.clone());
                     }
                     _ => {
-                        let Some(v) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()) else { continue };
+                        let Some(v) = st.children().find(|c| c.kind() == VAR_LIST).and_then(|l| l.first_child()) else {
+                            continue;
+                        };
                         let Some(path) = self.var_path(&v) else { continue };
                         vars.insert(path, class.clone());
                     }
                 }
                 // `---@class A local m = { x = 1 }`.
-                if let Some(table) = st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) {
+                if let Some(table) = st
+                    .children()
+                    .find(|c| c.kind() == EXPR_LIST)
+                    .and_then(|l| l.first_child())
+                    .filter(|t| t.kind() == TABLE_EXPR)
+                {
                     for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-                        let (Some(k), Some(v)) = (f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME), f.first_child()) else { continue };
+                        let (Some(k), Some(v)) = (
+                            f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME),
+                            f.first_child(),
+                        ) else {
+                            continue;
+                        };
                         out.entry(class.clone()).or_default().entry(k.text().to_string()).or_default().push(v);
                     }
                 }
@@ -50,22 +65,44 @@ impl<'a> Infer<'a> {
             for n in self.root.descendants() {
                 match n.kind() {
                     ASSIGN_STAT => {
-                        let targets: Vec<SyntaxNode> = n.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
-                        let values: Vec<SyntaxNode> = n.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                        let targets: Vec<SyntaxNode> = n
+                            .children()
+                            .find(|c| c.kind() == VAR_LIST)
+                            .map(|l| l.children().collect())
+                            .unwrap_or_default();
+                        let values: Vec<SyntaxNode> = n
+                            .children()
+                            .find(|c| c.kind() == EXPR_LIST)
+                            .map(|l| l.children().collect())
+                            .unwrap_or_default();
                         for (i, var) in targets.iter().enumerate() {
-                            let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else { continue };
+                            let (Some(object), Some(field)) = (var.first_child(), crate::lint::field_name(var)) else {
+                                continue;
+                            };
                             let Some(class) = self.var_path(&object).and_then(|p| vars.get(&p)) else { continue };
                             let Some(v) = values.get(i) else { continue };
-                            out.entry(class.clone()).or_default().entry(field.text().to_string()).or_default().push(v.clone());
+                            out.entry(class.clone())
+                                .or_default()
+                                .entry(field.text().to_string())
+                                .or_default()
+                                .push(v.clone());
                         }
                     }
                     FUNC_NAME => {
-                        let parts: Vec<SyntaxToken> = n.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).collect();
+                        let parts: Vec<SyntaxToken> = n
+                            .children_with_tokens()
+                            .filter_map(|x| x.into_token())
+                            .filter(|t| t.kind() == NAME)
+                            .collect();
                         if let [root, middle @ .., field] = parts.as_slice()
                             && let Some(path) = self.root_path(root)
                             && let Some(class) = vars.get(&middle.iter().fold(path, |p, m| format!("{p}.{}", m.text())))
                         {
-                            out.entry(class.clone()).or_default().entry(field.text().to_string()).or_default().push(n.clone());
+                            out.entry(class.clone())
+                                .or_default()
+                                .entry(field.text().to_string())
+                                .or_default()
+                                .push(n.clone());
                         }
                     }
                     _ => {}
@@ -139,7 +176,8 @@ impl<'a> Infer<'a> {
     pub(super) fn written_member(&self, class: &str, field: &str) -> Option<T> {
         let values = self.class_members().get(class)?.get(field)?;
         // The constructor's value wins, then a write under `---@type`, then the rest.
-        let ctor: Vec<&SyntaxNode> = values.iter().filter(|v| v.parent().is_some_and(|p| p.kind() == FIELD_NAMED)).collect();
+        let ctor: Vec<&SyntaxNode> =
+            values.iter().filter(|v| v.parent().is_some_and(|p| p.kind() == FIELD_NAMED)).collect();
         if !ctor.is_empty() {
             return Some(union(ctor.iter().map(|v| self.expr_type(v)).collect()));
         }
@@ -169,8 +207,13 @@ impl<'a> Infer<'a> {
         self.functions.get_or_init(|| {
             let mut out = HashMap::default();
             for s in self.root.descendants().filter(|s| s.kind() == FUNCTION_STAT) {
-                let (Some(fname), Some(body)) = (s.children().find(|c| c.kind() == FUNC_NAME), s.children().find(|c| c.kind() == FUNC_BODY)) else { continue };
-                let key: String = self.text[fname.text_range()].split_whitespace().collect::<String>().replace(':', ".");
+                let (Some(fname), Some(body)) =
+                    (s.children().find(|c| c.kind() == FUNC_NAME), s.children().find(|c| c.kind() == FUNC_BODY))
+                else {
+                    continue;
+                };
+                let key: String =
+                    self.text[fname.text_range()].split_whitespace().collect::<String>().replace(':', ".");
                 out.entry(key).or_insert(body);
             }
             out
@@ -195,7 +238,10 @@ impl<'a> Infer<'a> {
                 }
                 let stat = self.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT)?;
                 let range = self.names.decls[d].range;
-                let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(range))?;
+                let i = stat
+                    .children()
+                    .filter(|c| c.kind() == LOCAL_NAME)
+                    .position(|n| n.text_range().contains_range(range))?;
                 lit(&stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i)?)
             }
             _ => None,
@@ -247,16 +293,20 @@ impl<'a> Infer<'a> {
                         let n = p.first_token().map(|t| t.text().to_string()).unwrap_or_default();
                         // `---@param x? T`: takes nil too (and an argument's nil
                         // does not bind a generic `T`).
-                        let optional = tags.iter().any(|t| matches!(t, Tag::Param { name, optional: true, ty: Some(_), .. } if *name == n));
+                        let optional = tags
+                            .iter()
+                            .any(|t| matches!(t, Tag::Param { name, optional: true, ty: Some(_), .. } if *name == n));
                         if optional {
                             return param_doc_type(&tags, &n).map(|t| T::Optional(Box::new(t)));
                         }
                         // `...` under `---@vararg T`.
                         param_doc_type(&tags, &n).or_else(|| {
-                            (n == "...").then(|| tags.iter().find_map(|t| match t {
-                                Tag::Vararg(ty) => Some(ty.clone()),
-                                _ => None,
-                            }))?
+                            (n == "...").then(|| {
+                                tags.iter().find_map(|t| match t {
+                                    Tag::Vararg(ty) => Some(ty.clone()),
+                                    _ => None,
+                                })
+                            })?
                         })
                     })
                     .collect()
@@ -313,7 +363,8 @@ impl<'a> Infer<'a> {
                 {
                     let (prefix, g) = c.rsplit_once('`').unwrap_or(("", c.as_str()));
                     if info.generics.iter().any(|x| x == g) {
-                        map.entry(g.to_string()).or_insert_with(|| name(&format!("{prefix}{}", crate::util::lua_string(t.text()))));
+                        map.entry(g.to_string())
+                            .or_insert_with(|| name(&format!("{prefix}{}", crate::util::lua_string(t.text()))));
                     }
                     continue;
                 }
@@ -330,7 +381,9 @@ impl<'a> Infer<'a> {
                 let toks: Vec<SyntaxToken> = body
                     .children()
                     .filter(|c| c.kind() == PARAM_LIST)
-                    .flat_map(|l| l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).collect::<Vec<_>>())
+                    .flat_map(|l| {
+                        l.children().filter(|p| p.kind() == PARAM).filter_map(|p| p.first_token()).collect::<Vec<_>>()
+                    })
                     .collect();
                 for (pp, tok) in pf.params.iter().zip(&toks) {
                     if let Some(pt) = &pp.ty
@@ -377,7 +430,14 @@ impl<'a> Infer<'a> {
             return Added::Whole;
         }
         match v.kind() {
-            INDEX_EXPR if v.first_child().filter(|o| o.kind() == NAME_EXPR).and_then(|o| o.first_token()).is_some_and(|t| same(&t.text_range())) => Added::Own,
+            INDEX_EXPR
+                if v.first_child()
+                    .filter(|o| o.kind() == NAME_EXPR)
+                    .and_then(|o| o.first_token())
+                    .is_some_and(|t| same(&t.text_range())) =>
+            {
+                Added::Own
+            }
             PAREN_EXPR => v.first_child().map_or(Added::Whole, |c| self.added_value(&c, same, depth + 1)),
             BINARY_EXPR if has_op(v, &[OR_KW]) => {
                 let [l, r] = v.children().collect::<Vec<_>>().try_into().unwrap_or_else(|_| [v.clone(), v.clone()]);
@@ -389,7 +449,10 @@ impl<'a> Infer<'a> {
                 }
             }
             NAME_EXPR => {
-                let Some(Target::Decl(d)) = v.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return Added::Whole };
+                let Some(Target::Decl(d)) = v.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target)
+                else {
+                    return Added::Whole;
+                };
                 // A local set again (`=`, `+=`) may hold anything by the write.
                 if self.written_decls().contains(&d) {
                     return Added::Whole;
@@ -406,7 +469,12 @@ impl<'a> Infer<'a> {
     /// `k` is the key of a `pairs` / `next` loop over the table `same` names (`for k in pairs(t)`,
     /// `for k in next, t`): a key the table already has.
     pub(super) fn own_loop_key(&self, k: &SyntaxNode, same: &dyn Fn(&TextRange) -> bool) -> bool {
-        let Some(Target::Decl(d)) = k.first_token().filter(|_| k.kind() == NAME_EXPR).and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else {
+        let Some(Target::Decl(d)) = k
+            .first_token()
+            .filter(|_| k.kind() == NAME_EXPR)
+            .and_then(|t| self.ref_at(t.text_range()))
+            .map(|r| r.target)
+        else {
             return false;
         };
         let Some(tok) = crate::util::token_at(&self.root, self.names.decls[d].range.start()) else { return false };
@@ -415,11 +483,14 @@ impl<'a> Infer<'a> {
         if first.as_ref() != Some(&tok) {
             return false;
         }
-        let exprs: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let exprs: Vec<SyntaxNode> =
+            stat.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         // Only `pairs` and `next` give the keys it has; another iterator may make new ones.
         let iterator = |f: &SyntaxNode| matches!(self.builtin(f).as_ref(), "pairs" | "next");
         let table = match exprs.as_slice() {
-            [call] if call.kind() == CALL_EXPR && call.first_child().is_some_and(|f| iterator(&f)) => call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()),
+            [call] if call.kind() == CALL_EXPR && call.first_child().is_some_and(|f| iterator(&f)) => {
+                call.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child())
+            }
             [f, t, ..] if iterator(f) => Some(t.clone()),
             _ => None,
         };
@@ -435,7 +506,8 @@ impl<'a> Infer<'a> {
     pub(super) fn keyed_values(&self, ctor: &SyntaxNode, writes: &TableWrites, k: &T) -> Option<T> {
         let open = mentions_any(k);
         let members = members_of(&non_nil(k.clone()));
-        let lits: Vec<&str> = members.iter().filter_map(|m| if let T::Str(s, _) = m { Some(s.as_str()) } else { None }).collect();
+        let lits: Vec<&str> =
+            members.iter().filter_map(|m| if let T::Str(s, _) = m { Some(s.as_str()) } else { None }).collect();
         if !open && !members.iter().all(|m| is(m, "string") || matches!(m, T::Str(..))) {
             return None;
         }
@@ -444,8 +516,14 @@ impl<'a> Infer<'a> {
         for f in ctor.children() {
             let Some(v) = f.children().last() else { continue };
             let field = match f.kind() {
-                FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string()),
-                FIELD_INDEXED => f.first_child().and_then(|k2| crate::util::unquote(&self.text[k2.text_range()]).map(str::to_string)),
+                FIELD_NAMED => f
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .map(|t| t.text().to_string()),
+                FIELD_INDEXED => {
+                    f.first_child().and_then(|k2| crate::util::unquote(&self.text[k2.text_range()]).map(str::to_string))
+                }
                 FIELD_POS => None,
                 _ => continue,
             };
@@ -514,7 +592,10 @@ impl<'a> Infer<'a> {
         let Some(body) = body else { return true };
         // The statement the function's doc sits on: `function f()`, `local
         // function f()`, `local f = function()`, `t.f = function()`.
-        let stat = body.ancestors().skip(1).find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT | FIELD_NAMED));
+        let stat = body
+            .ancestors()
+            .skip(1)
+            .find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT | FIELD_NAMED));
         stat.is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Return { .. })))
     }
 
@@ -551,7 +632,11 @@ impl<'a> Infer<'a> {
             // `C.f(...)` on `function C.f()` / `function C:f()` of this file.
             INDEX_EXPR => {
                 let key: String = self.text[e.text_range()].split_whitespace().collect();
-                self.file_functions().get(&key).cloned().or_else(|| self.member_body(e)).or_else(|| self.local_member_body(e))
+                self.file_functions()
+                    .get(&key)
+                    .cloned()
+                    .or_else(|| self.member_body(e))
+                    .or_else(|| self.local_member_body(e))
             }
             _ => None,
         }
@@ -570,18 +655,34 @@ impl<'a> Infer<'a> {
         let mut values: Vec<Option<SyntaxNode>> = Vec::new();
         if let Some(table) = self.local_value(&object).filter(|t| t.kind() == TABLE_EXPR) {
             for f in table.children().filter(|f| f.kind() == FIELD_NAMED) {
-                if f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|n| n.text() == field.text()) {
+                if f.children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .is_some_and(|n| n.text() == field.text())
+                {
                     values.push(f.children().last());
                 }
             }
         }
         for r in self.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
-            let Some(var) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent()) else { continue };
-            if var.kind() != INDEX_EXPR || var.parent().is_none_or(|l| l.kind() != VAR_LIST) || crate::lint::field_name(&var).is_none_or(|f| f.text() != field.text()) {
+            let Some(var) =
+                crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()).and_then(|n| n.parent())
+            else {
+                continue;
+            };
+            if var.kind() != INDEX_EXPR
+                || var.parent().is_none_or(|l| l.kind() != VAR_LIST)
+                || crate::lint::field_name(&var).is_none_or(|f| f.text() != field.text())
+            {
                 continue;
             }
             let i = var.parent().and_then(|l| l.children().position(|c| c == var)).unwrap_or(0);
-            values.push(var.parent().and_then(|l| l.parent()).and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i)));
+            values.push(
+                var.parent()
+                    .and_then(|l| l.parent())
+                    .and_then(|s| s.children().find(|c| c.kind() == EXPR_LIST))
+                    .and_then(|l| l.children().nth(i)),
+            );
         }
         match values.as_slice() {
             [Some(f)] if f.kind() == FUNCTION_EXPR => f.children().find(|c| c.kind() == FUNC_BODY),
@@ -655,7 +756,9 @@ impl<'a> Infer<'a> {
             }
             returns += 1;
             // `---@type A` above `return {}`.
-            if let Some(Tag::Type { tys }) = stat_tags(self.text, &r).into_iter().find(|t| matches!(t, Tag::Type { .. })) {
+            if let Some(Tag::Type { tys }) =
+                stat_tags(self.text, &r).into_iter().find(|t| matches!(t, Tag::Type { .. }))
+            {
                 for (i, t) in tys.into_iter().enumerate() {
                     if cols.len() <= i {
                         cols.push(if returns > 1 { vec![name("nil")] } else { Vec::new() });
@@ -664,10 +767,13 @@ impl<'a> Infer<'a> {
                 }
                 continue;
             }
-            let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+            let values: Vec<SyntaxNode> =
+                r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
             let last = values.last().cloned();
             let n = match last.as_ref().map(|v| v.kind()) {
-                Some(CALL_EXPR | METHOD_CALL_EXPR) => values.len() - 1 + last.as_ref().map_or(0, |v| self.call_returns(v).len()).max(1),
+                Some(CALL_EXPR | METHOD_CALL_EXPR) => {
+                    values.len() - 1 + last.as_ref().map_or(0, |v| self.call_returns(v).len()).max(1)
+                }
                 _ => values.len(),
             };
             for i in 0..n.max(cols.len()) {

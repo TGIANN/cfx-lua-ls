@@ -8,18 +8,19 @@ mod fivem;
 mod flow;
 pub(crate) use flow::block_exits;
 mod framework;
-mod luadoc;
 mod lua55;
+mod luadoc;
 mod luals;
 pub mod name_style;
-mod spell;
 mod signature;
+mod spell;
 mod style;
 mod suggest;
 pub use suggest::{generate_class, generate_doc, suggestions};
 
 pub use docs::{RULE_DOCS, describe};
 
+use crate::fx::{HashMap, HashSet};
 use crate::library::Game;
 use crate::manifest::FileSide;
 use crate::names::{Access, Names, Target};
@@ -27,7 +28,6 @@ use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 use rowan::{NodeOrToken, WalkEvent};
-use crate::fx::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -234,7 +234,6 @@ pub static RULES: std::sync::LazyLock<Vec<(&'static str, Option<Severity>)>> = s
     CORE_RULES.iter().copied().chain(crate::plugin::builtin_rules().map(|r| (r.code, r.severity))).collect()
 });
 
-
 /// A library function surely there when this file runs: in this game, in Lua 5.4
 /// (not `unpack`), not written by the file itself, and a native of this file's
 /// side (a shared or unlisted file takes one there on both sides).
@@ -274,7 +273,10 @@ pub fn codestyle(parse: &Parse, text: &str, style: &cfx_lua_fmt::Style, config: 
         .map(|d| Lint {
             // An empty range shows one character wide, as LuaLS's `GetEndOffset`
             // makes it (at the end of the file editors clamp it anyway).
-            range: TextRange::at((d.start as u32).into(), ((d.len.max(usize::from(d.start < text.len()))) as u32).into()),
+            range: TextRange::at(
+                (d.start as u32).into(),
+                ((d.len.max(usize::from(d.start < text.len()))) as u32).into(),
+            ),
             code: "codestyle-check",
             message: d.message,
             severity,
@@ -521,7 +523,14 @@ impl Default for Context<'_> {
         static NO_METHOD: fn(&str, &str, bool) -> Option<Vec<crate::luacats::FunType>> = |_, _, _| None;
         static NO_FIELD: fn(&str, &str) -> Option<crate::luacats::DocType> = |_, _| None;
         static CONFIG: std::sync::OnceLock<LintConfig> = std::sync::OnceLock::new();
-        static DECLARED: crate::api::Declared = crate::api::Declared { events: Vec::new(), states: Vec::new(), exports: Vec::new(), globals: Vec::new(), conflicts: Vec::new(), nui_callbacks: Vec::new() };
+        static DECLARED: crate::api::Declared = crate::api::Declared {
+            events: Vec::new(),
+            states: Vec::new(),
+            exports: Vec::new(),
+            globals: Vec::new(),
+            conflicts: Vec::new(),
+            nui_callbacks: Vec::new(),
+        };
         Context {
             side: FileSide::Unknown,
             game: Game::Gta5,
@@ -586,7 +595,14 @@ impl<'a> Linter<'a> {
     pub(crate) fn writes_global(&self, name: &str) -> bool {
         let (names, text) = (self.names, self.text);
         self.global_writes
-            .get_or_init(|| names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write).map(|r| &text[r.range]).collect())
+            .get_or_init(|| {
+                names
+                    .refs
+                    .iter()
+                    .filter(|r| r.target == Target::Global && r.access == Access::Write)
+                    .map(|r| &text[r.range])
+                    .collect()
+            })
             .contains(name)
     }
 
@@ -610,7 +626,14 @@ impl<'a> Linter<'a> {
 
     /// With a severity of its own (LuaLS gives some repeats a lower one), unless
     /// the code is configured.
-    pub(crate) fn push_level(&mut self, code: &'static str, range: TextRange, message: String, level: Severity, tag: Option<Tag>) {
+    pub(crate) fn push_level(
+        &mut self,
+        code: &'static str,
+        range: TextRange,
+        message: String,
+        level: Severity,
+        tag: Option<Tag>,
+    ) {
         if self.ctx.config.disable.contains(code) {
             return;
         }
@@ -622,7 +645,14 @@ impl<'a> Linter<'a> {
         self.out.push(Lint { range, code, message, severity, tag, fix: None });
     }
 
-    pub(crate) fn push_full(&mut self, code: &'static str, range: TextRange, message: String, tag: Option<Tag>, fix: Option<Fix>) {
+    pub(crate) fn push_full(
+        &mut self,
+        code: &'static str,
+        range: TextRange,
+        message: String,
+        tag: Option<Tag>,
+        fix: Option<Fix>,
+    ) {
         if !RULES.iter().any(|(c, _)| *c == code) {
             return;
         }
@@ -637,7 +667,21 @@ impl<'a> Linter<'a> {
 
     pub(crate) fn types(&self) -> &crate::types::FileTypes<'a> {
         self.types.get_or_init(|| {
-            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text).with_config(self.ctx.config).with_side(self.ctx.side).with_bridge(self.ctx.bridge).with_game(self.ctx.game).with_aliases(self.ctx.aliases).with_classes(self.ctx.classes).with_calls(self.ctx.calls).with_globals(self.ctx.globals).with_declared_fields(self.ctx.declared_fields).with_globals_only_here(self.ctx.globals_only_here).with_declared(self.ctx.declared).with_sql(self.ctx.sql_column).with_methods(self.ctx.class_method).with_class_fields(self.ctx.class_field)
+            crate::types::FileTypes::from_root(self.root.clone(), self.names, self.text)
+                .with_config(self.ctx.config)
+                .with_side(self.ctx.side)
+                .with_bridge(self.ctx.bridge)
+                .with_game(self.ctx.game)
+                .with_aliases(self.ctx.aliases)
+                .with_classes(self.ctx.classes)
+                .with_calls(self.ctx.calls)
+                .with_globals(self.ctx.globals)
+                .with_declared_fields(self.ctx.declared_fields)
+                .with_globals_only_here(self.ctx.globals_only_here)
+                .with_declared(self.ctx.declared)
+                .with_sql(self.ctx.sql_column)
+                .with_methods(self.ctx.class_method)
+                .with_class_fields(self.ctx.class_field)
         })
     }
 
@@ -649,7 +693,9 @@ impl<'a> Linter<'a> {
     /// Whether a `NAME_EXPR` names a global (not a local).
     pub(crate) fn is_global_name(&self, expr: &SyntaxNode) -> bool {
         expr.kind() == NAME_EXPR
-            && expr.first_token().is_some_and(|t| matches!(self.refs.get(&t.text_range().start()), Some((Target::Global, _))))
+            && expr
+                .first_token()
+                .is_some_and(|t| matches!(self.refs.get(&t.text_range().start()), Some((Target::Global, _))))
     }
 
     /// `a`, `a.b.c` when the chain starts at a global name.
@@ -696,7 +742,9 @@ impl<'a> Linter<'a> {
 /// or a block comment is text, not docs.
 pub(crate) fn code_doc_groups(root: &SyntaxNode, text: &str) -> Vec<crate::luacats::DocGroup> {
     let mut groups = crate::luacats::doc_groups(text);
-    groups.retain(|g| g.tags.iter().all(|t| crate::util::token_at(root, t.range.start()).is_some_and(|tok| tok.kind() == COMMENT)));
+    groups.retain(|g| {
+        g.tags.iter().all(|t| crate::util::token_at(root, t.range.start()).is_some_and(|tok| tok.kind() == COMMENT))
+    });
     groups
 }
 
@@ -704,7 +752,12 @@ pub(crate) fn code_doc_groups(root: &SyntaxNode, text: &str) -> Vec<crate::luaca
 /// name, and the first read of `x` after the statement when it uses the value
 /// (`x.f`, `x:m()`, `x[k]`, or `x` given to a call `passed` accepts) before
 /// anything tests it.
-pub(crate) fn getter_local_used(l: &Linter, stat: &SyntaxNode, getter: impl Fn(&SyntaxNode) -> bool, passed: impl Fn(&SyntaxNode) -> bool) -> Option<(SyntaxToken, TextRange)> {
+pub(crate) fn getter_local_used(
+    l: &Linter,
+    stat: &SyntaxNode,
+    getter: impl Fn(&SyntaxNode) -> bool,
+    passed: impl Fn(&SyntaxNode) -> bool,
+) -> Option<(SyntaxToken, TextRange)> {
     let mut locals = stat.children().filter(|c| c.kind() == LOCAL_NAME);
     let (Some(local), None) = (locals.next(), locals.next()) else { return None };
     let values = stat.children().find(|c| c.kind() == EXPR_LIST)?;
@@ -715,10 +768,12 @@ pub(crate) fn getter_local_used(l: &Linter, stat: &SyntaxNode, getter: impl Fn(&
     }
     let tok = local.first_token()?;
     let d = l.names.decls.iter().position(|d| d.range == tok.text_range())?;
-    let first = l.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.range.start() > stat.text_range().start())?;
+    let first =
+        l.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.range.start() > stat.text_range().start())?;
     let name_expr = crate::selection::token_at(&l.root, first.range.start()).right_biased().and_then(|t| t.parent())?;
     let parent = name_expr.parent()?;
-    let used = (matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR) && parent.first_child().as_ref() == Some(&name_expr))
+    let used = (matches!(parent.kind(), INDEX_EXPR | METHOD_CALL_EXPR)
+        && parent.first_child().as_ref() == Some(&name_expr))
         || (parent.kind() == ARG_LIST && parent.parent().is_some_and(|c| passed(&c)));
     used.then_some((tok, first.range))
 }
@@ -740,7 +795,13 @@ pub(crate) fn is_yield(ctx: &Context, path: &str) -> bool {
 
 /// A lint made outside the tree walk (the workspace's rules), at the configured
 /// severity; `None` when the code is off.
-pub(crate) fn make(code: &'static str, range: TextRange, message: String, tag: Option<Tag>, config: &LintConfig) -> Option<Lint> {
+pub(crate) fn make(
+    code: &'static str,
+    range: TextRange,
+    message: String,
+    tag: Option<Tag>,
+    config: &LintConfig,
+) -> Option<Lint> {
     RULES.iter().find(|(c, _)| *c == code)?;
     let severity = config.severity_of(code, default_severity(code))?;
     Some(Lint { range, code, message, severity, tag, fix: None })
@@ -771,7 +832,18 @@ pub fn apply_fixes(text: &str, lints: &[Lint]) -> (String, usize) {
 pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint> {
     let refs = names.refs.iter().map(|r| (r.range.start(), (r.target, r.access))).collect();
     let root = parse.syntax();
-    let mut l = Linter { text, root: root.clone(), names, ctx, out: Vec::new(), refs, frames: Vec::new(), types: std::cell::OnceCell::new(), global_writes: std::cell::OnceCell::new(), elsewhere: Default::default() };
+    let mut l = Linter {
+        text,
+        root: root.clone(),
+        names,
+        ctx,
+        out: Vec::new(),
+        refs,
+        frames: Vec::new(),
+        types: std::cell::OnceCell::new(),
+        global_writes: std::cell::OnceCell::new(),
+        elsewhere: Default::default(),
+    };
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);
@@ -788,7 +860,9 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
             }
         }
     }
-    if (l.enabled("await-in-sync") || l.enabled("not-yieldable")) && (text.contains("async") || text.contains("coroutine.yield")) {
+    if (l.enabled("await-in-sync") || l.enabled("not-yieldable"))
+        && (text.contains("async") || text.contains("coroutine.yield"))
+    {
         let found = l.types().async_calls();
         for (range, code, message) in found {
             l.push(code, range, message);
@@ -865,8 +939,7 @@ fn is_for_body(block: &SyntaxNode) -> bool {
 /// results of one code that start at the same place only the first is kept, as
 /// LuaLS's `core/diagnostics` does (`mark[result.start]`).
 pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint> {
-    let line_starts: Vec<usize> =
-        std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let line_starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
     let line_of = |o: TextSize| line_starts.partition_point(|&s| s <= u32::from(o) as usize) - 1;
     let mut first = crate::fx::HashSet::default();
     // (line, kind, codes); kind: 0 next line, 1 this line, 2 disable from here, 3 enable from here.
@@ -880,7 +953,9 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
         // not part of it, as in LuaLS.
         let rest = rest.split(" --").next().unwrap_or_default().trim();
         let (action, codes) = match rest.split_once(':') {
-            Some((a, c)) => (a.trim(), Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect())),
+            Some((a, c)) => {
+                (a.trim(), Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect()))
+            }
             None => (rest.split_whitespace().next().unwrap_or_default(), None),
         };
         let kind = match action {
@@ -897,7 +972,8 @@ pub(crate) fn suppress(parse: &Parse, text: &str, lints: Vec<Lint>) -> Vec<Lint>
     }
     // EmmyLua's name for the same check silences `type/no-overlap` too.
     let same = |x: &str, code: &str| x == code || (code == "type/no-overlap" && x == "impossible-comparison");
-    let matches = |codes: &Option<Vec<String>>, code: &str| codes.as_ref().is_none_or(|c| c.iter().any(|x| same(x, code)));
+    let matches =
+        |codes: &Option<Vec<String>>, code: &str| codes.as_ref().is_none_or(|c| c.iter().any(|x| same(x, code)));
     lints
         .into_iter()
         .filter(|d| {
@@ -936,7 +1012,10 @@ pub(crate) fn expect_errors(text: &str, parse: &Parse, lints: Vec<Lint>, config:
         let Some(rest) = t.text().strip_prefix("---@diagnostic") else { continue };
         let rest = rest.split(" --").next().unwrap_or_default().trim();
         let (action, codes) = match rest.split_once(':') {
-            Some((a, c)) => (a.trim(), Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>())),
+            Some((a, c)) => (
+                a.trim(),
+                Some(c.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect::<Vec<_>>()),
+            ),
             None => (rest.split_whitespace().next().unwrap_or_default(), None),
         };
         if action == "expect-error" {
@@ -950,7 +1029,10 @@ pub(crate) fn expect_errors(text: &str, parse: &Parse, lints: Vec<Lint>, config:
         .into_iter()
         .filter(|d| {
             let line = line_of(d.range.start());
-            let Some(m) = marks.iter_mut().find(|(l, codes, ..)| *l + 1 == line && codes.as_ref().is_none_or(|c| c.iter().any(|x| x == d.code))) else {
+            let Some(m) = marks
+                .iter_mut()
+                .find(|(l, codes, ..)| *l + 1 == line && codes.as_ref().is_none_or(|c| c.iter().any(|x| x == d.code)))
+            else {
                 return true;
             };
             if matches!(d.severity, Severity::Error | Severity::Warning) {
@@ -964,7 +1046,13 @@ pub(crate) fn expect_errors(text: &str, parse: &Parse, lints: Vec<Lint>, config:
             continue;
         }
         let what = codes.map_or_else(|| "no error or warning".to_string(), |c| format!("no `{}`", c.join("`, `")));
-        if let Some(l) = make("unused-expect-error", range, format!("Unused `---@diagnostic expect-error`: the next line has {what} to silence."), None, config) {
+        if let Some(l) = make(
+            "unused-expect-error",
+            range,
+            format!("Unused `---@diagnostic expect-error`: the next line has {what} to silence."),
+            None,
+            config,
+        ) {
             out.push(l);
         }
     }

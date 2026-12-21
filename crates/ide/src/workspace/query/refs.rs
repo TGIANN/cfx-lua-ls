@@ -11,12 +11,12 @@
 
 use super::{Anchor, Base, Cx, Q, Val, builtin_type};
 use crate::api::{self, Owner, Ref};
+use crate::fx::{HashMap, HashSet};
 use crate::luacats::{Key, Tag};
 use crate::manifest::FileSide;
 use crate::workspace::{Workspace, key};
 use crate::{Names, Parse, TextRange, TextSize};
 use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
-use crate::fx::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// What a type-aware reference or rename is about.
@@ -164,11 +164,9 @@ fn doc_name_sites(parse: &crate::Parse, text: &str, name: &str) -> Vec<(TextRang
             );
         }
     }
-    for tok in root
-        .descendants_with_tokens()
-        .filter_map(|e| e.into_token())
-        .filter(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && (t.text().starts_with("--[") || t.text().starts_with("--@as")))
-    {
+    for tok in root.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| {
+        matches!(t.kind(), COMMENT | BLOCK_COMMENT) && (t.text().starts_with("--[") || t.text().starts_with("--@as"))
+    }) {
         for r in crate::luacats::inline_as_types(tok.text(), tok.text_range().start()) {
             if text.get(std::ops::Range::<usize>::from(r)) == Some(name) {
                 out.push((r, false));
@@ -588,7 +586,9 @@ fn local_value(scan: &Scan, e: &SyntaxNode) -> Option<(SyntaxNode, usize)> {
     if decl.kind != crate::DeclKind::Local {
         return None;
     }
-    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
+    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?
+        .parent_ancestors()
+        .find(|a| a.kind() == LOCAL_STAT)?;
     let i =
         stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(decl.range))?;
     let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
@@ -609,7 +609,9 @@ fn for_list(scan: &Scan, e: &SyntaxNode) -> Option<SyntaxNode> {
     if decl.kind != crate::DeclKind::ForVar {
         return None;
     }
-    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?.parent_ancestors().find(|a| a.kind() == GENERIC_FOR_STAT)?;
+    let stat = crate::util::token_at(&scan.parse.syntax(), decl.range.start())?
+        .parent_ancestors()
+        .find(|a| a.kind() == GENERIC_FOR_STAT)?;
     let vars: Vec<_> =
         crate::util::tokens(&stat).take_while(|t| t.kind() != IN_KW).filter(|t| t.kind() == NAME).collect();
     if vars.get(1).map(|v| v.text_range()) != Some(decl.range) {
@@ -686,8 +688,7 @@ fn doc_name_at(parse: &crate::Parse, text: &str, offset: TextSize) -> Option<Opt
             .filter_map(|e| e.into_token())
             .filter(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && at(&t.text_range()))
         {
-            if let Some(r) =
-                crate::luacats::inline_as_types(tok.text(), tok.text_range().start()).into_iter().find(at)
+            if let Some(r) = crate::luacats::inline_as_types(tok.text(), tok.text_range().start()).into_iter().find(at)
             {
                 let name = text.get(std::ops::Range::<usize>::from(r)).unwrap_or_default().to_string();
                 return Some((!builtin_type(&name)).then_some((name, r)));
@@ -739,15 +740,28 @@ impl Workspace {
 
     /// Where the class, alias or enum named at `offset` is declared (`---@class
     /// A`, `interface A`, `type A`), in the files `path` sees it from.
-    pub fn type_definition(&self, path: &Path, parse: &crate::Parse, text: &str, offset: TextSize, text_of: &dyn Fn(&Path) -> Option<String>) -> FileRanges {
+    pub fn type_definition(
+        &self,
+        path: &Path,
+        parse: &crate::Parse,
+        text: &str,
+        offset: TextSize,
+        text_of: &dyn Fn(&Path) -> Option<String>,
+    ) -> FileRanges {
         let Some(Some((name, _))) = doc_name_at(parse, text, offset) else { return Vec::new() };
         let q = Q::new(self, None);
         let res = q.cx_of(&key(path), FileSide::Unknown).res;
         let mut out = Vec::new();
         for f in q.doc_name_files(&name, res) {
             let Some(p) = self.files.get(f).map(|e| e.path.clone()) else { continue };
-            let Some(text) = (if key(&p) == key(path) { Some(text.to_string()) } else { text_of(&p) }) else { continue };
-            let ranges: Vec<TextRange> = doc_name_sites(&crate::parse(&text), &text, &name).into_iter().filter(|(_, d)| *d).map(|(r, _)| r).collect();
+            let Some(text) = (if key(&p) == key(path) { Some(text.to_string()) } else { text_of(&p) }) else {
+                continue;
+            };
+            let ranges: Vec<TextRange> = doc_name_sites(&crate::parse(&text), &text, &name)
+                .into_iter()
+                .filter(|(_, d)| *d)
+                .map(|(r, _)| r)
+                .collect();
             if !ranges.is_empty() {
                 out.push((p, ranges));
             }
@@ -757,7 +771,14 @@ impl Workspace {
 
     /// The hover of the class, alias or enum named at `offset` (not where it
     /// is declared), read from the file declaring it.
-    pub fn type_hover(&self, path: &Path, parse: &crate::Parse, text: &str, offset: TextSize, text_of: &dyn Fn(&Path) -> Option<String>) -> Option<(TextRange, String)> {
+    pub fn type_hover(
+        &self,
+        path: &Path,
+        parse: &crate::Parse,
+        text: &str,
+        offset: TextSize,
+        text_of: &dyn Fn(&Path) -> Option<String>,
+    ) -> Option<(TextRange, String)> {
         let (name, range) = doc_name_at(parse, text, offset)??;
         if doc_name_sites(parse, text, &name).iter().any(|(r, d)| *d && *r == range) {
             return None;
@@ -933,7 +954,9 @@ impl Workspace {
             let scan = Scan::new(&p, text);
             let mut ranges = Vec::new();
             match target {
-                TypeTarget::DocName(n) => ranges.extend(doc_name_sites(&scan.parse, &scan.text, n).into_iter().map(|(r, _)| r)),
+                TypeTarget::DocName(n) => {
+                    ranges.extend(doc_name_sites(&scan.parse, &scan.text, n).into_iter().map(|(r, _)| r))
+                }
                 TypeTarget::Field { owner, name } => {
                     let q = Q::new(self, Some((scan.key.as_str(), &scan.api)));
                     let cx = q.cx_of(&scan.key, FileSide::Unknown);
@@ -1208,5 +1231,4 @@ print(Config.speed)
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
-
 }

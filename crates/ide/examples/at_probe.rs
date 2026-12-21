@@ -31,6 +31,8 @@ fn main() {
         let t = Instant::now();
         let d = cfx_lua_ide::api_definition(&p, &n, &text, at, &ws, &path).is_some();
         let td = t.elapsed();
-        println!("round {round}: complete {c} in {tc:?}, hover {h} in {th:?}, signature {s} in {ts:?}, definition {d} in {td:?}");
+        println!(
+            "round {round}: complete {c} in {tc:?}, hover {h} in {th:?}, signature {s} in {ts:?}, definition {d} in {td:?}"
+        );
     }
 }

@@ -6,8 +6,8 @@
 
 use super::locale::{assignment, field_value, index, literal_string};
 use super::{Workspace, key};
-use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 use crate::fx::HashMap;
+use cfx_lua_syntax::{SyntaxKind::*, SyntaxNode};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -210,7 +210,9 @@ fn read_items(text: &str, reader: &Reader) -> Option<(Vec<Item>, bool)> {
         Reader::Plugin(p) => crate::plugins::ALL[*p].read_item_file(text).map(|i| (i, false)),
         // A list the plugin names but the text does not show (or shows empty,
         // filled later by code) turns the rule off rather than report every name.
-        Reader::User(source) => Some(user_list(text, source).filter(|(items, _)| !items.is_empty()).unwrap_or((Vec::new(), true))),
+        Reader::User(source) => {
+            Some(user_list(text, source).filter(|(items, _)| !items.is_empty()).unwrap_or((Vec::new(), true)))
+        }
         Reader::Sql => Some((sql_items(text), false)),
     }
 }
@@ -241,7 +243,9 @@ fn user_list(text: &str, source: &crate::plugin::ListSource) -> Option<(Vec<Item
             };
             let items = match v {
                 serde_json::Value::Object(m) => m.iter().map(|(n, r)| item(n, r)).collect(),
-                serde_json::Value::Array(a) => a.iter().map(|r| Some(item(r.get("name")?.as_str()?, r))).collect::<Option<Vec<_>>>()?,
+                serde_json::Value::Array(a) => {
+                    a.iter().map(|r| Some(item(r.get("name")?.as_str()?, r))).collect::<Option<Vec<_>>>()?
+                }
                 _ => return None,
             };
             Some((items, false))
@@ -261,7 +265,9 @@ fn user_list(text: &str, source: &crate::plugin::ListSource) -> Option<(Vec<Item
                     .first_child()?,
                 Some(name) => root.descendants().filter(|n| n.kind() == ASSIGN_STAT).find_map(|n| {
                     let (targets, values) = assignment(&n)?;
-                    let at = targets.iter().position(|t| text[t.text_range()].split_whitespace().collect::<String>() == *name)?;
+                    let at = targets
+                        .iter()
+                        .position(|t| text[t.text_range()].split_whitespace().collect::<String>() == *name)?;
                     values.get(at).cloned()
                 })?,
             };
@@ -327,7 +333,13 @@ impl Workspace {
                 .filter_map(|(resource, rel, reader)| {
                     let text = std::fs::read_to_string(self.resources[resource].root.join(&rel)).ok()?;
                     let (items, computed) = read_items(&text, &reader)?;
-                    (reader != Reader::Sql || !items.is_empty()).then_some(ItemFile { resource, rel, reader, items, computed })
+                    (reader != Reader::Sql || !items.is_empty()).then_some(ItemFile {
+                        resource,
+                        rel,
+                        reader,
+                        items,
+                        computed,
+                    })
                 })
                 .collect()
         };
@@ -366,7 +378,9 @@ impl Workspace {
     /// Who reads `rel` of resource `resource` as an item file, if anyone.
     fn list_reader(&self, resource: usize, rel: &str) -> Option<Reader> {
         let name = &self.resources[resource].name;
-        if let Some(p) = crate::plugins::ALL.iter().position(|p| p.item_files(name).iter().any(|f| f.eq_ignore_ascii_case(rel))) {
+        if let Some(p) =
+            crate::plugins::ALL.iter().position(|p| p.item_files(name).iter().any(|f| f.eq_ignore_ascii_case(rel)))
+        {
             return Some(Reader::Plugin(p));
         }
         let lists = self.plugins.data.item_lists.get(&name.to_lowercase());
@@ -399,7 +413,8 @@ impl Workspace {
         let changed = match read.filter(|(items, _)| reader != Reader::Sql || !items.is_empty()) {
             Some((items, computed)) => {
                 let new = ItemFile { resource, rel, reader, items, computed };
-                let same = self.item_files.get(&k).is_some_and(|old| old.items == new.items && old.computed == new.computed);
+                let same =
+                    self.item_files.get(&k).is_some_and(|old| old.items == new.items && old.computed == new.computed);
                 self.item_files.insert(k, new);
                 !same
             }

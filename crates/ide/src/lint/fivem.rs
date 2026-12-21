@@ -1,11 +1,11 @@
 //! FiveM rules (`docs/RULES.md`, "FiveM API").
 
 use super::{Fix, Frame, Linter, Tag, is_yield};
+use crate::TextRange;
 use crate::library::{Game, Origin, Side, library};
 use crate::manifest::FileSide;
 use crate::names::{Access, Target};
 use crate::util::trimmed;
-use crate::TextRange;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 
@@ -37,7 +37,10 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
         Some("RegisterNetEvent" | "RegisterServerEvent") => true,
         _ if handler.is_some() => true,
         Some("AddEventHandler") => {
-            let name = Linter::args(&call).first().filter(|a| a.kind() == LITERAL_EXPR).map(|a| l.src(a.text_range()).trim().to_string());
+            let name = Linter::args(&call)
+                .first()
+                .filter(|a| a.kind() == LITERAL_EXPR)
+                .map(|a| l.src(a.text_range()).trim().to_string());
             name.is_some_and(|n| {
                 let n = crate::util::unquote(&n).unwrap_or_default().to_string();
                 l.root.descendants().filter(|c| c.kind() == CALL_EXPR).any(|c| {
@@ -55,7 +58,11 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
     if !net {
         return;
     }
-    let Some(params) = func.children().find(|c| c.kind() == FUNC_BODY).and_then(|b| b.children().find(|c| c.kind() == PARAM_LIST)) else { return };
+    let Some(params) =
+        func.children().find(|c| c.kind() == FUNC_BODY).and_then(|b| b.children().find(|c| c.kind() == PARAM_LIST))
+    else {
+        return;
+    };
     let prange = params.text_range();
     let decls: Vec<usize> = l
         .names
@@ -86,7 +93,8 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
                 continue;
             }
             // Read before (a check, a conversion, a lookup): left alone.
-            let earlier = l.names.refs.iter().any(|o| o.target == Target::Decl(d) && o.range.start() < c.text_range().start());
+            let earlier =
+                l.names.refs.iter().any(|o| o.target == Target::Decl(d) && o.range.start() < c.text_range().start());
             if !earlier {
                 found.push((arg.text_range(), l.names.decls[d].name.clone(), name.clone()));
             }
@@ -106,15 +114,24 @@ fn unchecked_net_arg(l: &mut Linter, func: &SyntaxNode) {
 pub(super) fn is_event_handler(l: &Linter, body: &SyntaxNode) -> bool {
     let Some(func) = body.parent().filter(|p| p.kind() == FUNCTION_EXPR) else { return false };
     let Some(call) = func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()) else { return false };
-    l.callee(&call).is_some_and(|p| matches!(p.as_str(), "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent"))
+    l.callee(&call)
+        .is_some_and(|p| matches!(p.as_str(), "RegisterNetEvent" | "AddEventHandler" | "RegisterServerEvent"))
 }
 
 pub(super) fn token(l: &mut Linter, t: &SyntaxToken) {
     if t.kind() == HASH_STRING {
         let s = l.src(t.text_range());
         let inner = s.trim_matches('`');
-        let fix = Fix { title: format!("Use joaat(\"{inner}\")"), edits: vec![(t.text_range(), format!("joaat(\"{inner}\")"))] };
-        l.push_fix("fivem/backtick-hash", t.text_range(), format!("Write hashes with `joaat(\"{inner}\")` instead of a backtick string."), fix);
+        let fix = Fix {
+            title: format!("Use joaat(\"{inner}\")"),
+            edits: vec![(t.text_range(), format!("joaat(\"{inner}\")"))],
+        };
+        l.push_fix(
+            "fivem/backtick-hash",
+            t.text_range(),
+            format!("Write hashes with `joaat(\"{inner}\")` instead of a backtick string."),
+            fix,
+        );
     }
 }
 
@@ -174,12 +191,22 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
     match path.as_str() {
         "GetHashKey" => {
             let fix = Fix { title: "Use joaat".into(), edits: vec![(callee_r, "joaat".into())] };
-            l.push_fix("fivem/gethashkey", callee_r, "`joaat(x)` is the Lua hash function; `GetHashKey` is a native call.", fix);
+            l.push_fix(
+                "fivem/gethashkey",
+                callee_r,
+                "`joaat(x)` is the Lua hash function; `GetHashKey` is a native call.",
+                fix,
+            );
         }
         "Citizen.Wait" | "Citizen.CreateThread" | "Citizen.SetTimeout" => {
             let short = path.trim_start_matches("Citizen.").to_string();
             let fix = Fix { title: format!("Use {short}"), edits: vec![(callee_r, short.clone())] };
-            l.push_fix("fivem/citizen-prefix", callee_r, format!("`{short}` is the same function without the `Citizen.` lookup."), fix);
+            l.push_fix(
+                "fivem/citizen-prefix",
+                callee_r,
+                format!("`{short}` is the same function without the `Citizen.` lookup."),
+                fix,
+            );
         }
         "GetDistanceBetweenCoords" | "Vdist" | "Vdist2" => {
             l.push(
@@ -193,7 +220,12 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                 let with = l.ctx.active.plugins().find_map(|p| p.local_ped(l.ctx)).unwrap_or("PlayerPedId()");
                 let r = call.text_range();
                 let fix = Fix { title: format!("Use {with}"), edits: vec![(r, with.into())] };
-                l.push_fix("fivem/getplayerped-self", r, format!("`GetPlayerPed(-1)` is the local player's ped: use `{with}`."), fix);
+                l.push_fix(
+                    "fivem/getplayerped-self",
+                    r,
+                    format!("`GetPlayerPed(-1)` is the local player's ped: use `{with}`."),
+                    fix,
+                );
             }
         }
         "PlayerPedId" | "PlayerId" if !l.ctx.active.plugins().any(|p| p.covers_native(&path)) => {
@@ -233,9 +265,14 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         return;
     }
     let lib = library();
-    let items: Vec<_> = lib.get(path).iter().filter(|i| i.origin == Origin::Native && i.function && crate::library::fits(i, l.ctx.game, l.ctx.side)).collect();
+    let items: Vec<_> = lib
+        .get(path)
+        .iter()
+        .filter(|i| i.origin == Origin::Native && i.function && crate::library::fits(i, l.ctx.game, l.ctx.side))
+        .collect();
     let [item] = items[..] else { return };
-    let typed = l.ctx.bridge == crate::manifest::NativeBridge::Typed && crate::library::typed_native(path, item).is_some();
+    let typed =
+        l.ctx.bridge == crate::manifest::NativeBridge::Typed && crate::library::typed_native(path, item).is_some();
     let doc = lib.doc(item);
     // The whole type of the `---@param` line (a hash is `integer | string`).
     let full = |name: &str| {
@@ -253,7 +290,8 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         // A value of unknown type on a number parameter may be a vector that
         // fills the coordinates from there; a vector's `.x` is not.
         let Some(kinds) = l.types().value_kinds(arg) else {
-            let component = arg.kind() == INDEX_EXPR && matches!(l.src(arg.text_range()).rsplit('.').next().map(str::trim), Some("x" | "y" | "z" | "w"));
+            let component = arg.kind() == INDEX_EXPR
+                && matches!(l.src(arg.text_range()).rsplit('.').next().map(str::trim), Some("x" | "y" | "z" | "w"));
             if typed || component || ty.as_deref() != Some("number") {
                 continue;
             }
@@ -263,7 +301,9 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         // type of one changed in a closure is not sure).
         let fixed = arg.kind() != NAME_EXPR
             || l.names.refs.iter().find(|r| r.range == arg.text_range()).is_some_and(|r| match r.target {
-                Target::Decl(d) => !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write),
+                Target::Decl(d) => {
+                    !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write)
+                }
                 Target::Global => false,
             });
         if kinds.contains(&"vector") {
@@ -286,7 +326,11 @@ fn native_arg_types(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         if fixed && !set.is_empty() && set.iter().all(|k| matches!(*k, "string" | "function")) {
             let got = set.join("|");
             let name = name.trim_end_matches('?');
-            l.push("param-type-mismatch", arg.text_range(), format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`)."));
+            l.push(
+                "param-type-mismatch",
+                arg.text_range(),
+                format!("Cannot assign `{got}` to parameter `{want}` (`{name}` of the native `{path}`)."),
+            );
         }
     }
 }
@@ -306,7 +350,12 @@ fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
     let facts = crate::library::native_facts();
     let kinds = facts.handle_kinds(path, side).unwrap_or_default();
     let lib = library();
-    let params = lib.get(path).iter().find(|i| i.origin == Origin::Native && i.function).map(|i| lib.params(i)).unwrap_or_default();
+    let params = lib
+        .get(path)
+        .iter()
+        .find(|i| i.origin == Origin::Native && i.function)
+        .map(|i| lib.params(i))
+        .unwrap_or_default();
     if (kinds.is_empty() && !params.iter().any(|(n, _)| id_param(n, side).is_some())) || own_global(l, path) {
         return;
     }
@@ -314,9 +363,15 @@ fn native_handles(l: &mut Linter, path: &str, args: &[SyntaxNode]) {
         if arg.kind() == VARARG_EXPR {
             return;
         }
-        let Some(want) = kinds.get(i + 1).copied().flatten().or_else(|| params.get(i).and_then(|(n, _)| id_param(n, side))) else { continue };
+        let Some(want) =
+            kinds.get(i + 1).copied().flatten().or_else(|| params.get(i).and_then(|(n, _)| id_param(n, side)))
+        else {
+            continue;
+        };
         let Some((got, from)) = handle_of(l, arg, side) else { continue };
-        let fits = got == want || (want == "Entity" && ENTITIES.contains(&got)) || (got == "Entity" && ENTITIES.contains(&want));
+        let fits = got == want
+            || (want == "Entity" && ENTITIES.contains(&got))
+            || (got == "Entity" && ENTITIES.contains(&want));
         if !fits {
             let name = params.get(i).map_or(String::new(), |(n, _)| n.trim_end_matches('?').to_string());
             l.push(
@@ -388,7 +443,10 @@ fn handle_of(l: &Linter, e: &SyntaxNode, side: Side) -> Option<(&'static str, St
     if crate::api::name_target(l.names, callee.text_range()) != Some(Target::Global) {
         return None;
     }
-    let kind = crate::library::native_facts().handle_kinds(name, side).and_then(|k| k.first().copied().flatten()).or_else(|| id_return(name, side))?;
+    let kind = crate::library::native_facts()
+        .handle_kinds(name, side)
+        .and_then(|k| k.first().copied().flatten())
+        .or_else(|| id_return(name, side))?;
     if own_global(l, name) {
         return None;
     }
@@ -419,14 +477,18 @@ fn client_state_bag_write(l: &mut Linter, n: &SyntaxNode) {
             let Some(bag) = n.first_child() else { return };
             let bag = match bag.kind() {
                 NAME_EXPR => match crate::api::name_target(l.names, bag.text_range()) {
-                    Some(Target::Decl(d)) if !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write) => {
+                    Some(Target::Decl(d))
+                        if !l.names.refs.iter().any(|w| w.target == Target::Decl(d) && w.access == Access::Write) =>
+                    {
                         local_init(l, d)
                     }
                     _ => None,
                 },
                 _ => Some(bag),
             };
-            if !crate::api::method_name(n).is_some_and(|m| m.text() == "set") || !bag.is_some_and(|b| crate::api::state_bag(l.text, &b)) {
+            if !crate::api::method_name(n).is_some_and(|m| m.text() == "set")
+                || !bag.is_some_and(|b| crate::api::state_bag(l.text, &b))
+            {
                 return;
             }
             args.get(2)
@@ -450,7 +512,8 @@ fn local_init(l: &Linter, d: usize) -> Option<SyntaxNode> {
         return None;
     }
     let stat = l.root.covering_element(decl.owner).into_node().filter(|n| n.kind() == LOCAL_STAT)?;
-    let index = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl.range))?;
+    let index =
+        stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl.range))?;
     let values: Vec<SyntaxNode> = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().collect();
     // `local a, b = f()`: b is f's second value.
     if index >= values.len() {
@@ -493,25 +556,41 @@ fn enhanced_guarded(l: &Linter, call: &SyntaxNode) -> bool {
     // Names the file sets from a check (`local isGen9 = GetConvar('gamename', '') == 'gta5enhanced'`,
     // `function IsEnhanced() return IsGameEnhancedVersion() end`).
     let mut flags: Vec<String> = Vec::new();
-    for n in l.root.descendants().filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT | FUNCTION_STAT | LOCAL_FUNCTION_STAT)) {
+    for n in l
+        .root
+        .descendants()
+        .filter(|n| matches!(n.kind(), LOCAL_STAT | ASSIGN_STAT | FUNCTION_STAT | LOCAL_FUNCTION_STAT))
+    {
         if !base(l.src(n.text_range())) {
             continue;
         }
         let head = match n.kind() {
             LOCAL_STAT | ASSIGN_STAT => n.first_child().map(|c| l.src(c.text_range()).to_string()),
-            _ => n.children().find(|c| matches!(c.kind(), FUNC_NAME | LOCAL_NAME | NAME_EXPR)).map(|c| l.src(c.text_range()).to_string()),
+            _ => n
+                .children()
+                .find(|c| matches!(c.kind(), FUNC_NAME | LOCAL_NAME | NAME_EXPR))
+                .map(|c| l.src(c.text_range()).to_string()),
         };
         if let Some(h) = head {
-            flags.extend(h.split(',').map(|s| s.trim().trim_start_matches("local ").to_string()).filter(|s| !s.is_empty()));
+            flags.extend(
+                h.split(',').map(|s| s.trim().trim_start_matches("local ").to_string()).filter(|s| !s.is_empty()),
+            );
         }
     }
-    let check = |t: &str| base(t) || flags.iter().any(|f| t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.' || c == ':')).any(|w| w == f));
+    let check = |t: &str| {
+        base(t)
+            || flags
+                .iter()
+                .any(|f| t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.' || c == ':')).any(|w| w == f))
+    };
     let cond = |n: &SyntaxNode| n.children().find(|c| c.kind() != BLOCK).is_some_and(|c| check(l.src(c.text_range())));
     let mut node = call.clone();
     while let Some(parent) = node.parent() {
         match parent.kind() {
             IF_STAT | ELSEIF_CLAUSE if node.kind() == BLOCK && cond(&parent) => return true,
-            BINARY_EXPR if parent.first_child().is_some_and(|left| left != node && check(l.src(left.text_range()))) => return true,
+            BINARY_EXPR if parent.first_child().is_some_and(|left| left != node && check(l.src(left.text_range()))) => {
+                return true;
+            }
             BLOCK => {
                 // `if not IsGameEnhancedVersion() then return end` before the call.
                 for stat in parent.children().take_while(|s| s.text_range().end() <= node.text_range().start()) {
@@ -544,18 +623,23 @@ fn enhanced_native(l: &mut Linter, path: &str, range: TextRange, call: &SyntaxNo
         _ => {}
     }
     let message = if !builds.enhanced {
-        format!("`{path}` only works in FiveM for GTA V Enhanced, and fxmanifest.lua lists only Legacy (`gta5`): add `gta5enhanced` to `games`, or do not call it.")
+        format!(
+            "`{path}` only works in FiveM for GTA V Enhanced, and fxmanifest.lua lists only Legacy (`gta5`): add `gta5enhanced` to `games`, or do not call it."
+        )
     } else if enhanced_guarded(l, call) {
         return;
     } else {
-        format!("`{path}` only works in FiveM for GTA V Enhanced, and fxmanifest.lua also lists Legacy (`gta5`): call it after `IsGameEnhancedVersion()` (client) or `GetConvar('gamename', '') == 'gta5enhanced'` (server).")
+        format!(
+            "`{path}` only works in FiveM for GTA V Enhanced, and fxmanifest.lua also lists Legacy (`gta5`): call it after `IsGameEnhancedVersion()` (client) or `GetConvar('gamename', '') == 'gta5enhanced'` (server)."
+        )
     };
     l.push("fivem/enhanced-only-native", range, message);
 }
 
 /// The operands of a `..` chain, left to right (parentheses opened).
 fn concat_operands(e: &SyntaxNode, out: &mut Vec<SyntaxNode>) {
-    let concat = e.kind() == BINARY_EXPR && e.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == DOT2);
+    let concat =
+        e.kind() == BINARY_EXPR && e.children_with_tokens().filter_map(|x| x.into_token()).any(|t| t.kind() == DOT2);
     match e.kind() {
         _ if concat => e.children().for_each(|c| concat_operands(&c, out)),
         PAREN_EXPR if e.first_child().is_some_and(|c| c.kind() == BINARY_EXPR) => {
@@ -593,7 +677,8 @@ fn sql_value_position(sql: &str) -> bool {
                 ')' => depth += 1,
                 '(' if depth > 0 => depth -= 1,
                 '(' => {
-                    let word = t[..i].trim_end().rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap_or("");
+                    let word =
+                        t[..i].trim_end().rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap_or("");
                     return matches!(word, "VALUES" | "VALUE" | "IN");
                 }
                 _ => {}
@@ -630,7 +715,18 @@ fn sql_concatenation(l: &mut Linter, call: &SyntaxNode) {
             UNARY_EXPR => op.first_token().is_some_and(|t| matches!(t.kind(), HASH | MINUS)),
             BINARY_EXPR | PAREN_EXPR => true,
             CALL_EXPR => l.callee(op).is_some_and(|p| {
-                matches!(p.as_str(), "tonumber" | "math.floor" | "math.ceil" | "math.abs" | "math.min" | "math.max" | "os.time" | "table.concat" | "string.rep")
+                matches!(
+                    p.as_str(),
+                    "tonumber"
+                        | "math.floor"
+                        | "math.ceil"
+                        | "math.abs"
+                        | "math.min"
+                        | "math.max"
+                        | "os.time"
+                        | "table.concat"
+                        | "string.rep"
+                )
             }),
             // `('?, '):rep(n)`: placeholders.
             METHOD_CALL_EXPR => crate::api::method_name(op).is_some_and(|m| m.text() == "rep"),
@@ -659,13 +755,19 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
     let Some(query) = crate::plugins::ALL.iter().find_map(|p| p.sql_query(l, call)) else { return };
     let Some(sql) = literal_str(l, &query) else { return };
     let args = Linter::args(call);
-    let Some(values) = args.iter().position(|a| *a == query).and_then(|i| args.get(i + 1)).filter(|t| t.kind() == TABLE_EXPR) else { return };
+    let Some(values) =
+        args.iter().position(|a| *a == query).and_then(|i| args.get(i + 1)).filter(|t| t.kind() == TABLE_EXPR)
+    else {
+        return;
+    };
     let items: Vec<SyntaxNode> = values.children().collect();
     if items.iter().any(|f| f.kind() != FIELD_POS) {
         return;
     }
     let first = |f: &SyntaxNode| f.first_child().map(|v| v.kind());
-    if items.first().is_some_and(|f| first(f) == Some(TABLE_EXPR)) || items.last().and_then(|f| f.first_child()).is_some_and(|v| crate::util::multi_value(&v)) {
+    if items.first().is_some_and(|f| first(f) == Some(TABLE_EXPR))
+        || items.last().and_then(|f| f.first_child()).is_some_and(|v| crate::util::multi_value(&v))
+    {
         return;
     }
     // A prepared statement counts every `?`; the others a `?` not before
@@ -680,7 +782,9 @@ fn sql_parameter_count(l: &mut Linter, call: &SyntaxNode) {
     let message = if given > wanted {
         format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the call fails at run time.")
     } else {
-        format!("The query has {wanted} `?` placeholder(s) but {given} values are given: the missing ones are sent as NULL.")
+        format!(
+            "The query has {wanted} `?` placeholder(s) but {given} values are given: the missing ones are sent as NULL."
+        )
     };
     l.push("fivem/sql-parameter-count", values.text_range(), message);
 }
@@ -700,18 +804,30 @@ fn sandbox(l: &mut Linter, path: &str, call: &SyntaxNode, args: &[SyntaxNode]) {
     let r = call.text_range();
     match path {
         "os.execute" | "io.tmpfile" => {
-            l.push("fivem/sandbox-blocked", r, format!("`{path}` is blocked by the FiveM sandbox (error 13, Permission denied)."));
+            l.push(
+                "fivem/sandbox-blocked",
+                r,
+                format!("`{path}` is blocked by the FiveM sandbox (error 13, Permission denied)."),
+            );
         }
         "io.popen" => {
             if let Some(cmd) = args.first().and_then(|a| literal_str(l, a)) {
                 let first = cmd.split_whitespace().next().unwrap_or("");
                 if !matches!(first, "ls" | "dir") {
-                    l.push("fivem/sandbox-blocked", r, "The FiveM sandbox only runs emulated `ls` and `dir` through `io.popen`.");
+                    l.push(
+                        "fivem/sandbox-blocked",
+                        r,
+                        "The FiveM sandbox only runs emulated `ls` and `dir` through `io.popen`.",
+                    );
                 }
             }
         }
         "os.setlocale" if !args.is_empty() => {
-            l.push("fivem/sandbox-setlocale", r, "`os.setlocale` cannot change the locale in FiveM; it only returns the current one.");
+            l.push(
+                "fivem/sandbox-setlocale",
+                r,
+                "`os.setlocale` cannot change the locale in FiveM; it only returns the current one.",
+            );
         }
         "pairs" | "ipairs" if args.first().and_then(|a| l.callee(a)).as_deref() == Some("io.readdir") => {
             l.push(
@@ -738,7 +854,9 @@ fn sandbox(l: &mut Linter, path: &str, call: &SyntaxNode, args: &[SyntaxNode]) {
         "io.open" => {
             let write = args.get(1).and_then(|m| literal_str(l, m)).is_some_and(|m| m.contains(['w', 'a', '+']));
             let p = args.first().and_then(|a| literal_str(l, a));
-            write.then(|| p.and_then(|p| p.strip_prefix('@').and_then(|r| r.split('/').next()).map(str::to_string))).flatten()
+            write
+                .then(|| p.and_then(|p| p.strip_prefix('@').and_then(|r| r.split('/').next()).map(str::to_string)))
+                .flatten()
         }
         "SaveResourceFile" => args.first().and_then(|a| literal_str(l, a)),
         _ => None,
@@ -796,8 +914,14 @@ fn wrong_side(l: &mut Linter, path: &str, range: TextRange, call: &SyntaxNode) {
 /// (only library functions): it freezes the game or server.
 fn loop_without_wait(l: &mut Linter, stat: &SyntaxNode) {
     let forever = match stat.kind() {
-        WHILE_STAT => stat.children().find(|c| c.kind() != BLOCK).is_some_and(|c| l.src(c.text_range()).trim() == "true"),
-        _ => stat.children().filter(|c| c.kind() != BLOCK).last().is_some_and(|c| l.src(c.text_range()).trim() == "false"),
+        WHILE_STAT => {
+            stat.children().find(|c| c.kind() != BLOCK).is_some_and(|c| l.src(c.text_range()).trim() == "true")
+        }
+        _ => stat
+            .children()
+            .filter(|c| c.kind() != BLOCK)
+            .last()
+            .is_some_and(|c| l.src(c.text_range()).trim() == "false"),
     };
     if !forever {
         return;
@@ -848,18 +972,32 @@ fn unsigned_event_field(l: &Linter, e: &SyntaxNode) -> bool {
     if e.kind() != INDEX_EXPR {
         return false;
     }
-    let (Some(object), Some(field)) = (e.first_child().filter(|o| o.kind() == NAME_EXPR), super::field_name(e)) else { return false };
-    let Some(Target::Decl(d)) = object.first_token().and_then(|t| l.names.refs.iter().find(|r| r.range == t.text_range())).map(|r| r.target) else { return false };
+    let (Some(object), Some(field)) = (e.first_child().filter(|o| o.kind() == NAME_EXPR), super::field_name(e)) else {
+        return false;
+    };
+    let Some(Target::Decl(d)) =
+        object.first_token().and_then(|t| l.names.refs.iter().find(|r| r.range == t.text_range())).map(|r| r.target)
+    else {
+        return false;
+    };
     if l.names.decls[d].kind != crate::names::DeclKind::Param {
         return false;
     }
     let decl = l.names.decls[d].range;
-    let Some(func) = object.ancestors().find(|a| a.kind() == FUNCTION_EXPR && a.children().find(|c| c.kind() == FUNC_BODY).is_some_and(|b| b.text_range().contains_range(decl))) else { return false };
+    let Some(func) = object.ancestors().find(|a| {
+        a.kind() == FUNCTION_EXPR
+            && a.children().find(|c| c.kind() == FUNC_BODY).is_some_and(|b| b.text_range().contains_range(decl))
+    }) else {
+        return false;
+    };
     let Some(call) = func.parent().filter(|p| p.kind() == ARG_LIST).and_then(|a| a.parent()) else { return false };
     if l.callee(&call).as_deref() != Some("AddEventHandler") {
         return false;
     }
-    let Some(event) = Linter::args(&call).first().and_then(|a| crate::util::unquote(l.src(a.text_range()).trim())) else { return false };
+    let Some(event) = Linter::args(&call).first().and_then(|a| crate::util::unquote(l.src(a.text_range()).trim()))
+    else {
+        return false;
+    };
     UNSIGNED_EVENT_FIELDS.iter().any(|(ev, f)| *ev == event && *f == field.text())
 }
 

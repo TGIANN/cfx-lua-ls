@@ -152,7 +152,10 @@ impl Workspace {
             if !homes.all(|r| r == first) {
                 continue;
             }
-            let Some(t) = files.iter().find_map(|f| self.files.get(f)?.api.aliases.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone())) else {
+            let Some(t) = files
+                .iter()
+                .find_map(|f| self.files.get(f)?.api.aliases.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone()))
+            else {
                 continue;
             };
             type_names(&t, &mut todo);
@@ -171,11 +174,17 @@ impl Workspace {
     /// page was read.
     pub(crate) fn nui_callbacks(&self, path: &Path) -> Vec<(String, crate::luacats::FunType)> {
         use crate::luacats::{DocType, FunParam, FunRet, FunType, Key, TableField};
-        let Some(index) = self.files.get(&key(path)).and_then(|e| e.resource).and_then(|r| self.resources[r].nui.as_ref()) else {
+        let Some(index) =
+            self.files.get(&key(path)).and_then(|e| e.resource).and_then(|r| self.resources[r].nui.as_ref())
+        else {
             return Vec::new();
         };
         let handler = |data: DocType, reply: DocType| {
-            let cb = FunType { params: vec![FunParam { name: "reply".into(), ty: Some(reply), optional: true }], rets: Vec::new(), is_async: false };
+            let cb = FunType {
+                params: vec![FunParam { name: "reply".into(), ty: Some(reply), optional: true }],
+                rets: Vec::new(),
+                is_async: false,
+            };
             FunType {
                 params: vec![
                     FunParam { name: "data".into(), ty: Some(data), optional: false },
@@ -186,24 +195,28 @@ impl Workspace {
             }
         };
         // The page's `NuiCallbacks` first: it says what each request sends.
-        let mut out: Vec<(String, FunType)> = index.contract_callbacks.iter().map(|(n, (d, r))| (n.clone(), handler(d.clone(), r.clone()))).collect();
+        let mut out: Vec<(String, FunType)> =
+            index.contract_callbacks.iter().map(|(n, (d, r))| (n.clone(), handler(d.clone(), r.clone()))).collect();
         if !index.calls_known {
             out.sort_by(|a, b| a.0.cmp(&b.0));
             return out;
         }
         let reply_at = index.page.as_ref().and_then(|p| p.reply);
         let any = || DocType::Name("any".into());
-        out.extend(index
-            .requests
-            .iter()
-            .filter(|(name, _)| !index.contract_callbacks.contains_key(*name))
-            .map(|(name, requests)| {
+        out.extend(index.requests.iter().filter(|(name, _)| !index.contract_callbacks.contains_key(*name)).map(
+            |(name, requests)| {
                 let mut sent: Vec<DocType> = Vec::new();
                 for r in requests {
                     let t = match (&r.sent, &r.data) {
                         (Some(t), _) => t.clone(),
                         (None, nui::Payload::Fields(f)) => DocType::Table(
-                            f.iter().map(|(k, t)| TableField { key: Key::Name(k.clone()), ty: t.map_or_else(any, |t| DocType::Name(t.into())), optional: false }).collect(),
+                            f.iter()
+                                .map(|(k, t)| TableField {
+                                    key: Key::Name(k.clone()),
+                                    ty: t.map_or_else(any, |t| DocType::Name(t.into())),
+                                    optional: false,
+                                })
+                                .collect(),
                         ),
                         // No data: the page sends an empty object.
                         (None, nui::Payload::None) => DocType::Table(Vec::new()),
@@ -221,10 +234,17 @@ impl Workspace {
                     DocType::Union(sent)
                 };
                 let used: Vec<&nui::Request> = requests.iter().filter(|r| r.used).collect();
-                let replies: Vec<&DocType> = used.iter().filter_map(|r| r.generics.get(usize::from(reply_at?)).and(r.reply.as_ref())).collect();
-                let reply = if !replies.is_empty() && replies.len() == used.len() && replies.iter().all(|t| *t == replies[0]) { replies[0].clone() } else { any() };
+                let replies: Vec<&DocType> =
+                    used.iter().filter_map(|r| r.generics.get(usize::from(reply_at?)).and(r.reply.as_ref())).collect();
+                let reply =
+                    if !replies.is_empty() && replies.len() == used.len() && replies.iter().all(|t| *t == replies[0]) {
+                        replies[0].clone()
+                    } else {
+                        any()
+                    };
                 (name.clone(), handler(data, reply))
-            }));
+            },
+        ));
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out
     }
@@ -235,14 +255,13 @@ impl Workspace {
     pub(crate) fn declared(&self, path: &Path, overlay: &FileApi) -> crate::api::Declared {
         let k = key(path);
         let resource = self.resource_of(path).map(|(i, _)| i);
-        let all = std::iter::once((true, &overlay.declared)).chain(
-            self.declaring
-                .iter()
-                .filter(|f| **f != k)
-                .filter_map(|f| self.files.get(f).map(|e| (resource.is_some() && e.resource == resource, &e.api.declared))),
-        );
+        let all =
+            std::iter::once((true, &overlay.declared)).chain(self.declaring.iter().filter(|f| **f != k).filter_map(
+                |f| self.files.get(f).map(|e| (resource.is_some() && e.resource == resource, &e.api.declared)),
+            ));
         let mut out = crate::api::Declared::default();
-        let (mut events_off, mut states_off, mut exports_off, mut globals_off) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut events_off, mut states_off, mut exports_off, mut globals_off) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (own_resource, d) in all {
             // A global lives in its resource's Lua state.
             for (n, t, at) in d.globals.iter().filter(|_| own_resource) {
@@ -323,7 +342,8 @@ impl Workspace {
         for (_, t) in globals {
             type_names(t, &mut far);
         }
-        let mut todo: Vec<(String, bool)> = todo.into_iter().map(|n| (n, false)).chain(far.into_iter().map(|n| (n, true))).collect();
+        let mut todo: Vec<(String, bool)> =
+            todo.into_iter().map(|n| (n, false)).chain(far.into_iter().map(|n| (n, true))).collect();
         if todo.is_empty() {
             return Vec::new();
         }
@@ -351,7 +371,11 @@ impl Workspace {
             let homes: Vec<usize> = if near {
                 match self.class_in(r, &name, side) {
                     Some(_) => vec![r],
-                    None => resources[1..].iter().copied().filter(|&res| self.class_in(res, &name, side).is_some()).collect(),
+                    None => resources[1..]
+                        .iter()
+                        .copied()
+                        .filter(|&res| self.class_in(res, &name, side).is_some())
+                        .collect(),
                 }
             } else if far {
                 self.class_unique_home(&name).into_iter().collect()
@@ -401,7 +425,9 @@ impl Workspace {
                 _ => None,
             };
             for (owner, _) in api.class_binds.iter().filter(|(_, c)| c == class) {
-                for f in api.defs.iter().filter(|x| x.owner == *owner && x.path.len() == 1).filter_map(|x| func_of(&x.value)) {
+                for f in
+                    api.defs.iter().filter(|x| x.owner == *owner && x.path.len() == 1).filter_map(|x| func_of(&x.value))
+                {
                     for t in f.param_types.iter().flatten().chain(&f.returns).chain(&f.inferred_ret) {
                         type_names(t, out);
                     }
@@ -415,7 +441,10 @@ impl Workspace {
     /// own, else the first resource its manifest names that declares it.
     pub(crate) fn class_home(&self, r: usize, name: &str) -> Option<usize> {
         std::iter::once(r).chain(self.related(r)).find(|&res| {
-            self.resources[res].files.iter().any(|f| self.files.get(f).is_some_and(|e| e.api.classes.iter().any(|c| c.name == name)))
+            self.resources[res]
+                .files
+                .iter()
+                .any(|f| self.files.get(f).is_some_and(|e| e.api.classes.iter().any(|c| c.name == name)))
         })
     }
 
@@ -439,10 +468,16 @@ impl Workspace {
             FileSide::Server => other != FileSide::Client,
             FileSide::Shared | FileSide::Unknown => true,
         };
-        self.class_in_files(res, name, |e| dynamic || visible(e.side)).or_else(|| self.class_in_files(res, name, |_| true))
+        self.class_in_files(res, name, |e| dynamic || visible(e.side))
+            .or_else(|| self.class_in_files(res, name, |_| true))
     }
 
-    pub(super) fn class_in_files(&self, res: usize, name: &str, keep: impl Fn(&FileEntry) -> bool) -> Option<crate::api::ClassDef> {
+    pub(super) fn class_in_files(
+        &self,
+        res: usize,
+        name: &str,
+        keep: impl Fn(&FileEntry) -> bool,
+    ) -> Option<crate::api::ClassDef> {
         // The files declaring the name (`classes`), in the resource's order:
         // its declarations merge in that order.
         let files = &self.resources[res].files;
@@ -450,7 +485,12 @@ impl Workspace {
             .classes
             .get(name)?
             .iter()
-            .filter_map(|f| self.files.get(f).filter(|e| e.resource == Some(res)).and_then(|e| Some((files.iter().position(|g| g == f)?, e))))
+            .filter_map(|f| {
+                self.files
+                    .get(f)
+                    .filter(|e| e.resource == Some(res))
+                    .and_then(|e| Some((files.iter().position(|g| g == f)?, e)))
+            })
             .collect();
         homes.sort_by_key(|(at, _)| *at);
         let mut found: Option<crate::api::ClassDef> = None;
@@ -475,7 +515,13 @@ impl Workspace {
             .filter_map(|p| p.strip_prefix('@'))
             .filter_map(|p| p.split('/').next());
         let mut out: Vec<usize> = Vec::new();
-        for i in m.dependencies.iter().map(String::as_str).chain(imported).filter_map(|n| self.by_name.get(&n.to_lowercase()).copied()) {
+        for i in m
+            .dependencies
+            .iter()
+            .map(String::as_str)
+            .chain(imported)
+            .filter_map(|n| self.by_name.get(&n.to_lowercase()).copied())
+        {
             if i != res && !out.contains(&i) {
                 out.push(i);
             }
@@ -502,7 +548,10 @@ impl Workspace {
 
     /// The game whose natives the file at `path` (a path or its `key`) calls.
     pub(crate) fn game_of(&self, path: &str) -> Game {
-        self.files.get(&key(Path::new(path))).and_then(|e| e.resource).map_or(Game::Gta5, |r| self.resources[r].manifest.game())
+        self.files
+            .get(&key(Path::new(path)))
+            .and_then(|e| e.resource)
+            .map_or(Game::Gta5, |r| self.resources[r].manifest.game())
     }
 
     /// `bridge` of the file at `path` (a path or its `key`).
@@ -595,7 +644,9 @@ impl Workspace {
         let Some((res, file)) = entry[1..].split_once('/') else { return out };
         let Some(&id) = self.by_name.get(&res.to_lowercase()) else { return out };
         let rr = &self.resources[id];
-        let globals = |path: &str| self.listed_file(&rr.root.join(path)).filter(|e| !e.escrow).map(|e| e.globals.clone()).unwrap_or_default();
+        let globals = |path: &str| {
+            self.listed_file(&rr.root.join(path)).filter(|e| !e.escrow).map(|e| e.globals.clone()).unwrap_or_default()
+        };
         for p in crate::plugins::ALL {
             let Some((call, later)) = p.init_defers(&rr.root, file, side) else { continue };
             let mut now = self.import_globals(entry).unwrap_or_default();
@@ -641,8 +692,7 @@ impl Workspace {
 
     /// Whether another file the file can see defines the global.
     pub fn defined_elsewhere(&self, path: &Path, name: &str) -> bool {
-        self.in_other_files(path, |e| e.globals.contains(name)).unwrap_or(false)
-            || self.import_defines(path, name)
+        self.in_other_files(path, |e| e.globals.contains(name)).unwrap_or(false) || self.import_defines(path, name)
     }
 
     /// Whether another file that shares the file's Lua state reads the global (a
@@ -656,7 +706,11 @@ impl Workspace {
     /// The columns the workspace's `.sql` files give a table: the resource's
     /// own file first, then by file, the same pick each time.
     pub(crate) fn sql_columns(&self, table: &str, res: Option<usize>) -> Option<&[crate::sql_schema::Column]> {
-        let mut found = self.sql_tables.iter().filter_map(|(k, (r, ts))| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (Some(*r) != res, k, cs))).collect::<Vec<_>>();
+        let mut found = self
+            .sql_tables
+            .iter()
+            .filter_map(|(k, (r, ts))| ts.iter().find(|(t, _)| *t == table).map(|(_, cs)| (Some(*r) != res, k, cs)))
+            .collect::<Vec<_>>();
         found.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
         found.first().map(|(_, _, cs)| cs.as_slice())
     }
@@ -665,7 +719,12 @@ impl Workspace {
     /// `CREATE TABLE` of it and each `ALTER TABLE ... ADD`.
     pub(crate) fn sql_column_names(&self, table: &str) -> Vec<&str> {
         let altered = format!("{}{table}", crate::sql_schema::ALTERED);
-        self.sql_tables.values().flat_map(|(_, ts)| ts.iter()).filter(|(t, _)| *t == table || *t == altered).flat_map(|(_, cs)| cs.iter().map(|c| c.name.as_str())).collect()
+        self.sql_tables
+            .values()
+            .flat_map(|(_, ts)| ts.iter())
+            .filter(|(t, _)| *t == table || *t == altered)
+            .flat_map(|(_, cs)| cs.iter().map(|c| c.name.as_str()))
+            .collect()
     }
 
     /// The type a file's database driver gives a column (see `sql_columns`);
@@ -691,7 +750,9 @@ impl Workspace {
             let Some(e) = self.files.get(f) else { continue };
             // the asking file may be the one that loads it
             if e.side != FileSide::Unknown
-                && e.runs_from.as_ref().is_some_and(|from| from.is_empty() || from.iter().any(|n| n.eq_ignore_ascii_case(&r.name)))
+                && e.runs_from
+                    .as_ref()
+                    .is_some_and(|from| from.is_empty() || from.iter().any(|n| n.eq_ignore_ascii_case(&r.name)))
             {
                 runs_own = true;
             }
@@ -736,12 +797,11 @@ impl Workspace {
             FileSide::Server => matches!(other, FileSide::Server | FileSide::Shared | FileSide::Unknown),
             FileSide::Shared | FileSide::Unknown => true,
         };
-        Some(r.files.iter().any(|f| {
-            *f != k
-                && self.files.get(f).is_some_and(|e| {
-                    pred(e) && (r.manifest.dynamic || visible(e.side))
-                })
-        }))
+        Some(
+            r.files.iter().any(|f| {
+                *f != k && self.files.get(f).is_some_and(|e| pred(e) && (r.manifest.dynamic || visible(e.side)))
+            }),
+        )
     }
 
     pub fn folders(&self) -> &[PathBuf] {
@@ -769,7 +829,8 @@ impl Workspace {
 
     /// The globals a file defines.
     pub fn globals_of(&self, path: &Path) -> Vec<String> {
-        let mut g: Vec<String> = self.files.get(&key(path)).map(|e| e.globals.iter().cloned().collect()).unwrap_or_default();
+        let mut g: Vec<String> =
+            self.files.get(&key(path)).map(|e| e.globals.iter().cloned().collect()).unwrap_or_default();
         g.sort();
         g
     }
@@ -781,7 +842,12 @@ impl Workspace {
         let mut out: Vec<String> = Vec::new();
         for r in &self.resources {
             let m = &r.manifest;
-            let imports = m.client.iter().chain(&m.server).chain(&m.shared).filter_map(|s| s.strip_prefix('@')?.split('/').next());
+            let imports = m
+                .client
+                .iter()
+                .chain(&m.server)
+                .chain(&m.shared)
+                .filter_map(|s| s.strip_prefix('@')?.split('/').next());
             for name in imports.chain(m.dependencies.iter().map(String::as_str)) {
                 let name = name.trim().to_lowercase();
                 if name.is_empty() || name.starts_with('/') || self.by_name.contains_key(&name) || out.contains(&name) {

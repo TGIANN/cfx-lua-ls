@@ -13,12 +13,22 @@ const ENTRY: &str = "adminPanel/init.lua";
 /// Adds the modules of the admin lib a state on `side` runs, when the state
 /// sees the lib's `init.lua`.
 pub(super) fn state_files<'a>(q: &Q<'a>, side: FileSide, files: &mut Vec<&'a str>) {
-    let Some(id) = files.iter().find_map(|f| q.file_place(f).filter(|(id, rel)| rel.eq_ignore_ascii_case(ENTRY) && is_lib(q.resource_root(*id))).map(|(id, _)| id)) else { return };
+    let Some(id) = files.iter().find_map(|f| {
+        q.file_place(f)
+            .filter(|(id, rel)| rel.eq_ignore_ascii_case(ENTRY) && is_lib(q.resource_root(*id)))
+            .map(|(id, _)| id)
+    }) else {
+        return;
+    };
     let paths = module_paths(q.resource_root(id), side);
     if paths.is_empty() {
         return;
     }
-    let found: Vec<&'a str> = q.resource_files(id).filter(|(f, rel)| !files.contains(f) && paths.iter().any(|p| rel.eq_ignore_ascii_case(p))).map(|(f, _)| f).collect();
+    let found: Vec<&'a str> = q
+        .resource_files(id)
+        .filter(|(f, rel)| !files.contains(f) && paths.iter().any(|p| rel.eq_ignore_ascii_case(p)))
+        .map(|(f, _)| f)
+        .collect();
     files.extend(found);
 }
 
@@ -40,7 +50,8 @@ pub(super) fn init_defers(root: &Path, entry: &str, side: FileSide) -> Option<(&
         return None;
     }
     let text = std::fs::read_to_string(root.join(ENTRY)).ok()?;
-    let paths: Vec<String> = modules(&text).into_iter().filter(|(s, _)| *s == section).map(|(_, p)| format!("adminPanel/{p}")).collect();
+    let paths: Vec<String> =
+        modules(&text).into_iter().filter(|(s, _)| *s == section).map(|(_, p)| format!("adminPanel/{p}")).collect();
     (!paths.is_empty()).then_some(("AdminPanel.Define", paths))
 }
 
@@ -52,7 +63,9 @@ fn module_paths(root: &Path, side: FileSide) -> Vec<String> {
 
 /// tgiann-lib, or tgiann-core before it was renamed.
 fn is_lib(root: &Path) -> bool {
-    root.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("tgiann-lib") || n.eq_ignore_ascii_case("tgiann-core"))
+    root.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("tgiann-lib") || n.eq_ignore_ascii_case("tgiann-core"))
 }
 
 fn sees(side: FileSide, section: &str) -> bool {
@@ -105,6 +118,9 @@ mod tests {
     #[test]
     fn modules_by_section() {
         let text = "local MODULES = {\n    shared = { \"shared/a.lua\", 'shared/b.lua' },\n    -- client = { \"old.lua\" },\n    server = {\n        \"server/c.lua\",\n    },\n}\nlocal x = { \"no.lua\" }\n";
-        assert_eq!(super::modules(text), [("shared", "shared/a.lua"), ("shared", "shared/b.lua"), ("server", "server/c.lua")]);
+        assert_eq!(
+            super::modules(text),
+            [("shared", "shared/a.lua"), ("shared", "shared/b.lua"), ("server", "server/c.lua")]
+        );
     }
 }

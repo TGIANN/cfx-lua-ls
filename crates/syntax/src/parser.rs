@@ -6,7 +6,10 @@ use crate::SyntaxKind::{self, *};
 
 #[derive(Debug)]
 pub(crate) enum Event {
-    Start { kind: SyntaxKind, forward_parent: Option<u32> },
+    Start {
+        kind: SyntaxKind,
+        forward_parent: Option<u32>,
+    },
     Finish,
     Token,
     /// Index into `Parser::errors`. Kept small: there are about two events per token.
@@ -157,12 +160,22 @@ impl Parser {
 
     /// An error covering the non-trivia tokens `[from, to)` (indices from `token_pos`).
     pub(crate) fn error_span(&mut self, code: &'static str, message: impl Into<String>, from: usize, to: usize) {
-        self.push_error(ParseError { code, message: message.into(), only: Only::Any, span: Some((from as u32, to as u32)) });
+        self.push_error(ParseError {
+            code,
+            message: message.into(),
+            only: Only::Any,
+            span: Some((from as u32, to as u32)),
+        });
     }
 
     /// Lua 5.5 syntax: an error when the file is read as Lua 5.4.
     pub(crate) fn lua55_syntax(&mut self, code: &'static str, message: impl Into<String>, from: usize, to: usize) {
-        self.push_error(ParseError { code, message: message.into(), only: Only::Lua54, span: Some((from as u32, to as u32)) });
+        self.push_error(ParseError {
+            code,
+            message: message.into(),
+            only: Only::Lua54,
+            span: Some((from as u32, to as u32)),
+        });
     }
 
     fn push_error(&mut self, error: ParseError) {

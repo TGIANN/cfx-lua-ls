@@ -38,7 +38,12 @@ fn answers_do_not_depend_on_the_order_they_are_asked() {
     for (text, strict) in progs.iter().flat_map(|t| [(*t, false), (*t, true)]) {
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        let toks: Vec<_> = p.syntax().descendants_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == cfx_lua_syntax::SyntaxKind::NAME).collect();
+        let toks: Vec<_> = p
+            .syntax()
+            .descendants_with_tokens()
+            .filter_map(|x| x.into_token())
+            .filter(|t| t.kind() == cfx_lua_syntax::SyntaxKind::NAME)
+            .collect();
         let fresh = |at: &cfx_lua_syntax::SyntaxToken| {
             let inf = super::Infer::new(p.syntax(), &n, text);
             inf.ts_strict.set(strict);
@@ -46,14 +51,23 @@ fn answers_do_not_depend_on_the_order_they_are_asked() {
         };
         for a in &toks {
             for bt in &toks {
-                if a == bt { continue; }
+                if a == bt {
+                    continue;
+                }
                 let inf = super::Infer::new(p.syntax(), &n, text);
                 inf.ts_strict.set(strict);
                 let _ = inf.token_type(a);
                 let after = inf.token_type(bt).map(|t| super::infer_view(&t, 10)).unwrap_or_default();
                 let f = fresh(bt);
                 if after != f {
-                    differ.push(format!("{:?} strict {strict} after {}@{:?}: {}@{:?} {after}, alone {f}", &text[..20], a.text(), a.text_range(), bt.text(), bt.text_range()));
+                    differ.push(format!(
+                        "{:?} strict {strict} after {}@{:?}: {}@{:?} {after}, alone {f}",
+                        &text[..20],
+                        a.text(),
+                        a.text_range(),
+                        bt.text(),
+                        bt.text_range()
+                    ));
                 }
             }
         }
@@ -67,9 +81,15 @@ fn constructor_read_with_a_computed_key() {
     // (an undocumented parameter) any value, as LuaLS; a literal key only
     // its own field.
     let pre = "local M = { a = 1, b = 'x', ['c'] = true, 9 }\n";
-    assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|string|integer");
+    assert_eq!(
+        ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")),
+        "boolean|string|integer"
+    );
     assert_eq!(ty(&format!("{pre}local function f(k) local <?v?> = M[k] end\n")), "boolean|string|integer");
-    assert_eq!(ty(&format!("{pre}---@param k 'b'|'c'\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|string");
+    assert_eq!(
+        ty(&format!("{pre}---@param k 'b'|'c'\nlocal function f(k) local <?v?> = M[k] end\n")),
+        "boolean|string"
+    );
     // A number key reads only the integer keys, a table with no string key
     // gives nothing to a string key.
     assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = M[i] end\n")), "integer");
@@ -95,7 +115,10 @@ fn global_constructor_of_the_file_is_read_as_a_local_one() {
     let own = |t: &str, g: &str| ty_own(t, &[g]);
     assert_eq!(own("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n", "KIND"), "integer");
     assert_eq!(own("NAMES = { 'a', 'b' }\nfor _, <?v?> in ipairs(NAMES) do end\n", "NAMES"), "string");
-    assert_eq!(own("NAMES = { 'a', 'b' }\n---@param i integer\nlocal function f(i) local <?v?> = NAMES[i] end\n", "NAMES"), "string");
+    assert_eq!(
+        own("NAMES = { 'a', 'b' }\n---@param i integer\nlocal function f(i) local <?v?> = NAMES[i] end\n", "NAMES"),
+        "string"
+    );
     assert_eq!(own("NAMES = { 'a', 'b' }\nNAMES = { 1 }\nfor _, <?v?> in ipairs(NAMES) do end\n", "NAMES"), "unknown");
     assert_eq!(ty("KIND = { A = 1, B = 2 }\nfor k, <?v?> in pairs(KIND) do end\n"), "unknown");
 }
@@ -106,10 +129,16 @@ fn constructor_reads_take_the_fields_written_later() {
     // `t[k] = v`): a read that stands for any of its values takes those
     // writes too.
     let pre = "local cache = { default = 1 }\ncache.extra = 'x'\n";
-    assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = cache[k] end\n")), "string|integer");
+    assert_eq!(
+        ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = cache[k] end\n")),
+        "string|integer"
+    );
     assert_eq!(ty(&format!("{pre}for _, <?v?> in pairs(cache) do end\n")), "string|integer");
     let pre = "local L = { 'a' }\nL[#L + 1] = 5\n";
-    assert_eq!(ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = L[i] end\n")), "string|integer");
+    assert_eq!(
+        ty(&format!("{pre}---@param i integer\nlocal function f(i) local <?v?> = L[i] end\n")),
+        "string|integer"
+    );
     assert_eq!(ty(&format!("{pre}for _, <?v?> in ipairs(L) do end\n")), "string|integer");
     let pre = "Items = { bread = 1 }\nItems.water = 'x'\nConfig = {}\nConfig.label = false\n";
     assert_eq!(ty_own(&format!("{pre}for _, <?v?> in pairs(Items) do end\n"), &["Items", "Config"]), "string|integer");
@@ -126,7 +155,9 @@ fn constructor_reads_take_the_fields_written_later() {
     let text = "local c = { d = 1 }\nc.e = 'x'\nfor _, x in pairs(c) do end\n---@param a string\n---@param b string\nlocal function f(a, b) local v = c[a] c[b] = v and 'y' or 'z' end\n";
     let at = |inf: &super::Infer, p: &crate::Parse, word: &str| {
         let tok = crate::util::token_at(&p.syntax(), crate::TextSize::from(text.find(word).unwrap() as u32)).unwrap();
-        inf.token_type(&tok).map(|t| super::infer_view(&t, super::TypeSettings::default().enums_limit)).unwrap_or_default()
+        inf.token_type(&tok)
+            .map(|t| super::infer_view(&t, super::TypeSettings::default().enums_limit))
+            .unwrap_or_default()
     };
     let p = crate::parse(text);
     let n = crate::names(&p, text);
@@ -153,7 +184,10 @@ fn constructor_reads_take_the_fields_written_later() {
     let pre = "local K = {}\n---@param t table\n---@return fun(): string\nlocal function names(t) return function() return 'x' end end\nfor k in names(K) do K[k] = 1 end\n";
     assert_eq!(ty(&format!("{pre}for <?k?> in pairs(K) do end\n")), "string");
     let pre = "local M = { a = 1 }\n---@param k string\n---@param v boolean\nlocal function set(k, v) M[k] = v end\n";
-    assert_eq!(ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")), "boolean|integer");
+    assert_eq!(
+        ty(&format!("{pre}---@param k string\nlocal function f(k) local <?v?> = M[k] end\n")),
+        "boolean|integer"
+    );
 }
 
 #[test]
@@ -188,29 +222,55 @@ fn runtime_special() {
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
         let pairs = [("lib.type", "type"), ("lib.assert", "assert"), ("mt.set", "setmetatable"), ("try", "pcall")];
-        let settings = super::TypeSettings { special: pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), ..Default::default() };
+        let settings = super::TypeSettings {
+            special: pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            ..Default::default()
+        };
         super::type_at_with(&p, &n, &text, crate::TextSize::from(o as u32), &settings).unwrap_or_default()
     };
-    assert_eq!(special("---@type string|number
+    assert_eq!(
+        special(
+            "---@type string|number
 local x
 if lib.type(x) == 'string' then print(<?x?>) end
-"), "string");
-    assert_eq!(special("---@type string?
+"
+        ),
+        "string"
+    );
+    assert_eq!(
+        special(
+            "---@type string?
 local x
 lib.assert(x)
 print(<?x?>)
-"), "string");
-    assert_eq!(special("local <?t?> = mt.set({ a = 1 }, {})
-"), "table");
-    assert_eq!(special("local ok, <?r?> = try(function() return 1 end)
-"), ty("local ok, <?r?> = pcall(function() return 1 end)
-"));
+"
+        ),
+        "string"
+    );
+    assert_eq!(
+        special(
+            "local <?t?> = mt.set({ a = 1 }, {})
+"
+        ),
+        "table"
+    );
+    assert_eq!(
+        special(
+            "local ok, <?r?> = try(function() return 1 end)
+"
+        ),
+        ty("local ok, <?r?> = pcall(function() return 1 end)
+")
+    );
     // Without the setting the names are plain globals.
-    assert_eq!(ty("---@type string?
+    assert_eq!(
+        ty("---@type string?
 local x
 lib.assert(x)
 print(<?x?>)
-"), "string?");
+"),
+        "string?"
+    );
 }
 
 #[test]
@@ -251,16 +311,30 @@ fn global_field_guards_narrow() {
     // The runtime sets it while the script waits.
     assert_eq!(f("if not cache.vehicle then return end\nWait(500)\nprint(cache.<?vehicle?>)"), "integer|false");
     assert_eq!(f("if cache.vehicle then Citizen.Wait(0) print(cache.<?vehicle?>) end"), "integer|false");
-    assert_eq!(f("if not cache.vehicle then return end\nwhile true do print(cache.<?vehicle?>) Wait(500) end"), "integer|false");
+    assert_eq!(
+        f("if not cache.vehicle then return end\nwhile true do print(cache.<?vehicle?>) Wait(500) end"),
+        "integer|false"
+    );
     assert_eq!(f("if cache.vehicle then while true do print(cache.<?vehicle?>) Wait(500) end end"), "integer|false");
     assert_eq!(f("if not cache.vehicle then return end\nfor i = 1, 3 do print(i, cache.<?vehicle?>) end"), "integer");
     // A wait in the branch that leaves, or in a function made between,
     // does not reach the read.
     assert_eq!(f("if not cache.vehicle then Wait(500) return end\nprint(cache.<?vehicle?>)"), "integer");
-    assert_eq!(f("if not cache.vehicle then return end\nCreateThread(function() Wait(100) end)\nprint(cache.<?vehicle?>)"), "integer");
-    assert_eq!(f("if not cache.vehicle then return end\nwhile Ok() do CreateThread(function() Wait(0) end) print(cache.<?vehicle?>) end"), "integer");
+    assert_eq!(
+        f("if not cache.vehicle then return end\nCreateThread(function() Wait(100) end)\nprint(cache.<?vehicle?>)"),
+        "integer"
+    );
+    assert_eq!(
+        f(
+            "if not cache.vehicle then return end\nwhile Ok() do CreateThread(function() Wait(0) end) print(cache.<?vehicle?>) end"
+        ),
+        "integer"
+    );
     // A function made in the branch runs later.
-    assert_eq!(f("if cache.vehicle then SetTimeout(1000, function() print(cache.<?vehicle?>) end) end"), "integer|false");
+    assert_eq!(
+        f("if cache.vehicle then SetTimeout(1000, function() print(cache.<?vehicle?>) end) end"),
+        "integer|false"
+    );
 }
 
 #[test]
@@ -269,7 +343,10 @@ fn a_cast_global_whatever_the_spacing() {
     assert_eq!(ty("---@type integer?\nG = nil\n---@cast  G string\nprint(<?G?>)\n"), "string");
     assert_eq!(ty("---@type integer?\nG = nil\n---@cast\tG string\nprint(<?G?>)\n"), "string");
     // A cast of another name that starts the same is not this one's.
-    assert_eq!(ty("---@type integer?\nG = nil\n---@type integer?\nGx = nil\n---@cast Gx string\nprint(<?G?>)\n"), "integer?");
+    assert_eq!(
+        ty("---@type integer?\nG = nil\n---@type integer?\nGx = nil\n---@cast Gx string\nprint(<?G?>)\n"),
+        "integer?"
+    );
 }
 
 #[test]
@@ -316,10 +393,19 @@ fn literal_comparisons_narrow() {
     // Every member tested: nothing is left (TypeScript's `never`).
     assert_eq!(f("if k == 'a' or k == 'b' or k == 'c' then return end\nprint(<?k?>)"), "unknown");
     // A literal out of a wider type leaves the type.
-    assert_eq!(ty("---@param s string\nlocal function f(s)\nif s == 'a' then return end\nprint(<?s?>)\nend\n"), "string");
-    assert_eq!(ty("---@param n 1|2|string\nlocal function f(n)\nif n == 1 then return end\nprint(<?n?>)\nend\n"), "string|2");
+    assert_eq!(
+        ty("---@param s string\nlocal function f(s)\nif s == 'a' then return end\nprint(<?s?>)\nend\n"),
+        "string"
+    );
+    assert_eq!(
+        ty("---@param n 1|2|string\nlocal function f(n)\nif n == 1 then return end\nprint(<?n?>)\nend\n"),
+        "string|2"
+    );
     // A nil test beside the literal still counts.
-    assert_eq!(ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"), "string");
+    assert_eq!(
+        ty("---@param s string|nil\nlocal function f(s)\nif not s or s == '' then return end\nprint(<?s?>)\nend\n"),
+        "string"
+    );
     assert_eq!(ty("---@param s? 'a'|'b'\nlocal function f(s)\nif s and s ~= 'a' then print(<?s?>) end\nend\n"), "'b'");
 }
 
@@ -331,75 +417,166 @@ local K = { A = 'a' }
 local v = key()
 ";
     // `x == K` (K never nil or false), `or` of two such tests.
-    assert_eq!(ty(&format!("{head}if v == K.A then local <?w?> = v end
-")), "string");
-    assert_eq!(ty(&format!("{head}if v == 'a' or v == 'b' then local <?w?> = v end
-")), "string");
-    assert_eq!(ty(&format!("{head}if v == K.A or v == 'b' then local <?w?> = v end
-")), "string");
+    assert_eq!(
+        ty(&format!(
+            "{head}if v == K.A then local <?w?> = v end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if v == 'a' or v == 'b' then local <?w?> = v end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if v == K.A or v == 'b' then local <?w?> = v end
+"
+        )),
+        "string"
+    );
     // `x ~= K` says nothing of nil.
-    assert_eq!(ty(&format!("{head}if v ~= K.A then local <?w?> = v end
-")), "string|nil");
+    assert_eq!(
+        ty(&format!(
+            "{head}if v ~= K.A then local <?w?> = v end
+"
+        )),
+        "string|nil"
+    );
     // Set again in the branch where it was nil.
-    assert_eq!(ty(&format!("{head}if v then print(1) else v = 'x' end
+    assert_eq!(
+        ty(&format!(
+            "{head}if v then print(1) else v = 'x' end
 local <?w?> = v
-")), "string");
-    assert_eq!(ty(&format!("{head}if not v then v = key(); if not v then return end end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then v = key(); if not v then return end end
 local <?w?> = v
-")), "string");
+"
+        )),
+        "string"
+    );
     // The other branches saw it set and do not write it.
-    assert_eq!(ty(&format!("{head}if v == nil then v = key(); if not v then return end elseif v == 'b' then return end
+    assert_eq!(
+        ty(&format!(
+            "{head}if v == nil then v = key(); if not v then return end elseif v == 'b' then return end
 local <?w?> = v
-")), "string");
-    assert_eq!(ty(&format!("{head}if not v then v = 'x' elseif #v > 2 then print(1) else print(2) end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then v = 'x' elseif #v > 2 then print(1) else print(2) end
 local <?w?> = v
-")), "string");
+"
+        )),
+        "string"
+    );
     // A branch that writes it too is not this case.
-    assert_eq!(ty(&format!("{head}if not v then v = 'x' elseif #v > 2 then v = key() end
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then v = 'x' elseif #v > 2 then v = key() end
 local <?w?> = v
-")), "string|nil");
+"
+        )),
+        "string|nil"
+    );
     // A write in a nested block of the branch may not run.
-    assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end elseif #v > 2 then print(1) end
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then if Ok() then v = 'x' end elseif #v > 2 then print(1) end
 local <?w?> = v
-")), "string|nil");
-    assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end else print(2) end
+"
+        )),
+        "string|nil"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then if Ok() then v = 'x' end else print(2) end
 local <?w?> = v
-")), "string|nil");
-    assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' end end
+"
+        )),
+        "string|nil"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then if Ok() then v = 'x' end end
 local <?w?> = v
-")), "string|nil");
+"
+        )),
+        "string|nil"
+    );
     // A nested if that writes it on every path fills it.
-    assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' else v = 'y' end end
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then if Ok() then v = 'x' else v = 'y' end end
 local <?w?> = v
-")), "string");
-    assert_eq!(ty(&format!("{head}if not v then if Ok() then v = 'x' else v = 'y' end elseif #v > 2 then print(1) end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then if Ok() then v = 'x' else v = 'y' end elseif #v > 2 then print(1) end
 local <?w?> = v
-")), "string");
+"
+        )),
+        "string"
+    );
     // A `do ... end` block runs straight through.
-    assert_eq!(ty(&format!("{head}if not v then do v = 'x' end end
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then do v = 'x' end end
 local <?w?> = v
-")), "string");
-    assert_eq!(ty(&format!("{head}if not v then v = key(); do if not v then return end end end
+"
+        )),
+        "string"
+    );
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then v = key(); do if not v then return end end end
 local <?w?> = v
-")), "string");
+"
+        )),
+        "string"
+    );
     // One of the branch's own statements wrote it first.
-    assert_eq!(ty(&format!("{head}if not v then v = 'x'; if Ok() then v = 'y' end elseif #v > 2 then print(1) end
+    assert_eq!(
+        ty(&format!(
+            "{head}if not v then v = 'x'; if Ok() then v = 'y' end elseif #v > 2 then print(1) end
 local <?w?> = v
-")), "string");
+"
+        )),
+        "string"
+    );
     // Each test of an `or` keeps its own members.
-    assert_eq!(ty("---@class Foo
+    assert_eq!(
+        ty("---@class Foo
 ---@param x Foo|string|integer|nil
 local function f(x)
     if type(x) == 'table' or type(x) == 'string' then local <?w?> = x end
 end
-"), "string|Foo");
+"),
+        "string|Foo"
+    );
     // `type(x)` tests reach into a union alias.
-    assert_eq!(ty("---@alias L string|{ en: string }
+    assert_eq!(
+        ty("---@alias L string|{ en: string }
 ---@param l L
 local function f(l)
     if type(l) ~= 'table' then local <?w?> = l end
 end
-"), "string");
+"),
+        "string"
+    );
 }
 
 #[test]
@@ -414,86 +591,137 @@ local function f(data)
 ";
     // Each branch that falls through writes it or leaves what its test
     // leaves: a table set back to `true`, a nil filled.
-    assert_eq!(ty(&format!("{head}    if type(data.sound) == 'table' then data.sound = true end
+    assert_eq!(
+        ty(&format!(
+            "{head}    if type(data.sound) == 'table' then data.sound = true end
     if data.sound == nil then data.sound = true end
     local <?w?> = data.sound
 end
-")), "boolean");
+"
+        )),
+        "boolean"
+    );
     // A plain write before the read.
-    assert_eq!(ty(&format!("{head}    data.sound = false
+    assert_eq!(
+        ty(&format!(
+            "{head}    data.sound = false
     local <?w?> = data.sound
 end
-")), "boolean");
+"
+        )),
+        "boolean"
+    );
     // A branch that leaves (`return`) adds nothing.
-    assert_eq!(ty(&format!("{head}    if data.sound == nil then return end
+    assert_eq!(
+        ty(&format!(
+            "{head}    if data.sound == nil then return end
     if type(data.sound) == 'table' then data.sound = true end
     local <?w?> = data.sound
 end
-")), "boolean");
+"
+        )),
+        "boolean"
+    );
     // A write the walk cannot follow (in a loop) keeps the declared type.
-    assert_eq!(ty(&format!("{head}    for i = 1, 2 do data.sound = i end
+    assert_eq!(
+        ty(&format!(
+            "{head}    for i = 1, 2 do data.sound = i end
     local <?w?> = data.sound
 end
-")), "boolean|Snd|nil");
+"
+        )),
+        "boolean|Snd|nil"
+    );
     // The local itself written again: its new value is another table.
-    assert_eq!(ty(&format!("{head}    data.sound = true
+    assert_eq!(
+        ty(&format!(
+            "{head}    data.sound = true
     data = {{}} --[[@as Alert]]
     local <?w?> = data.sound
 end
-")), "boolean|Snd|nil");
+"
+        )),
+        "boolean|Snd|nil"
+    );
     // A value the field cannot hold leaves its declared type: the write
     // is the mismatch.
-    assert_eq!(ty(&format!("{head}    data.n = 'x'
+    assert_eq!(
+        ty(&format!(
+            "{head}    data.n = 'x'
     local <?w?> = data.n
 end
-")), "integer");
+"
+        )),
+        "integer"
+    );
     // Another field's write says nothing of this one.
-    assert_eq!(ty(&format!("{head}    if data.sound == nil then data.n = 1 end
+    assert_eq!(
+        ty(&format!(
+            "{head}    if data.sound == nil then data.n = 1 end
     local <?w?> = data.sound
 end
-")), "boolean|Snd|nil");
+"
+        )),
+        "boolean|Snd|nil"
+    );
 }
 
 #[test]
 fn a_failed_table_test_drops_classes_but_not_vectors() {
-    assert_eq!(ty("---@class Foo
+    assert_eq!(
+        ty("---@class Foo
 ---@param x Foo|string
 local function f(x)
     if type(x) ~= 'table' then local <?w?> = x end
 end
-"), "string");
+"),
+        "string"
+    );
     // A vector's `type()` is `vector3`: it may still be one.
-    assert_eq!(ty("---@param x vector3|string
+    assert_eq!(
+        ty("---@param x vector3|string
 local function f(x)
     if type(x) ~= 'table' then local <?w?> = x end
 end
-"), "string|vector3");
+"),
+        "string|vector3"
+    );
     // `io.open`'s file is userdata; a class over a basic type is that type.
-    assert_eq!(ty("---@param f file*|string
+    assert_eq!(
+        ty("---@param f file*|string
 local function f(f)
     if type(f) ~= 'table' then local <?w?> = f end
 end
-"), "string|file*");
-    assert_eq!(ty("---@class Handle : integer
+"),
+        "string|file*"
+    );
+    assert_eq!(
+        ty("---@class Handle : integer
 ---@class Wrapped : Handle
 ---@param h Wrapped|string
 local function f(h)
     if type(h) ~= 'table' then local <?w?> = h end
 end
-"), "string|Wrapped");
-    assert_eq!(ty("---@class Snd
+"),
+        "string|Wrapped"
+    );
+    assert_eq!(
+        ty("---@class Snd
 ---@param s? boolean|Snd
 local function f(s)
     if type(s) == 'table' then s = true end
     if s == nil then s = true end
     local <?w?> = s
 end
-"), "boolean");
+"),
+        "boolean"
+    );
 }
 
 #[test]
 fn a_sibling_return_of_an_alias_type_is_kept() {
-    assert_eq!(ty("---@class Info
+    assert_eq!(
+        ty("---@class Info
 ---@field perms table
 ---@alias ErrCode 'NOT_FOUND'|'DENIED'
 ---@return Info?
@@ -510,35 +738,57 @@ local function need(a)
 end
 local owned, access = need(1)
 if not owned then local <?w?> = access end
-"), "string|nil");
+"),
+        "string|nil"
+    );
 }
 
 #[test]
 fn library_overloads_by_arguments() {
-    assert_eq!(ty("local <?v?> = vector(1.0, 2.0, 3.0)
-"), "vector3");
-    assert_eq!(ty("local <?v?> = vec(1.0, 2.0)
-"), "vector2");
-    assert_eq!(ty("local <?v?> = vector(1.0)
-"), "number");
+    assert_eq!(
+        ty("local <?v?> = vector(1.0, 2.0, 3.0)
+"),
+        "vector3"
+    );
+    assert_eq!(
+        ty("local <?v?> = vec(1.0, 2.0)
+"),
+        "vector2"
+    );
+    assert_eq!(
+        ty("local <?v?> = vector(1.0)
+"),
+        "number"
+    );
 }
 
 #[test]
 fn library_aliases_return_what_they_name() {
     // `vec3 = vector3`, and a native's old name: the function they name.
-    assert_eq!(ty("local <?v?> = vec3(1, 2, 3)
-"), "vector3");
-    assert_eq!(ty("local <?v?> = GetObjectOffsetFromCoords(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
-"), "vector3");
-    assert_eq!(ty("local function dir(z) return vec3(-math.sin(z), math.cos(z), 0.0) end
+    assert_eq!(
+        ty("local <?v?> = vec3(1, 2, 3)
+"),
+        "vector3"
+    );
+    assert_eq!(
+        ty("local <?v?> = GetObjectOffsetFromCoords(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+"),
+        "vector3"
+    );
+    assert_eq!(
+        ty("local function dir(z) return vec3(-math.sin(z), math.cos(z), 0.0) end
 local <?d?> = dir(1)
-"), "vector3");
+"),
+        "vector3"
+    );
 }
 
 #[test]
 fn classes_on_table_types() {
     let classes = "---@class Arr<T>: T[]\n---@class Wrap<K, V>: { [K]: V }\n---@class Map2<V>: table<string, V>\n---@class Plain: { [string]: boolean }\n---@class Sub: Wrap<string, integer>\n\n";
-    let f = |param: &str, read: &str| ty(&format!("{classes}---@param p {param}\nlocal function f(p)\nlocal <?x?> = {read}\nend\n"));
+    let f = |param: &str, read: &str| {
+        ty(&format!("{classes}---@param p {param}\nlocal function f(p)\nlocal <?x?> = {read}\nend\n"))
+    };
     assert_eq!(f("Arr<number>", "p[1]"), "number");
     assert_eq!(f("Wrap<string, boolean>", "p.k"), "boolean");
     assert_eq!(f("Wrap<string, boolean>", "p['k']"), "boolean");
@@ -547,33 +797,65 @@ fn classes_on_table_types() {
     assert_eq!(f("Sub", "p.k"), "integer");
     assert_eq!(f("{ [string]: number }", "p.k"), "number");
     // A declared field still wins over the table type.
-    assert_eq!(ty("---@class P2: { [string]: boolean }\n---@field n integer\n\n---@param p P2\nlocal function f(p)\nlocal <?x?> = p.n\nend\n"), "integer");
+    assert_eq!(
+        ty(
+            "---@class P2: { [string]: boolean }\n---@field n integer\n\n---@param p P2\nlocal function f(p)\nlocal <?x?> = p.n\nend\n"
+        ),
+        "integer"
+    );
 }
 
 #[test]
 fn overrides_and_overloads() {
     // A parent's `---@param`, and classes that inherit each other: bounded.
-    assert_eq!(ty("---@class A\nlocal A = {}\n---@param x number\nfunction A:f(x) end\n---@class B: A\nlocal B = {}\nfunction B:f(<?x?>) end\n"), "number");
-    assert_eq!(ty("---@class A: B\nlocal A = {}\n---@class B: A\nlocal B = {}\nfunction A:f(x) end\nfunction B:f(<?x?>) end\n"), "any");
-    assert_eq!(ty("---@overload fun(a: 'x'): 1\n---@overload fun(a: 'y'): 2\nlocal function f(...) end\nlocal <?r?> = f('y')\n"), "2");
+    assert_eq!(
+        ty(
+            "---@class A\nlocal A = {}\n---@param x number\nfunction A:f(x) end\n---@class B: A\nlocal B = {}\nfunction B:f(<?x?>) end\n"
+        ),
+        "number"
+    );
+    assert_eq!(
+        ty(
+            "---@class A: B\nlocal A = {}\n---@class B: A\nlocal B = {}\nfunction A:f(x) end\nfunction B:f(<?x?>) end\n"
+        ),
+        "any"
+    );
+    assert_eq!(
+        ty(
+            "---@overload fun(a: 'x'): 1\n---@overload fun(a: 'y'): 2\nlocal function f(...) end\nlocal <?r?> = f('y')\n"
+        ),
+        "2"
+    );
 }
 
 #[test]
 fn library_generics() {
     assert_eq!(ty("local <?k?> = next()"), "nil");
     assert_eq!(ty("local <?k?> = next({ 'a' })"), "integer?");
-    assert_eq!(ty("local function f(t)
+    assert_eq!(
+        ty("local function f(t)
     local <?k?> = next(t)
-end"), "unknown");
-    assert_eq!(ty("local function f(t)
+end"),
+        "unknown"
+    );
+    assert_eq!(
+        ty("local function f(t)
     for <?k?>, v in pairs(t) do end
-end"), "unknown");
-    assert_eq!(ty("---@type table<string, number>
+end"),
+        "unknown"
+    );
+    assert_eq!(
+        ty("---@type table<string, number>
 local t
-for <?k?> in pairs(t) do end"), "string");
-    assert_eq!(ty("---@type table<string, number>
+for <?k?> in pairs(t) do end"),
+        "string"
+    );
+    assert_eq!(
+        ty("---@type table<string, number>
 local t
-local _, <?v?> = next(t)"), "number?");
+local _, <?v?> = next(t)"),
+        "number?"
+    );
 }
 
 #[test]

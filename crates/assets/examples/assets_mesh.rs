@@ -16,7 +16,12 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         match e.file_type() {
             Ok(t) if t.is_dir() => walk(&p, out),
-            Ok(t) if t.is_file() && matches!(AssetType::from_path(&p), Some(AssetType::Ydr | AssetType::Yft | AssetType::Ydd)) => out.push(p),
+            Ok(t)
+                if t.is_file()
+                    && matches!(AssetType::from_path(&p), Some(AssetType::Ydr | AssetType::Yft | AssetType::Ydd)) =>
+            {
+                out.push(p)
+            }
             _ => {}
         }
     }
@@ -64,7 +69,12 @@ fn main() {
                     add("lods with other vertex count", 1);
                 }
                 if m.skipped > 0 && examples.lock().unwrap().len() < 10 {
-                    examples.lock().unwrap().push(format!("{} lod {lod}: {} of {} skipped", path.display(), m.skipped, info.geometries));
+                    examples.lock().unwrap().push(format!(
+                        "{} lod {lod}: {} of {} skipped",
+                        path.display(),
+                        m.skipped,
+                        info.geometries
+                    ));
                 }
                 for v in m.positions.as_chunks::<3>().0 {
                     for k in 0..3 {
@@ -78,12 +88,33 @@ fn main() {
             {
                 let near = |a: f32, b: f32| (a - b).abs() <= 1e-3 + 1e-4 * b.abs();
                 let same = (0..3).all(|k| near(lo[k], min[k]) && near(hi[k], max[k]));
-                let inside = (0..3).all(|k| lo[k] >= min[k] - 1e-2 - 1e-3 * min[k].abs() && hi[k] <= max[k] + 1e-2 + 1e-3 * max[k].abs());
-                add(if same { "box equal" } else if inside { "box inside stored" } else { "box outside stored" }, 1);
+                let inside = (0..3).all(|k| {
+                    lo[k] >= min[k] - 1e-2 - 1e-3 * min[k].abs() && hi[k] <= max[k] + 1e-2 + 1e-3 * max[k].abs()
+                });
+                add(
+                    if same {
+                        "box equal"
+                    } else if inside {
+                        "box inside stored"
+                    } else {
+                        "box outside stored"
+                    },
+                    1,
+                );
                 if !same && !inside {
-                    add(match ty { AssetType::Ydr => "  outside: ydr", AssetType::Yft => "  outside: yft", _ => "  outside: ydd" }, 1);
+                    add(
+                        match ty {
+                            AssetType::Ydr => "  outside: ydr",
+                            AssetType::Yft => "  outside: yft",
+                            _ => "  outside: ydd",
+                        },
+                        1,
+                    );
                     if ty == AssetType::Ydr && examples.lock().unwrap().len() < 6 {
-                        examples.lock().unwrap().push(format!("{} decoded {lo:?} {hi:?} stored {min:?} {max:?}", path.display()));
+                        examples
+                            .lock()
+                            .unwrap()
+                            .push(format!("{} decoded {lo:?} {hi:?} stored {min:?} {max:?}", path.display()));
                     }
                 }
             }

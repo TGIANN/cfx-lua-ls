@@ -48,21 +48,26 @@ impl<'a> Q<'a> {
             && !r.foreign
             && r.ts.exports.is_empty()
             && !self.ws.duplicate_names.contains(&r.name.to_lowercase());
-        let add = |members: &mut Vec<Member>, sides: &mut Vec<FileSide>, m: Member, side: FileSide| {
-            match members.iter().position(|x| x.name == m.name) {
-                Some(i) => {
-                    if sides[i] != side {
-                        sides[i] = if sides[i] == FileSide::Unknown || side == FileSide::Unknown { FileSide::Unknown } else { FileSide::Shared };
-                    }
-                    if members[i].doc.is_empty() {
-                        members[i].doc = m.doc;
-                    }
-                    members[i].values.extend(m.values);
+        let add = |members: &mut Vec<Member>, sides: &mut Vec<FileSide>, m: Member, side: FileSide| match members
+            .iter()
+            .position(|x| x.name == m.name)
+        {
+            Some(i) => {
+                if sides[i] != side {
+                    sides[i] = if sides[i] == FileSide::Unknown || side == FileSide::Unknown {
+                        FileSide::Unknown
+                    } else {
+                        FileSide::Shared
+                    };
                 }
-                None => {
-                    members.push(m);
-                    sides.push(side);
+                if members[i].doc.is_empty() {
+                    members[i].doc = m.doc;
                 }
+                members[i].values.extend(m.values);
+            }
+            None => {
+                members.push(m);
+                sides.push(side);
             }
         };
         for f in &r.files {
@@ -82,7 +87,12 @@ impl<'a> Q<'a> {
             }
             let cx = Cx { file: f.clone(), res: Some(id), side };
             for x in api.exports.iter().filter(|_| own) {
-                let m = Member { name: x.name.clone(), values: vec![(x.value.clone(), cx.clone())], doc: x.doc.clone(), location: Some((f.clone(), x.offset)) };
+                let m = Member {
+                    name: x.name.clone(),
+                    values: vec![(x.value.clone(), cx.clone())],
+                    doc: x.doc.clone(),
+                    location: Some((f.clone(), x.offset)),
+                };
                 add(&mut members, &mut sides, m, side);
             }
             for c in &api.export_calls {
@@ -106,7 +116,9 @@ impl<'a> Q<'a> {
                         let mut chars = c.name.chars();
                         if let Some(first) = chars.next() {
                             let rest: String = chars.collect();
-                            for v in [format!("{}{rest}", first.to_uppercase()), format!("{}{rest}", first.to_lowercase())] {
+                            for v in
+                                [format!("{}{rest}", first.to_uppercase()), format!("{}{rest}", first.to_lowercase())]
+                            {
                                 if !names.contains(&v) {
                                     names.push(v);
                                 }
@@ -114,7 +126,12 @@ impl<'a> Q<'a> {
                         }
                     }
                     for n in names {
-                        let m = Member { name: n, values: vec![(c.value.clone(), cx.clone())], doc: c.doc.clone(), location: Some((f.clone(), c.offset)) };
+                        let m = Member {
+                            name: n,
+                            values: vec![(c.value.clone(), cx.clone())],
+                            doc: c.doc.clone(),
+                            location: Some((f.clone(), c.offset)),
+                        };
                         add(&mut members, &mut sides, m, side);
                     }
                 }
@@ -138,7 +155,8 @@ impl<'a> Q<'a> {
         }
         // `export 'Name'` / `server_export 'Name'`: global functions.
         let none = Vec::new();
-        let (client, server) = if own { (&r.manifest.client_exports, &r.manifest.server_exports) } else { (&none, &none) };
+        let (client, server) =
+            if own { (&r.manifest.client_exports, &r.manifest.server_exports) } else { (&none, &none) };
         for (list, side) in [(client, FileSide::Client), (server, FileSide::Server)] {
             for n in list {
                 let cx = Cx { file: String::new(), res: Some(id), side };
@@ -163,14 +181,32 @@ impl<'a> Q<'a> {
                 continue;
             }
             let cx = Cx { file: String::new(), res: Some(id), side: e.side };
-            let values = e.params.as_ref().map(|ps| vec![(Ref::Doc(ts_fun(ps, &e.param_types, e.ret.as_ref())), cx)]).unwrap_or_default();
+            let values = e
+                .params
+                .as_ref()
+                .map(|ps| vec![(Ref::Doc(ts_fun(ps, &e.param_types, e.ret.as_ref())), cx)])
+                .unwrap_or_default();
             let mut doc = String::new();
             if let Some(ps) = &e.params {
-                let list: Vec<String> = ps.iter().map(|(n, t, o)| format!("{n}{}{}", if *o && !n.starts_with("...") { "?" } else { "" }, t.as_ref().map(|t| format!(": {t}")).unwrap_or_default())).collect();
+                let list: Vec<String> = ps
+                    .iter()
+                    .map(|(n, t, o)| {
+                        format!(
+                            "{n}{}{}",
+                            if *o && !n.starts_with("...") { "?" } else { "" },
+                            t.as_ref().map(|t| format!(": {t}")).unwrap_or_default()
+                        )
+                    })
+                    .collect();
                 doc = format!("```ts\n{}({})\n```\n", e.name, list.join(", "));
             }
             doc.push_str(&e.doc);
-            let m = Member { name: e.name.clone(), values, doc, location: Some((e.file.to_string_lossy().into_owned(), e.offset)) };
+            let m = Member {
+                name: e.name.clone(),
+                values,
+                doc,
+                location: Some((e.file.to_string_lossy().into_owned(), e.offset)),
+            };
             add(&mut members, &mut sides, m, e.side);
         }
         // Exports of the JavaScript scripts (no parameters known).
@@ -180,7 +216,12 @@ impl<'a> Q<'a> {
         }
         // Exports registered by hand through the export event.
         let prefixes = [format!("__cfx_export_{name}_"), format!("__cfx_export_{}_", r.name)];
-        if self.ws.export_events.keys().any(|s| !s.ends_with("%s") && prefixes.iter().any(|p| s.starts_with(p.as_str()))) {
+        if self
+            .ws
+            .export_events
+            .keys()
+            .any(|s| !s.ends_with("%s") && prefixes.iter().any(|p| s.starts_with(p.as_str())))
+        {
             complete = false;
         }
         Some((id, members, sides, complete))
@@ -199,7 +240,9 @@ impl<'a> Q<'a> {
             // A shared file's value, called from one side, lives in that side's
             // state: `ESX` returned by a shared export has only that side's fields.
             .map(|(r, mut cx)| {
-                if matches!(cx.side, FileSide::Shared | FileSide::Unknown) && matches!(side, FileSide::Client | FileSide::Server) {
+                if matches!(cx.side, FileSide::Shared | FileSide::Unknown)
+                    && matches!(side, FileSide::Client | FileSide::Server)
+                {
                     cx.side = side;
                 }
                 (r, cx)

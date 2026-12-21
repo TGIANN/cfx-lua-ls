@@ -14,7 +14,11 @@ use rowan::{NodeOrToken, WalkEvent};
 /// Where a function starts: its `function` keyword.
 fn function_start(body: &SyntaxNode) -> Option<TextSize> {
     let holder = body.parent()?;
-    holder.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == FUNCTION_KW).map(|t| t.text_range().start())
+    holder
+        .children_with_tokens()
+        .filter_map(|e| e.into_token())
+        .find(|t| t.kind() == FUNCTION_KW)
+        .map(|t| t.text_range().start())
 }
 
 /// The line holding `at`, without its line break.
@@ -68,7 +72,9 @@ fn has_param(body: &SyntaxNode, name: &str) -> bool {
     named
         || (name == "self"
             && body.parent().is_some_and(|h| {
-                h.kind() == FUNCTION_STAT && h.children().any(|c| c.kind() == FUNC_NAME && c.children_with_tokens().any(|t| t.kind() == COLON))
+                h.kind() == FUNCTION_STAT
+                    && h.children()
+                        .any(|c| c.kind() == FUNC_NAME && c.children_with_tokens().any(|t| t.kind() == COLON))
             }))
 }
 
@@ -82,7 +88,8 @@ pub(crate) fn param_binder<'a>(funcs: &'a [SyntaxNode], name: &str) -> Option<&'
 /// above (`on('a', ---@param p T`) is a block of its own; its code is
 /// returned too: LuaLS binds such a block to that code first.
 fn block_above<'a>(root: &SyntaxNode, text: &'a str, line: TextRange) -> (Vec<(TextSize, &'a str)>, Option<TextRange>) {
-    let comment = |at: TextSize| crate::util::token_at(root, at).filter(|t| t.kind() == COMMENT && t.text_range().start() == at);
+    let comment =
+        |at: TextSize| crate::util::token_at(root, at).filter(|t| t.kind() == COMMENT && t.text_range().start() == at);
     let mut lines = Vec::new();
     let mut end = usize::from(line.start());
     while end > 0 {
@@ -97,7 +104,13 @@ fn block_above<'a>(root: &SyntaxNode, text: &'a str, line: TextRange) -> (Vec<(T
                 && let Some(tok) = comment(above.start() + TextSize::from(i as u32))
             {
                 let at = tok.text_range().start();
-                return (vec![(at + TextSize::from(2), &text[TextRange::new(at + TextSize::from(2), tok.text_range().end())])], Some(TextRange::new(above.start(), at)));
+                return (
+                    vec![(
+                        at + TextSize::from(2),
+                        &text[TextRange::new(at + TextSize::from(2), tok.text_range().end())],
+                    )],
+                    Some(TextRange::new(above.start(), at)),
+                );
             }
             break;
         }

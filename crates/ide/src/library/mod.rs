@@ -9,10 +9,10 @@
 
 mod files;
 
+use crate::fx::HashMap;
 use crate::{TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxNode;
-use crate::fx::HashMap;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -146,8 +146,12 @@ pub fn module_members(class: &str) -> Option<&'static crate::fx::HashSet<String>
                 .into_iter()
                 .map(|(c, g)| {
                     let prefix = format!("{g}.");
-                    let mut members: crate::fx::HashSet<String> =
-                        lib.names().filter_map(|(n, _)| n.strip_prefix(&prefix)).filter(|m| !m.contains('.')).map(str::to_string).collect();
+                    let mut members: crate::fx::HashSet<String> = lib
+                        .names()
+                        .filter_map(|(n, _)| n.strip_prefix(&prefix))
+                        .filter(|m| !m.contains('.'))
+                        .map(str::to_string)
+                        .collect();
                     for def in classes().get(&c).into_iter().flatten() {
                         members.extend(def.fields.iter().map(|f| f.name.clone()));
                     }
@@ -177,7 +181,8 @@ pub fn class_members(class: &str) -> Vec<(String, crate::luacats::DocType)> {
                 if t.starts_with("---") {
                     continue;
                 }
-                if let (Some(c), Some(g)) = (class.take(), t.strip_suffix("= {}").map(|g| g.trim().trim_start_matches("local ").trim()))
+                if let (Some(c), Some(g)) =
+                    (class.take(), t.strip_suffix("= {}").map(|g| g.trim().trim_start_matches("local ").trim()))
                     && !g.is_empty()
                     && g.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
                 {
@@ -202,7 +207,11 @@ pub fn class_members(class: &str) -> Vec<(String, crate::luacats::DocType)> {
             if out.iter().any(|(o, _)| o == m) {
                 continue;
             }
-            let ty = if items.iter().any(|i| i.function) { "function".to_string() } else { global_class(n).unwrap_or_else(|| "table".to_string()) };
+            let ty = if items.iter().any(|i| i.function) {
+                "function".to_string()
+            } else {
+                global_class(n).unwrap_or_else(|| "table".to_string())
+            };
             out.push((m.to_string(), crate::luacats::DocType::Name(ty)));
         }
     }
@@ -236,7 +245,13 @@ pub fn global_class(global: &str) -> Option<String> {
 /// Every `---@alias` of the library by name.
 pub fn aliases() -> &'static crate::fx::HashMap<String, crate::luacats::DocType> {
     static ALIASES: OnceLock<crate::fx::HashMap<String, crate::luacats::DocType>> = OnceLock::new();
-    ALIASES.get_or_init(|| files::FILES.iter().filter(|(_, t)| t.contains("@alias")).flat_map(|(_, t)| crate::types::doc_aliases(t).0).collect())
+    ALIASES.get_or_init(|| {
+        files::FILES
+            .iter()
+            .filter(|(_, t)| t.contains("@alias"))
+            .flat_map(|(_, t)| crate::types::doc_aliases(t).0)
+            .collect()
+    })
 }
 
 /// The `---@return` types of a library function.
@@ -248,16 +263,31 @@ pub fn resolved(item: &LibItem) -> &LibItem {
     let mut at = item;
     for _ in 0..4 {
         // Its own doc may only say `---@deprecated`.
-        if !at.function || at.doc.is_some_and(|r| file_text(at.file)[r].contains("@param") || file_text(at.file)[r].contains("@return")) {
+        if !at.function
+            || at
+                .doc
+                .is_some_and(|r| file_text(at.file)[r].contains("@param") || file_text(at.file)[r].contains("@return"))
+        {
             break;
         }
         let text = file_text(at.file);
         let rest = text[usize::from(at.range.end())..].lines().next().unwrap_or_default();
-        let Some(target) = rest.trim_start().strip_prefix('=').map(str::trim).filter(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')) else {
+        let Some(target) = rest
+            .trim_start()
+            .strip_prefix('=')
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.'))
+        else {
             break;
         };
         let game = at.game;
-        let Some(next) = library().get(target).iter().find(|i| i.function && (i.game == game || i.game == Game::Any || game == Game::Any)) else { break };
+        let Some(next) = library()
+            .get(target)
+            .iter()
+            .find(|i| i.function && (i.game == game || i.game == Game::Any || game == Game::Any))
+        else {
+            break;
+        };
         at = next;
     }
     at
@@ -273,7 +303,10 @@ pub fn fits(item: &LibItem, game: Game, side: crate::manifest::FileSide) -> bool
     let game_fits = item.game == Game::Any || item.game == game;
     let side_fits = matches!(
         (item.side, side),
-        (Side::Shared, _) | (_, FileSide::Shared | FileSide::Unknown) | (Side::Client, FileSide::Client) | (Side::Server, FileSide::Server)
+        (Side::Shared, _)
+            | (_, FileSide::Shared | FileSide::Unknown)
+            | (Side::Client, FileSide::Client)
+            | (Side::Server, FileSide::Server)
     );
     game_fits && side_fits
 }
@@ -310,7 +343,12 @@ fn bridged(item: &LibItem, name: &str, bridge: crate::manifest::NativeBridge) ->
 /// is either's. Past the shorter list a shared file's value is `nil` (it runs
 /// on that side too); one of unknown side runs on one of them, not known
 /// which, so the value there is `any`.
-pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, bridge: impl Fn() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
+pub fn returns_for(
+    name: &str,
+    game: Game,
+    side: crate::manifest::FileSide,
+    bridge: impl Fn() -> crate::manifest::NativeBridge,
+) -> Vec<crate::luacats::DocType> {
     use crate::luacats::DocType;
     use crate::manifest::FileSide;
     if matches!(side, FileSide::Shared | FileSide::Unknown) {
@@ -350,7 +388,11 @@ pub fn returns_for(name: &str, game: Game, side: crate::manifest::FileSide, brid
 /// reach Lua through `bridge` (asked only for a native it concerns): FiveM's
 /// typed bridge gives the `BOOL`s of a native it takes as booleans
 /// (`NativeFacts::oal`), where the old one gives `false` or an integer.
-pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::manifest::NativeBridge) -> Vec<crate::luacats::DocType> {
+pub fn returns_in(
+    name: &str,
+    item: &LibItem,
+    bridge: impl FnOnce() -> crate::manifest::NativeBridge,
+) -> Vec<crate::luacats::DocType> {
     use crate::luacats::DocType;
     use crate::manifest::NativeBridge;
     let mut rets = returns(item);
@@ -359,7 +401,11 @@ pub fn returns_in(name: &str, item: &LibItem, bridge: impl FnOnce() -> crate::ma
         && bridge != NativeBridge::Old
     {
         let boolean = DocType::Name("boolean".to_string());
-        let t = if bridge == NativeBridge::Typed { boolean } else { DocType::Union(vec![boolean, DocType::Name("integer".to_string())]) };
+        let t = if bridge == NativeBridge::Typed {
+            boolean
+        } else {
+            DocType::Union(vec![boolean, DocType::Name("integer".to_string())])
+        };
         for &i in at {
             if let Some(r) = rets.get_mut(i) {
                 *r = t.clone();
@@ -423,7 +469,11 @@ impl NativeFacts {
             Side::Shared => {
                 let (c, s) = (self.handles[0].get(name), self.handles[1].get(name));
                 match (c, s) {
-                    (Some(c), Some(s)) => Some((0..c.len().max(s.len())).map(|i| c.get(i).copied().flatten().filter(|k| s.get(i).copied().flatten() == Some(*k))).collect()),
+                    (Some(c), Some(s)) => Some(
+                        (0..c.len().max(s.len()))
+                            .map(|i| c.get(i).copied().flatten().filter(|k| s.get(i).copied().flatten() == Some(*k)))
+                            .collect(),
+                    ),
                     (Some(one), None) | (None, Some(one)) => Some(one.clone()),
                     (None, None) => None,
                 }
@@ -440,7 +490,13 @@ fn handle_kind(k: &str) -> Option<&'static str> {
 pub fn native_facts() -> &'static NativeFacts {
     static FACTS: OnceLock<NativeFacts> = OnceLock::new();
     FACTS.get_or_init(|| {
-        let mut f = NativeFacts { renamed: HashMap::default(), enhanced: HashMap::default(), enhanced_server: Default::default(), handles: Default::default(), oal: Default::default() };
+        let mut f = NativeFacts {
+            renamed: HashMap::default(),
+            enhanced: HashMap::default(),
+            enhanced_server: Default::default(),
+            handles: Default::default(),
+            oal: Default::default(),
+        };
         for line in include_str!("../../data/native_facts.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = line.split_whitespace();
             if let Some(rest) = line.strip_prefix("oal ") {
@@ -571,19 +627,27 @@ impl Library {
         let doc = self.doc(item);
         let Some(rets) = bridged(item, name, bridge) else { return doc };
         let line = format!("@return {}", rets.iter().map(crate::types::lib_hover_view).collect::<Vec<_>>().join(", "));
-        doc.lines().map(|l| if l.trim_start().starts_with("@return") { line.as_str() } else { l }).collect::<Vec<_>>().join("\n")
+        doc.lines()
+            .map(|l| if l.trim_start().starts_with("@return") { line.as_str() } else { l })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn signature_with(&self, item: &LibItem, over: Option<&[crate::luacats::DocType]>) -> String {
         let decl = self.declaration(item);
         let Some((head, rest)) = decl.split_once('(') else { return decl };
         let list = rest.rsplit_once(')').map_or(rest, |(l, _)| l);
-        let tags = item.doc.map(|r| crate::luacats::parse_block(&file_text(item.file)[r], TextSize::from(0)).0).unwrap_or_default();
+        let tags = item
+            .doc
+            .map(|r| crate::luacats::parse_block(&file_text(item.file)[r], TextSize::from(0)).0)
+            .unwrap_or_default();
         // A generic of the function shows open: `t: <T>`.
         let gens: Vec<String> = tags
             .iter()
             .filter_map(|t| match &t.tag {
-                crate::luacats::Tag::Generic { names } => Some(names.iter().map(|(g, _)| g.clone()).collect::<Vec<_>>()),
+                crate::luacats::Tag::Generic { names } => {
+                    Some(names.iter().map(|(g, _)| g.clone()).collect::<Vec<_>>())
+                }
                 _ => None,
             })
             .flatten()
@@ -651,7 +715,8 @@ impl Library {
                 let ty = doc.lines().find_map(|l| {
                     let rest = l.trim().strip_prefix("@param")?.trim_start();
                     let (name, ty) = rest.split_once(char::is_whitespace)?;
-                    (name.trim_end_matches('?') == p).then(|| ty.split_whitespace().next().unwrap_or_default().to_string())
+                    (name.trim_end_matches('?') == p)
+                        .then(|| ty.split_whitespace().next().unwrap_or_default().to_string())
                 });
                 (p.to_string(), ty)
             })
@@ -722,7 +787,8 @@ fn dotted(expr: &SyntaxNode) -> Option<String> {
         INDEX_EXPR => {
             let object = dotted(&expr.first_child()?)?;
             let has_dot = expr.children_with_tokens().any(|e| e.kind() == DOT);
-            let field = expr.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).last()?;
+            let field =
+                expr.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).last()?;
             has_dot.then(|| format!("{object}.{}", field.text()))
         }
         _ => None,

@@ -10,7 +10,9 @@ impl<'a> Infer<'a> {
         parts
             .into_iter()
             .flat_map(|m| match &m {
-                T::Name(n) if matches!(self.aliases.get(n), Some(T::Union(_) | T::Optional(_))) => members_of(&self.expand(&m)),
+                T::Name(n) if matches!(self.aliases.get(n), Some(T::Union(_) | T::Optional(_))) => {
+                    members_of(&self.expand(&m))
+                }
                 _ => vec![m],
             })
             .collect()
@@ -45,7 +47,10 @@ impl<'a> Infer<'a> {
     /// `A & B`, `keyof T`, `T['k']` and TypeScript's utility types
     /// (`Partial<T>`), unless a class or alias of that name is declared.
     pub(super) fn is_type_op(&self, n: &str) -> bool {
-        n.starts_with('@') || (crate::luacats::UTILITY_TYPES.contains(&n) && self.class_def(n).is_none() && !self.aliases.contains_key(n))
+        n.starts_with('@')
+            || (crate::luacats::UTILITY_TYPES.contains(&n)
+                && self.class_def(n).is_none()
+                && !self.aliases.contains_key(n))
     }
 
     /// A type operator as the type it stands for, in the forms the engine
@@ -124,8 +129,19 @@ impl<'a> Infer<'a> {
                 }
                 return shape(out);
             }
-            "Partial" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect()),
-            "Required" => return shape(self.type_fields(first)?.into_iter().map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f }).collect()),
+            "Partial" => {
+                return shape(
+                    self.type_fields(first)?.into_iter().map(|f| TableField { optional: true, ..f }).collect(),
+                );
+            }
+            "Required" => {
+                return shape(
+                    self.type_fields(first)?
+                        .into_iter()
+                        .map(|f| TableField { optional: false, ty: non_nil(f.ty), ..f })
+                        .collect(),
+                );
+            }
             OP_READONLY => first.clone(),
             OP_TYPEOF => {
                 let T::Name(path) = first else { return None };
@@ -139,25 +155,41 @@ impl<'a> Infer<'a> {
             // A type predicate is the `boolean` the function returns.
             "TypeGuard" => name("boolean"),
             "Readonly" => match self.type_fields(first) {
-                Some(fields) => return shape(fields.into_iter().map(|f| TableField { ty: readonly(f.ty), ..f }).collect()),
+                Some(fields) => {
+                    return shape(fields.into_iter().map(|f| TableField { ty: readonly(f.ty), ..f }).collect());
+                }
                 None => first.clone(),
             },
             "Pick" | "Omit" => {
                 let keep = names(args.get(1)?)?;
                 let pick = n == "Pick";
-                return shape(self.type_fields(first)?.into_iter().filter(|f| matches!(&f.key, Key::Name(k) if keep.contains(k)) == pick).collect());
+                return shape(
+                    self.type_fields(first)?
+                        .into_iter()
+                        .filter(|f| matches!(&f.key, Key::Name(k) if keep.contains(k)) == pick)
+                        .collect(),
+                );
             }
             "Record" => match names(first) {
                 Some(keys) => {
                     let v = args.get(1)?.clone();
-                    return shape(keys.into_iter().map(|k| TableField { key: Key::Name(k), ty: v.clone(), optional: false }).collect());
+                    return shape(
+                        keys.into_iter()
+                            .map(|k| TableField { key: Key::Name(k), ty: v.clone(), optional: false })
+                            .collect(),
+                    );
                 }
                 None => T::Generic("table".to_string(), vec![first.clone(), args.get(1)?.clone()]),
             },
             "Exclude" | "Extract" => {
                 let e = args.get(1)?;
                 let keep = n == "Extract";
-                nonempty(members_of(&self.expand(first)).into_iter().filter(|m| (self.cast(m, e, depth + 1) == Some(true)) == keep).collect())
+                nonempty(
+                    members_of(&self.expand(first))
+                        .into_iter()
+                        .filter(|m| (self.cast(m, e, depth + 1) == Some(true)) == keep)
+                        .collect(),
+                )
             }
             "NonNullable" => non_nil(self.expand(first)),
             "ReturnType" => match self.expand(first) {
@@ -231,8 +263,14 @@ impl<'a> Infer<'a> {
         }
         self.deeper(|| {
             let mut parts = Vec::new();
-            for r in self.names.refs.iter().filter(|r| r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global) {
-                let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else { continue };
+            for r in
+                self.names.refs.iter().filter(|r| {
+                    r.target == Target::Global && r.access == Access::Write && &self.text[r.range] == global
+                })
+            {
+                let Some(e) = crate::util::token_at(&self.root, r.range.start()).and_then(|t| t.parent()) else {
+                    continue;
+                };
                 if let Some(v) = self.assigned_value(&e) {
                     parts.push(v);
                 } else if e.kind() == FUNC_NAME {
@@ -246,12 +284,17 @@ impl<'a> Infer<'a> {
                 if self.builtin(&callee) != "rawset" {
                     continue;
                 }
-                let args: Vec<SyntaxNode> = call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
+                let args: Vec<SyntaxNode> =
+                    call.children().find(|c| c.kind() == ARG_LIST).map(|a| a.children().collect()).unwrap_or_default();
                 if args.len() == 3
                     && &self.text[args[0].text_range()] == "_G"
                     && crate::util::unquote(&self.text[args[1].text_range()]) == Some(global)
                 {
-                    let tags = call.ancestors().find(|a| a.kind() == CALL_STAT).map(|s| stat_tags(self.text, &s)).unwrap_or_default();
+                    let tags = call
+                        .ancestors()
+                        .find(|a| a.kind() == CALL_STAT)
+                        .map(|s| stat_tags(self.text, &s))
+                        .unwrap_or_default();
                     match tags.into_iter().find_map(|t| match t {
                         Tag::Class { name: c, .. } => Some(c),
                         _ => None,
@@ -310,7 +353,9 @@ impl<'a> Infer<'a> {
             LITERAL_EXPR => e.first_token().and_then(|t| token_kind_type(&t)).unwrap_or_else(unknown),
             // `{...}` alone is an array of what `...` holds.
             TABLE_EXPR => match e.children().collect::<Vec<_>>().as_slice() {
-                [f] if f.kind() == FIELD_POS && f.first_child().is_some_and(|v| v.kind() == VARARG_EXPR) => T::Array(Box::new(self.vararg_type(f))),
+                [f] if f.kind() == FIELD_POS && f.first_child().is_some_and(|v| v.kind() == VARARG_EXPR) => {
+                    T::Array(Box::new(self.vararg_type(f)))
+                }
                 _ => name("table"),
             },
             FUNCTION_EXPR => name("function"),
@@ -388,7 +433,9 @@ impl<'a> Infer<'a> {
                     && let Some(f) = global_field_path(self.text, self.names, e).and_then(|p| self.ext_globals.get(&p))
                 {
                     return match &key {
-                        Key::Name(field) if object.kind() == NAME_EXPR => self.global_field_guarded(e, &object, field, f.clone(), false),
+                        Key::Name(field) if object.kind() == NAME_EXPR => {
+                            self.global_field_guarded(e, &object, field, f.clone(), false)
+                        }
                         _ => f.clone(),
                     };
                 }

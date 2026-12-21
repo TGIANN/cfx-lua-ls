@@ -52,7 +52,11 @@ fn main() {
             for _ in 0..20 {
                 drop(ws.nui_at(path, &p, &n, &text, at));
             }
-            println!("nui_at: {:?} per call, {:?}", t.elapsed() / 20, found.map(|f| (f.target, f.name, f.items.len(), f.sites.len())));
+            println!(
+                "nui_at: {:?} per call, {:?}",
+                t.elapsed() / 20,
+                found.map(|f| (f.target, f.name, f.items.len(), f.sites.len()))
+            );
         }
         return;
     }
@@ -72,8 +76,10 @@ fn main() {
             let n = names(&p, &text);
             for (at, _) in text.char_indices().step_by(997) {
                 let at = TextSize::from(at as u32);
-                let h = hover(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown)).map(|h| (h.range, h.markdown));
-                let c = complete(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Client)).map(|c| (format!("{:?}", c.items), c.incomplete));
+                let h = hover(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))
+                    .map(|h| (h.range, h.markdown));
+                let c = complete(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Client))
+                    .map(|c| (format!("{:?}", c.items), c.incomplete));
                 let s = signature_help(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))
                     .map(|s| (s.active_param, s.signatures.iter().map(|g| g.label.clone()).collect::<Vec<_>>()));
                 println!("{}:{} {:?} {:?} {:?}", path.display(), u32::from(at), h, c, s);
@@ -99,15 +105,18 @@ fn main() {
         for (at, _) in text.char_indices().step_by(997) {
             let at = TextSize::from(at as u32);
             calls += 1;
-            for (i, e) in [0, 1, 2].map(|f| {
-                let t = Instant::now();
-                match f {
-                    0 => drop(hover(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
-                    1 => drop(complete(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Client))),
-                    _ => drop(signature_help(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
-                }
-                t.elapsed()
-            }).into_iter().enumerate()
+            for (i, e) in [0, 1, 2]
+                .map(|f| {
+                    let t = Instant::now();
+                    match f {
+                        0 => drop(hover(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
+                        1 => drop(complete(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Client))),
+                        _ => drop(signature_help(&p, &n, &text, at, FileCtx::plain(Game::Gta5, FileSide::Unknown))),
+                    }
+                    t.elapsed()
+                })
+                .into_iter()
+                .enumerate()
             {
                 spent[i] += e;
                 slow.push((e, i, format!("{}:{}", path.display(), u32::from(at))));

@@ -9,16 +9,16 @@
 //! The summary holds no syntax nodes. Expressions are followed to a fixed depth,
 //! so deep chains and nested tables stay cheap.
 
+use crate::fx::HashMap;
 use crate::luacats::{DocType, Key, Tag};
 use crate::names::{DeclKind, Names, Target};
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use crate::fx::HashMap;
 
-mod statements;
-mod locals;
 mod calls;
+mod locals;
+mod statements;
 
 /// A value as far as one file can tell.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -94,7 +94,9 @@ impl Renumbered {
         match (a, b) {
             (Ref::Local(x), Ref::Local(y)) => self.same_local(*x, *y),
             (Ref::Table(x), Ref::Table(y)) => Self::pair(&self.tables, *x, *y),
-            (Ref::Field(x, f), Ref::Field(y, g)) | (Ref::Method(x, f), Ref::Method(y, g)) => f == g && self.same_ref(x, y),
+            (Ref::Field(x, f), Ref::Field(y, g)) | (Ref::Method(x, f), Ref::Method(y, g)) => {
+                f == g && self.same_ref(x, y)
+            }
             (Ref::Call(x), Ref::Call(y)) => self.same_ref(x, y),
             _ => a == b,
         }
@@ -379,7 +381,10 @@ impl FileApi {
         let ids = Renumbered::default();
         let refs = |a: &[Ref], b: &[Ref]| all(a, b, |x, y| ids.same_ref(x, y));
         all(&self.defs, &other.defs, |a, b| {
-            ids.same_owner(&a.owner, &b.owner) && a.path == b.path && ids.same_ref(&a.value, &b.value) && deprecated(&a.doc) == deprecated(&b.doc)
+            ids.same_owner(&a.owner, &b.owner)
+                && a.path == b.path
+                && ids.same_ref(&a.value, &b.value)
+                && deprecated(&a.doc) == deprecated(&b.doc)
         }) && all(&self.funcs, &other.funcs, |a, b| {
             a.params == b.params
                 && a.method == b.method
@@ -404,11 +409,17 @@ impl FileApi {
             && all(&self.typeof_binds, &other.typeof_binds, |a, b| ids.same_owner(&a.0, &b.0) && a.1 == b.1)
             && self.doc_names == other.doc_names
             && self.aliases == other.aliases
-            && all(&self.exports, &other.exports, |a, b| a.name == b.name && ids.same_ref(&a.value, &b.value) && deprecated(&a.doc) == deprecated(&b.doc))
-            && all(&self.export_calls, &other.export_calls, |a, b| ids.same_ref(&a.callee, &b.callee) && a.name == b.name && ids.same_ref(&a.value, &b.value))
+            && all(&self.exports, &other.exports, |a, b| {
+                a.name == b.name && ids.same_ref(&a.value, &b.value) && deprecated(&a.doc) == deprecated(&b.doc)
+            })
+            && all(&self.export_calls, &other.export_calls, |a, b| {
+                ids.same_ref(&a.callee, &b.callee) && a.name == b.name && ids.same_ref(&a.value, &b.value)
+            })
             && refs(&self.dynamic_export_calls, &other.dynamic_export_calls)
             && all(&self.events_handled, &other.events_handled, |a, b| a.0 == b.0)
-            && all(&self.event_handlers, &other.event_handlers, |a, b| a.0 == b.0 && ids.same_ref(&a.1, &b.1) && a.2 == b.2)
+            && all(&self.event_handlers, &other.event_handlers, |a, b| {
+                a.0 == b.0 && ids.same_ref(&a.1, &b.1) && a.2 == b.2
+            })
             && self.state_keys == other.state_keys
             && self.declared == other.declared
             && self.sql_columns == other.sql_columns
@@ -427,11 +438,12 @@ impl FileApi {
     }
 
     pub fn deprecated_names(&self) -> impl Iterator<Item = &str> {
-        let defs = self.defs.iter().filter(|d| deprecated(&d.doc).is_some()).filter_map(|d| match (&d.owner, d.path.last()) {
-            (_, Some(n)) => Some(n.as_str()),
-            (Owner::Global(n), None) => Some(n.as_str()),
-            _ => None,
-        });
+        let defs =
+            self.defs.iter().filter(|d| deprecated(&d.doc).is_some()).filter_map(|d| match (&d.owner, d.path.last()) {
+                (_, Some(n)) => Some(n.as_str()),
+                (Owner::Global(n), None) => Some(n.as_str()),
+                _ => None,
+            });
         let exports = self.exports.iter().filter(|e| deprecated(&e.doc).is_some()).map(|e| e.name.as_str());
         let calls = self.export_calls.iter().filter(|e| deprecated(&e.doc).is_some()).map(|e| e.name.as_str());
         defs.chain(exports).chain(calls)
@@ -440,14 +452,19 @@ impl FileApi {
 
 /// The text after `@deprecated` (possibly empty), when the doc has the tag.
 pub fn deprecated(doc: &str) -> Option<&str> {
-    doc.lines().find_map(|l| l.trim().strip_prefix("@deprecated")).map(|d| d.trim().trim_start_matches('#').trim_start())
+    doc.lines()
+        .find_map(|l| l.trim().strip_prefix("@deprecated"))
+        .map(|d| d.trim().trim_start_matches('#').trim_start())
 }
 
 /// A declared type that says more than the code: not `table`, `any` or the
 /// like (ESX 1.12's `---@return table` must not hide the value returned).
 pub fn strong_type(t: &DocType) -> bool {
     match t {
-        DocType::Name(n) => !matches!(n.as_str(), "table" | "any" | "unknown" | "nil" | "function" | "userdata" | "lightuserdata" | "thread"),
+        DocType::Name(n) => !matches!(
+            n.as_str(),
+            "table" | "any" | "unknown" | "nil" | "function" | "userdata" | "lightuserdata" | "thread"
+        ),
         DocType::Optional(inner) => strong_type(inner),
         DocType::Union(parts) => parts.iter().any(strong_type),
         DocType::Dots => false,
@@ -494,7 +511,18 @@ pub fn doc_classes(text: &str) -> Vec<ClassDef> {
                                 _ => None,
                             })
                             .collect();
-                        out.push(ClassDef { name, parents, parent_types, fields: Vec::new(), operators: Vec::new(), indexes: Vec::new(), generics, exact, partial, offset });
+                        out.push(ClassDef {
+                            name,
+                            parents,
+                            parent_types,
+                            fields: Vec::new(),
+                            operators: Vec::new(),
+                            indexes: Vec::new(),
+                            generics,
+                            exact,
+                            partial,
+                            offset,
+                        });
                         cur = Some(out.len() - 1);
                     }
                     Tag::Operator { op, param, ret: Some(ret) } => {
@@ -623,10 +651,6 @@ fn cast_type(e: &SyntaxNode) -> Option<crate::luacats::DocType> {
     t.filter(strong_type)
 }
 
-
-
-
-
 fn string_value(text: &str, t: &SyntaxToken) -> Option<String> {
     (t.kind() == STRING).then(|| crate::util::unquote(&text[t.text_range()]).map(str::to_string)).flatten()
 }
@@ -651,7 +675,10 @@ fn literal_string(text: &str, e: &cfx_lua_syntax::SyntaxElement) -> Option<Strin
 /// that type.
 pub(crate) fn guard_of(body: &SyntaxNode, params: &[String]) -> Option<(usize, DocType)> {
     fn op(n: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
-        n.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind())
+        n.children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+            .map(|t| t.kind())
     }
     fn strip(n: SyntaxNode) -> SyntaxNode {
         if n.kind() == PAREN_EXPR { n.first_child().map_or(n, strip) } else { n }
@@ -678,11 +705,14 @@ pub(crate) fn guard_of(body: &SyntaxNode, params: &[String]) -> Option<(usize, D
         let [p] = args.as_slice() else { return None };
         let _ = callee;
         let t = crate::util::unquote(&lit.text().to_string()).filter(|_| lit.kind() == LITERAL_EXPR)?.to_string();
-        (p.kind() == NAME_EXPR && matches!(t.as_str(), "number" | "string" | "table" | "boolean" | "function" | "userdata" | "thread")).then(|| (p.text().to_string().trim().to_string(), t))
+        (p.kind() == NAME_EXPR
+            && matches!(t.as_str(), "number" | "string" | "table" | "boolean" | "function" | "userdata" | "thread"))
+        .then(|| (p.text().to_string().trim().to_string(), t))
     }
     let stats: Vec<SyntaxNode> = body.children().find(|c| c.kind() == BLOCK)?.children().collect();
     let [ret] = stats.as_slice() else { return None };
-    let values: Vec<SyntaxNode> = ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
+    let values: Vec<SyntaxNode> =
+        ret.children().find(|c| c.kind() == EXPR_LIST).filter(|_| ret.kind() == RETURN_STAT)?.children().collect();
     let [e] = values.as_slice() else { return None };
     let mut all = Vec::new();
     sides(e, AND_KW, &mut all);
@@ -691,7 +721,10 @@ pub(crate) fn guard_of(body: &SyntaxNode, params: &[String]) -> Option<(usize, D
         sides(c, OR_KW, &mut any);
         let tests = any.iter().map(test).collect::<Option<Vec<_>>>()?;
         let p = tests.first()?.0.clone();
-        tests.iter().all(|(q, _)| *q == p).then(|| (p, tests.into_iter().map(|(_, t)| DocType::Name(t)).collect::<Vec<_>>()))
+        tests
+            .iter()
+            .all(|(q, _)| *q == p)
+            .then(|| (p, tests.into_iter().map(|(_, t)| DocType::Name(t)).collect::<Vec<_>>()))
     })?;
     let i = params.iter().position(|n| *n == p)?;
     Some((i, if types.len() == 1 { types.into_iter().next()? } else { DocType::Union(types) }))
@@ -699,7 +732,12 @@ pub(crate) fn guard_of(body: &SyntaxNode, params: &[String]) -> Option<(usize, D
 
 fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
     fn kind(v: &SyntaxNode) -> Option<&'static str> {
-        let op = || v.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind());
+        let op = || {
+            v.children_with_tokens()
+                .filter_map(|x| x.into_token())
+                .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+                .map(|t| t.kind())
+        };
         Some(match v.kind() {
             PAREN_EXPR => kind(&v.first_child()?)?,
             TABLE_EXPR => "table",
@@ -725,13 +763,18 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
         })
     }
     let block = body.children().find(|c| c.kind() == BLOCK)?;
-    let own_returns = || block.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body));
+    let own_returns = || {
+        block
+            .descendants()
+            .filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body))
+    };
     // A body that returns no value gives nil; an empty one declares the
     // function (a stub filled in later) and one that only raises never
     // returns: they say nothing.
     let raises_only = || own_returns().next().is_none() && crate::util::end_unreachable(&block);
     if block.children().any(|s| s.kind() != EMPTY_STAT)
-        && own_returns().all(|r| r.children().find(|c| c.kind() == EXPR_LIST).is_none_or(|l| l.children().next().is_none()))
+        && own_returns()
+            .all(|r| r.children().find(|c| c.kind() == EXPR_LIST).is_none_or(|l| l.children().next().is_none()))
         && !raises_only()
     {
         return Some(DocType::Name("nil".to_string()));
@@ -740,8 +783,12 @@ fn inferred_return(body: &SyntaxNode) -> Option<DocType> {
         return None;
     }
     let mut kinds: Vec<&str> = Vec::new();
-    for r in block.descendants().filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)) {
-        let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+    for r in block
+        .descendants()
+        .filter(|n| n.kind() == RETURN_STAT && n.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body))
+    {
+        let values: Vec<SyntaxNode> =
+            r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         let k = match values.as_slice() {
             [] => "nil",
             [v] => kind(v)?,
@@ -767,7 +814,12 @@ fn table_keys(t: &SyntaxNode) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for f in t.children() {
         match f.kind() {
-            FIELD_NAMED => out.extend(f.children_with_tokens().filter_map(|x| x.into_token()).find(|x| x.kind() == NAME).map(|x| x.text().to_string())),
+            FIELD_NAMED => out.extend(
+                f.children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|x| x.kind() == NAME)
+                    .map(|x| x.text().to_string()),
+            ),
             FIELD_INDEXED => {
                 let key = f.children().next().filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token())?;
                 out.push(crate::util::unquote(key.text())?.to_string());
@@ -838,8 +890,11 @@ pub(crate) fn exports_resource_in(text: &str, names: &Names, e: &SyntaxNode, own
 /// `GetCurrentResourceName()`, or what a plugin names the running resource.
 fn names_own_resource(text: &str, names: &Names, key: &SyntaxNode) -> bool {
     if key.kind() == CALL_EXPR {
-        return key.first_child().is_some_and(|c| c.kind() == NAME_EXPR && text[c.text_range()].trim() == "GetCurrentResourceName" && is_global(names, c.text_range()))
-            && key.children().find(|c| c.kind() == ARG_LIST).is_some_and(|a| a.children().next().is_none());
+        return key.first_child().is_some_and(|c| {
+            c.kind() == NAME_EXPR
+                && text[c.text_range()].trim() == "GetCurrentResourceName"
+                && is_global(names, c.text_range())
+        }) && key.children().find(|c| c.kind() == ARG_LIST).is_some_and(|a| a.children().next().is_none());
     }
     let expr: String = text[key.text_range()].split_whitespace().collect();
     crate::plugins::ALL.iter().any(|p| p.own_resource_name(&expr))
@@ -970,13 +1025,20 @@ fn open_state_prefix(family: &str, prefix: &str) -> String {
 fn key_prefix(text: &str, a: &SyntaxNode) -> Option<String> {
     let lit = |n: &SyntaxNode| {
         let n = if n.kind() == PAREN_EXPR { n.first_child()? } else { n.clone() };
-        (n.kind() == LITERAL_EXPR).then(|| crate::util::unquote(text[n.text_range()].trim()).map(str::to_string)).flatten()
+        (n.kind() == LITERAL_EXPR)
+            .then(|| crate::util::unquote(text[n.text_range()].trim()).map(str::to_string))
+            .flatten()
     };
     let before_format = |s: String| s.split('%').next().map(str::to_string);
     let prefix = match a.kind() {
         BINARY_EXPR if a.children_with_tokens().any(|c| c.kind() == DOT2) => lit(&a.first_child()?),
-        METHOD_CALL_EXPR if method_name(a).is_some_and(|m| m.text() == "format") => lit(&a.first_child()?).and_then(before_format),
-        CALL_EXPR if a.first_child().is_some_and(|c| text[c.text_range()].split_whitespace().collect::<String>() == "string.format") => {
+        METHOD_CALL_EXPR if method_name(a).is_some_and(|m| m.text() == "format") => {
+            lit(&a.first_child()?).and_then(before_format)
+        }
+        CALL_EXPR
+            if a.first_child()
+                .is_some_and(|c| text[c.text_range()].split_whitespace().collect::<String>() == "string.format") =>
+        {
             lit(&a.children().find(|x| x.kind() == ARG_LIST)?.first_child()?).and_then(before_format)
         }
         _ => None,
@@ -988,7 +1050,11 @@ fn key_prefix(text: &str, a: &SyntaxNode) -> Option<String> {
 /// a key, it does not hold one a computed write may use.
 fn state_read_key(text: &str, t: &SyntaxToken) -> bool {
     let Some(lit) = t.parent().filter(|l| l.kind() == LITERAL_EXPR) else { return false };
-    lit.parent().is_some_and(|i| i.kind() == INDEX_EXPR && i.children().nth(1).as_ref() == Some(&lit) && i.first_child().is_some_and(|o| state_bag(text, &o)))
+    lit.parent().is_some_and(|i| {
+        i.kind() == INDEX_EXPR
+            && i.children().nth(1).as_ref() == Some(&lit)
+            && i.first_child().is_some_and(|o| state_bag(text, &o))
+    })
 }
 
 /// The key of `bag.key` / `bag['key']` on a state bag, and its range.
@@ -1018,7 +1084,8 @@ fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) 
         let Target::Decl(d) = names.refs.get(i).filter(|r| r.range == tok.text_range())?.target else { return None };
         let decl = names.decls[d].range;
         let stat = crate::util::token_at(root, decl.start())?.parent_ancestors().find(|a| a.kind() == LOCAL_STAT)?;
-        let at = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl))?;
+        let at =
+            stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|c| c.text_range().contains_range(decl))?;
         stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(at)
     };
     let family = |v: &SyntaxNode| {
@@ -1030,7 +1097,8 @@ fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) 
             return None;
         }
         // `ent.state` with `local ent = Entity(veh)`.
-        let handle = (v.kind() == INDEX_EXPR && t.ends_with(".state")).then(|| v.first_child().and_then(|x| init(&x))).flatten();
+        let handle =
+            (v.kind() == INDEX_EXPR && t.ends_with(".state")).then(|| v.first_child().and_then(|x| init(&x))).flatten();
         let call: Option<String> = handle.map(|h| text[h.text_range()].split_whitespace().collect());
         Some(match call.as_deref() {
             Some(c) if c.starts_with("Entity(") => Some("entity"),
@@ -1051,8 +1119,14 @@ fn state_bag_like(text: &str, names: &Names, root: &SyntaxNode, o: &SyntaxNode) 
 /// `SetStateBagValue(bag, 'key', ...)`, `AddStateBagChangeHandler('key', ...)`;
 /// `open_state_key` of the bag's family for a key that is no literal, on a
 /// bag whose family is known. `bag` reads a receiver as `state_bag_like`.
-fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<Option<&'static str>>) -> Option<String> {
-    let args = |c: &SyntaxNode| c.children().find(|x| x.kind() == ARG_LIST).map(|l| l.children().collect::<Vec<_>>()).unwrap_or_default();
+fn state_writes(
+    text: &str,
+    n: &SyntaxNode,
+    bag: impl Fn(&SyntaxNode) -> Option<Option<&'static str>>,
+) -> Option<String> {
+    let args = |c: &SyntaxNode| {
+        c.children().find(|x| x.kind() == ARG_LIST).map(|l| l.children().collect::<Vec<_>>()).unwrap_or_default()
+    };
     let key = |a: &SyntaxNode, family: Option<&str>| match a.kind() {
         LITERAL_EXPR => crate::util::unquote(text[a.text_range()].trim()).map(str::to_string),
         _ => family.map(|f| key_prefix(text, a).map_or_else(|| open_state_key(f), |p| open_state_prefix(f, &p))),
@@ -1060,9 +1134,13 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
     let literal = |a: Option<&SyntaxNode>| a.filter(|a| a.kind() == LITERAL_EXPR).and_then(|a| key(a, None));
     match n.kind() {
         INDEX_EXPR => {
-            let compound = n.parent().is_some_and(|p| p.kind() == COMPOUND_ASSIGN_STAT && p.first_child().as_ref() == Some(n));
+            let compound =
+                n.parent().is_some_and(|p| p.kind() == COMPOUND_ASSIGN_STAT && p.first_child().as_ref() == Some(n));
             if !compound {
-                let stat = n.parent().filter(|p| p.kind() == ASSIGN_STAT).or_else(|| n.parent()?.parent().filter(|p| p.kind() == ASSIGN_STAT))?;
+                let stat = n
+                    .parent()
+                    .filter(|p| p.kind() == ASSIGN_STAT)
+                    .or_else(|| n.parent()?.parent().filter(|p| p.kind() == ASSIGN_STAT))?;
                 let eq = stat.children_with_tokens().find(|c| c.kind() == EQ)?;
                 if n.text_range().end() > eq.text_range().start() {
                     return None;
@@ -1077,7 +1155,9 @@ fn state_writes(text: &str, n: &SyntaxNode, bag: impl Fn(&SyntaxNode) -> Option<
         }
         METHOD_CALL_EXPR if method_name(n).is_some_and(|m| m.text() == "set") => {
             let a = args(n);
-            let replicated = a.len() == 3 && a[2].kind() == LITERAL_EXPR && matches!(text[a[2].text_range()].trim(), "true" | "false");
+            let replicated = a.len() == 3
+                && a[2].kind() == LITERAL_EXPR
+                && matches!(text[a[2].text_range()].trim(), "true" | "false");
             match bag(&n.first_child()?) {
                 Some(Some(family)) => key(a.first()?, Some(family)),
                 // A `replicated` flag on a receiver of unknown kind (`bag:set(k,
@@ -1111,7 +1191,11 @@ fn with_modules(mut api: FileApi, parse: &Parse, names: &Names) -> FileApi {
             continue;
         }
         let top = |d: &crate::names::Decl| root.covering_element(d.owner).ancestors().all(|a| a.kind() != FUNC_BODY);
-        let owner = match names.decls.iter().position(|d| d.name == *v && matches!(d.kind, DeclKind::Local | DeclKind::LocalFunction) && top(d)) {
+        let owner = match names
+            .decls
+            .iter()
+            .position(|d| d.name == *v && matches!(d.kind, DeclKind::Local | DeclKind::LocalFunction) && top(d))
+        {
             Some(d) => Owner::Local(d as u32),
             None => Owner::Global(v.clone()),
         };
@@ -1134,32 +1218,33 @@ pub fn expr_ref(parse: &Parse, text: &str, names: &Names, e: &SyntaxNode) -> (Fi
 }
 
 fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Builder<'a> {
-    let decls = names
-        .decls
-        .iter()
-        .enumerate()
-        .map(|(i, d)| (d.range.start(), i as u32))
-        .collect();
+    let decls = names.decls.iter().enumerate().map(|(i, d)| (d.range.start(), i as u32)).collect();
     let root = parse.syntax();
     let decls: HashMap<TextSize, u32> = decls;
     let top = if all {
         (0..names.decls.len() as u32).collect()
     } else {
-        root
-        .children()
-        .find(|c| c.kind() == BLOCK)
-        .into_iter()
-        .flat_map(|b| b.children())
-        .filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT))
-        .flat_map(|s| {
-            // `local a, b` names, the name of `local function f`.
-            let names: Vec<SyntaxToken> = match s.kind() {
-                LOCAL_STAT => s.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).collect(),
-                _ => s.children_with_tokens().filter_map(|e| e.into_token()).filter(|t| t.kind() == NAME).take(1).collect(),
-            };
-            names.into_iter().filter_map(|t| decls.get(&t.text_range().start()).copied()).collect::<Vec<_>>()
-        })
-        .collect()
+        root.children()
+            .find(|c| c.kind() == BLOCK)
+            .into_iter()
+            .flat_map(|b| b.children())
+            .filter(|s| matches!(s.kind(), LOCAL_STAT | LOCAL_FUNCTION_STAT))
+            .flat_map(|s| {
+                // `local a, b` names, the name of `local function f`.
+                let names: Vec<SyntaxToken> = match s.kind() {
+                    LOCAL_STAT => {
+                        s.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).collect()
+                    }
+                    _ => s
+                        .children_with_tokens()
+                        .filter_map(|e| e.into_token())
+                        .filter(|t| t.kind() == NAME)
+                        .take(1)
+                        .collect(),
+                };
+                names.into_iter().filter_map(|t| decls.get(&t.text_range().start()).copied()).collect::<Vec<_>>()
+            })
+            .collect()
     };
     let mut b = Builder {
         text,
@@ -1184,7 +1269,9 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     for e in root.descendants_with_tokens() {
         match e {
             rowan::NodeOrToken::Node(n) => {
-                if let Some(k) = state_writes(text, &n, |o| state_bag_like(text, names, &root, o)).filter(|k| !b.api.state_keys.contains(k)) {
+                if let Some(k) = state_writes(text, &n, |o| state_bag_like(text, names, &root, o))
+                    .filter(|k| !b.api.state_keys.contains(k))
+                {
                     b.api.state_keys.push(k);
                 }
                 b.stat(&n)
@@ -1193,7 +1280,9 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 if t.kind() == STRING && t.text().contains("__cfx_export_") {
                     b.export_event(&t);
                 }
-                if matches!(t.kind(), STRING | LONG_STRING) && t.text().as_bytes().windows(5).any(|w| w.eq_ignore_ascii_case(b"table")) {
+                if matches!(t.kind(), STRING | LONG_STRING)
+                    && t.text().as_bytes().windows(5).any(|w| w.eq_ignore_ascii_case(b"table"))
+                {
                     let lower = t.text().to_ascii_lowercase();
                     if lower.contains("alter") || lower.contains("create table") {
                         for (table, cols) in crate::sql_schema::tables(t.text()) {
@@ -1219,7 +1308,8 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
                 if matches!(t.kind(), STRING | LONG_STRING)
                     && t.text().len() <= 70
                     && !state_read_key(text, &t)
-                    && let Some(s) = string_value(text, &t).or_else(|| crate::util::long_body(t.text()).map(str::to_string))
+                    && let Some(s) =
+                        string_value(text, &t).or_else(|| crate::util::long_body(t.text()).map(str::to_string))
                     && s.len() <= 64
                     && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -1233,8 +1323,14 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
     let mut seen = crate::fx::HashSet::default();
     b.api.passed.retain(|r| seen.insert(r.clone()));
     // Event-like strings that are not the name argument of an event call.
-    let calls: crate::fx::HashSet<u32> =
-        b.api.events_handled.iter().chain(&b.api.events_triggered).map(|(_, o)| *o).chain(b.callback_names.iter().copied()).collect();
+    let calls: crate::fx::HashSet<u32> = b
+        .api
+        .events_handled
+        .iter()
+        .chain(&b.api.events_triggered)
+        .map(|(_, o)| *o)
+        .chain(b.callback_names.iter().copied())
+        .collect();
     for (o, s) in event_like {
         if !calls.contains(&o) && !b.api.event_strings.contains(&s) {
             b.api.event_strings.push(s);

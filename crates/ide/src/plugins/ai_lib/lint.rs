@@ -33,17 +33,31 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
     let Some(native) = l.callee(n) else { return };
     match native.as_str() {
         "PlayerPedId" => {
-            l.push_fix("ai/cache-ped", r, "ai-lib keeps the player's ped in `aiLib.cache.ped`.", replace("aiLib.cache.ped"));
+            l.push_fix(
+                "ai/cache-ped",
+                r,
+                "ai-lib keeps the player's ped in `aiLib.cache.ped`.",
+                replace("aiLib.cache.ped"),
+            );
         }
         "PlayerId" => {
-            let in_server_id = n.parent().and_then(|a| a.parent()).is_some_and(|c| l.callee(&c).as_deref() == Some("GetPlayerServerId"));
+            let in_server_id = n
+                .parent()
+                .and_then(|a| a.parent())
+                .is_some_and(|c| l.callee(&c).as_deref() == Some("GetPlayerServerId"));
             if !in_server_id {
-                l.push_fix("ai/cache-playerid", r, "ai-lib keeps the player id in `aiLib.cache.playerId`.", replace("aiLib.cache.playerId"));
+                l.push_fix(
+                    "ai/cache-playerid",
+                    r,
+                    "ai-lib keeps the player id in `aiLib.cache.playerId`.",
+                    replace("aiLib.cache.playerId"),
+                );
             }
         }
         "GetPlayerServerId" => {
             let own = args.first().is_some_and(|a| {
-                l.callee(a).as_deref() == Some("PlayerId") || l.global_path(a).as_deref() == Some("aiLib.cache.playerId")
+                l.callee(a).as_deref() == Some("PlayerId")
+                    || l.global_path(a).as_deref() == Some("aiLib.cache.playerId")
             });
             if own && args.len() == 1 {
                 l.push_fix(
@@ -54,8 +68,14 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 );
             }
         }
-        "GetVehiclePedIsIn" if args.len() == 2 && is_self_ped(l, &args[0]) && l.src(args[1].text_range()).trim() == "false" => {
-            l.push("ai/cache-vehicle", r, "ai-lib keeps the player's vehicle in `aiLib.cache.vehicle`; it is `false`, not `0`, on foot.");
+        "GetVehiclePedIsIn"
+            if args.len() == 2 && is_self_ped(l, &args[0]) && l.src(args[1].text_range()).trim() == "false" =>
+        {
+            l.push(
+                "ai/cache-vehicle",
+                r,
+                "ai-lib keeps the player's vehicle in `aiLib.cache.vehicle`; it is `false`, not `0`, on foot.",
+            );
         }
         "GetSelectedPedWeapon" if args.len() == 1 && is_self_ped(l, &args[0]) => {
             l.push(

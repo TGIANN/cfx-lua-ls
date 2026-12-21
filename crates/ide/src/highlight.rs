@@ -24,7 +24,10 @@ pub fn highlights(parse: &Parse, names: &Names, text: &str, offset: TextSize) ->
             .collect();
     }
     if let Some(sites) = crate::fields::field_references(parse, names, offset) {
-        return sites.into_iter().map(|(r, write)| (r, if write { HighlightKind::Write } else { HighlightKind::Read })).collect();
+        return sites
+            .into_iter()
+            .map(|(r, write)| (r, if write { HighlightKind::Write } else { HighlightKind::Read }))
+            .collect();
     }
     let Some(token) = token_at(parse, offset) else { return Vec::new() };
     let kind = token.kind();

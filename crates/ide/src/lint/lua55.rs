@@ -4,11 +4,11 @@
 //! Cfx's announcement; the fourth item there, a chain of more than 15 `__call`
 //! metamethods, cannot be seen in the source.
 
+use super::Severity;
 use super::{Fix, Linter};
 use crate::library::Game;
 use crate::names::{Access, DeclKind, Target};
 use crate::{LuaVersion, TextRange};
-use super::Severity;
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::SyntaxToken;
 
@@ -39,15 +39,23 @@ fn global_names(l: &mut Linter) {
         .collect();
     for t in tokens {
         let r = t.text_range();
-        let prev = cfx_lua_syntax::prev_token(&t).into_iter().flat_map(|p| std::iter::successors(Some(p), cfx_lua_syntax::prev_token)).find(|p| !p.kind().is_trivia());
+        let prev = cfx_lua_syntax::prev_token(&t)
+            .into_iter()
+            .flat_map(|p| std::iter::successors(Some(p), cfx_lua_syntax::prev_token))
+            .find(|p| !p.kind().is_trivia());
         let parent = t.parent().map(|p| p.kind());
         // `t.global` -> `t["global"]`, `{ global = 1 }` -> `{ ["global"] = 1 }`.
         let fix = match (parent, prev.as_ref().map(SyntaxToken::kind)) {
             (Some(INDEX_EXPR), Some(DOT)) => {
                 let dot = prev.as_ref().expect("dot").text_range();
-                Some(Fix { title: "Use [\"global\"]".into(), edits: vec![(TextRange::new(dot.start(), r.end()), "[\"global\"]".into())] })
+                Some(Fix {
+                    title: "Use [\"global\"]".into(),
+                    edits: vec![(TextRange::new(dot.start(), r.end()), "[\"global\"]".into())],
+                })
             }
-            (Some(FIELD_NAMED), _) => Some(Fix { title: "Use [\"global\"]".into(), edits: vec![(r, "[\"global\"]".into())] }),
+            (Some(FIELD_NAMED), _) => {
+                Some(Fix { title: "Use [\"global\"]".into(), edits: vec![(r, "[\"global\"]".into())] })
+            }
             _ => None,
         };
         let msg = "`global` is a reserved word in Lua 5.5: this stops compiling on FiveM for GTA V Enhanced. Rename it, or use a string key (`[\"global\"]`).";
@@ -77,7 +85,9 @@ fn for_variables(l: &mut Linter) {
         })
         .collect();
     for (range, name) in writes {
-        let msg = format!("Lua 5.5 makes the loop variable `{name}` read only: this stops compiling on FiveM for GTA V Enhanced. Copy it first (`local {name} = {name}` at the top of the loop body) and change the copy.");
+        let msg = format!(
+            "Lua 5.5 makes the loop variable `{name}` read only: this stops compiling on FiveM for GTA V Enhanced. Copy it first (`local {name} = {name}` at the top of the loop body) and change the copy."
+        );
         push(l, "fivem/lua55-for-variable", range, msg, None);
     }
 }
@@ -106,7 +116,9 @@ fn nil_errors(l: &mut Linter) {
         .root
         .descendants()
         .filter(|n| n.kind() == CALL_EXPR)
-        .filter(|call| call.first_child().is_some_and(|c| l.is_global_name(&c) && l.src(c.text_range()).trim() == "error"))
+        .filter(|call| {
+            call.first_child().is_some_and(|c| l.is_global_name(&c) && l.src(c.text_range()).trim() == "error")
+        })
         .filter(|call| {
             let Some(args) = call.children().find(|c| c.kind() == ARG_LIST) else { return false };
             let mut values = args.children();

@@ -86,7 +86,8 @@ impl Workspace {
                 .or_else(|| root.canonicalize().ok()?.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_default();
             let id = self.resources.len();
-            let Foreign { exports: js_exports, foreign, state_keys: js_state_keys, names: js_names } = foreign_scripts(&root, &manifest);
+            let Foreign { exports: js_exports, foreign, state_keys: js_state_keys, names: js_names } =
+                foreign_scripts(&root, &manifest);
             self.ts_events.extend(ts.events.iter().map(|e| e.name.clone()));
             self.resources.push(Resource {
                 root,
@@ -164,9 +165,12 @@ impl Workspace {
     /// A model or animation file created (`exists`) or deleted under a
     /// resource's stream folder; `true` when the index changed.
     pub fn update_stream(&mut self, path: &Path, exists: bool) -> bool {
-        let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) = AssetType::from_path(path) else { return false };
+        let Some(ty @ (AssetType::Ydr | AssetType::Yft | AssetType::Ycd)) = AssetType::from_path(path) else {
+            return false;
+        };
         let Some((resource, rel)) = self.resource_of(path) else { return false };
-        if !STREAM_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/'))) || self.nested(resource) {
+        if !STREAM_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/'))) || self.nested(resource)
+        {
             return false;
         }
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return false };
@@ -229,7 +233,9 @@ impl Workspace {
     }
 
     pub fn resource_roots(&self) -> impl Iterator<Item = (&str, &Path)> {
-        (0..self.resources.len()).filter(|&id| !self.nested(id)).map(|id| (self.resources[id].name.as_str(), self.resources[id].root.as_path()))
+        (0..self.resources.len())
+            .filter(|&id| !self.nested(id))
+            .map(|id| (self.resources[id].name.as_str(), self.resources[id].root.as_path()))
     }
 
     pub(super) fn nested(&self, id: usize) -> bool {
@@ -252,7 +258,13 @@ impl Workspace {
     /// (`api::file_api_full`), kept for the next request on the same text:
     /// completion, hover, signature help and definition at one position each
     /// read it.
-    pub(crate) fn file_overlay(&self, file: &Path, parse: &Parse, text: &str, names: &Names) -> std::sync::Arc<FileApi> {
+    pub(crate) fn file_overlay(
+        &self,
+        file: &Path,
+        parse: &Parse,
+        text: &str,
+        names: &Names,
+    ) -> std::sync::Arc<FileApi> {
         if let Some((p, t, api)) = &*self.overlay.lock().unwrap()
             && p == file
             && **t == *text
@@ -280,7 +292,9 @@ impl Workspace {
         let disk = old.as_ref().map(|o| o.path.clone());
         let path = disk.as_deref().unwrap_or(path);
         // Item lists are plugin item facts.
-        if old.map_or(items != items::Facts::default() || facts.has_items(), |o| o.items != items || !o.facts.same_items(&facts)) {
+        if old.map_or(items != items::Facts::default() || facts.has_items(), |o| {
+            o.items != items || !o.facts.same_items(&facts)
+        }) {
             self.item_index = Default::default();
         }
         for n in api.classes.iter().map(|c| &c.name).chain(api.class_binds.iter().map(|(_, c)| c)) {
@@ -354,8 +368,24 @@ impl Workspace {
             }
             side = r.manifest.side(&rel);
         }
-        self.files
-            .insert(k, FileEntry { path: path.to_path_buf(), resource, rel, side, globals, uses, escrow, api, facts, items, load, runs_from, meta });
+        self.files.insert(
+            k,
+            FileEntry {
+                path: path.to_path_buf(),
+                resource,
+                rel,
+                side,
+                globals,
+                uses,
+                escrow,
+                api,
+                facts,
+                items,
+                load,
+                runs_from,
+                meta,
+            },
+        );
     }
 
     /// A deleted file; `true` when other files' diagnostics may change. A deleted
@@ -480,8 +510,10 @@ impl Workspace {
     /// files are read again, deleted ones dropped; a changed, new or deleted
     /// manifest rescans everything.
     pub fn refresh(&mut self, old: &Stamp, new: &Stamp) {
-        let before: HashMap<&Path, (u64, Option<std::time::SystemTime>)> = old.iter().map(|(p, l, t)| (p.as_path(), (*l, *t))).collect();
-        let after: HashMap<&Path, (u64, Option<std::time::SystemTime>)> = new.iter().map(|(p, l, t)| (p.as_path(), (*l, *t))).collect();
+        let before: HashMap<&Path, (u64, Option<std::time::SystemTime>)> =
+            old.iter().map(|(p, l, t)| (p.as_path(), (*l, *t))).collect();
+        let after: HashMap<&Path, (u64, Option<std::time::SystemTime>)> =
+            new.iter().map(|(p, l, t)| (p.as_path(), (*l, *t))).collect();
         let changed: Vec<&Path> = after.iter().filter(|(p, s)| before.get(*p) != Some(*s)).map(|(p, _)| *p).collect();
         let gone: Vec<&Path> = before.keys().filter(|p| !after.contains_key(*p)).copied().collect();
         if changed.iter().chain(&gone).any(|p| is_manifest(p)) {
@@ -525,7 +557,9 @@ impl Workspace {
     pub fn update_ts(&mut self, path: &Path) -> bool {
         // A page kept outside its resource: the resource it builds into.
         let Some((id, rel)) = self.resource_of(path).or_else(|| {
-            let id = self.resources.iter().position(|r| r.nui.as_ref().is_some_and(|n| !n.root.starts_with(&r.root) && path.starts_with(&n.root)))?;
+            let id = self.resources.iter().position(|r| {
+                r.nui.as_ref().is_some_and(|n| !n.root.starts_with(&r.root) && path.starts_with(&n.root))
+            })?;
             Some((id, String::new()))
         }) else {
             return false;
@@ -576,7 +610,12 @@ impl Workspace {
             match self.by_root.get(&key(dir)) {
                 Some(&id) => {
                     let r = &mut self.resources[id];
-                    Foreign { exports: r.js_exports, foreign: r.foreign, state_keys: r.js_state_keys, names: r.js_names } = foreign_scripts(&r.root, &manifest);
+                    Foreign {
+                        exports: r.js_exports,
+                        foreign: r.foreign,
+                        state_keys: r.js_state_keys,
+                        names: r.js_names,
+                    } = foreign_scripts(&r.root, &manifest);
                     r.manifest = manifest;
                     for f in &self.resources[id].files {
                         if let Some(e) = self.files.get_mut(f) {
@@ -595,18 +634,15 @@ impl Workspace {
             return true;
         }
         let s = summarize(text);
-        let changed = self
-            .files
-            .get(&key(path))
-            .is_none_or(|e| {
-                e.globals != s.globals
-                    || e.uses != s.uses
-                    || e.escrow != s.escrow
-                    || !e.api.same_shape(&s.api)
-                    || e.facts != s.facts
-                    || e.items != s.items
-                    || !e.load.same_shape(&s.load)
-            });
+        let changed = self.files.get(&key(path)).is_none_or(|e| {
+            e.globals != s.globals
+                || e.uses != s.uses
+                || e.escrow != s.escrow
+                || !e.api.same_shape(&s.api)
+                || e.facts != s.facts
+                || e.items != s.items
+                || !e.load.same_shape(&s.load)
+        });
         self.insert(path, s);
         // A Lua item list a JSON plugin names, as the editor has it.
         let list = !self.plugins.data.item_lists.is_empty() && self.update_item_text(path, Some(text));

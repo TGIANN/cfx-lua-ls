@@ -61,12 +61,18 @@ impl<'a> FileTypes<'a> {
         if inf.exhausted.get() {
             return out;
         }
-        let Some(op) = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)) else { return out };
+        let Some(op) =
+            e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+        else {
+            return out;
+        };
         let operands: Vec<SyntaxNode> = e.children().collect();
         let unary = e.kind() == UNARY_EXPR;
         let strict = inf.ts_strict.get();
         let kinds = |x: &SyntaxNode| self.sure_kinds(x);
-        let fails = |ks: &[K], bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
+        let fails = |ks: &[K], bad: &dyn Fn(K) -> bool| {
+            if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) }
+        };
         let sym = op.text().to_string();
         match (unary, op.kind()) {
             (true, HASH) => {
@@ -74,16 +80,26 @@ impl<'a> FileTypes<'a> {
                     && let Some((ks, ty)) = kinds(x)
                     && fails(&ks, &|k| matches!(k, K::Num | K::Bool | K::Fun))
                 {
-                    out.push((x.text_range(), format!("Cannot take the length of `{ty}`: `#` works on strings and tables.")));
+                    out.push((
+                        x.text_range(),
+                        format!("Cannot take the length of `{ty}`: `#` works on strings and tables."),
+                    ));
                 }
             }
-            (true, MINUS) | (false, PLUS | MINUS | STAR | SLASH | SLASH2 | PERCENT | CARET | AMP | TILDE | PIPE | SHL | SHR) => {
+            (true, MINUS)
+            | (false, PLUS | MINUS | STAR | SLASH | SLASH2 | PERCENT | CARET | AMP | TILDE | PIPE | SHL | SHR) => {
                 for x in &operands {
                     let Some((ks, ty)) = kinds(x) else { continue };
                     if fails(&ks, &|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
-                        out.push((x.text_range(), format!("Cannot use `{ty}` in arithmetic (`{sym}`): Lua raises an error.")));
+                        out.push((
+                            x.text_range(),
+                            format!("Cannot use `{ty}` in arithmetic (`{sym}`): Lua raises an error."),
+                        ));
                     } else if strict && ks.contains(&K::Str) {
-                        out.push((x.text_range(), format!("`{ty}` in arithmetic (`{sym}`) is converted at run time: use `tonumber()`.")));
+                        out.push((
+                            x.text_range(),
+                            format!("`{ty}` in arithmetic (`{sym}`) is converted at run time: use `tonumber()`."),
+                        ));
                     }
                 }
             }
@@ -91,7 +107,10 @@ impl<'a> FileTypes<'a> {
                 for x in &operands {
                     let Some((ks, ty)) = kinds(x) else { continue };
                     if fails(&ks, &|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
-                        out.push((x.text_range(), format!("Cannot concatenate `{ty}`: Lua raises an error, use `tostring()`.")));
+                        out.push((
+                            x.text_range(),
+                            format!("Cannot concatenate `{ty}`: Lua raises an error, use `tostring()`."),
+                        ));
                     }
                 }
             }
@@ -148,7 +167,9 @@ impl<'a> FileTypes<'a> {
         let mut args: Vec<SyntaxNode> = list.children().collect();
         let fmt = match call.kind() {
             CALL_EXPR => {
-                if call.first_child().and_then(|c| self.library_function(&c)).as_deref() != Some("string.format") || args.is_empty() {
+                if call.first_child().and_then(|c| self.library_function(&c)).as_deref() != Some("string.format")
+                    || args.is_empty()
+                {
                     return out;
                 }
                 args.remove(0)
@@ -183,7 +204,10 @@ impl<'a> FileTypes<'a> {
                 chars.next();
             }
             let Some(conv) = chars.next() else {
-                out.push((fmt.text_range(), "The format ends with a lone `%`: Lua raises an error, write `%%` for a percent sign.".to_string()));
+                out.push((
+                    fmt.text_range(),
+                    "The format ends with a lone `%`: Lua raises an error, write `%%` for a percent sign.".to_string(),
+                ));
                 return out;
             };
             if !"cdiouxXaAfFeEgGqsp".contains(conv) {
@@ -195,7 +219,14 @@ impl<'a> FileTypes<'a> {
         let open = args.last().is_some_and(crate::util::multi_value);
         if args.len() < convs.len() && !open {
             let n = convs.len();
-            out.push((call.text_range(), format!("The format takes {n} value{}, {} given: Lua raises an error.", if n == 1 { "" } else { "s" }, args.len())));
+            out.push((
+                call.text_range(),
+                format!(
+                    "The format takes {n} value{}, {} given: Lua raises an error.",
+                    if n == 1 { "" } else { "s" },
+                    args.len()
+                ),
+            ));
         } else if args.len() > convs.len() && !(open && args.len() == convs.len() + 1) {
             for a in &args[convs.len()..] {
                 out.push((a.text_range(), "The format has no conversion for this value: it is left out.".to_string()));
@@ -209,19 +240,29 @@ impl<'a> FileTypes<'a> {
                 && let Ok(v) = inf.text[a.text_range()].parse::<f64>()
                 && v.fract() != 0.0
             {
-                out.push((a.text_range(), format!("`%{conv}` takes an integer: Lua raises an error on a number with a fraction.")));
+                out.push((
+                    a.text_range(),
+                    format!("`%{conv}` takes an integer: Lua raises an error on a number with a fraction."),
+                ));
                 continue;
             }
             let Some((ks, ty)) = self.sure_kinds(a) else { continue };
-            let fails = |bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
+            let fails =
+                |bad: &dyn Fn(K) -> bool| if strict { ks.iter().any(|k| bad(*k)) } else { ks.iter().all(|k| bad(*k)) };
             if "cdiouxXaAfFeEgG".contains(*conv) {
                 if fails(&|k| matches!(k, K::Bool | K::Fun | K::Tab)) {
                     out.push((a.text_range(), format!("`%{conv}` takes a number, `{ty}` given: Lua raises an error.")));
                 } else if strict && ks.contains(&K::Str) {
-                    out.push((a.text_range(), format!("`%{conv}` takes a number, `{ty}` is converted at run time: use `tonumber()`.")));
+                    out.push((
+                        a.text_range(),
+                        format!("`%{conv}` takes a number, `{ty}` is converted at run time: use `tonumber()`."),
+                    ));
                 }
             } else if *conv == 'q' && fails(&|k| matches!(k, K::Fun | K::Tab)) {
-                out.push((a.text_range(), format!("`%q` takes a string, number, boolean or nil, `{ty}` given: Lua raises an error.")));
+                out.push((
+                    a.text_range(),
+                    format!("`%q` takes a string, number, boolean or nil, `{ty}` given: Lua raises an error."),
+                ));
             }
         }
         out
@@ -238,7 +279,13 @@ impl<'a> FileTypes<'a> {
         }
         let field = crate::lint::field_name(e)?;
         let f = field.text();
-        let set = if f.chars().all(|c| "xyzw".contains(c)) { "xyzw" } else if f.chars().all(|c| "rgba".contains(c)) { "rgba" } else { return None };
+        let set = if f.chars().all(|c| "xyzw".contains(c)) {
+            "xyzw"
+        } else if f.chars().all(|c| "rgba".contains(c)) {
+            "rgba"
+        } else {
+            return None;
+        };
         if f.len() > 4 || !f.chars().any(|c| "zwba".contains(c)) || inf.exhausted.get() {
             return None;
         }
@@ -259,7 +306,10 @@ impl<'a> FileTypes<'a> {
         // `coords.w or 0.0`, `if p.w then`: a test whether it is there (a
         // `vector3` gives nil).
         let tested = e.parent().is_some_and(|p| match p.kind() {
-            BINARY_EXPR => p.first_child().as_ref() == Some(e) && p.children_with_tokens().any(|t| matches!(t.kind(), AND_KW | OR_KW)),
+            BINARY_EXPR => {
+                p.first_child().as_ref() == Some(e)
+                    && p.children_with_tokens().any(|t| matches!(t.kind(), AND_KW | OR_KW))
+            }
             UNARY_EXPR => p.first_token().is_some_and(|t| t.kind() == NOT_KW),
             IF_STAT | ELSEIF_CLAUSE | WHILE_STAT => p.first_child().as_ref() == Some(e),
             _ => false,
@@ -298,12 +348,20 @@ impl<'a> FileTypes<'a> {
             return None;
         }
         let name = &inf.text[object.text_range()];
-        let near = keys.iter().filter(|k| crate::workspace::query::distance(k, &key) <= 2).min_by_key(|k| crate::workspace::query::distance(k, &key));
+        let near = keys
+            .iter()
+            .filter(|k| crate::workspace::query::distance(k, &key) <= 2)
+            .min_by_key(|k| crate::workspace::query::distance(k, &key));
         let list = keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ");
-        Some((range, match near {
-            Some(n) => format!("Undefined field `{key}`: did you mean `{n}`? `{name}` is built with {list} and no other key is set."),
-            None => format!("Undefined field `{key}`: `{name}` is built with {list} and no other key is set."),
-        }))
+        Some((
+            range,
+            match near {
+                Some(n) => format!(
+                    "Undefined field `{key}`: did you mean `{n}`? `{name}` is built with {list} and no other key is set."
+                ),
+                None => format!("Undefined field `{key}`: `{name}` is built with {list} and no other key is set."),
+            },
+        ))
     }
 
     /// Whether `closed_keys` knows every key of local `d`.
@@ -335,14 +393,20 @@ impl<'a> FileTypes<'a> {
         if !stat_tags(inf.text, &stat).is_empty() {
             return None;
         }
-        let i = stat.children().filter(|c| c.kind() == LOCAL_NAME).position(|n| n.text_range().contains_range(decl.range))?;
-        let ctor = stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
+        let i = stat
+            .children()
+            .filter(|c| c.kind() == LOCAL_NAME)
+            .position(|n| n.text_range().contains_range(decl.range))?;
+        let ctor =
+            stat.children().find(|c| c.kind() == EXPR_LIST)?.children().nth(i).filter(|v| v.kind() == TABLE_EXPR)?;
         let mut keys = Vec::new();
         for f in ctor.children() {
             if f.kind() != FIELD_NAMED {
                 return None;
             }
-            keys.push(f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?.text().to_string());
+            keys.push(
+                f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME)?.text().to_string(),
+            );
         }
         for r in inf.names.refs.iter().filter(|r| r.target == Target::Decl(d)) {
             if !matches!(r.access, Access::Read | Access::FieldSet) {
@@ -352,7 +416,14 @@ impl<'a> FileTypes<'a> {
             let user = tok.parent()?;
             // `function Cfg.f()` / `function Cfg:m()`, and what `m` writes on `self`.
             if user.kind() == FUNC_NAME {
-                keys.push(user.children_with_tokens().filter_map(|x| x.into_token()).filter(|t| t.kind() == NAME).nth(1)?.text().to_string());
+                keys.push(
+                    user.children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .filter(|t| t.kind() == NAME)
+                        .nth(1)?
+                        .text()
+                        .to_string(),
+                );
                 keys.extend(inf.self_keys(&user)?);
                 continue;
             }
@@ -361,7 +432,11 @@ impl<'a> FileTypes<'a> {
                 INDEX_EXPR if at.first_child().as_ref() == Some(&user) => {
                     let name = match crate::lint::field_name(&at) {
                         Some(f) => Some(f.text().to_string()),
-                        None => at.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| crate::util::unquote(&inf.text[k.text_range()]).map(str::to_string)),
+                        None => at
+                            .children()
+                            .nth(1)
+                            .filter(|k| k.kind() == LITERAL_EXPR)
+                            .and_then(|k| crate::util::unquote(&inf.text[k.text_range()]).map(str::to_string)),
                     };
                     let written = at.parent().is_some_and(|p| p.kind() == VAR_LIST);
                     match (name, written) {
@@ -401,16 +476,25 @@ impl<'a> FileTypes<'a> {
                 self.doc_typed_value(x)
                     && !name_path(inf.text, x).and_then(|p| inf.path_writes_map().get(&p)).is_some_and(|ws| {
                         let home = x.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-                        ws.iter().any(|w| w.text_range().end() <= x.text_range().start() && home.is_none_or(|h| h.contains_range(w.text_range())))
+                        ws.iter().any(|w| {
+                            w.text_range().end() <= x.text_range().start()
+                                && home.is_none_or(|h| h.contains_range(w.text_range()))
+                        })
                     })
             }
             NAME_EXPR => {
                 self.doc_typed_value(x)
                     || (self.narrowed_by_tests(x)
                         && x.first_token().and_then(|t| inf.ref_at(t.text_range())).is_some_and(|r| match r.target {
-                            Target::Decl(d) => call_of(inf, d).is_some_and(|c| inf.documented_call(&c)) || inf.decl_stat(d).is_some_and(|st| {
-                                st.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).is_some_and(|v| v.kind() == LITERAL_EXPR)
-                            }),
+                            Target::Decl(d) => {
+                                call_of(inf, d).is_some_and(|c| inf.documented_call(&c))
+                                    || inf.decl_stat(d).is_some_and(|st| {
+                                        st.children()
+                                            .find(|c| c.kind() == EXPR_LIST)
+                                            .and_then(|l| l.first_child())
+                                            .is_some_and(|v| v.kind() == LITERAL_EXPR)
+                                    })
+                            }
                             _ => false,
                         }))
             }
@@ -429,14 +513,21 @@ impl<'a> FileTypes<'a> {
         if e.kind() != BINARY_EXPR || inf.exhausted.get() {
             return None;
         }
-        let op = e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
+        let op = e
+            .children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+            .kind();
         if !matches!(op, EQ2 | NEQ) {
             return None;
         }
         let mut kids = e.children();
         let (l, r) = (kids.next()?, kids.next()?);
         let lit_of = |n: &SyntaxNode| {
-            literal_type(n).or_else(|| (n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number")))
+            literal_type(n).or_else(|| {
+                (n.kind() == LITERAL_EXPR && n.first_token().is_some_and(|t| t.kind() == NUMBER))
+                    .then(|| name("number"))
+            })
         };
         let (value, lit) = match (lit_of(&l), lit_of(&r)) {
             (None, Some(t)) => (l, t),
@@ -450,7 +541,8 @@ impl<'a> FileTypes<'a> {
             && let T::Str(want, _) = &lit
         {
             const NAMES: [&str; 8] = ["nil", "number", "string", "boolean", "table", "function", "thread", "userdata"];
-            let typo = !NAMES.contains(&want.as_str()) && NAMES.iter().any(|n| crate::workspace::query::distance(n, want) <= 2);
+            let typo = !NAMES.contains(&want.as_str())
+                && NAMES.iter().any(|n| crate::workspace::query::distance(n, want) <= 2);
             return typo.then(|| (crate::luacats::view(&lit), "type()".to_string(), op == EQ2, false));
         }
         // Only a type a doc gives: an inferred one misses writes elsewhere
@@ -474,17 +566,22 @@ impl<'a> FileTypes<'a> {
                 T::Name(n) => BASIC.contains(&n.as_str()) || inf.class_def(n).is_some(),
                 _ => false,
             };
-            (!parts.is_empty() && !has_unknown(t) && !mentions_any(t) && parts.iter().all(known)).then(|| parts.iter().all(|m| inf.cast(&lit, m, 0) == Some(false)))
+            (!parts.is_empty() && !has_unknown(t) && !mentions_any(t) && parts.iter().all(known))
+                .then(|| parts.iter().all(|m| inf.cast(&lit, m, 0) == Some(false)))
         };
         if inf.exhausted.get() || fits(&at) != Some(true) {
             return None;
         }
         match fits(&declared) {
-            Some(true) => Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(declared)), op == EQ2, false)),
+            Some(true) => {
+                Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(declared)), op == EQ2, false))
+            }
             // `if kind == 'car' then ... elseif kind == 'car'`: the type takes
             // it, an earlier test of the same local in this function left it
             // out (a local never written, so only tests narrowed it).
-            Some(false) if self.narrowed_by_tests(&value) => Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(at)), op == EQ2, true)),
+            Some(false) if self.narrowed_by_tests(&value) => {
+                Some((crate::luacats::view(&lit), crate::luacats::view(&non_nil(at)), op == EQ2, true))
+            }
             _ => None,
         }
     }
@@ -512,7 +609,11 @@ impl<'a> FileTypes<'a> {
                 if !self.narrowed_by_tests(&value) {
                     return None;
                 }
-                let Some(Target::Decl(d)) = value.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return None };
+                let Some(Target::Decl(d)) =
+                    value.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target)
+                else {
+                    return None;
+                };
                 Some((d, vec![crate::luacats::view(&lit)]))
             }
             _ => None,
@@ -556,17 +657,24 @@ impl<'a> FileTypes<'a> {
         if e.kind() != NAME_EXPR {
             return false;
         }
-        let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(Target::Decl(d)) = e.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target) else {
+            return false;
+        };
         let decl = &inf.names.decls[d];
         if !matches!(decl.kind, DeclKind::Local | DeclKind::Param) {
             return false;
         }
         let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-        let decl_home = crate::util::token_at(&inf.root, decl.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        let decl_home = crate::util::token_at(&inf.root, decl.range.start())
+            .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+            .map(|b| b.text_range());
         // A parameter's name sits in its own function's parameter list.
         if home != decl_home {
             return false;
         }
-        !inf.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
+        !inf.names
+            .refs
+            .iter()
+            .any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
     }
 }

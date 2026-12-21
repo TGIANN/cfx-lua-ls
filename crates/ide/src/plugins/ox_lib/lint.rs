@@ -27,11 +27,18 @@ fn path(l: &Linter, expr: &SyntaxNode) -> Option<String> {
 /// or calls a `*ThisFrame` native in its own body (nested functions aside).
 /// `lib.addKeybind` would not remove that loop, so reading the key there is free.
 fn in_frame_loop(l: &Linter, call: &SyntaxNode) -> bool {
-    let Some(body) = call
-        .ancestors()
-        .skip(1)
-        .find(|a| matches!(a.kind(), WHILE_STAT | REPEAT_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | FUNCTION_EXPR | FUNCTION_STAT | LOCAL_FUNCTION_STAT))
-    else {
+    let Some(body) = call.ancestors().skip(1).find(|a| {
+        matches!(
+            a.kind(),
+            WHILE_STAT
+                | REPEAT_STAT
+                | NUMERIC_FOR_STAT
+                | GENERIC_FOR_STAT
+                | FUNCTION_EXPR
+                | FUNCTION_STAT
+                | LOCAL_FUNCTION_STAT
+        )
+    }) else {
         return false;
     };
     frame_call(l, &body)
@@ -47,7 +54,9 @@ fn frame_call(l: &Linter, n: &SyntaxNode) -> bool {
         let native = c.kind() == CALL_EXPR
             && l.callee(&c).is_some_and(|name| {
                 !name.contains('.')
-                    && (name.starts_with("Draw") || name.ends_with("ThisFrame") || matches!(name.as_str(), "DisableControlAction" | "DisableAllControlActions"))
+                    && (name.starts_with("Draw")
+                        || name.ends_with("ThisFrame")
+                        || matches!(name.as_str(), "DisableControlAction" | "DisableAllControlActions"))
             });
         native || frame_call(l, &c)
     })
@@ -70,7 +79,11 @@ fn is_self_ped(l: &Linter, expr: &SyntaxNode) -> bool {
 /// The code of the function holding `call` (the file outside one), from the
 /// call on, measures a distance.
 fn measures_distance(l: &Linter, call: &SyntaxNode) -> bool {
-    let scope = call.ancestors().find(|a| matches!(a.kind(), FUNC_BODY | SOURCE_FILE)).map(|s| s.text_range()).unwrap_or(call.text_range());
+    let scope = call
+        .ancestors()
+        .find(|a| matches!(a.kind(), FUNC_BODY | SOURCE_FILE))
+        .map(|s| s.text_range())
+        .unwrap_or(call.text_range());
     let rest = l.src(TextRange::new(call.text_range().start(), scope.end()));
     let hash_paren = rest.match_indices('#').any(|(i, _)| rest[i + 1..].trim_start().starts_with('('));
     hash_paren || rest.contains("GetDistanceBetweenCoords") || rest.contains("Vdist")
@@ -109,7 +122,12 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                     .and_then(|a| a.parent())
                     .is_some_and(|c| l.callee(&c).as_deref() == Some("GetPlayerServerId"));
                 if !in_server_id {
-                    l.push_fix("ox/cache-playerid", r, "ox_lib keeps the player id in `cache.playerId`.", replace("cache.playerId"));
+                    l.push_fix(
+                        "ox/cache-playerid",
+                        r,
+                        "ox_lib keeps the player id in `cache.playerId`.",
+                        replace("cache.playerId"),
+                    );
                 }
             }
             "GetPlayerServerId" if cache => {
@@ -117,7 +135,12 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                     l.callee(a).as_deref() == Some("PlayerId") || l.global_path(a).as_deref() == Some("cache.playerId")
                 });
                 if own && args.len() == 1 {
-                    l.push_fix("ox/cache-serverid", r, "ox_lib keeps the player's server id in `cache.serverId`.", replace("cache.serverId"));
+                    l.push_fix(
+                        "ox/cache-serverid",
+                        r,
+                        "ox_lib keeps the player's server id in `cache.serverId`.",
+                        replace("cache.serverId"),
+                    );
                 }
             }
             "GetVehiclePedIsIn" if cache => {
@@ -139,7 +162,12 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                 }
             }
             "GetCurrentResourceName" if args.is_empty() => {
-                l.push_fix("ox/cache-resource", r, "ox_lib keeps the resource name in `cache.resource`.", replace("cache.resource"));
+                l.push_fix(
+                    "ox/cache-resource",
+                    r,
+                    "ox_lib keeps the resource name in `cache.resource`.",
+                    replace("cache.resource"),
+                );
             }
             // `#GetGamePool(...)` only counts the pool; the ox_lib helpers search it
             // by distance, so only a pool the code measures distances in
@@ -164,24 +192,42 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
                 l.push("ox/text-ui", r, "ox_lib's `lib.showTextUI` / `lib.hideTextUI` replace per-frame help text.");
             }
             "RegisterKeyMapping" if client => {
-                l.push("ox/keybind", r, "ox_lib's `lib.addKeybind` registers the command and the key mapping together.");
+                l.push(
+                    "ox/keybind",
+                    r,
+                    "ox_lib's `lib.addKeybind` registers the command and the key mapping together.",
+                );
             }
             "IsControlJustPressed" | "IsControlJustReleased" if client && l.in_loop() && !in_frame_loop(l, call) => {
-                l.push("ox/keybind", r, "Polling a control every frame: ox_lib's `lib.addKeybind` reacts to the key without a loop.");
+                l.push(
+                    "ox/keybind",
+                    r,
+                    "Polling a control every frame: ox_lib's `lib.addKeybind` reacts to the key without a loop.",
+                );
             }
             // Not the synchronous probe: ox_lib's raycast waits a frame and always
             // ignores `cache.ped`, which a same-frame test cannot do with.
             "StartShapeTestLosProbe" if client => {
-                l.push("ox/raycast", r, "ox_lib's `lib.raycast.fromCoords` / `lib.raycast.cam` run the shape test and wait for the result.");
+                l.push(
+                    "ox/raycast",
+                    r,
+                    "ox_lib's `lib.raycast.fromCoords` / `lib.raycast.cam` run the shape test and wait for the result.",
+                );
             }
             // `lib.addCommand` is a server function: a client command keeps its own suggestion, and a file that
             // registers with it may send the suggestion again (a command turned back on)
             "TriggerEvent" | "TriggerClientEvent"
                 if l.ctx.side == FileSide::Server
                     && !l.text.contains("lib.addCommand")
-                    && args.first().is_some_and(|a| l.src(a.text_range()).trim_matches(['\'', '"']) == "chat:addSuggestion") =>
+                    && args
+                        .first()
+                        .is_some_and(|a| l.src(a.text_range()).trim_matches(['\'', '"']) == "chat:addSuggestion") =>
             {
-                l.push("ox/add-command", r, "ox_lib's `lib.addCommand` registers the command with its chat suggestion and permissions.");
+                l.push(
+                    "ox/add-command",
+                    r,
+                    "ox_lib's `lib.addCommand` registers the command with its chat suggestion and permissions.",
+                );
             }
             _ => {}
         }
@@ -189,21 +235,35 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
     let Some(callee) = call.first_child() else { return };
     let Some(p) = path(l, &callee) else { return };
     let (code, msg) = match p.as_str() {
-        "ESX.TriggerServerCallback" | "QBCore.Functions.TriggerCallback" => {
-            ("ox/callback", "ox_lib's `lib.callback.await` (or `lib.callback`) replaces framework callbacks, and the server side gets `source` as its first argument.")
-        }
+        "ESX.TriggerServerCallback" | "QBCore.Functions.TriggerCallback" => (
+            "ox/callback",
+            "ox_lib's `lib.callback.await` (or `lib.callback`) replaces framework callbacks, and the server side gets `source` as its first argument.",
+        ),
         "ESX.RegisterServerCallback" | "QBCore.Functions.CreateCallback" => {
             ("ox/callback", "ox_lib's `lib.callback.register` replaces framework callbacks.")
         }
-        "ESX.ShowNotification" | "QBCore.Functions.Notify" => ("ox/notify", "ox_lib's `lib.notify` shows a notification."),
-        "ESX.ShowHelpNotification" => ("ox/text-ui", "ox_lib's `lib.showTextUI` / `lib.hideTextUI` replace per-frame help text."),
-        "QBCore.Functions.Progressbar" | "ESX.Progressbar" => {
-            ("ox/progress", "ox_lib's `lib.progressBar` / `lib.progressCircle` show a progress bar and return whether it completed.")
+        "ESX.ShowNotification" | "QBCore.Functions.Notify" => {
+            ("ox/notify", "ox_lib's `lib.notify` shows a notification.")
         }
-        "ESX.Game.GetClosestVehicle" | "QBCore.Functions.GetClosestVehicle" => ("ox/closest", "ox_lib has `lib.getClosestVehicle`."),
-        "ESX.Game.GetClosestPlayer" | "QBCore.Functions.GetClosestPlayer" => ("ox/closest", "ox_lib has `lib.getClosestPlayer`."),
-        "ESX.Game.GetClosestPed" | "QBCore.Functions.GetClosestPed" => ("ox/closest", "ox_lib has `lib.getClosestPed`."),
-        "ESX.Game.GetClosestObject" | "QBCore.Functions.GetClosestObject" => ("ox/closest", "ox_lib has `lib.getClosestObject`."),
+        "ESX.ShowHelpNotification" => {
+            ("ox/text-ui", "ox_lib's `lib.showTextUI` / `lib.hideTextUI` replace per-frame help text.")
+        }
+        "QBCore.Functions.Progressbar" | "ESX.Progressbar" => (
+            "ox/progress",
+            "ox_lib's `lib.progressBar` / `lib.progressCircle` show a progress bar and return whether it completed.",
+        ),
+        "ESX.Game.GetClosestVehicle" | "QBCore.Functions.GetClosestVehicle" => {
+            ("ox/closest", "ox_lib has `lib.getClosestVehicle`.")
+        }
+        "ESX.Game.GetClosestPlayer" | "QBCore.Functions.GetClosestPlayer" => {
+            ("ox/closest", "ox_lib has `lib.getClosestPlayer`.")
+        }
+        "ESX.Game.GetClosestPed" | "QBCore.Functions.GetClosestPed" => {
+            ("ox/closest", "ox_lib has `lib.getClosestPed`.")
+        }
+        "ESX.Game.GetClosestObject" | "QBCore.Functions.GetClosestObject" => {
+            ("ox/closest", "ox_lib has `lib.getClosestObject`.")
+        }
         _ => return,
     };
     l.push(code, r, msg);
@@ -214,7 +274,9 @@ fn request_loop(l: &mut Linter, stat: &SyntaxNode) {
     let cond = match stat.kind() {
         WHILE_STAT => stat.children().find(|c| c.kind() != BLOCK).and_then(|c| {
             // `not X(...)`
-            (c.kind() == UNARY_EXPR && c.first_token().is_some_and(|t| t.kind() == NOT_KW)).then(|| c.first_child()).flatten()
+            (c.kind() == UNARY_EXPR && c.first_token().is_some_and(|t| t.kind() == NOT_KW))
+                .then(|| c.first_child())
+                .flatten()
         }),
         _ => stat.children().filter(|c| c.kind() != BLOCK).last(),
     };
@@ -234,7 +296,11 @@ fn request_loop(l: &mut Linter, stat: &SyntaxNode) {
     // overlay) keeps what the helper has no room for.
     let more = stat.children().filter(|c| c.kind() == BLOCK).flat_map(|b| b.descendants()).any(|c| match c.kind() {
         METHOD_CALL_EXPR => true,
-        CALL_EXPR => !l.callee(&c).is_some_and(|f| f.starts_with("Request") || f == native || matches!(f.as_str(), "Wait" | "Citizen.Wait" | "GetGameTimer" | "print")),
+        CALL_EXPR => !l.callee(&c).is_some_and(|f| {
+            f.starts_with("Request")
+                || f == native
+                || matches!(f.as_str(), "Wait" | "Citizen.Wait" | "GetGameTimer" | "print")
+        }),
         _ => false,
     });
     if more {

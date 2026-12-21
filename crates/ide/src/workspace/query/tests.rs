@@ -26,7 +26,11 @@ fn core_object_event_and_unknown_exports() {
     let root = std::env::temp_dir().join(format!("cfx-coreobj-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "qbx/fxmanifest.lua", "server_script 's.lua'\nprovide 'qb-core'\n");
-    write(&root, "qbx/s.lua", "local function createQbExport(name, cb)\n  AddEventHandler(('__cfx_export_qb-core_%s'):format(name), function(set) set(cb) end)\nend\ncreateQbExport('GetCoreObject', function() return {} end)\n");
+    write(
+        &root,
+        "qbx/s.lua",
+        "local function createQbExport(name, cb)\n  AddEventHandler(('__cfx_export_qb-core_%s'):format(name), function(set) set(cb) end)\nend\ncreateQbExport('GetCoreObject', function() return {} end)\n",
+    );
     write(&root, "half/fxmanifest.lua", "server_scripts { 's.lua', 'gone.lua' }\n");
     write(&root, "half/s.lua", "exports('A', function() end)\n");
     write(&root, "a/twice/fxmanifest.lua", "server_script 's.lua'\n");
@@ -102,13 +106,18 @@ fn export_argument_counts() {
     let path = root.join("app/s.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let got: Vec<(&str, &str)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code.ends_with("-parameter"))
-        .map(|l| (l.code, &text[l.range]))
-        .collect();
+    let got: Vec<(&str, &str)> =
+        crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.ends_with("-parameter"))
+            .map(|l| (l.code, &text[l.range]))
+            .collect();
     // Left alone: `...` forwarded, a `...` export, an escrow resource.
-    assert_eq!(got, [("missing-parameter", "exports.lib:give()"), ("redundant-parameter", "3"), ("redundant-parameter", "1")], "{got:?}");
+    assert_eq!(
+        got,
+        [("missing-parameter", "exports.lib:give()"), ("redundant-parameter", "3"), ("redundant-parameter", "1")],
+        "{got:?}"
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -239,7 +248,11 @@ fn event_tables_inside_tables() {
     let root = std::env::temp_dir().join(format!("cfx-evnest-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "shop/fxmanifest.lua", "server_script 's.lua'\nclient_script 'c.lua'\n");
-    write(&root, "shop/s.lua", "---@class Item\n---@field name string\n---@field count integer\n\n---@param data { items: Item[] }\nRegisterNetEvent('shop:buy', function(data) print(data.items) end)\n---@param data { rows: { id: integer }[] }\nRegisterNetEvent('shop:rows', function(data) print(data.rows) end)\n");
+    write(
+        &root,
+        "shop/s.lua",
+        "---@class Item\n---@field name string\n---@field count integer\n\n---@param data { items: Item[] }\nRegisterNetEvent('shop:buy', function(data) print(data.items) end)\n---@param data { rows: { id: integer }[] }\nRegisterNetEvent('shop:rows', function(data) print(data.rows) end)\n",
+    );
     let text = "TriggerServerEvent('shop:buy', { items = { { name = 'a', count = 1 } } })\nTriggerServerEvent('shop:buy', { items = { { name = 'a', count = 'x' } } })\nTriggerServerEvent('shop:buy', { items = { { name = 'a' } } })\nTriggerServerEvent('shop:rows', { rows = { { id = 1 }, { id = 'x' } } })\nTriggerServerEvent('shop:rows', { rows = { {} } })\n";
     write(&root, "shop/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -268,9 +281,13 @@ fn event_tables_inside_tables() {
 fn event_table_shapes() {
     let root = std::env::temp_dir().join(format!("cfx-evshape-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "server_script 's.lua'
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "server_script 's.lua'
 client_script 'c.lua'
-");
+",
+    );
     write(
         &root,
         "app/s.lua",
@@ -309,7 +326,11 @@ TriggerServerEvent('app:buy', { [k] = 1 })
         .collect();
     // Left alone: a full table, an optional field left out, a plain
     // `table`, a computed key.
-    assert_eq!(found, ["{ id = 1 } `amount`.", "price `price`.", "{ name = 'a' } `count`.", "extra `extra`."], "{found:?}");
+    assert_eq!(
+        found,
+        ["{ id = 1 } `amount`.", "price `price`.", "{ name = 'a' } `count`.", "extra `extra`."],
+        "{found:?}"
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -317,7 +338,11 @@ TriggerServerEvent('app:buy', { [k] = 1 })
 fn nui_page_contract() {
     let root = std::env::temp_dir().join(format!("cfx-nui-ws-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_scripts { 'client/nui.lua', 'client/main.lua' }\nfiles { 'web/build/index.html' }\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/build/index.html'\nclient_scripts { 'client/nui.lua', 'client/main.lua' }\nfiles { 'web/build/index.html' }\n",
+    );
     write(&root, "app/web/package.json", "{}");
     write(
         &root,
@@ -330,8 +355,16 @@ fn nui_page_contract() {
         "import { useNuiEvent, fetchNui } from 'fivem-nui-react';\nuseNuiEvent<OpenData>('open', () => {});\nuseNuiEvent<Mode>('mode', () => {});\nuseNuiEvent('close', () => {});\nuseNuiEvent<Record<string, number>>('rec', () => {});\nuseNuiEvent<Counts>('counts', () => {});\nuseNuiEvent<Row[]>('rows', () => {});\nuseNuiEvent<Row>('row', () => {});\nfetchNui('uiLoaded');\n",
     );
     // A type imported under another name reads as the declared one.
-    write(&root, "app/web/src/Alias.tsx", "import {\n  type Mode as M,\n  OpenData as Data,\n} from './types';\nuseNuiEvent<M>('mode2', () => {});\nuseNuiEvent('data2', (d: Data) => {});\n");
-    write(&root, "app/client/nui.lua", "function SendNui(method, data)\n    SendNUIMessage({ action = method, data = data })\nend\n");
+    write(
+        &root,
+        "app/web/src/Alias.tsx",
+        "import {\n  type Mode as M,\n  OpenData as Data,\n} from './types';\nuseNuiEvent<M>('mode2', () => {});\nuseNuiEvent('data2', (d: Data) => {});\n",
+    );
+    write(
+        &root,
+        "app/client/nui.lua",
+        "function SendNui(method, data)\n    SendNUIMessage({ action = method, data = data })\nend\n",
+    );
     let text = "SendNui('open', { id = 1, label = 'x' })
 SendNui('opne', { id = 1, label = 'x' })
 SendNui('open', { id = 1 })
@@ -380,7 +413,10 @@ SendNui('data2', { id = 1 })
     let at = |needle: &str, after: usize| crate::TextSize::from((text.find(needle).unwrap() + after) as u32);
     let name = ws.nui_at(&path, &p, &n, text, at("'opne'", 2)).unwrap();
     assert_eq!((name.target, name.name.as_str()), (NuiTarget::Action, "opne"));
-    assert!(name.items.iter().any(|(l, d)| l == "open" && d == "OpenData") && name.sites.is_empty() && name.hover.is_none(), "{name:?}");
+    assert!(
+        name.items.iter().any(|(l, d)| l == "open" && d == "OpenData") && name.sites.is_empty() && name.hover.is_none(),
+        "{name:?}"
+    );
     let open = ws.nui_at(&path, &p, &n, text, at("'open', { id = 1 }", 2)).unwrap();
     assert_eq!(open.sites.len(), 1, "{open:?}");
     let field = ws.nui_at(&path, &p, &n, text, at("{ id = 1 })", 1)).unwrap();
@@ -457,7 +493,11 @@ fn nui_payload_reads_what_other_files_type() {
     // a mismatch.
     let root = std::env::temp_dir().join(format!("cfx-nui-globals-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n",
+    );
     write(&root, "app/web/package.json", "{}");
     write(
         &root,
@@ -498,7 +538,11 @@ fn nui_payload_weighs_inferred_values() {
     // writes, a field of a global or of a local table) stays unchecked.
     let root = std::env::temp_dir().join(format!("cfx-nui-inferred-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'more.lua' }\nclient_script 'c.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'more.lua' }\nclient_script 'c.lua'\n",
+    );
     write(&root, "app/web/package.json", "{}");
     write(
         &root,
@@ -549,7 +593,11 @@ fn nui_payload_nested_tables_weigh_their_fields() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { box: { n: number }; pair: { n: number } };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  init: { box: { n: number }; pair: { n: number } };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
@@ -625,15 +673,27 @@ fn nui_payload_weighs_declared_globals() {
     // weighed in a payload like a typed local: `t[k]` of a typed map too.
     let root = std::env::temp_dir().join(format!("cfx-nui-declared-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/dist/index.html'\nshared_script 'config.lua'\nclient_script 'c.lua'\n",
+    );
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { vol: string; lvl: number };\n  more: { name: string; plain: number };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  init: { vol: string; lvl: number };\n  more: { name: string; plain: number };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
         "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
     );
-    write(&root, "app/config.lua", "---@type table<string, number>\nVolume = {}\n---@type integer\nLabel = 1\nPlain = {}\n");
+    write(
+        &root,
+        "app/config.lua",
+        "---@type table<string, number>\nVolume = {}\n---@type integer\nLabel = 1\nPlain = {}\n",
+    );
     let text = "---@type table<string, number>\nLevels = {}\nRegisterCommand('a', function(_, args) Levels[args[1]] = 1 end)\n---@param k string\nlocal function send(k)\n    SendNUIMessage({ action = 'init', data = { vol = Volume[k], lvl = Levels[k] } })\n    SendNUIMessage({ action = 'more', data = { name = Label, plain = Plain[k] } })\nend\nsend('a')\n";
     write(&root, "app/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -646,7 +706,11 @@ fn nui_payload_weighs_declared_globals() {
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(found, ["fivem/nui-message-type vol", "fivem/nui-message-type name", "fivem/nui-payload-unchecked plain"], "{found:?}");
+    assert_eq!(
+        found,
+        ["fivem/nui-message-type vol", "fivem/nui-message-type name", "fivem/nui-payload-unchecked plain"],
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -656,7 +720,8 @@ fn native_bridge_follows_the_manifests_that_load_a_file() {
     // two resources load takes both bridges.
     let root = std::env::temp_dir().join(format!("cfx-oal-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let text = "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
+    let text =
+        "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
     write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'c.lua'\n");
     write(&root, "typed/c.lua", text);
     write(&root, "any/fxmanifest.lua", "use_experimental_fxv2_oal 'no'\nclient_script 'c.lua'\n");
@@ -673,11 +738,18 @@ fn native_bridge_follows_the_manifests_that_load_a_file() {
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let found = |res: &str| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &root.join(res).join("c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code == "type/no-overlap")
-            .map(|l| text[l.range].to_string())
-            .collect()
+        crate::workspace::lint_file(
+            &ws,
+            &root.join(res).join("c.lua"),
+            &p,
+            text,
+            &n,
+            &crate::lint::LintConfig::default(),
+        )
+        .into_iter()
+        .filter(|l| l.code == "type/no-overlap")
+        .map(|l| text[l.range].to_string())
+        .collect()
     };
     let got = [found("typed"), found("any"), found("old"), found("lib"), found("module")];
     let _ = std::fs::remove_dir_all(&root);
@@ -694,9 +766,17 @@ fn nui_payload_weighs_a_native_by_the_bridge() {
     let _ = std::fs::remove_dir_all(&root);
     let text = "SendNUIMessage({ action = 'init', data = { male = IsPedMale(1) } })\n";
     for (res, oal) in [("typed", "use_experimental_fxv2_oal 'yes'\n"), ("old", "")] {
-        write(&root, &format!("{res}/fxmanifest.lua"), &format!("{oal}ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n"));
+        write(
+            &root,
+            &format!("{res}/fxmanifest.lua"),
+            &format!("{oal}ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n"),
+        );
         write(&root, &format!("{res}/web/package.json"), "{}");
-        write(&root, &format!("{res}/web/src/types/nui.ts"), "export interface NuiMessages {\n  init: { male: boolean };\n}\n");
+        write(
+            &root,
+            &format!("{res}/web/src/types/nui.ts"),
+            "export interface NuiMessages {\n  init: { male: boolean };\n}\n",
+        );
         write(
             &root,
             &format!("{res}/web/src/nui.ts"),
@@ -708,11 +788,18 @@ fn nui_payload_weighs_a_native_by_the_bridge() {
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let found = |res: &str| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &root.join(res).join("c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code.starts_with("fivem/nui-"))
-            .map(|l| format!("{} {}", l.code, &text[l.range]))
-            .collect()
+        crate::workspace::lint_file(
+            &ws,
+            &root.join(res).join("c.lua"),
+            &p,
+            text,
+            &n,
+            &crate::lint::LintConfig::default(),
+        )
+        .into_iter()
+        .filter(|l| l.code.starts_with("fivem/nui-"))
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect()
     };
     let got = [found("typed"), found("old")];
     let _ = std::fs::remove_dir_all(&root);
@@ -737,11 +824,19 @@ fn editor_features_follow_the_bridge() {
     let at = |s: &str| crate::TextSize::from(text.find(s).unwrap() as u32 + 1);
     let local = crate::hover(&p, &n, text, at("male)"), cx).map(|h| h.markdown).unwrap_or_default();
     let native = crate::hover(&p, &n, text, at("IsPedMale"), cx).map(|h| h.markdown).unwrap_or_default();
-    let sig = crate::signature_help(&p, &n, text, at("1)"), cx).map(|s| s.signatures.iter().map(|s| s.doc.clone()).collect::<Vec<_>>().join("|")).unwrap_or_default();
-    let hints: Vec<String> = crate::inlay_hints(&p, &n, text, crate::TextRange::up_to(crate::TextSize::of(text)), cx).into_iter().map(|h| h.label).collect();
+    let sig = crate::signature_help(&p, &n, text, at("1)"), cx)
+        .map(|s| s.signatures.iter().map(|s| s.doc.clone()).collect::<Vec<_>>().join("|"))
+        .unwrap_or_default();
+    let hints: Vec<String> = crate::inlay_hints(&p, &n, text, crate::TextRange::up_to(crate::TextSize::of(text)), cx)
+        .into_iter()
+        .map(|h| h.label)
+        .collect();
     let _ = std::fs::remove_dir_all(&root);
     assert!(local.contains("boolean") && !local.contains("integer"), "{local}");
-    assert!(native.contains("-> boolean") && native.contains("returns `boolean`") && !native.contains("false | integer"), "{native}");
+    assert!(
+        native.contains("-> boolean") && native.contains("returns `boolean`") && !native.contains("false | integer"),
+        "{native}"
+    );
     assert!(sig.contains("returns `boolean`"), "{sig}");
     assert!(hints.iter().any(|h| h.contains("boolean")) && !hints.iter().any(|h| h.contains("integer")), "{hints:?}");
 }
@@ -755,7 +850,8 @@ fn a_new_file_takes_its_resources_bridge() {
     write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_script 'client/*.lua'\n");
     write(&root, "typed/client/a.lua", "print(1)\n");
     let mut ws = Workspace::scan(std::slice::from_ref(&root));
-    let text = "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
+    let text =
+        "local _, hit = GetShapeTestResult(1)\nif hit == true then print(1) end\nif hit == 1 then print(2) end\n";
     let path = root.join("typed/client/new.lua");
     ws.ensure(&path);
     ws.update(&path, text);
@@ -776,16 +872,18 @@ fn a_global_set_from_a_native_follows_the_writing_files_bridge() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "typed/fxmanifest.lua", "use_experimental_fxv2_oal 'yes'\nclient_scripts { 'a.lua', 'b.lua' }\n");
     write(&root, "typed/a.lua", "Male = IsPedMale(1)\n");
-    let text = "CreateThread(function()\n    if Male == true then print(1) end\n    if Male == 1 then print(2) end\nend)\n";
+    let text =
+        "CreateThread(function()\n    if Male == true then print(1) end\n    if Male == 1 then print(2) end\nend)\n";
     write(&root, "typed/b.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<String> = crate::workspace::lint_file(&ws, &root.join("typed/b.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "type/no-overlap")
-        .map(|l| text[l.range].to_string())
-        .collect();
+    let found: Vec<String> =
+        crate::workspace::lint_file(&ws, &root.join("typed/b.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "type/no-overlap")
+            .map(|l| text[l.range].to_string())
+            .collect();
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(found, ["Male == 1"]);
 }
@@ -797,9 +895,17 @@ fn nui_payload_weighs_fields_a_library_types() {
     // (`cache.seat` is a number or `false`, never a string).
     let root = std::env::temp_dir().join(format!("cfx-nui-libfield-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_script '@ox_lib/init.lua'\nclient_script 'c.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/dist/index.html'\nshared_script '@ox_lib/init.lua'\nclient_script 'c.lua'\n",
+    );
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n  seat: { n: string };\n  inside: { veh: number };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  init: { id: boolean; veh: number | false };\n  seat: { n: string };\n  inside: { veh: number };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
@@ -827,7 +933,8 @@ fn nui_payload_weighs_fields_a_library_types() {
         "own/web/src/nui.ts",
         "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
     );
-    let text = "cache = {}\ncache.vehicle = false\nSendNUIMessage({ action = 'init', data = { veh = cache.vehicle } })\n";
+    let text =
+        "cache = {}\ncache.vehicle = false\nSendNUIMessage({ action = 'init', data = { veh = cache.vehicle } })\n";
     write(&root, "own/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("own/c.lua");
@@ -851,7 +958,11 @@ fn nui_payload_weighs_written_upvalues_by_their_declared_type() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  init: { n: boolean };\n  more: { m: number };\n  str: { s: string };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  init: { n: boolean };\n  more: { m: number };\n  str: { s: string };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
@@ -872,7 +983,11 @@ fn nui_payload_weighs_written_upvalues_by_their_declared_type() {
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(found, ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m", "fivem/nui-payload-unchecked s"], "{found:?}");
+    assert_eq!(
+        found,
+        ["fivem/nui-message-type n", "fivem/nui-payload-unchecked m", "fivem/nui-payload-unchecked s"],
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -885,13 +1000,21 @@ fn nui_payload_weighs_fields_of_a_call_result() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nclient_scripts { 'e.lua', 'c.lua' }\n");
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { x: number; y: number; z: string; w: string };\n  state: { v: string; u: string };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  open: { x: number; y: number; z: string; w: string };\n  state: { v: string; u: string };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
         "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
     );
-    write(&root, "app/e.lua", "Editable = {}\n\n---@return { a: number, b: number }\nfunction Editable.get()\n    return { a = 1, b = 2 }\nend\n");
+    write(
+        &root,
+        "app/e.lua",
+        "Editable = {}\n\n---@return { a: number, b: number }\nfunction Editable.get()\n    return { a = 1, b = 2 }\nend\n",
+    );
     let text = "local function state()\n    return { a = 0 }\nend\n\nRegisterCommand('a', function()\n    local d = Editable.get()\n    local m = Editable.get()\n    m.a = GetGameTimer()\n    SendNUIMessage({ action = 'open', data = { x = d.a, y = d.b, z = Editable.get().a, w = m.a } })\n    local s = state()\n    SendNUIMessage({ action = 'state', data = { v = state().a, u = s.a } })\nend)\n";
     write(&root, "app/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -906,7 +1029,12 @@ fn nui_payload_weighs_fields_of_a_call_result() {
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(
         found,
-        ["fivem/nui-message-type z", "fivem/nui-payload-unchecked w", "fivem/nui-payload-unchecked v", "fivem/nui-payload-unchecked u"],
+        [
+            "fivem/nui-message-type z",
+            "fivem/nui-payload-unchecked w",
+            "fivem/nui-payload-unchecked v",
+            "fivem/nui-payload-unchecked u"
+        ],
         "{found:?}"
     );
 }
@@ -918,16 +1046,28 @@ fn nui_payload_weighs_typed_fields_of_a_table_global() {
     // the field of a local set to it that no code assigns again (`b.time`).
     let root = std::env::temp_dir().join(format!("cfx-nui-cfgfield-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'data.lua' }\nclient_script 'c.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "ui_page 'web/dist/index.html'\nshared_scripts { 'config.lua', 'data.lua' }\nclient_script 'c.lua'\n",
+    );
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/types/nui.ts", "export interface NuiMessages {\n  open: { list: Record<string, number>; plain: boolean };\n  bar: { t: string; u: string };\n}\n");
+    write(
+        &root,
+        "app/web/src/types/nui.ts",
+        "export interface NuiMessages {\n  open: { list: Record<string, number>; plain: boolean };\n  bar: { t: string; u: string };\n}\n",
+    );
     write(
         &root,
         "app/web/src/nui.ts",
         "import type { NuiMessages } from './types/nui';\nexport function useNuiEvent<K extends keyof NuiMessages>(action: K, handler: (data: NuiMessages[K]) => void) {}\n",
     );
     write(&root, "app/config.lua", "config = {}\nconfig.debug = false\n");
-    write(&root, "app/data.lua", "---@type table<string, boolean>\nconfig.blacklist = {}\nconfig.other = {}\n---@type { time: number, name: string }\nconfig.bar = { time = 1, name = 'a' }\n");
+    write(
+        &root,
+        "app/data.lua",
+        "---@type table<string, boolean>\nconfig.blacklist = {}\nconfig.other = {}\n---@type { time: number, name: string }\nconfig.bar = { time = 1, name = 'a' }\n",
+    );
     let text = "RegisterCommand('a', function()\n    SendNUIMessage({ action = 'open', data = { list = config.blacklist, plain = config.other } })\n    local b = config.bar\n    local w = config.bar\n    w.name = GetPlayerName(-1)\n    SendNUIMessage({ action = 'bar', data = { t = b.time, u = w.name } })\nend)\n";
     write(&root, "app/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -940,7 +1080,16 @@ fn nui_payload_weighs_typed_fields_of_a_table_global() {
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(found, ["fivem/nui-message-type list", "fivem/nui-payload-unchecked plain", "fivem/nui-message-type t", "fivem/nui-payload-unchecked u"], "{found:?}");
+    assert_eq!(
+        found,
+        [
+            "fivem/nui-message-type list",
+            "fivem/nui-payload-unchecked plain",
+            "fivem/nui-message-type t",
+            "fivem/nui-payload-unchecked u"
+        ],
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -1013,11 +1162,23 @@ fn nui_page_contract_types_both_sides() {
     let n = crate::names(&p, text);
     let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
         .into_iter()
-        .filter(|l| matches!(l.code, "assign-type-mismatch" | "param-type-mismatch") || l.code.starts_with("fivem/nui-"))
+        .filter(|l| {
+            matches!(l.code, "assign-type-mismatch" | "param-type-mismatch") || l.code.starts_with("fivem/nui-")
+        })
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-message-type five()", "fivem/nui-message-type id", "fivem/nui-message-type payload", "assign-type-mismatch c", "fivem/nui-callback-reply 'no'"]);
+    assert_eq!(
+        found,
+        [
+            "fivem/nui-message-unhandled 'opne'",
+            "fivem/nui-message-type five()",
+            "fivem/nui-message-type id",
+            "fivem/nui-message-type payload",
+            "assign-type-mismatch c",
+            "fivem/nui-callback-reply 'no'"
+        ]
+    );
 }
 
 #[test]
@@ -1029,8 +1190,16 @@ fn nui_page_kept_outside_its_resource() {
     write(&root, "res/app/fxmanifest.lua", "ui_page 'ui/build/index.html'\nclient_script 'c.lua'\n");
     write(&root, "src/app-ui/package.json", "{}");
     // An apostrophe in a comment does not pair with the quotes after it.
-    write(&root, "src/app-ui/vite.config.ts", "// the script's own code goes to index.js\nexport default { build: { outDir: \"../../res/app/ui/build\" } };\n");
-    write(&root, "src/app-ui/src/App.tsx", "import { fetchNui } from 'fivem-nui-react';\nfetchNui<boolean, { count: number }>('buy', data);\n");
+    write(
+        &root,
+        "src/app-ui/vite.config.ts",
+        "// the script's own code goes to index.js\nexport default { build: { outDir: \"../../res/app/ui/build\" } };\n",
+    );
+    write(
+        &root,
+        "src/app-ui/src/App.tsx",
+        "import { fetchNui } from 'fivem-nui-react';\nfetchNui<boolean, { count: number }>('buy', data);\n",
+    );
     let text = "RegisterNUICallback('buy', function(data, cb)\n    ---@type string\n    local c1 = data.count\n    print(c1)\nend)\n";
     write(&root, "res/app/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1163,14 +1332,30 @@ fn nui_contract_edges() {
     for app in ["app", "open"] {
         write(&root, &format!("{app}/fxmanifest.lua"), "ui_page 'web/dist/index.html'\nclient_script 'c.lua'\n");
         write(&root, &format!("{app}/web/package.json"), "{}");
-        write(&root, &format!("{app}/web/src/App.tsx"), "import { fetchNui, useNuiEvent } from 'fivem-nui-react';\nuseNuiEvent('open', () => {});\nfetchNui('toggle', { enabled: 0 < count, parts: 'a,b'.split(','), n: 3 });\n");
+        write(
+            &root,
+            &format!("{app}/web/src/App.tsx"),
+            "import { fetchNui, useNuiEvent } from 'fivem-nui-react';\nuseNuiEvent('open', () => {});\nfetchNui('toggle', { enabled: 0 < count, parts: 'a,b'.split(','), n: 3 });\n",
+        );
     }
     // `void` asks nothing; a quoted name is read whole.
-    write(&root, "app/web/src/types.ts", "export interface NuiCallbacks {\n  close: { data: void; reply: void };\n  load: { data: { id: number }; reply: { ok: boolean; items: string[] } };\n}\nexport interface NuiMessages {\n  'hud:update': { hp: number };\n  open: { id: number };\n  quiet: void;\n}\n");
+    write(
+        &root,
+        "app/web/src/types.ts",
+        "export interface NuiCallbacks {\n  close: { data: void; reply: void };\n  load: { data: { id: number }; reply: { ok: boolean; items: string[] } };\n}\nexport interface NuiMessages {\n  'hud:update': { hp: number };\n  open: { id: number };\n  quiet: void;\n}\n",
+    );
     // An index signature lets other messages through (a page with hooks
     // of its own: the contract alone lists the messages).
-    write(&root, "open/web/src/App.tsx", "import type { NuiMessages } from './types';\nexport function onMsg<K extends keyof NuiMessages>(name: K, fn: (d: NuiMessages[K]) => void) {\n  window.addEventListener('message', (e) => { if (e.data.action === name) fn(e.data.data); });\n}\n");
-    write(&root, "open/web/src/types.ts", "export interface NuiMessages {\n  open: { id: number };\n  [action: string]: unknown;\n}\n");
+    write(
+        &root,
+        "open/web/src/App.tsx",
+        "import type { NuiMessages } from './types';\nexport function onMsg<K extends keyof NuiMessages>(name: K, fn: (d: NuiMessages[K]) => void) {\n  window.addEventListener('message', (e) => { if (e.data.action === name) fn(e.data.data); });\n}\n",
+    );
+    write(
+        &root,
+        "open/web/src/types.ts",
+        "export interface NuiMessages {\n  open: { id: number };\n  [action: string]: unknown;\n}\n",
+    );
     let text = "RegisterNUICallback('close', function(_, cb)
     cb('ok')
 end)
@@ -1222,7 +1407,9 @@ fn nui_page_sharing_the_resources_package_json() {
     write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\n");
     write(&root, "app/c.lua", "");
     let mut ws = Workspace::scan(std::slice::from_ref(&root));
-    let names = |ws: &Workspace| ws.exports_of(&root.join("app/c.lua"), "core").unwrap().items.into_iter().map(|i| i.name).collect::<Vec<_>>();
+    let names = |ws: &Workspace| {
+        ws.exports_of(&root.join("app/c.lua"), "core").unwrap().items.into_iter().map(|i| i.name).collect::<Vec<_>>()
+    };
     assert_eq!(names(&ws), ["Foo"]);
     let client = root.join("core/client/main.ts");
     std::fs::write(&client, "exports('Bar', () => 1);\n").unwrap();
@@ -1256,7 +1443,14 @@ RegisterNUICallback('raedy', function(_, cb) cb('ok') end)
         crate::workspace::lint_file(ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
             .into_iter()
             .filter(|l| l.code.starts_with("fivem/nui-"))
-            .map(|l| format!("L{} {} {}", text[..usize::from(l.range.start())].matches('\n').count() + 1, &text[l.range], l.message))
+            .map(|l| {
+                format!(
+                    "L{} {} {}",
+                    text[..usize::from(l.range.start())].matches('\n').count() + 1,
+                    &text[l.range],
+                    l.message
+                )
+            })
             .collect()
     };
     // The built-in library is not this page's: nothing is checked.
@@ -1266,8 +1460,14 @@ RegisterNUICallback('raedy', function(_, cb) cb('ok') end)
     assert!(ws.set_plugins(&[("my-nui.json".into(), plugin.into())]).is_empty());
     let got = found(&ws);
     assert_eq!(got.len(), 3, "{got:?}");
-    assert!(got[0].starts_with("L1 'opne' The NUI page has no `onNui('opne')`") && got[0].ends_with("Did you mean `open`?"), "{got:?}");
-    assert!(got[1].starts_with("L2 {} The NUI page's `onNui('open')` reads `Open` here, but the table lacks `id`."), "{got:?}");
+    assert!(
+        got[0].starts_with("L1 'opne' The NUI page has no `onNui('opne')`") && got[0].ends_with("Did you mean `open`?"),
+        "{got:?}"
+    );
+    assert!(
+        got[1].starts_with("L2 {} The NUI page's `onNui('open')` reads `Open` here, but the table lacks `id`."),
+        "{got:?}"
+    );
     assert!(got[2].starts_with("L4 'raedy' The NUI page never calls `callNui('raedy')`"), "{got:?}");
     // Keys left out are `action` and `data`.
     let plugin = r#"{ "format": 1, "nuiPages": [ { "listen": "onNui", "request": "callNui" } ] }"#;
@@ -1275,7 +1475,10 @@ RegisterNUICallback('raedy', function(_, cb) cb('ok') end)
     let got = found(&ws);
     // Only the `action` line is an action now; the callback is still uncalled.
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got[0].starts_with("L3 'opne' The NUI page has no `onNui('opne')`") && got[1].starts_with("L4 'raedy'"), "{got:?}");
+    assert!(
+        got[0].starts_with("L3 'opne' The NUI page has no `onNui('opne')`") && got[1].starts_with("L4 'raedy'"),
+        "{got:?}"
+    );
     // Another package's `onNui`: the page's listeners are not this library's.
     let plugin = r#"{ "format": 1, "nuiPages": [ { "listen": "onNui", "request": "callNui", "package": "other" } ] }"#;
     assert!(ws.set_plugins(&[("my-nui.json".into(), plugin.into())]).is_empty());
@@ -1317,7 +1520,11 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .filter(|l| l.code.starts_with("fivem/nui-"))
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
-    assert_eq!(found, ["fivem/nui-message-unhandled 'opne'", "fivem/nui-callback-field idd", "fivem/nui-callback-uncalled 'clsoe'"], "{found:?}");
+    assert_eq!(
+        found,
+        ["fivem/nui-message-unhandled 'opne'", "fivem/nui-callback-field idd", "fivem/nui-callback-uncalled 'clsoe'"],
+        "{found:?}"
+    );
     // Without the import, the page is not the library's: nothing is read.
     write(
         &root,
@@ -1366,8 +1573,16 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "ui_page 'web/build/index.html'\nclient_script 'c.lua'\n");
     write(&root, "app/web/package.json", "{}");
-    write(&root, "app/web/src/mock/transport.ts", "export const sendNui = (action: string, data?: unknown) => window.dispatchEvent(new MessageEvent('message', { data: { action, data } }));\n");
-    write(&root, "app/web/src/App.tsx", "import { useNuiEvent } from 'fivem-nui-react';\nimport { sendNui } from './mock/transport';\nuseNuiEvent('open', () => {});\nsendNui('open', {});\n");
+    write(
+        &root,
+        "app/web/src/mock/transport.ts",
+        "export const sendNui = (action: string, data?: unknown) => window.dispatchEvent(new MessageEvent('message', { data: { action, data } }));\n",
+    );
+    write(
+        &root,
+        "app/web/src/App.tsx",
+        "import { useNuiEvent } from 'fivem-nui-react';\nimport { sendNui } from './mock/transport';\nuseNuiEvent('open', () => {});\nsendNui('open', {});\n",
+    );
     write(&root, "app/c.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
@@ -1378,7 +1593,11 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
     assert_eq!(found, Vec::<String>::new(), "{found:?}");
     // One that hands the name on to the package's is a wrapper: its calls
     // reach the callback.
-    write(&root, "app/web/src/lib/nui.ts", "import { fetchNuiRetry as retryFromPackage } from 'fivem-nui-react';\nexport function fetchNuiRetry(name: string): void {\n  void retryFromPackage(name);\n}\n");
+    write(
+        &root,
+        "app/web/src/lib/nui.ts",
+        "import { fetchNuiRetry as retryFromPackage } from 'fivem-nui-react';\nexport function fetchNuiRetry(name: string): void {\n  void retryFromPackage(name);\n}\n",
+    );
     write(&root, "app/web/src/Boot.tsx", "import { fetchNuiRetry } from './lib/nui';\nfetchNuiRetry('close');\n");
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let found: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
@@ -1413,7 +1632,11 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
     // Re-exported from the mock, or its default export: the mock's.
     write(&root, "app/web/src/lib/send.ts", "export { sendNui } from '../mock/transport';\n");
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
-    write(&root, "app/web/src/mock/emit.ts", "export default function sendNui(action: string): void {\n  window.dispatchEvent(new MessageEvent('message', { data: { action } }));\n}\n");
+    write(
+        &root,
+        "app/web/src/mock/emit.ts",
+        "export default function sendNui(action: string): void {\n  window.dispatchEvent(new MessageEvent('message', { data: { action } }));\n}\n",
+    );
     write(&root, "app/web/src/Ping.tsx", "import sendNui from '@/mock/emit';\nsendNui('ping');\n");
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
     // Through a barrel (`export * from`): the mock's.
@@ -1426,10 +1649,18 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
     // One the page's `tsconfig` names (comments, a trailing comma, the
     // `extends` of a Vite template): the mock's.
     write(&root, "app/web/tsconfig.json", "{ \"extends\": \"./tsconfig.base\" }\n");
-    write(&root, "app/web/tsconfig.base.json", "{\n  // aliases\n  \"compilerOptions\": {\n    \"baseUrl\": \".\",\n    \"paths\": { \"@mock/*\": [\"src/mock/*\"], },\n  },\n}\n");
+    write(
+        &root,
+        "app/web/tsconfig.base.json",
+        "{\n  // aliases\n  \"compilerOptions\": {\n    \"baseUrl\": \".\",\n    \"paths\": { \"@mock/*\": [\"src/mock/*\"], },\n  },\n}\n",
+    );
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
     // An exact alias, without `*`, through a barrel it names.
-    write(&root, "app/web/tsconfig.base.json", "{ \"compilerOptions\": { \"paths\": { \"@send\": [\"./src/lib/send.ts\"] } } }\n");
+    write(
+        &root,
+        "app/web/tsconfig.base.json",
+        "{ \"compilerOptions\": { \"paths\": { \"@send\": [\"./src/lib/send.ts\"] } } }\n",
+    );
     write(&root, "app/web/src/lib/send.ts", "export * from '../mock/transport';\n");
     write(&root, "app/web/src/Ping.tsx", "import { sendNui } from '@send';\nsendNui('ping');\n");
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'ping'", "'retry'", "'nobody'"]);
@@ -1443,7 +1674,11 @@ RegisterNUICallback('nobody', function(_, cb) cb('ok') end)
     // bind nothing in it: the package's.
     write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'fivem-nui-react/dist';\nsendNui('ping');\n");
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
-    write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'fivem-nui-react';\nexport * from '@mock/transport';\nsendNui('ping');\n");
+    write(
+        &root,
+        "app/web/src/Ping.tsx",
+        "import { sendNui } from 'fivem-nui-react';\nexport * from '@mock/transport';\nsendNui('ping');\n",
+    );
     assert_eq!(uncalled(), ["'loadRows'", "'saveRow'", "'retry'", "'nobody'"]);
     // Another npm package: not the page's own mock.
     write(&root, "app/web/src/Ping.tsx", "import { sendNui } from 'other-nui';\nsendNui('ping');\n");
@@ -1481,10 +1716,11 @@ fn net_events_only_fired_by_the_server() {
         let text = std::fs::read_to_string(root.join(file)).unwrap();
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
-        let hits = crate::workspace::lint_file(&ws, &root.join(file), &p, &text, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code == "fivem/net-event-same-side")
-            .count();
+        let hits =
+            crate::workspace::lint_file(&ws, &root.join(file), &p, &text, &n, &crate::lint::LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code == "fivem/net-event-same-side")
+                .count();
         assert_eq!(hits, 0, "{file}");
     }
     std::fs::remove_dir_all(&root).unwrap();
@@ -1502,11 +1738,12 @@ fn event_arguments_against_the_handlers() {
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = crate::workspace::lint_file(&ws, &root.join("app/c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code.starts_with("fivem/event-"))
-        .map(|l| &text[l.range])
-        .collect();
+    let found: Vec<&str> =
+        crate::workspace::lint_file(&ws, &root.join("app/c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/event-"))
+            .map(|l| &text[l.range])
+            .collect();
     assert_eq!(found, ["2"]);
     assert_eq!(ws.event_sites("app:pay").len(), 5);
     std::fs::remove_dir_all(&root).unwrap();
@@ -1528,12 +1765,16 @@ fn event_arguments_against_the_handlers() {
     let path = root.join("app/c.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<(usize, &str)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code.starts_with("fivem/event-"))
-        .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code))
-        .collect();
-    assert_eq!(found, [(1, "fivem/event-argument-count"), (3, "fivem/event-missing-arguments"), (8, "fivem/event-argument-count")]);
+    let found: Vec<(usize, &str)> =
+        crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/event-"))
+            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code))
+            .collect();
+    assert_eq!(
+        found,
+        [(1, "fivem/event-argument-count"), (3, "fivem/event-missing-arguments"), (8, "fivem/event-argument-count")]
+    );
     // A server `TriggerEvent` may be a hook other resources read more of;
     // a missing required argument still counts.
     let text = "TriggerEvent('app:local', 1)\nTriggerEvent('app:need')\n";
@@ -1543,11 +1784,12 @@ fn event_arguments_against_the_handlers() {
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<(usize, &str)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code.starts_with("fivem/event-"))
-        .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code))
-        .collect();
+    let found: Vec<(usize, &str)> =
+        crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/event-"))
+            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code))
+            .collect();
     assert_eq!(found, [(2, "fivem/event-missing-arguments")]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -1609,7 +1851,11 @@ fn item_names_against_inventory_lists() {
     write(&root, "qb-core/shared/items.lua", "QBShared = {}\nQBShared.Items = { ['phone'] = { label = 'Phone' } }\n");
     write(&root, "ox_inventory/fxmanifest.lua", "server_script 'x.lua'\n");
     write(&root, "ox_inventory/data/items.lua", "return { ['burger'] = { label = 'Burger' } }\n");
-    write(&root, "ox_inventory/data/weapons.lua", "return { Weapons = { ['WEAPON_PISTOL'] = { label = 'Pistol' } } }\n");
+    write(
+        &root,
+        "ox_inventory/data/weapons.lua",
+        "return { Weapons = { ['WEAPON_PISTOL'] = { label = 'Pistol' } } }\n",
+    );
     write(&root, "addon/fxmanifest.lua", "server_script 'x.lua'\n");
     write(&root, "addon/addon.sql", "INSERT INTO `items` (`name`, `label`) VALUES ('fish', 'Fish');\n");
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1629,14 +1875,23 @@ fn item_names_against_inventory_lists() {
     // Typing in a locale file keeps the index; an item list edit rebuilds it.
     let before = ws.item_index().unwrap();
     let locale = root.join("shop/locales/en.lua");
-    ws.update(&locale, "Locales['en'] = { hello = 'Hello' }
-");
-    ws.update(&locale, "Locales['en'] = { hello = 'Hello', bye = 'Bye' }
-");
+    ws.update(
+        &locale,
+        "Locales['en'] = { hello = 'Hello' }
+",
+    );
+    ws.update(
+        &locale,
+        "Locales['en'] = { hello = 'Hello', bye = 'Bye' }
+",
+    );
     assert!(std::sync::Arc::ptr_eq(&before, &ws.item_index().unwrap()));
-    ws.update(&root.join("qb-core/shared/items.lua"), "QBShared = {}
+    ws.update(
+        &root.join("qb-core/shared/items.lua"),
+        "QBShared = {}
 QBShared.Items = { ['phonee'] = {} }
-");
+",
+    );
     assert!(!std::sync::Arc::ptr_eq(&before, &ws.item_index().unwrap()));
     assert_eq!(hits(&ws, "shop/s.lua"), ["nope", "nope2", "phone", "nope7", "nope8"]);
     // A list with a computed key turns the rule off.
@@ -1660,8 +1915,12 @@ fn a_json_plugin_teaches_a_system() {
             .map(|l| text[l.range].to_string())
             .collect::<Vec<_>>()
     };
-    write(&root, "shop/fxmanifest.lua", "server_scripts { '@my-core/import.lua', 's.lua' }
-");
+    write(
+        &root,
+        "shop/fxmanifest.lua",
+        "server_scripts { '@my-core/import.lua', 's.lua' }
+",
+    );
     write(
         &root,
         "shop/s.lua",
@@ -1674,13 +1933,25 @@ RegisterNetEvent('a', function(amount)
 end)
 ",
     );
-    write(&root, "my-inv/fxmanifest.lua", "server_script 'x.lua'
-");
-    write(&root, "qb-core/fxmanifest.lua", "shared_script 'shared/items.lua'
-");
-    write(&root, "qb-core/shared/items.lua", "QBShared = {}
+    write(
+        &root,
+        "my-inv/fxmanifest.lua",
+        "server_script 'x.lua'
+",
+    );
+    write(
+        &root,
+        "qb-core/fxmanifest.lua",
+        "shared_script 'shared/items.lua'
+",
+    );
+    write(
+        &root,
+        "qb-core/shared/items.lua",
+        "QBShared = {}
 QBShared.Items = { ['fish'] = { label = 'Fish' } }
-");
+",
+    );
     let mut ws = Workspace::scan(std::slice::from_ref(&root));
     // Unknown to the built-in plugins: an import whose globals are unknown, calls with no item argument.
     assert!(hits(&ws, "shop/s.lua", "undefined-global").is_empty());
@@ -1723,7 +1994,11 @@ fn a_json_plugin_names_item_lists() {
         "MyCore.giveItem(1, 'fish')\nMyCore.giveItem(1, 'bread')\nMyCore.giveItem(1, 'gun')\nMyCore.giveItem(1, 'nope')\n",
     );
     write(&root, "my-inv/fxmanifest.lua", "shared_scripts { 'shared/list.lua', 'data/weapons.lua' }\n");
-    write(&root, "my-inv/data/items.json", r#"{ "data": { "items": { "fish": { "label": { "en": "Fish" }, "weight": 100 } } } }"#);
+    write(
+        &root,
+        "my-inv/data/items.json",
+        r#"{ "data": { "items": { "fish": { "label": { "en": "Fish" }, "weight": 100 } } } }"#,
+    );
     write(&root, "my-inv/shared/list.lua", "Shared = {}\nShared.Items = { ['bread'] = { label = 'Bread' } }\n");
     write(&root, "my-inv/data/weapons.lua", "return { gun = { label = 'Gun' } }\n");
     let plugin = |json_path: &str| {
@@ -1749,19 +2024,32 @@ fn a_json_plugin_names_item_lists() {
     ws.update(&root.join("my-inv/shared/list.lua"), "Shared = {}\nShared.Items = { bread = {} }\n");
     assert_eq!(hits(&ws), ["nope"]);
     // A list filled by code after an empty literal turns the rule off.
-    ws.update(&root.join("my-inv/shared/list.lua"), "Shared = {}
+    ws.update(
+        &root.join("my-inv/shared/list.lua"),
+        "Shared = {}
 Shared.Items = {}
 Shared.Items['bread'] = {}
-");
+",
+    );
     assert!(hits(&ws).is_empty());
-    ws.update(&root.join("my-inv/shared/list.lua"), "Shared = {}
+    ws.update(
+        &root.join("my-inv/shared/list.lua"),
+        "Shared = {}
 Shared.Items = { bread = {} }
-");
+",
+    );
     // A manifest deleted rescans the workspace; the plugin's lists stay.
-    write(&root, "other/fxmanifest.lua", "server_script 'x.lua'
-");
-    ws.update(&root.join("other/fxmanifest.lua"), "server_script 'x.lua'
-");
+    write(
+        &root,
+        "other/fxmanifest.lua",
+        "server_script 'x.lua'
+",
+    );
+    ws.update(
+        &root.join("other/fxmanifest.lua"),
+        "server_script 'x.lua'
+",
+    );
     std::fs::remove_file(root.join("other/fxmanifest.lua")).unwrap();
     assert!(ws.remove(&root.join("other/fxmanifest.lua")));
     assert_eq!(hits(&ws), ["nope"]);
@@ -1772,7 +2060,10 @@ Shared.Items = { bread = {} }
     assert!(ws.set_plugins(&[]).is_empty());
     assert!(ws.item_index().is_none());
     // A wrong entry is reported.
-    let errors = ws.set_plugins(&[("bad.json".into(), r#"{ "format": 1, "itemLists": { "x": [ { "file": "a.lua", "json": "k" } ] } }"#.into())]);
+    let errors = ws.set_plugins(&[(
+        "bad.json".into(),
+        r#"{ "format": 1, "itemLists": { "x": [ { "file": "a.lua", "json": "k" } ] } }"#.into(),
+    )]);
     assert_eq!(errors.len(), 1, "{errors:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -1839,11 +2130,7 @@ fn translation_keys_of_esx_qb_and_own_tables() {
         "own/fxmanifest.lua",
         "shared_scripts { 'languages/*.lua', 'shared/lang.lua' }\nclient_script 'c.lua'\nserver_script 's.lua'\n",
     );
-    write(
-        &root,
-        "own/languages/en.lua",
-        "config.langs.en = { HELLO = 'Hi', company = { noMoney = 'No money' } }\n",
-    );
+    write(&root, "own/languages/en.lua", "config.langs.en = { HELLO = 'Hi', company = { noMoney = 'No money' } }\n");
     write(&root, "own/languages/tr.lua", "config.langs['tr'] = { ONLY_TR = 'Selam' }\n");
     write(
         &root,
@@ -1857,8 +2144,12 @@ fn translation_keys_of_esx_qb_and_own_tables() {
     );
     write(&root, "own/s.lua", "print(t('NOPE_S'))\nNotify('a string, not a key', 'MISSING')\n");
     // `t` and `Notify` imported from another resource (tgiann-lib's lib/lang.lua), the tables the resource's own.
-    write(&root, "lib/fxmanifest.lua", "files { 'lib/lang.lua' }
-");
+    write(
+        &root,
+        "lib/fxmanifest.lua",
+        "files { 'lib/lang.lua' }
+",
+    );
     write(
         &root,
         "lib/lib/lang.lua",
@@ -1878,18 +2169,34 @@ client_script 'c.lua'
 server_script 's.lua'
 ",
     );
-    write(&root, "user/languages/en.lua", "config.langs.en = { HELLO = 'Hi', ONLY_EN = 'x' }
-");
-    write(&root, "user/languages/tr.lua", "config.langs.tr = { HELLO = 'Selam' }
-");
-    write(&root, "user/c.lua", "print(t('HELLO'), t('NOPE'))
+    write(
+        &root,
+        "user/languages/en.lua",
+        "config.langs.en = { HELLO = 'Hi', ONLY_EN = 'x' }
+",
+    );
+    write(
+        &root,
+        "user/languages/tr.lua",
+        "config.langs.tr = { HELLO = 'Selam' }
+",
+    );
+    write(
+        &root,
+        "user/c.lua",
+        "print(t('HELLO'), t('NOPE'))
 Notify('MISSING')
 Notify(ONLY_EN_LOCAL)
 Notify('ONLY_EN')
-");
-    write(&root, "user/s.lua", "print(t('NOPE_S'))
+",
+    );
+    write(
+        &root,
+        "user/s.lua",
+        "print(t('NOPE_S'))
 Notify(1, 'not checked on the server')
-");
+",
+    );
     let mut ws = Workspace::scan(std::slice::from_ref(&root));
     assert_eq!(hits(&ws, "user/c.lua", "fivem/missing-translation"), ["'NOPE'", "'MISSING'"]);
     assert_eq!(hits(&ws, "user/s.lua", "fivem/missing-translation"), ["'NOPE_S'"]);
@@ -1918,7 +2225,8 @@ Notify(1, 'not checked on the server')
 fn esx_shared_object_event() {
     let root = std::env::temp_dir().join(format!("cfx-esxev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let text = "ESX = nil\nTriggerEvent('esx:getSharedObject', function(obj) ESX = obj end)\nTriggerEvent('other:event')\n";
+    let text =
+        "ESX = nil\nTriggerEvent('esx:getSharedObject', function(obj) ESX = obj end)\nTriggerEvent('other:event')\n";
     write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\n");
     write(&root, "app/c.lua", text);
     let hits = |ws: &Workspace| -> usize {
@@ -1945,11 +2253,19 @@ fn esx_shared_object_event() {
 fn aliases_of_other_files() {
     let root = std::env::temp_dir().join(format!("cfx-alias-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_scripts { 'types.lua', 's.lua' }
-");
-    write(&root, "app/types.lua", "---@alias Mode 'on'|'off'
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { 'types.lua', 's.lua' }
+",
+    );
+    write(
+        &root,
+        "app/types.lua",
+        "---@alias Mode 'on'|'off'
 ---@alias Own 'x'
-");
+",
+    );
     let text = "---@alias Own 'y'
 ---@param m Mode
 ---@param o Own
@@ -1961,11 +2277,12 @@ Set('on', 'x')
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<String> = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "param-type-mismatch")
-        .map(|l| text[l.range].to_string())
-        .collect();
+    let found: Vec<String> =
+        crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[l.range].to_string())
+            .collect();
     // `Mode` comes from types.lua; the file's own `Own` hides the other one.
     assert_eq!(found, ["'bad'", "'x'"]);
     let _ = std::fs::remove_dir_all(&root);
@@ -1976,17 +2293,22 @@ fn pcall_of_another_files_function() {
     let root = std::env::temp_dir().join(format!("cfx-pcall-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "server_scripts { 'lib.lua', 's.lua' }\n");
-    write(&root, "app/lib.lua", "---@param id integer\n---@param label? string\n---@return string\nfunction GetItem(id, label) return tostring(id) .. (label or '') end\n");
+    write(
+        &root,
+        "app/lib.lua",
+        "---@param id integer\n---@param label? string\n---@return string\nfunction GetItem(id, label) return tostring(id) .. (label or '') end\n",
+    );
     let text = "local ok, v = pcall(GetItem, 'x')\nlocal ok2, v2 = pcall(GetItem, 1, nil)\nlocal ok3 = xpcall(GetItem, print, 2, 3)\nprint(ok, v, ok2, v2, ok3)\n";
     write(&root, "app/s.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<String> = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "param-type-mismatch")
-        .map(|l| text[l.range].to_string())
-        .collect();
+    let found: Vec<String> =
+        crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[l.range].to_string())
+            .collect();
     assert_eq!(found, ["'x'", "3"]);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -2089,11 +2411,18 @@ fn undefined_doc_names() {
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let found = |res: &str| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &root.join(res).join("s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code == "undefined-doc-name")
-            .map(|l| format!("{} {}", &text[l.range], l.message))
-            .collect()
+        crate::workspace::lint_file(
+            &ws,
+            &root.join(res).join("s.lua"),
+            &p,
+            text,
+            &n,
+            &crate::lint::LintConfig::default(),
+        )
+        .into_iter()
+        .filter(|l| l.code == "undefined-doc-name")
+        .map(|l| format!("{} {}", &text[l.range], l.message))
+        .collect()
     };
     assert_eq!(
         found("app"),
@@ -2117,20 +2446,35 @@ fn undefined_doc_names() {
         ]
     );
     // A resource depending on one with escrow files.
-    write(&root, "user/fxmanifest.lua", "dependency 'locked'
+    write(
+        &root,
+        "user/fxmanifest.lua",
+        "dependency 'locked'
 server_script 's.lua'
-");
+",
+    );
     write(&root, "user/s.lua", text);
-    write(&root, "plain/fxmanifest.lua", "dependency 'app'
+    write(
+        &root,
+        "plain/fxmanifest.lua",
+        "dependency 'app'
 server_script 's.lua'
-");
+",
+    );
     write(&root, "plain/s.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let found = |res: &str| -> usize {
-        crate::workspace::lint_file(&ws, &root.join(res).join("s.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code == "undefined-doc-name")
-            .count()
+        crate::workspace::lint_file(
+            &ws,
+            &root.join(res).join("s.lua"),
+            &p,
+            text,
+            &n,
+            &crate::lint::LintConfig::default(),
+        )
+        .into_iter()
+        .filter(|l| l.code == "undefined-doc-name")
+        .count()
     };
     assert_eq!((found("user"), found("plain")), (4, 6));
     // A class declared in the unsaved text itself, not yet in the index.
@@ -2141,10 +2485,11 @@ local v
 ";
     let p = crate::parse(fresh);
     let n = crate::names(&p, fresh);
-    let hits = crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, fresh, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "undefined-doc-name")
-        .count();
+    let hits =
+        crate::workspace::lint_file(&ws, &root.join("app/s.lua"), &p, fresh, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "undefined-doc-name")
+            .count();
     assert_eq!(hits, 0);
     // A typo of any declared name, case aside, with a quick fix; the
     // closest wins, a builtin on a tie. Not in a resource with escrow files.
@@ -2152,13 +2497,30 @@ local v
     let p = crate::parse(typo);
     let n = crate::names(&p, typo);
     let fixes = |res: &str| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &root.join(res).join("s.lua"), &p, typo, &n, &crate::lint::LintConfig::default())
-            .into_iter()
-            .filter(|l| l.code.starts_with("undefined-doc"))
-            .map(|l| format!("{} -> {}", &typo[l.range], l.fix.map_or(String::new(), |f| f.edits[0].1.clone())))
-            .collect()
+        crate::workspace::lint_file(
+            &ws,
+            &root.join(res).join("s.lua"),
+            &p,
+            typo,
+            &n,
+            &crate::lint::LintConfig::default(),
+        )
+        .into_iter()
+        .filter(|l| l.code.starts_with("undefined-doc"))
+        .map(|l| format!("{} -> {}", &typo[l.range], l.fix.map_or(String::new(), |f| f.edits[0].1.clone())))
+        .collect()
     };
-    assert_eq!(fixes("app"), ["Knwn -> Known", "Kindd -> Kind", "String -> string", "Colours -> Colour", "vectr3 -> vector3", "Object -> table"]);
+    assert_eq!(
+        fixes("app"),
+        [
+            "Knwn -> Known",
+            "Kindd -> Kind",
+            "String -> string",
+            "Colours -> Colour",
+            "vectr3 -> vector3",
+            "Object -> table"
+        ]
+    );
     assert_eq!(fixes("locked"), Vec::<String>::new());
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -2167,13 +2529,21 @@ local v
 fn inlay_parameter_names_line_up() {
     let root = std::env::temp_dir().join(format!("cfx-inlay-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "client_scripts { 'm.lua', 'use.lua' }
-");
-    write(&root, "app/m.lua", "M = {}
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "client_scripts { 'm.lua', 'use.lua' }
+",
+    );
+    write(
+        &root,
+        "app/m.lua",
+        "M = {}
 function M.f(self, a) end
 function M:g(b) end
 exports('Ex', function(x) end)
-");
+",
+    );
     let text = "M:f(1)
 M.g(M, 2)
 M:g(3)
@@ -2189,7 +2559,12 @@ local r = s:rep(7)
     let path = root.join("app/use.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Client, ws: Some((&ws, path.as_path())) };
+    let cx = crate::FileCtx {
+        game: crate::library::Game::Gta5,
+        bridge: Default::default(),
+        side: FileSide::Client,
+        ws: Some((&ws, path.as_path())),
+    };
     let hints: Vec<String> = crate::inlay_hints(&p, &n, text, crate::TextRange::up_to(crate::TextSize::of(text)), cx)
         .into_iter()
         .map(|h| format!("{}{}", h.label, &text[usize::from(h.offset)..usize::from(h.offset) + 1]))
@@ -2205,7 +2580,11 @@ fn doc_types_and_classes() {
     let _ = std::fs::remove_dir_all(&root);
     // ESX 1.12: `---@return table`, the player stored under a computed key,
     // the class on a local inside the constructor.
-    write(&root, "esx12/fxmanifest.lua", "server_scripts { 'player.lua', 'functions.lua', 'main.lua', 'use.lua' }\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "esx12/fxmanifest.lua",
+        "server_scripts { 'player.lua', 'functions.lua', 'main.lua', 'use.lua' }\nclient_script 'client.lua'\n",
+    );
     write(
         &root,
         "esx12/player.lua",
@@ -2232,8 +2611,12 @@ fn doc_types_and_classes() {
     write(&root, "esx13/functions.lua", f13);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let names = |file: &str, text: &str, expr: &str| -> Vec<String> {
-        let mut v: Vec<String> =
-            ws.members_of_expression(&root.join(file), text, expr).unwrap_or_default().into_iter().map(|i| i.name).collect();
+        let mut v: Vec<String> = ws
+            .members_of_expression(&root.join(file), text, expr)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| i.name)
+            .collect();
         v.sort();
         v
     };
@@ -2244,7 +2627,8 @@ fn doc_types_and_classes() {
     let acc = items.iter().find(|i| i.name == "getAccounts").unwrap();
     assert_eq!(acc.params.as_deref(), Some(&["minimal".to_string()][..]));
     assert_eq!(acc.ty.as_deref(), Some("fun(minimal?: boolean):table"));
-    let get = ws.api_item(&root.join("esx13/functions.lua"), None, &Ref::Global("ESX13".into()), &["Get".into()]).unwrap();
+    let get =
+        ws.api_item(&root.join("esx13/functions.lua"), None, &Ref::Global("ESX13".into()), &["Get".into()]).unwrap();
     assert_eq!(get.ty.as_deref(), Some("fun(id: number):xPlayer?"));
     // A native's `---@return vector3`.
     let coords = names("esx12/client.lua", client, "GetEntityCoords(ped)");
@@ -2258,16 +2642,31 @@ fn doc_types_and_classes() {
     };
     let labels = |file: &str, side: FileSide, t: &str| -> Vec<String> {
         let (path, side, text, o) = at(file, side, t);
-        let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side, ws: Some((&ws, &path)) };
+        let cx = crate::FileCtx {
+            game: crate::library::Game::Gta5,
+            bridge: Default::default(),
+            side,
+            ws: Some((&ws, &path)),
+        };
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
-        let mut v: Vec<String> = crate::complete(&p, &n, &text, o, cx).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
+        let mut v: Vec<String> = crate::complete(&p, &n, &text, o, cx)
+            .map(|c| c.items)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| i.label)
+            .collect();
         v.sort();
         v
     };
     let hover = |file: &str, side: FileSide, t: &str| -> String {
         let (path, side, text, o) = at(file, side, t);
-        let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side, ws: Some((&ws, &path)) };
+        let cx = crate::FileCtx {
+            game: crate::library::Game::Gta5,
+            bridge: Default::default(),
+            side,
+            ws: Some((&ws, &path)),
+        };
         let p = crate::parse(&text);
         let n = crate::names(&p, &text);
         crate::hover(&p, &n, &text, o, cx).map(|h| h.markdown).unwrap_or_default()
@@ -2277,9 +2676,17 @@ fn doc_types_and_classes() {
     assert!(["getMoney", "identifier", "source"].iter().all(|n| l.iter().any(|x| x == n)), "{l:?}");
     let l = labels("esx12/use.lua", FileSide::Server, &body.replace("xPlayer.$", "xPlayer:$"));
     assert_eq!(l, ["getMoney"]);
-    let h = hover("esx12/use.lua", FileSide::Server, "local function f(src)\n    local x$Player = ESX.GetPlayerFromId(src)\nend\n");
+    let h = hover(
+        "esx12/use.lua",
+        FileSide::Server,
+        "local function f(src)\n    local x$Player = ESX.GetPlayerFromId(src)\nend\n",
+    );
     assert!(h.contains("local xPlayer: xPlayer"), "{h}");
-    let l = labels("esx12/client.lua", FileSide::Client, "local c = GetEntityCoords(PlayerPedId())\nprint(GetEntityCoords(PlayerPedId()).$)\n");
+    let l = labels(
+        "esx12/client.lua",
+        FileSide::Client,
+        "local c = GetEntityCoords(PlayerPedId())\nprint(GetEntityCoords(PlayerPedId()).$)\n",
+    );
     assert!(["x", "y", "z"].iter().all(|n| l.iter().any(|x| x == n)), "{l:?}");
     let l = labels("esx12/client.lua", FileSide::Client, "local c = GetEntityCoords(PlayerPedId())\nprint(c.$)\n");
     assert!(["x", "y", "z"].iter().all(|n| l.iter().any(|x| x == n)), "{l:?}");
@@ -2287,7 +2694,11 @@ fn doc_types_and_classes() {
     assert_eq!(labels("esx13/functions.lua", FileSide::Server, typed), ["getAccounts", "job", "name"]);
     let h = hover("esx13/functions.lua", FileSide::Server, "---@param p xPlayer\nlocal function g($p)\nend\n");
     assert!(h.contains("(parameter) p: xPlayer"), "{h}");
-    let h = hover("esx13/functions.lua", FileSide::Server, "---@param p xPlayer\nlocal function g(p)\n    p.getAcc$ounts()\nend\n");
+    let h = hover(
+        "esx13/functions.lua",
+        FileSide::Server,
+        "---@param p xPlayer\nlocal function g(p)\n    p.getAcc$ounts()\nend\n",
+    );
     assert!(h.contains("function getAccounts(minimal?: boolean):table"), "{h}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -2296,17 +2707,25 @@ fn doc_types_and_classes() {
 fn type_guards_of_other_files() {
     let root = std::env::temp_dir().join(format!("cfx-guards-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "g/fxmanifest.lua", "shared_script 'util.lua'
+    write(
+        &root,
+        "g/fxmanifest.lua",
+        "shared_script 'util.lua'
 server_script 'server.lua'
-");
-    write(&root, "g/util.lua", "function IsFiniteNumber(v)
+",
+    );
+    write(
+        &root,
+        "g/util.lua",
+        "function IsFiniteNumber(v)
     return type(v) == 'number' and v == v and v ~= math.huge
 end
 function Loud(v)
     print(v)
     return type(v) == 'number'
 end
-");
+",
+    );
     let src = "local a = tonumber('5')
 if not IsFiniteNumber(a) or a < 0 then print(1) end
 local b = tonumber('6')
@@ -2320,7 +2739,11 @@ if Loud(c) then print(c + 2) end
     let p = crate::parse(src);
     let n = crate::names(&p, src);
     let config = crate::lint::LintConfig { strict: true, ..Default::default() };
-    let found: Vec<String> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &config).iter().filter(|l| l.code == "need-check-nil").map(|l| src[l.range].to_string()).collect();
+    let found: Vec<String> = crate::workspace::lint_file(&ws, &file, &p, src, &n, &config)
+        .iter()
+        .filter(|l| l.code == "need-check-nil")
+        .map(|l| src[l.range].to_string())
+        .collect();
     // `Loud` does more than return a test: no guard.
     assert_eq!(found, ["c"]);
     std::fs::remove_dir_all(&root).unwrap();
@@ -2330,9 +2753,16 @@ if Loud(c) then print(c + 2) end
 fn misspelt_state_keys() {
     let root = std::env::temp_dir().join(format!("cfx-statekeys-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "a/fxmanifest.lua", "server_script 'server.lua'
-");
-    write(&root, "a/server.lua", "Entity(1).state:set('fuelLevel', 1, true)
+    write(
+        &root,
+        "a/fxmanifest.lua",
+        "server_script 'server.lua'
+",
+    );
+    write(
+        &root,
+        "a/server.lua",
+        "Entity(1).state:set('fuelLevel', 1, true)
 Player(1).state.isDead = false
 GlobalState.weather = 'x'
 AddStateBagChangeHandler('carKey', nil, print)
@@ -2355,31 +2785,56 @@ Player(9).state.status_hungar = 1
 Entity(9).state.lightsOm = 1
 Player(9).state.hasBat = 1
 GlobalState.vehicleLocked = true
-");
+",
+    );
     // What is no state bag writes no key and leaves the rule on: a table
     // named `...State`, a `:set` with no flag, a JavaScript `Map`, scripts
     // that cannot be read.
-    write(&root, "c/fxmanifest.lua", "server_scripts { 'server.lua', 'server.js', 'Server.net.dll' }
+    write(
+        &root,
+        "c/fxmanifest.lua",
+        "server_scripts { 'server.lua', 'server.js', 'Server.net.dll' }
 client_scripts { 'client/*.js' }
-");
-    write(&root, "c/server.lua", "local PlayerState = {}
+",
+    );
+    write(
+        &root,
+        "c/server.lua",
+        "local PlayerState = {}
 PlayerState[id] = true
 cache:set(k, v)
 local state = {}
 state[src] = true
 print('vehicleLocker')
-");
-    write(&root, "c/server.js", "const state = new Map();
+",
+    );
+    write(
+        &root,
+        "c/server.js",
+        "const state = new Map();
 state.set(id, 1);
-");
+",
+    );
     // Keys a JavaScript script sets count too.
-    write(&root, "js/fxmanifest.lua", "server_script 'server.js'
-");
-    write(&root, "js/server.js", "Player(1).state.set('cuffed', true, true);
+    write(
+        &root,
+        "js/fxmanifest.lua",
+        "server_script 'server.js'
+",
+    );
+    write(
+        &root,
+        "js/server.js",
+        "Player(1).state.set('cuffed', true, true);
 GlobalState.radioOn = true;
-");
-    write(&root, "b/fxmanifest.lua", "client_script 'client.lua'
-");
+",
+    );
+    write(
+        &root,
+        "b/fxmanifest.lua",
+        "client_script 'client.lua'
+",
+    );
     let src = "print(Entity(2).state.fuelLevle, LocalPlayer.state.isdead, GlobalState.weather, GlobalState['wether'], LocalPlayer.state.carKeys, Entity(3).state.fuelLevel)
 print(Entity(4).state.speed2, LocalPlayer.state.is_dead, LocalPlayer.state.isDaed)
 print(LocalPlayer.state.armour, Entity(6).state.lockedOn, Entity(7).state.doorsLocked, LocalPlayer.state.cuffed, GlobalState.radioOn, LocalPlayer.state.cuffd)
@@ -2396,65 +2851,154 @@ print(Entity(3).state.engineOn, LocalPlayer.state.status_hunger, Entity(3).state
         .filter(|l| l.code == "fivem/unknown-state-key")
         .map(|l| &src[l.range])
         .collect();
-    assert_eq!(found, ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
+    assert_eq!(
+        found,
+        [
+            "fuelLevle",
+            "'wether'",
+            "carKeys",
+            "isDaed",
+            "cuffd",
+            "engineOn",
+            "status_hunger",
+            "lightsOn",
+            "hasBag",
+            "vehicleLocker"
+        ]
+    );
     // A key set by a name (`bag:set(name, ...)`) is one of the strings
     // the writing resource holds, on that kind of bag only.
     let rescan = |extra: &str| {
         write(&root, "a/extra.lua", extra);
-        write(&root, "a/fxmanifest.lua", "server_scripts { 'server.lua', 'extra.lua' }
-");
+        write(
+            &root,
+            "a/fxmanifest.lua",
+            "server_scripts { 'server.lua', 'extra.lua' }
+",
+        );
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let lints = crate::workspace::lint_file(&ws, &file, &p, src, &n, &crate::lint::LintConfig::default());
-        lints.iter().filter(|l| l.code == "fivem/unknown-state-key").map(|l| src[l.range].to_string()).collect::<Vec<_>>()
+        lints
+            .iter()
+            .filter(|l| l.code == "fivem/unknown-state-key")
+            .map(|l| src[l.range].to_string())
+            .collect::<Vec<_>>()
     };
-    assert_eq!(rescan("Entity(1).state:set(name, 1, true)
-"), ["fuelLevle", "'wether'", "carKeys", "isDaed", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
-    assert_eq!(rescan("local KEY = 'fuelLevle'
+    assert_eq!(
+        rescan(
+            "Entity(1).state:set(name, 1, true)
+"
+        ),
+        [
+            "fuelLevle",
+            "'wether'",
+            "carKeys",
+            "isDaed",
+            "cuffd",
+            "engineOn",
+            "status_hunger",
+            "lightsOn",
+            "hasBag",
+            "vehicleLocker"
+        ]
+    );
+    assert_eq!(
+        rescan(
+            "local KEY = 'fuelLevle'
 Entity(1).state:set(KEY, 1, true)
 local names = { a = 'isDaed' }
 local state = Player(src).state
 state[names[k]] = amount
 print('wether')
-"), ["'wether'", "carKeys", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]);
+"
+        ),
+        ["'wether'", "carKeys", "cuffd", "engineOn", "status_hunger", "lightsOn", "hasBag", "vehicleLocker"]
+    );
     // A name another resource passes (an event's argument), a key built
     // from a literal start, a bag held in a variable or reached through a
     // nested call in JavaScript.
-    write(&root, "setter/fxmanifest.lua", "server_script 'server.lua'
-");
-    write(&root, "setter/server.lua", "RegisterNetEvent('setter:set', function(k, v) Player(source).state:set(k, v, true) end)
-");
-    write(&root, "rd/fxmanifest.lua", "client_script 'client.lua'
-");
-    write(&root, "rd/client.lua", "TriggerServerEvent('setter:set', 'hasBag', true)
-");
-    write(&root, "jsn/fxmanifest.lua", "server_script 'server.js'
-");
-    write(&root, "jsn/server.js", "const KEYS = ['lightsOn'];
+    write(
+        &root,
+        "setter/fxmanifest.lua",
+        "server_script 'server.lua'
+",
+    );
+    write(
+        &root,
+        "setter/server.lua",
+        "RegisterNetEvent('setter:set', function(k, v) Player(source).state:set(k, v, true) end)
+",
+    );
+    write(
+        &root,
+        "rd/fxmanifest.lua",
+        "client_script 'client.lua'
+",
+    );
+    write(
+        &root,
+        "rd/client.lua",
+        "TriggerServerEvent('setter:set', 'hasBag', true)
+",
+    );
+    write(
+        &root,
+        "jsn/fxmanifest.lua",
+        "server_script 'server.js'
+",
+    );
+    write(
+        &root,
+        "jsn/server.js",
+        "const KEYS = ['lightsOn'];
 Entity(NetworkGetEntityFromNetworkId(netId)).state.set(KEYS[i], true, true);
-");
-    assert_eq!(rescan("local KEYS = { 'engineOn' }
+",
+    );
+    assert_eq!(
+        rescan(
+            "local KEYS = { 'engineOn' }
 local ent = Entity(5)
 ent.state:set(KEYS[1], true, true)
 Player(1).state['status_' .. n] = 1
 local function put(ent, k) ent.state:set(k, 1, true) end
 put(nil, 'wether')
-"), ["fuelLevle", "carKeys", "isDaed", "cuffd"]);
+"
+        ),
+        ["fuelLevle", "carKeys", "isDaed", "cuffd"]
+    );
     // A name held only by a JavaScript script that writes no key itself,
     // or only as a long string.
-    write(&root, "rd/fxmanifest.lua", "client_scripts { 'client.lua', 'client.js' }
-");
-    write(&root, "rd/client.js", "emitNet('setter:set', 'isDaed', true);
-");
-    write(&root, "rd/client.lua", "TriggerServerEvent('setter:set', 'hasBag', true)
+    write(
+        &root,
+        "rd/fxmanifest.lua",
+        "client_scripts { 'client.lua', 'client.js' }
+",
+    );
+    write(
+        &root,
+        "rd/client.js",
+        "emitNet('setter:set', 'isDaed', true);
+",
+    );
+    write(
+        &root,
+        "rd/client.lua",
+        "TriggerServerEvent('setter:set', 'hasBag', true)
 local LONG = { [[cuffd]] }
-");
-    assert_eq!(rescan("local KEYS = { 'engineOn' }
+",
+    );
+    assert_eq!(
+        rescan(
+            "local KEYS = { 'engineOn' }
 local ent = Entity(5)
 ent.state:set(KEYS[1], true, true)
 Player(1).state['status_' .. n] = 1
 local function put(ent, k) ent.state:set(k, 1, true) end
 put(nil, 'wether')
-"), ["fuelLevle", "carKeys"]);
+"
+        ),
+        ["fuelLevle", "carKeys"]
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -2462,8 +3006,12 @@ put(nil, 'wether')
 fn closed_table_fields_once() {
     let root = std::env::temp_dir().join(format!("cfx-closedonce-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "r/fxmanifest.lua", "server_script 'a.lua'
-");
+    write(
+        &root,
+        "r/fxmanifest.lua",
+        "server_script 'a.lua'
+",
+    );
     let src = "local Cfg = { shops = { items = 1, price = 2 }, jobs = 2 }
 print(Cfg.shopz, Cfg.jobs, Cfg.shops.itmes)
 ";
@@ -2473,7 +3021,11 @@ print(Cfg.shopz, Cfg.jobs, Cfg.shops.itmes)
     let p = crate::parse(src);
     let n = crate::names(&p, src);
     let found = |config: &crate::lint::LintConfig| {
-        crate::workspace::lint_file(&ws, &file, &p, src, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| src[l.range].to_string()).collect::<Vec<_>>()
+        crate::workspace::lint_file(&ws, &file, &p, src, &n, config)
+            .iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| src[l.range].to_string())
+            .collect::<Vec<_>>()
     };
     assert_eq!(found(&crate::lint::LintConfig::default()), ["shopz", "itmes"]);
     // With `cfx.strict` the file's pass reports `shopz` (the table is
@@ -2486,18 +3038,34 @@ print(Cfg.shopz, Cfg.jobs, Cfg.shops.itmes)
 fn misspelt_sql_columns() {
     let root = std::env::temp_dir().join(format!("cfx-sqlcols-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "db/fxmanifest.lua", "server_script 'server.lua'
-");
+    write(
+        &root,
+        "db/fxmanifest.lua",
+        "server_script 'server.lua'
+",
+    );
     write(&root, "db/install.sql", "CREATE TABLE `shops` (`id` INT NOT NULL, `name` VARCHAR(50) NOT NULL, `price` INT NOT NULL, `slot1` INT NULL, PRIMARY KEY (`id`));
 ");
     // A column another file adds when the server starts, and the names
     // `CHANGE` gives in a `.sql` file.
-    write(&root, "db/migrate.lua", "MySQL.query([[Alter Table shops ADD COLUMN IF NOT EXISTS `prices` LONGTEXT]])
-");
-    write(&root, "db/fxmanifest.lua", "server_scripts { 'migrate.lua', 'server.lua' }
-");
-    write(&root, "db/update.sql", "ALTER TABLE shops CHANGE name names VARCHAR(50);
-");
+    write(
+        &root,
+        "db/migrate.lua",
+        "MySQL.query([[Alter Table shops ADD COLUMN IF NOT EXISTS `prices` LONGTEXT]])
+",
+    );
+    write(
+        &root,
+        "db/fxmanifest.lua",
+        "server_scripts { 'migrate.lua', 'server.lua' }
+",
+    );
+    write(
+        &root,
+        "db/update.sql",
+        "ALTER TABLE shops CHANGE name names VARCHAR(50);
+",
+    );
     let src = "MySQL.insert.await('INSERT INTO shops (name, prise) VALUES (?, ?)', { 'a', 1 })
 MySQL.update.await('UPDATE shops SET price = ?, slot2 = ? WHERE nmae = ?', { 1, 2, 'a' })
 MySQL.query.await('SELECT id, owner FROM shops WHERE id = ?', { 1 })
@@ -2525,12 +3093,21 @@ fn database_rows_from_sql_files() {
     let root = std::env::temp_dir().join(format!("cfx-sqlrows-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
-    write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\nCREATE TABLE `wide` (`c1` INT, `c2` INT, `c3` INT, `c4` INT, `c5` INT, `c6` INT, `c7` INT, `c8` INT, `c9` INT, `last one` INT NOT NULL);\n");
+    write(
+        &root,
+        "db/install.sql",
+        "CREATE TABLE IF NOT EXISTS `shop_items` (\n  `name` VARCHAR(50) NOT NULL,\n  `price` DECIMAL(10,2) NOT NULL,\n  `stock` INT NULL,\n  `added` DATETIME NOT NULL,\n  PRIMARY KEY (`name`)\n);\nCREATE TABLE `wide` (`c1` INT, `c2` INT, `c3` INT, `c4` INT, `c5` INT, `c6` INT, `c7` INT, `c8` INT, `c9` INT, `last one` INT NOT NULL);\n",
+    );
     let src = "local all = MySQL.single.await('SELECT * FROM shop_items WHERE name = ?', { 'a' })\nlocal some = MySQL.single.await('SELECT name, stock AS left, COUNT(*) AS n FROM shop_items', {})\nlocal other = MySQL.single.await('SELECT a FROM unknown_table', {})\nlocal joined = MySQL.single.await('SELECT s.name FROM shop_items s JOIN x ON 1', {})\nlocal nowhere = MySQL.single.await('SELECT * FROM players', {})\nlocal wide = MySQL.single.await('SELECT * FROM wide', {})\nprint(wide.c1, wide.zz)\nlocal rows = MySQL.query.await('SELECT * FROM shop_items', {})\nlocal first = rows[1]\nfor _, r in ipairs(rows) do print(r.price) end\n";
     write(&root, "db/server.lua", src);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let server = root.join("db/server.lua");
-    let view_in = |ws: &Workspace, n: &str| ws.api_members(&server, None, &local(&server, n), &[]).into_iter().map(|i| format!("{} {}", i.name, i.ty.unwrap_or_default())).collect::<Vec<_>>();
+    let view_in = |ws: &Workspace, n: &str| {
+        ws.api_members(&server, None, &local(&server, n), &[])
+            .into_iter()
+            .map(|i| format!("{} {}", i.name, i.ty.unwrap_or_default()))
+            .collect::<Vec<_>>()
+    };
     let view = |n: &str| view_in(&ws, n);
     assert_eq!(view("all"), ["added number", "name string", "price string", "stock number?"]);
     assert_eq!(view("some"), ["left number?", "n any", "name string"]);
@@ -2542,19 +3119,33 @@ fn database_rows_from_sql_files() {
     let d = ws.api_members(&server, None, &local(&server, "all"), &[]);
     assert_eq!(d.iter().find(|i| i.name == "price").unwrap().doc, "`shop_items`.`price`");
     // The editor: `row.` completes the columns; hovers read well.
-    let text = format!("{src}print(all.)
+    let text = format!(
+        "{src}print(all.)
 print(all.price)
 all.note = 'sold out'
 for _, row in ipairs(MySQL.query.await('SELECT * FROM shop_items', {{}})) do print(row.price, row.zzz) end
-");
+"
+    );
     let p = crate::parse(&text);
     let n = crate::names(&p, &text);
-    let cx = || crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
+    let cx = || crate::FileCtx {
+        game: crate::library::Game::Gta5,
+        bridge: Default::default(),
+        side: FileSide::Server,
+        ws: Some((&ws, &server)),
+    };
     let o = crate::TextSize::from((text.find("all.)").unwrap() + 4) as u32);
-    let mut labels: Vec<String> = crate::complete(&p, &n, &text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
+    let mut labels: Vec<String> = crate::complete(&p, &n, &text, o, cx())
+        .map(|c| c.items)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| i.label)
+        .collect();
     labels.sort();
     assert_eq!(labels, ["added", "name", "note", "price", "stock"]);
-    let hover = |at: usize| crate::hover(&p, &n, &text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default();
+    let hover = |at: usize| {
+        crate::hover(&p, &n, &text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default()
+    };
     assert!(hover(text.find("all.price").unwrap() + 5).contains("(field) price: string"));
     let h = hover(text.find("local all").unwrap() + 7);
     assert!(h.contains("local all: { name: string, price: string, stock: number?, added: number }"), "{h}");
@@ -2583,15 +3174,23 @@ for _, row in ipairs(MySQL.query.await('SELECT * FROM shop_items', {{}})) do pri
 fn database_scalars() {
     let root = std::env::temp_dir().join(format!("cfx-sqlscalar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "db/fxmanifest.lua", "server_script 'server.lua'
-");
-    write(&root, "db/install.sql", "CREATE TABLE IF NOT EXISTS `shop_items` (
+    write(
+        &root,
+        "db/fxmanifest.lua",
+        "server_script 'server.lua'
+",
+    );
+    write(
+        &root,
+        "db/install.sql",
+        "CREATE TABLE IF NOT EXISTS `shop_items` (
   `name` VARCHAR(50) NOT NULL,
   `price` DECIMAL(10,2) NOT NULL,
   `stock` INT NULL,
   PRIMARY KEY (`name`)
 );
-");
+",
+    );
     let src = "local price = MySQL.scalar.await('SELECT price FROM shop_items WHERE name = ?', { 'a' })
 local stock = MySQL.scalar.await('SELECT `stock` FROM shop_items', {})
 local n = MySQL.scalar.await('SELECT COUNT(*) FROM shop_items', {})
@@ -2629,7 +3228,11 @@ if stock then print(stock:upper()) end
     let strict = crate::lint::LintConfig { strict: true, ..Default::default() };
     assert_eq!(nil_lines(&strict), [6]);
     // The other rules see the column's type too.
-    let fields: Vec<&str> = crate::workspace::lint_file(&ws, &server, &p, src, &names, &strict).into_iter().filter(|l| l.code == "undefined-field").map(|l| &src[l.range]).collect();
+    let fields: Vec<&str> = crate::workspace::lint_file(&ws, &server, &p, src, &names, &strict)
+        .into_iter()
+        .filter(|l| l.code == "undefined-field")
+        .map(|l| &src[l.range])
+        .collect();
     assert_eq!(fields, ["upper"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -2662,18 +3265,23 @@ fn unknown_events() {
     let root = std::env::temp_dir().join(format!("cfx-unknownev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "client_script 'c.lua'\nserver_script 's.lua'\n");
-    write(&root, "app/c.lua", "RegisterNetEvent('app:openShop', function() end)\nRegisterNetEvent('app:Ready')\nAddEventHandler('app:Ready', function() end)\n");
+    write(
+        &root,
+        "app/c.lua",
+        "RegisterNetEvent('app:openShop', function() end)\nRegisterNetEvent('app:Ready')\nAddEventHandler('app:Ready', function() end)\n",
+    );
     let text = "TriggerClientEvent('app:OpenShop', -1)\nTriggerClientEvent('\"app:openShop', -1)\nTriggerClientEvent('app:openShop', -1)\nTriggerEvent('app:onReady')\nTriggerEvent('app:READY')\nTriggerEvent('app:nothing')\nlocal TriggerEvent = print\nTriggerEvent('app:ready')\n";
     write(&root, "app/s.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("app/s.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<(usize, String)> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "fivem/unknown-event")
-        .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.message))
-        .collect();
+    let found: Vec<(usize, String)> =
+        crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "fivem/unknown-event")
+            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.message))
+            .collect();
     assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [1, 2, 5], "{found:?}");
     assert!(found[0].1.contains("`app:openShop` has one (event names are case-sensitive)"), "{}", found[0].1);
     assert!(found[1].1.contains("without the quotes"), "{}", found[1].1);
@@ -2685,17 +3293,31 @@ fn database_row_lists() {
     let root = std::env::temp_dir().join(format!("cfx-sqllists-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "db/fxmanifest.lua", "server_script 'server.lua'\n");
-    write(&root, "db/install.sql", "CREATE TABLE `shop_items` (`name` VARCHAR(50) NOT NULL, `price` DECIMAL(10,2) NOT NULL, PRIMARY KEY (`name`));\n");
+    write(
+        &root,
+        "db/install.sql",
+        "CREATE TABLE `shop_items` (`name` VARCHAR(50) NOT NULL, `price` DECIMAL(10,2) NOT NULL, PRIMARY KEY (`name`));\n",
+    );
     let text = "RegisterNetEvent('x', function()\n    local rows = MySQL.query.await('SELECT name, price FROM shop_items', {})\n    for _, row in ipairs(rows) do\n        print(row.A)\n    end\n    print(rows[1].B)\n    local first = rows[1]\n    print(first.C)\n    print(rows.D)\n    for k, v in pairs(rows) do print(v.E, k) end\nend)\n";
     write(&root, "db/server.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let server = root.join("db/server.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let cx = || crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
+    let cx = || crate::FileCtx {
+        game: crate::library::Game::Gta5,
+        bridge: Default::default(),
+        side: FileSide::Server,
+        ws: Some((&ws, &server)),
+    };
     let labels = |mark: &str| {
         let o = crate::TextSize::from(text.find(mark).unwrap() as u32);
-        let mut l: Vec<String> = crate::complete(&p, &n, text, o, cx()).map(|c| c.items).unwrap_or_default().into_iter().map(|i| i.label).collect();
+        let mut l: Vec<String> = crate::complete(&p, &n, text, o, cx())
+            .map(|c| c.items)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| i.label)
+            .collect();
         l.sort();
         l
     };
@@ -2703,7 +3325,9 @@ fn database_row_lists() {
         assert_eq!(labels(mark), ["name", "price"], "{mark}");
     }
     assert!(!labels("D)").iter().any(|l| l == "[]"));
-    let hover = |at: usize| crate::hover(&p, &n, text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default();
+    let hover = |at: usize| {
+        crate::hover(&p, &n, text, crate::TextSize::from(at as u32), cx()).map(|h| h.markdown).unwrap_or_default()
+    };
     let h = hover(text.find("local rows").unwrap() + 7);
     assert!(h.contains("local rows: { name: string, price: string }[]"), "{h}");
     std::fs::remove_dir_all(&root).unwrap();
@@ -2726,10 +3350,11 @@ fn manifest_against_the_disk() {
     let path = root.join("app/fxmanifest.lua");
     let p = crate::parse(manifest);
     let n = crate::names(&p, manifest);
-    let found: Vec<(&str, &str)> = crate::workspace::lint_file(&ws, &path, &p, manifest, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .map(|l| (l.code, &manifest[l.range]))
-        .collect();
+    let found: Vec<(&str, &str)> =
+        crate::workspace::lint_file(&ws, &path, &p, manifest, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .map(|l| (l.code, &manifest[l.range]))
+            .collect();
     assert_eq!(
         found,
         [
@@ -2751,8 +3376,16 @@ fn manifest_against_the_disk() {
 fn frameworks_from_the_workspace() {
     let root = std::env::temp_dir().join(format!("cfx-api-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "mycore/fxmanifest.lua", "server_scripts { 'server/main.lua', 'server/functions.lua' }\nclient_script 'client/main.lua'\n");
-    write(&root, "mycore/server/main.lua", "Core = {}\nCore.Functions = {}\nCore.Players = {}\nexports('GetCoreObject', function() return Core end)\n");
+    write(
+        &root,
+        "mycore/fxmanifest.lua",
+        "server_scripts { 'server/main.lua', 'server/functions.lua' }\nclient_script 'client/main.lua'\n",
+    );
+    write(
+        &root,
+        "mycore/server/main.lua",
+        "Core = {}\nCore.Functions = {}\nCore.Players = {}\nexports('GetCoreObject', function() return Core end)\n",
+    );
     write(
         &root,
         "mycore/server/functions.lua",
@@ -2769,7 +3402,11 @@ fn frameworks_from_the_workspace() {
         "newcore/bridge/export.lua",
         "return function(name, cb)\n  AddEventHandler(('__cfx_export_oldcore_%s'):format(name), function(set) set(cb) end)\nend\n",
     );
-    write(&root, "newcore/bridge/functions.lua", "local functions = {}\n---@deprecated use lib.notify\nfunction functions.Notify(text) end\nreturn functions\n");
+    write(
+        &root,
+        "newcore/bridge/functions.lua",
+        "local functions = {}\n---@deprecated use lib.notify\nfunction functions.Notify(text) end\nreturn functions\n",
+    );
     write(
         &root,
         "newcore/bridge/main.lua",
@@ -2777,11 +3414,27 @@ fn frameworks_from_the_workspace() {
     );
     write(&root, "oxl/fxmanifest.lua", "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**' }\n");
     write(&root, "oxl/init.lua", "lib = setmetatable({ name = 'oxl' }, {})\n");
-    write(&root, "oxl/imports/notify/client.lua", "---Shows a notification.\nfunction lib.notify(data) end\nreturn lib.notify\n");
-    write(&root, "oxl/imports/callback/server.lua", "lib.callback = {}\nfunction lib.callback.register(name, cb) end\n");
-    write(&root, "app/fxmanifest.lua", "shared_script '@oxl/init.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n");
+    write(
+        &root,
+        "oxl/imports/notify/client.lua",
+        "---Shows a notification.\nfunction lib.notify(data) end\nreturn lib.notify\n",
+    );
+    write(
+        &root,
+        "oxl/imports/callback/server.lua",
+        "lib.callback = {}\nfunction lib.callback.register(name, cb) end\n",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script '@oxl/init.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n",
+    );
     write(&root, "app/client.lua", "lib.notify({})\n");
-    write(&root, "app/server.lua", "local C = exports.mycore:GetCoreObject()\nlocal Q = exports['oldcore']:GetCoreObject()\n");
+    write(
+        &root,
+        "app/server.lua",
+        "local C = exports.mycore:GetCoreObject()\nlocal Q = exports['oldcore']:GetCoreObject()\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let server = root.join("app/server.lua");
     let client = root.join("app/client.lua");
@@ -2817,15 +3470,28 @@ fn frameworks_from_the_workspace() {
     assert!(item.location.unwrap().0.ends_with("functions.lua"));
 
     let s = ws.symbols("getpl", 10);
-    assert_eq!((s[0].name.as_str(), s[0].container.as_str(), s[0].kind), ("GetPlayer", "Core.Functions", WsSymbolKind::Function), "{s:?}");
-    assert!(ws.symbols("GetCoreObject", 10).iter().any(|s| s.kind == WsSymbolKind::Export && s.container == "exports.mycore"));
+    assert_eq!(
+        (s[0].name.as_str(), s[0].container.as_str(), s[0].kind),
+        ("GetPlayer", "Core.Functions", WsSymbolKind::Function),
+        "{s:?}"
+    );
+    assert!(
+        ws.symbols("GetCoreObject", 10)
+            .iter()
+            .any(|s| s.kind == WsSymbolKind::Export && s.container == "exports.mycore")
+    );
     assert!(ws.symbols("", 10).is_empty());
     let r = ws.export_resources();
     assert!(["mycore", "newcore", "oldcore"].iter().all(|n| r.contains(&n.to_string())), "{r:?}");
     assert!(ws.has_deprecated("OldGet") && ws.has_deprecated("Notify"));
 
     // The editor features over the same workspace, on unsaved text (`$`: cursor).
-    let cx = crate::FileCtx { game: crate::library::Game::Gta5, bridge: Default::default(), side: FileSide::Server, ws: Some((&ws, &server)) };
+    let cx = crate::FileCtx {
+        game: crate::library::Game::Gta5,
+        bridge: Default::default(),
+        side: FileSide::Server,
+        ws: Some((&ws, &server)),
+    };
     let doc = |t: &str| {
         let o = t.find('$').unwrap();
         let text = format!("local C = exports.mycore:GetCoreObject()\n{}", t.replacen('$', "", 1));
@@ -2852,7 +3518,13 @@ fn frameworks_from_the_workspace() {
     let p = crate::parse(&text);
     let n = crate::names(&p, &text);
     let h = crate::hover(&p, &n, &text, o, cx).unwrap();
-    assert!(h.markdown.contains("function GetPlayer(source)") && h.markdown.contains("Gets a player.") && h.markdown.contains("mycore/server/functions.lua:2"), "{}", h.markdown);
+    assert!(
+        h.markdown.contains("function GetPlayer(source)")
+            && h.markdown.contains("Gets a player.")
+            && h.markdown.contains("mycore/server/functions.lua:2"),
+        "{}",
+        h.markdown
+    );
     let (file, _) = crate::api_definition(&p, &n, &text, o, &ws, &server).unwrap();
     assert!(file.ends_with("functions.lua"));
     let o = crate::TextSize::from(text.rfind("GetCoreObject").unwrap() as u32);
@@ -2863,11 +3535,12 @@ fn frameworks_from_the_workspace() {
     let text = "local C = exports.mycore:GetCoreObject()\nC.Functions.OldGet(1)\nexports.mycore:GetPlayr(1)\nexports.mycore:ClientOnly()\nexports.oldcore:GetCoreObject()\nexports.newcore:GetCoreObject()\nexports.nowhere:Anything()\n";
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<(&str, &str, String)> = crate::workspace::lint_file(&ws, &server, &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "deprecated" || l.code.contains("export"))
-        .map(|l| (l.code, &text[l.range], l.message))
-        .collect();
+    let found: Vec<(&str, &str, String)> =
+        crate::workspace::lint_file(&ws, &server, &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "deprecated" || l.code.contains("export"))
+            .map(|l| (l.code, &text[l.range], l.message))
+            .collect();
     let codes: Vec<(&str, &str)> = found.iter().map(|(c, t, _)| (*c, *t)).collect();
     // `newcore` registers its exports under `oldcore` only.
     assert_eq!(
@@ -2891,14 +3564,22 @@ fn frameworks_from_the_workspace() {
 fn own_exports_read_while_registering() {
     let root = std::env::temp_dir().join(format!("cfx-ownexp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "core/fxmanifest.lua", "server_script 's.lua'
-");
-    let mut text = String::from("local core = exports['core']
-");
+    write(
+        &root,
+        "core/fxmanifest.lua",
+        "server_script 's.lua'
+",
+    );
+    let mut text = String::from(
+        "local core = exports['core']
+",
+    );
     for i in 0..20 {
-        text.push_str(&format!("core.registerExport('E{i}', function(a) end)
+        text.push_str(&format!(
+            "core.registerExport('E{i}', function(a) end)
 exports('D{i}', function(a) end)
-"));
+"
+        ));
     }
     write(&root, "core/s.lua", &text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -2906,7 +3587,11 @@ exports('D{i}', function(a) end)
     let raw = q.exports_raw("core").unwrap();
     let used = BUDGET - q.budget.get();
     assert!(used < 200, "budget used: {used}");
-    assert!((0..20).all(|i| raw.1.iter().any(|m| m.name == format!("D{i}"))), "{:?}", raw.1.iter().map(|m| &m.name).collect::<Vec<_>>());
+    assert!(
+        (0..20).all(|i| raw.1.iter().any(|m| m.name == format!("D{i}"))),
+        "{:?}",
+        raw.1.iter().map(|m| &m.name).collect::<Vec<_>>()
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -2916,14 +3601,22 @@ exports('D{i}', function(a) end)
 fn deprecated_inside_its_own_resource() {
     let root = std::env::temp_dir().join(format!("cfx-owndep-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "lib/fxmanifest.lua", "shared_scripts { 'defs.lua', 'use.lua' }
-");
-    write(&root, "lib/defs.lua", "Lib = {}
+    write(
+        &root,
+        "lib/fxmanifest.lua",
+        "shared_scripts { 'defs.lua', 'use.lua' }
+",
+    );
+    write(
+        &root,
+        "lib/defs.lua",
+        "Lib = {}
 ---@deprecated
 Lib.old = {}
 ---@deprecated
 function OldThing() end
-");
+",
+    );
     let text = "local a = Lib.old
 OldThing()
 ";
@@ -2931,11 +3624,12 @@ OldThing()
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<(&str, crate::lint::Severity)> = crate::workspace::lint_file(&ws, &root.join("lib/use.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "deprecated")
-        .map(|l| (&text[l.range], l.severity))
-        .collect();
+    let found: Vec<(&str, crate::lint::Severity)> =
+        crate::workspace::lint_file(&ws, &root.join("lib/use.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "deprecated")
+            .map(|l| (&text[l.range], l.severity))
+            .collect();
     assert_eq!(found, [("Lib.old", crate::lint::Severity::Hint), ("OldThing", crate::lint::Severity::Hint)]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -2954,7 +3648,11 @@ fn typescript_export_types() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "core/fxmanifest.lua", "server_script 'dist/server.js'\n");
     write(&root, "core/tsconfig.json", "{}");
-    write(&root, "core/src/server/types.ts", "export interface Item { name: string; count: number }\nexport type Mode = 'add' | 'remove';\nexport interface Opts { a: number }\n");
+    write(
+        &root,
+        "core/src/server/types.ts",
+        "export interface Item { name: string; count: number }\nexport type Mode = 'add' | 'remove';\nexport interface Opts { a: number }\n",
+    );
     write(
         &root,
         "core/src/server/main.ts",
@@ -2965,7 +3663,10 @@ fn typescript_export_types() {
         "core/src/server/other.ts",
         "import { Opts } from '@lib/shared';\nimport type { Mode } from './types';\nexports('Configure', (o: Opts, m: Mode) => {});\nfunction inner(a: number) {}\nconst wrapped = wrap(inner);\nexports('Wrapped', wrapped);\n",
     );
-    write(&root, "core/src/server/alias.ts", "import { type Mode as M } from './types';\nexports('Named', (m: M) => {});\n",
+    write(
+        &root,
+        "core/src/server/alias.ts",
+        "import { type Mode as M } from './types';\nexports('Named', (m: M) => {});\n",
     );
     write(&root, "app/fxmanifest.lua", "server_script 's.lua'\n");
     let text = "exports.core:Give(1, { name = 'a', count = 1 }, 'add')
@@ -3015,12 +3716,20 @@ exports.core:Named('nope')
 fn typescript_exports_and_events() {
     let root = std::env::temp_dir().join(format!("cfx-ts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "core/fxmanifest.lua", "client_script 'dist/client.js'
+    write(
+        &root,
+        "core/fxmanifest.lua",
+        "client_script 'dist/client.js'
 server_script 'dist/server.js'
-");
+",
+    );
     write(&root, "core/tsconfig.json", "{}");
-    write(&root, "core/dist/server.js", "(()=>{var e=n=>exports(n,()=>1)})();
-");
+    write(
+        &root,
+        "core/dist/server.js",
+        "(()=>{var e=n=>exports(n,()=>1)})();
+",
+    );
     write(
         &root,
         "core/resource/server/money.ts",
@@ -3032,13 +3741,25 @@ registerExport(
 onNet(\"core:pay\", (a: number) => {});
 ",
     );
-    write(&root, "core/node_modules/x/index.ts", "registerExport('Hidden', () => 1);
-");
-    write(&root, "app/fxmanifest.lua", "client_script 'c.lua'
+    write(
+        &root,
+        "core/node_modules/x/index.ts",
+        "registerExport('Hidden', () => 1);
+",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "client_script 'c.lua'
 server_script 's.lua'
-");
-    write(&root, "app/s.lua", "RegisterNetEvent('core:pay', function(a) end)
-");
+",
+    );
+    write(
+        &root,
+        "app/s.lua",
+        "RegisterNetEvent('core:pay', function(a) end)
+",
+    );
     let text = "exports['core']:addMoney(1, 2)
 TriggerServerEvent('core:pay', 1, 2, 3)
 ";
@@ -3058,21 +3779,27 @@ TriggerServerEvent('core:pay', 1, 2, 3)
     assert!(ws.event_names().iter().any(|(n, h, _)| n == "core:pay" && *h == 2));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = crate::workspace::lint_file(&ws, &root.join("app/c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code.starts_with("fivem/event-") || l.code.contains("export"))
-        .map(|l| l.code)
-        .collect();
+    let found: Vec<&str> =
+        crate::workspace::lint_file(&ws, &root.join("app/c.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code.starts_with("fivem/event-") || l.code.contains("export"))
+            .map(|l| l.code)
+            .collect();
     assert!(found.is_empty(), "{found:?}");
     // An edited, a new and a deleted TypeScript file are read again; a
     // file `index` skips changes nothing.
     let mut ws = ws;
     let money = root.join("core/resource/server/money.ts");
-    std::fs::write(&money, "registerExport('Pay', (n: number) => 1);
-").unwrap();
+    std::fs::write(
+        &money,
+        "registerExport('Pay', (n: number) => 1);
+",
+    )
+    .unwrap();
     assert!(ws.update_ts(&money));
     let names = |ws: &Workspace| {
-        let mut v: Vec<String> = ws.exports_of(&root.join("app/s2.lua"), "core").unwrap().items.into_iter().map(|i| i.name).collect();
+        let mut v: Vec<String> =
+            ws.exports_of(&root.join("app/s2.lua"), "core").unwrap().items.into_iter().map(|i| i.name).collect();
         v.sort();
         v
     };
@@ -3085,8 +3812,12 @@ TriggerServerEvent('core:pay', 1, 2, 3)
     assert!(names(&ws).is_empty());
     // The MCP server's refresh from the disk stamp sees TypeScript files too.
     let before = crate::workspace::stamp(std::slice::from_ref(&root));
-    write(&root, "core/resource/client/x.ts", "registerExport('Show', () => 1);
-");
+    write(
+        &root,
+        "core/resource/client/x.ts",
+        "registerExport('Show', () => 1);
+",
+    );
     let after = crate::workspace::stamp(std::slice::from_ref(&root));
     ws.refresh(&before, &after);
     assert!(ws.exports_on("core", FileSide::Client).unwrap().items.iter().any(|i| i.name == "Show"));
@@ -3152,11 +3883,8 @@ f(1)
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
-    let got: Vec<(&str, &str)> = lints
-        .iter()
-        .filter(|l| l.code.ends_with("-parameter"))
-        .map(|l| (l.code, &text[l.range]))
-        .collect();
+    let got: Vec<(&str, &str)> =
+        lints.iter().filter(|l| l.code.ends_with("-parameter")).map(|l| (l.code, &text[l.range])).collect();
     // `@lib/l.lua` in the manifest makes `Lib.one` part of the resource.
     assert_eq!(got, [("missing-parameter", "both(1)"), ("redundant-parameter", "3"), ("redundant-parameter", "2")]);
     std::fs::remove_dir_all(&root).unwrap();
@@ -3188,7 +3916,11 @@ fn undefined_field_of_a_far_export_class_sees_its_written_members() {
     let _ = std::fs::remove_dir_all(&root);
     // `lib` is not named by `app`: its export's class is read from afar.
     write(&root, "lib/fxmanifest.lua", "server_script 'e.lua'\n");
-    write(&root, "lib/e.lua", "---@class LibApi\n---@field listed fun(): string\nlocal Api = {}\n---@return string\nfunction Api.written() return '' end\nApi.listed = function() return '' end\n---@return LibApi\nlocal function get() return Api end\nexports('Api', get)\n");
+    write(
+        &root,
+        "lib/e.lua",
+        "---@class LibApi\n---@field listed fun(): string\nlocal Api = {}\n---@return string\nfunction Api.written() return '' end\nApi.listed = function() return '' end\n---@return LibApi\nlocal function get() return Api end\nexports('Api', get)\n",
+    );
     write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\n");
     let text = "local api = exports['lib']:Api()\nprint(api.listed(), api.written(), api.missing)\n";
     write(&root, "app/a.lua", text);
@@ -3215,7 +3947,11 @@ fn private_and_protected_names() {
     let n = crate::names(&p, text);
     let mut config = crate::lint::LintConfig::default();
     let invisible = |config: &crate::lint::LintConfig| -> Vec<&str> {
-        crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "invisible").map(|l| &text[l.range]).collect()
+        crate::workspace::lint_file(&ws, &file, &p, text, &n, config)
+            .iter()
+            .filter(|l| l.code == "invisible")
+            .map(|l| &text[l.range])
+            .collect()
     };
     assert!(invisible(&config).is_empty());
     config.private_names = vec!["_*_".into()];
@@ -3240,8 +3976,12 @@ fn private_and_protected_names() {
 fn package_fields() {
     let root = std::env::temp_dir().join(format!("cfx-package-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }
-");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { 'a.lua', 'b.lua' }
+",
+    );
     // `---@field package`, a `---@package` above a field written on the
     // class, and a field named by `doc.packageName`.
     let a = "---@class A
@@ -3263,7 +4003,11 @@ print(t.id, t.name, t.count, t._tag)
     let invisible = |file: &str, text: &str, config: &crate::lint::LintConfig| -> Vec<String> {
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        crate::workspace::lint_file(&ws, &root.join(file), &p, text, &n, config).iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        crate::workspace::lint_file(&ws, &root.join(file), &p, text, &n, config)
+            .iter()
+            .filter(|l| l.code == "invisible")
+            .map(|l| text[l.range].to_string())
+            .collect()
     };
     let mut config = crate::lint::LintConfig::default();
     assert_eq!(invisible("app/b.lua", text, &config), ["id", "count"]);
@@ -3287,9 +4031,15 @@ fn private_names_on_table_fields() {
     let file = root.join("app/a.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let config = crate::lint::LintConfig { private_names: vec!["_i*".into(), "_c*".into(), "_n*".into(), "_u*".into()], ..Default::default() };
-    let got: Vec<&str> =
-        crate::workspace::lint_file(&ws, &file, &p, text, &n, &config).iter().filter(|l| l.code == "invisible").map(|l| &text[l.range]).collect();
+    let config = crate::lint::LintConfig {
+        private_names: vec!["_i*".into(), "_c*".into(), "_n*".into(), "_u*".into()],
+        ..Default::default()
+    };
+    let got: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &config)
+        .iter()
+        .filter(|l| l.code == "invisible")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(got, ["_id", "_count", "_name"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3332,7 +4082,11 @@ fn requires_and_injected_fields() {
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let lints = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default());
-    let got: Vec<(&str, &str)> = lints.iter().filter(|l| matches!(l.code, "different-requires" | "inject-field")).map(|l| (l.code, &text[l.range])).collect();
+    let got: Vec<(&str, &str)> = lints
+        .iter()
+        .filter(|l| matches!(l.code, "different-requires" | "inject-field"))
+        .map(|l| (l.code, &text[l.range]))
+        .collect();
     assert_eq!(got, [("different-requires", "'mod/util'"), ("inject-field", "color")]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3366,7 +4120,11 @@ fn global_from_a_typed_local() {
     // A documented `integer` parameter given to `GN` leaves it unknown too.
     let mut strict = crate::lint::LintConfig { strict: true, ..crate::lint::LintConfig::default() };
     strict.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
-    let unknown: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &strict).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
+    let unknown: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &strict)
+        .into_iter()
+        .filter(|l| l.code == "no-unknown")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(unknown, ["gn"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3388,7 +4146,11 @@ fn nested_path_field_writes_are_checked() {
         let file = root.join(name);
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default()).iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()).collect()
+        crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default())
+            .iter()
+            .filter(|l| l.code == "inject-field")
+            .map(|l| text[l.range].to_string())
+            .collect()
     };
     assert_eq!(found("app/a.lua", a), ["zz"]);
     assert_eq!(found("app/b.lua", b), ["yy"]);
@@ -3542,7 +4304,11 @@ fn method_of_a_class_of_another_file_returns_its_values() {
     let mut config = crate::lint::LintConfig { strict: true, ..Default::default() };
     config.make_strict(false);
     let found = crate::workspace::lint_file(&ws, &file, &p, b, &n, &config);
-    let codes: Vec<(&str, &str, &str)> = found.iter().filter(|l| matches!(l.code, "param-type-mismatch" | "assign-type-mismatch")).map(|l| (l.code, &b[l.range], l.message.as_str())).collect();
+    let codes: Vec<(&str, &str, &str)> = found
+        .iter()
+        .filter(|l| matches!(l.code, "param-type-mismatch" | "assign-type-mismatch"))
+        .map(|l| (l.code, &b[l.range], l.message.as_str()))
+        .collect();
     assert_eq!(codes, [("param-type-mismatch", "h", "Cannot assign `integer` to parameter `string`.")], "{found:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3582,8 +4348,12 @@ fn type_after_class_is_a_reference() {
 fn undefined_fields_of_basic_types_and_unions() {
     let root = std::env::temp_dir().join(format!("cfx-basicfields-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
-");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'a.lua'
+",
+    );
     let text = "---@class C1
 ---@field kind 'circle'
 ---@field r number
@@ -3641,24 +4411,42 @@ print(area, f, warn, late, g, x.b, t.b, x.a)
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let undefined = |config: &crate::lint::LintConfig| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "undefined-field").map(|l| text[l.range].to_string()).collect()
+        crate::workspace::lint_file(&ws, &file, &p, text, &n, config)
+            .iter()
+            .filter(|l| l.code == "undefined-field")
+            .map(|l| text[l.range].to_string())
+            .collect()
     };
     assert_eq!(undefined(&crate::lint::LintConfig::default()), ["upper", "nope", "nmae", "b"]);
     // LuaLS's own switches (nil checked) do not turn these on: `cfx.strict` does.
-    assert_eq!(undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }), ["upper", "nope", "nmae", "b"]);
+    assert_eq!(
+        undefined(&crate::lint::LintConfig { weak_nil_check: Some(false), luals_compat: true, ..Default::default() }),
+        ["upper", "nope", "nmae", "b"]
+    );
     // `t.b`: with `cfx.strict` a table built from named fields is closed.
-    assert_eq!(undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["r", "secs", "upper", "nope", "nmae", "b", "b"]);
+    assert_eq!(
+        undefined(&crate::lint::LintConfig { strict: true, ..Default::default() }),
+        ["r", "secs", "upper", "nope", "nmae", "b", "b"]
+    );
     // The union's classes declared in another file of the resource.
-    write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'u.lua' }
-");
-    write(&root, "app/t.lua", "---@class UA
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { 't.lua', 'u.lua' }
+",
+    );
+    write(
+        &root,
+        "app/t.lua",
+        "---@class UA
 ---@field kind 'a'
 ---@field r number
 
 ---@class UB
 ---@field kind 'b'
 ---@field s number
-");
+",
+    );
     let other = "---@param x UA|UB
 local function h(x) return x.r end
 print(h)
@@ -3666,14 +4454,25 @@ print(h)
     write(&root, "app/u.lua", other);
     let ws2 = Workspace::scan(std::slice::from_ref(&root));
     let (p2, n2) = (crate::parse(other), crate::names(&crate::parse(other), other));
-    let found: Vec<&str> = crate::workspace::lint_file(&ws2, &root.join("app/u.lua"), &p2, other, &n2, &crate::lint::LintConfig { strict: true, ..Default::default() })
-        .iter()
-        .filter(|l| l.code == "undefined-field")
-        .map(|l| &other[l.range])
-        .collect();
+    let found: Vec<&str> = crate::workspace::lint_file(
+        &ws2,
+        &root.join("app/u.lua"),
+        &p2,
+        other,
+        &n2,
+        &crate::lint::LintConfig { strict: true, ..Default::default() },
+    )
+    .iter()
+    .filter(|l| l.code == "undefined-field")
+    .map(|l| &other[l.range])
+    .collect();
     assert_eq!(found, ["r"]);
-    write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
-");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'a.lua'
+",
+    );
     // A computed write (`t[k] = v`) may add any field to a class, not to a number.
     let text = "---@param n number
 ---@param k string
@@ -3687,7 +4486,11 @@ print(g)
     write(&root, "app/a.lua", text);
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let got: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default()).iter().filter(|l| l.code == "undefined-field").map(|l| &text[l.range]).collect();
+    let got: Vec<&str> = crate::workspace::lint_file(&ws, &file, &p, text, &n, &crate::lint::LintConfig::default())
+        .iter()
+        .filter(|l| l.code == "undefined-field")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(got, ["x"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3699,8 +4502,12 @@ print(g)
 fn excess_constructor_fields() {
     let root = std::env::temp_dir().join(format!("cfx-excess-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'
-");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'a.lua'
+",
+    );
     let text = "---@class EA
 ---@field n number
 ---@field s? string
@@ -3738,17 +4545,35 @@ print(x, y, z, w, o)
     let p = crate::parse(text);
     let n = crate::names(&p, text);
     let excess = |config: &crate::lint::LintConfig| -> Vec<String> {
-        crate::workspace::lint_file(&ws, &file, &p, text, &n, config).iter().filter(|l| l.code == "inject-field").map(|l| text[l.range].to_string()).collect()
+        crate::workspace::lint_file(&ws, &file, &p, text, &n, config)
+            .iter()
+            .filter(|l| l.code == "inject-field")
+            .map(|l| text[l.range].to_string())
+            .collect()
     };
     assert!(excess(&crate::lint::LintConfig::default()).is_empty());
-    assert!(excess(&crate::lint::LintConfig { check_table_shape: true, luals_compat: true, ..Default::default() }).is_empty());
-    assert_eq!(excess(&crate::lint::LintConfig { strict: true, ..Default::default() }), ["extra", "other", "typo", "bad", "color"]);
+    assert!(
+        excess(&crate::lint::LintConfig { check_table_shape: true, luals_compat: true, ..Default::default() })
+            .is_empty()
+    );
+    assert_eq!(
+        excess(&crate::lint::LintConfig { strict: true, ..Default::default() }),
+        ["extra", "other", "typo", "bad", "color"]
+    );
     // A class of another file of the resource.
-    write(&root, "app/fxmanifest.lua", "shared_scripts { 't.lua', 'b.lua' }
-");
-    write(&root, "app/t.lua", "---@class EOther
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { 't.lua', 'b.lua' }
+",
+    );
+    write(
+        &root,
+        "app/t.lua",
+        "---@class EOther
 ---@field id number
-");
+",
+    );
     // Sharing no field with another file's class: a doc that does not describe it.
     let other = "---@type EOther
 local o = { id = 1, label = 'x' }
@@ -3760,11 +4585,18 @@ print(o, q)
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let (p2, file2) = (crate::parse(other), root.join("app/b.lua"));
     let n2 = crate::names(&p2, other);
-    let found: Vec<&str> = crate::workspace::lint_file(&ws, &file2, &p2, other, &n2, &crate::lint::LintConfig { strict: true, ..Default::default() })
-        .iter()
-        .filter(|l| l.code == "inject-field")
-        .map(|l| &other[l.range])
-        .collect();
+    let found: Vec<&str> = crate::workspace::lint_file(
+        &ws,
+        &file2,
+        &p2,
+        other,
+        &n2,
+        &crate::lint::LintConfig { strict: true, ..Default::default() },
+    )
+    .iter()
+    .filter(|l| l.code == "inject-field")
+    .map(|l| &other[l.range])
+    .collect();
     assert_eq!(found, ["label"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -3787,11 +4619,12 @@ fn generics_of_another_file() {
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = crate::workspace::lint_file(&ws, &root.join("app/a.lua"), &p, text, &n, &crate::lint::LintConfig::default())
-        .into_iter()
-        .filter(|l| l.code == "assign-type-mismatch")
-        .map(|l| &text[l.range])
-        .collect();
+    let found: Vec<&str> =
+        crate::workspace::lint_file(&ws, &root.join("app/a.lua"), &p, text, &n, &crate::lint::LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| &text[l.range])
+            .collect();
     assert_eq!(found, ["s", "t"]);
     std::fs::remove_dir_all(&root).unwrap();
 }

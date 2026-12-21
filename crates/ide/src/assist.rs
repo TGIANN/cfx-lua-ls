@@ -5,16 +5,16 @@
 //! exports), read from their own source.
 
 use crate::api::{self, Ref};
+use crate::fx::{HashMap, HashSet};
 use crate::library::{Game, LibItem, Origin, Side, library};
-use crate::workspace::{ApiItem, Workspace};
-use std::path::Path;
 use crate::manifest::FileSide;
 use crate::names::{Attrib, DeclKind, Names, Symbol, Target};
 use crate::selection::token_at;
+use crate::workspace::{ApiItem, Workspace};
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
-use crate::fx::{HashMap, HashSet};
+use std::path::Path;
 
 pub struct Hover {
     pub range: TextRange,
@@ -137,7 +137,9 @@ pub(crate) fn chain(text: &str, names: &Names, e: &SyntaxNode) -> Option<(Ref, V
         let f = match crate::lint::field_name(&e) {
             Some(f) => f.text().to_string(),
             // `exports[RES]` with a local holding the name (`local RES = 'res'`).
-            None if e.children().nth(1).is_some_and(|k| k.kind() == NAME_EXPR) => api::exports_resource(text, names, &e)?,
+            None if e.children().nth(1).is_some_and(|k| k.kind() == NAME_EXPR) => {
+                api::exports_resource(text, names, &e)?
+            }
             None => {
                 let key = e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR)?;
                 crate::util::unquote(key.first_token()?.text())?.to_string()
@@ -185,7 +187,12 @@ pub(crate) fn api_target(text: &str, names: &Names, tok: &SyntaxToken) -> Option
 }
 
 /// The item a target names, seen from the file.
-pub(crate) fn api_lookup(ws: &Workspace, file: &Path, overlay: Option<&api::FileApi>, t: &ApiTarget) -> Option<ApiItem> {
+pub(crate) fn api_lookup(
+    ws: &Workspace,
+    file: &Path,
+    overlay: Option<&api::FileApi>,
+    t: &ApiTarget,
+) -> Option<ApiItem> {
     match t {
         ApiTarget::Member { root, fields } => ws.api_item(file, overlay, root, fields),
         ApiTarget::Export { resource, name } => ws.export_item(file, resource, name),
@@ -194,11 +201,12 @@ pub(crate) fn api_lookup(ws: &Workspace, file: &Path, overlay: Option<&api::File
 
 /// `resource/rel/path.lua:line` for a definition.
 fn location_label(ws: &Workspace, file: &Path, offset: u32) -> String {
-    let line = std::fs::read(file)
-        .map(|b| b.iter().take(offset as usize).filter(|&&c| c == b'\n').count() + 1)
-        .unwrap_or(1);
+    let line =
+        std::fs::read(file).map(|b| b.iter().take(offset as usize).filter(|&&c| c == b'\n').count() + 1).unwrap_or(1);
     let shown = match ws.resource(file) {
-        Some((root, name, _)) => format!("{name}/{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/")),
+        Some((root, name, _)) => {
+            format!("{name}/{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"))
+        }
         None => file.to_string_lossy().into_owned(),
     };
     format!("{shown}:{line}")
@@ -236,7 +244,9 @@ fn api_completion(item: &ApiItem) -> Completion {
             _ => item.signature(),
         }),
         deprecated: item.deprecated().is_some(),
-        replace: None, insert: None, edits: Vec::new(),
+        replace: None,
+        insert: None,
+        edits: Vec::new(),
     }
 }
 
@@ -253,7 +263,8 @@ fn global_kinds<'t>(root: &SyntaxNode, text: &'t str) -> HashMap<&'t str, Comple
             continue;
         }
         let Some(vars) = st.children().find(|c| c.kind() == VAR_LIST) else { continue };
-        let values: Vec<SyntaxNode> = st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+        let values: Vec<SyntaxNode> =
+            st.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
         for (i, v) in vars.children().enumerate().filter(|(_, v)| v.kind() == NAME_EXPR) {
             let kind = match values.get(i).map(|v| (v.kind(), v)) {
                 Some((LITERAL_EXPR, v)) if v.first_token().is_some_and(|t| t.kind() != NIL_KW) => CompletionKind::Enum,
@@ -270,9 +281,16 @@ fn global_kinds<'t>(root: &SyntaxNode, text: &'t str) -> HashMap<&'t str, Comple
 /// continue` and adds `::continue::` before the loop's `end` when it has none.
 fn continue_items(parse: &Parse, text: &str, offset: TextSize, start: usize) -> Vec<Completion> {
     let Some(tok) = token_at(&parse.syntax(), offset).left_biased() else { return Vec::new() };
-    let Some(lp) = tok.parent_ancestors().find(|a| matches!(a.kind(), WHILE_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | REPEAT_STAT)) else { return Vec::new() };
+    let Some(lp) = tok
+        .parent_ancestors()
+        .find(|a| matches!(a.kind(), WHILE_STAT | NUMERIC_FOR_STAT | GENERIC_FOR_STAT | REPEAT_STAT))
+    else {
+        return Vec::new();
+    };
     let close = if lp.kind() == REPEAT_STAT { UNTIL_KW } else { END_KW };
-    let Some(end_kw) = lp.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == close) else { return Vec::new() };
+    let Some(end_kw) = lp.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == close) else {
+        return Vec::new();
+    };
     let mut edits = Vec::new();
     let before = text[..start].trim_end();
     if !before.ends_with("goto") {
@@ -283,12 +301,32 @@ fn continue_items(parse: &Parse, text: &str, offset: TextSize, start: usize) -> 
         let at = end_kw.text_range().start();
         let line_start = text[..usize::from(at)].rfind('\n').map_or(0, |i| i + 1);
         let indent = &text[line_start..usize::from(at)];
-        let label = if indent.chars().all(|c| c == ' ' || c == '\t') { format!("    ::continue::\n{indent}") } else { "::continue::".to_string() };
+        let label = if indent.chars().all(|c| c == ' ' || c == '\t') {
+            format!("    ::continue::\n{indent}")
+        } else {
+            "::continue::".to_string()
+        };
         edits.push((TextRange::empty(at), label));
     }
     vec![
-        Completion { label: "continue".into(), kind: CompletionKind::Keyword, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() },
-        Completion { label: "goto continue ..".into(), kind: CompletionKind::Snippet, detail: None, deprecated: false, replace: None, insert: Some("continue".into()), edits },
+        Completion {
+            label: "continue".into(),
+            kind: CompletionKind::Keyword,
+            detail: None,
+            deprecated: false,
+            replace: None,
+            insert: None,
+            edits: Vec::new(),
+        },
+        Completion {
+            label: "goto continue ..".into(),
+            kind: CompletionKind::Snippet,
+            detail: None,
+            deprecated: false,
+            replace: None,
+            insert: Some("continue".into()),
+            edits,
+        },
     ]
 }
 
@@ -305,10 +343,14 @@ pub struct EventAt {
     pub callback: bool,
 }
 
-
 const EVENT_HANDLERS: &[&str] = &["RegisterNetEvent", "AddEventHandler", "RegisterServerEvent"];
-const EVENT_TRIGGERS: &[&str] =
-    &["TriggerEvent", "TriggerServerEvent", "TriggerClientEvent", "TriggerLatentClientEvent", "TriggerLatentServerEvent"];
+const EVENT_TRIGGERS: &[&str] = &[
+    "TriggerEvent",
+    "TriggerServerEvent",
+    "TriggerClientEvent",
+    "TriggerLatentClientEvent",
+    "TriggerLatentServerEvent",
+];
 
 /// The event name being typed or pointed at: the first argument of an event
 /// call, as a short string literal.
@@ -323,7 +365,8 @@ pub fn event_at(parse: &Parse, text: &str, offset: TextSize) -> Option<EventAt> 
     let quote = s.chars().next().filter(|q| matches!(q, '\'' | '"'))?;
     let r = t.text_range();
     let closed = s.len() >= 2 && s.ends_with(quote);
-    let content = TextRange::new(r.start() + TextSize::from(1), if closed { r.end() - TextSize::from(1) } else { r.end() });
+    let content =
+        TextRange::new(r.start() + TextSize::from(1), if closed { r.end() - TextSize::from(1) } else { r.end() });
     if offset > content.end() {
         return None;
     }
@@ -454,7 +497,11 @@ fn render_items(path: &str, items: &[&LibItem], bridge: crate::manifest::NativeB
         .iter()
         .take(3)
         .map(|i| {
-            let code = if i.function { lib.signature_in(i, path, bridge) } else { library_value(path).unwrap_or_else(|| lib.declaration(i)) };
+            let code = if i.function {
+                lib.signature_in(i, path, bridge)
+            } else {
+                library_value(path).unwrap_or_else(|| lib.declaration(i))
+            };
             format!("```lua\n{code}\n```\n{}", render_doc(&lib.doc_in(i, path, bridge)))
         })
         .collect::<Vec<_>>()
@@ -515,10 +562,10 @@ pub(crate) fn type_name_markdown(text: &str, name: &str) -> Option<String> {
         return code(format!("(alias) {name} Expand to {}", crate::types::lib_hover_view(a)));
     }
     let is_enum = text.lines().any(|l| {
-        l.trim_start()
-            .strip_prefix("---")
-            .and_then(|d| d.trim_start().strip_prefix("@enum"))
-            .is_some_and(|r| r.trim_start().trim_start_matches("(key)").split(|c: char| c.is_whitespace()).find(|w| !w.is_empty()) == Some(name))
+        l.trim_start().strip_prefix("---").and_then(|d| d.trim_start().strip_prefix("@enum")).is_some_and(|r| {
+            r.trim_start().trim_start_matches("(key)").split(|c: char| c.is_whitespace()).find(|w| !w.is_empty())
+                == Some(name)
+        })
     });
     if is_enum {
         return code(format!("(enum) {name}"));
@@ -602,7 +649,14 @@ pub fn hover(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: Fil
 }
 
 /// `hover` with LuaLS's settings (`Lua.hover.expandAlias`).
-pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx, settings: &crate::types::TypeSettings) -> Option<Hover> {
+pub fn hover_with(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: FileCtx,
+    settings: &crate::types::TypeSettings,
+) -> Option<Hover> {
     if let Some(h) = doc_name_hover(parse, text, offset) {
         return Some(h);
     }
@@ -624,9 +678,19 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     if let Some(call) = tok.parent().filter(|p| p.kind() == METHOD_CALL_EXPR)
         && crate::api::method_name(&call).as_ref() == Some(&tok)
         && let Some(obj) = call.first_child()
-        && (obj.descendants_with_tokens().filter_map(|e| e.into_token()).filter(|t| !matches!(t.kind(), L_PAREN | R_PAREN | WHITESPACE)).count() == 1
+        && (obj
+            .descendants_with_tokens()
+            .filter_map(|e| e.into_token())
+            .filter(|t| !matches!(t.kind(), L_PAREN | R_PAREN | WHITESPACE))
+            .count()
+            == 1
             && obj.descendants_with_tokens().any(|e| matches!(e.kind(), STRING | LONG_STRING))
-            || obj.kind() == NAME_EXPR && cx.types(parse, names, text).type_view_at(obj.text_range().start(), &crate::types::TypeSettings::default()).as_deref() == Some("string"))
+            || obj.kind() == NAME_EXPR
+                && cx
+                    .types(parse, names, text)
+                    .type_view_at(obj.text_range().start(), &crate::types::TypeSettings::default())
+                    .as_deref()
+                    == Some("string"))
     {
         let path = format!("string.{}", tok.text());
         let items = items_for(&path, cx.game);
@@ -695,7 +759,11 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
     let function = match (d.kind, d.function) {
         (DeclKind::LocalFunction, _) => Some(d.owner),
         // A `---@type` on the local wins over the function's own signature.
-        (DeclKind::Local, Some(f)) if !leading_comments(text, d.owner).lines().any(|l| l.trim_start().starts_with("@type")) => Some(f),
+        (DeclKind::Local, Some(f))
+            if !leading_comments(text, d.owner).lines().any(|l| l.trim_start().starts_with("@type")) =>
+        {
+            Some(f)
+        }
         _ => None,
     };
     if let Some(body) = function.and_then(|r| function_body_in(parse, r)) {
@@ -729,10 +797,18 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         _ => format!("{title} {}{attrib}", d.name),
     };
     let mut code = code;
-    if matches!(d.kind, DeclKind::Local | DeclKind::LocalFunction | DeclKind::Param | DeclKind::ForVar | DeclKind::SelfParam) {
+    if matches!(
+        d.kind,
+        DeclKind::Local | DeclKind::LocalFunction | DeclKind::Param | DeclKind::ForVar | DeclKind::SelfParam
+    ) {
         // What the file alone tells (literals, operators, doc tags, narrowing),
         // else what the workspace knows (another file's export, a native).
-        let mut types: Vec<String> = cx.types(parse, names, text).type_view_at(range.start(), settings).filter(|t| t != "unknown" && t != "any").into_iter().collect();
+        let mut types: Vec<String> = cx
+            .types(parse, names, text)
+            .type_view_at(range.start(), settings)
+            .filter(|t| t != "unknown" && t != "any")
+            .into_iter()
+            .collect();
         // A database row's columns, from the workspace's `.sql` files.
         let mut row = None;
         if types.is_empty()
@@ -748,7 +824,12 @@ pub fn hover_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx
         // A row class the file's own types name (`for _, row in
         // ipairs(MySQL.query.await(...))`): shown as the workspace shows it.
         if let Some((ws, file)) = cx.ws
-            && let Some(class) = types.first().filter(|t| crate::sql_schema::parse_row_class(t).is_some() || crate::sql_schema::rows_element(t).is_some()).cloned()
+            && let Some(class) = types
+                .first()
+                .filter(|t| {
+                    crate::sql_schema::parse_row_class(t).is_some() || crate::sql_schema::rows_element(t).is_some()
+                })
+                .cloned()
         {
             let named = Ref::Doc(crate::luacats::DocType::Name(class));
             row = ws.row_type(file, None, &named);
@@ -880,7 +961,9 @@ fn library_completion(label: &str, items: &[LibItem]) -> Completion {
         kind: if first.function { CompletionKind::Function } else { CompletionKind::Global },
         detail: Some(lib.declaration(first)),
         deprecated: false,
-        replace: None, insert: None, edits: Vec::new(),
+        replace: None,
+        insert: None,
+        edits: Vec::new(),
     }
 }
 
@@ -910,14 +993,24 @@ pub fn complete(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: 
 
 /// Completion with the client's trigger and the word setting: the items, then
 /// the file's other words (LuaLS `checkCommon`) where `show_word` allows.
-pub fn complete_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx, opts: CompleteOptions) -> Option<Completions> {
+pub fn complete_with(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: FileCtx,
+    opts: CompleteOptions,
+) -> Option<Completions> {
     let got = complete_triggered(parse, names, text, offset, cx, opts.trigger);
     let end = usize::from(offset).min(text.len());
     let typed = text[..end].bytes().rev().take_while(|b| is_ident(*b)).count();
     let word = &text[end - typed..end];
     let tok = token_at(&parse.syntax(), offset).left_biased();
-    let in_comment = tok.as_ref().is_some_and(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && t.text_range().start() < offset);
-    let in_string = tok.as_ref().is_some_and(|t| matches!(t.kind(), STRING | LONG_STRING) && t.text_range().start() < offset && t.text_range().end() > offset);
+    let in_comment =
+        tok.as_ref().is_some_and(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && t.text_range().start() < offset);
+    let in_string = tok.as_ref().is_some_and(|t| {
+        matches!(t.kind(), STRING | LONG_STRING) && t.text_range().start() < offset && t.text_range().end() > offset
+    });
     let has_space = opts.trigger.is_some() && word.is_empty() && text[..end].ends_with([' ', '\t']);
     let empty = got.as_ref().is_none_or(|c| c.items.is_empty());
     let words = match opts.show_word {
@@ -931,7 +1024,8 @@ pub fn complete_with(parse: &Parse, names: &Names, text: &str, offset: TextSize,
     }
     let had = got.is_some();
     let mut out = got.unwrap_or(Completions { items: Vec::new(), incomplete: false });
-    let mut used: HashSet<String> = out.items.iter().map(|i| i.label.split('(').next().unwrap_or("").to_string()).collect();
+    let mut used: HashSet<String> =
+        out.items.iter().map(|i| i.label.split('(').next().unwrap_or("").to_string()).collect();
     used.extend(KEYWORDS.iter().map(|k| k.to_string()));
     let bytes = text.as_bytes();
     let mut i = 0;
@@ -953,7 +1047,15 @@ pub fn complete_with(parse: &Parse, names: &Names, text: &str, offset: TextSize,
         // (Only a match is remembered: a word that does not match never will.)
         if w.len() >= 3 && i != end && crate::doc_complete::matchkey(word, w) && !used.contains(w) {
             used.insert(w.to_string());
-            out.items.push(Completion { label: w.to_string(), kind: CompletionKind::Text, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+            out.items.push(Completion {
+                label: w.to_string(),
+                kind: CompletionKind::Text,
+                detail: None,
+                deprecated: false,
+                replace: None,
+                insert: None,
+                edits: Vec::new(),
+            });
         }
     }
     (had || !out.items.is_empty()).then_some(out)
@@ -962,7 +1064,14 @@ pub fn complete_with(parse: &Parse, names: &Names, text: &str, offset: TextSize,
 /// Completion the client asked for after typing `trigger` (LuaLS
 /// `tryWord`): after `(`, `,`, `{`, `#` or a space only the literal values and
 /// table keys the position takes, and fields after `t.`, no names.
-fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx, trigger: Option<char>) -> Option<Completions> {
+fn complete_triggered(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: FileCtx,
+    trigger: Option<char>,
+) -> Option<Completions> {
     let (game, side) = (cx.game, cx.side);
     let end = usize::from(offset).min(text.len());
     let bytes = text.as_bytes();
@@ -998,13 +1107,18 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         return None;
     }
     let member_ahead = text[..start].trim_end_matches([' ', '\t']).ends_with(['.', ':']);
-    if matches!(trigger, Some('(' | ',' | '{' | '#' | ' ' | '\t' | '@' | '|')) && prefix.is_empty() && !member_ahead && param_list.is_none() {
+    if matches!(trigger, Some('(' | ',' | '{' | '#' | ' ' | '\t' | '@' | '|'))
+        && prefix.is_empty()
+        && !member_ahead
+        && param_list.is_none()
+    {
         return None;
     }
     // LuaLS's match: a prefix, or the typed letters in order of words (`zac` for `zabc`).
     let matches = |label: &str| crate::doc_complete::matchkey(prefix, label);
     // The library holds thousands of natives: a plain prefix there, any case.
-    let lib_matches = |label: &str| label.as_bytes().get(..prefix.len()).is_some_and(|b| b.eq_ignore_ascii_case(prefix.as_bytes()));
+    let lib_matches =
+        |label: &str| label.as_bytes().get(..prefix.len()).is_some_and(|b| b.eq_ignore_ascii_case(prefix.as_bytes()));
     let mut items: Vec<Completion> = Vec::new();
     let mut seen: HashSet<String> = HashSet::default();
     let mut push = |items: &mut Vec<Completion>, c: Completion| {
@@ -1046,8 +1160,10 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         if let Some(e) = expr_before(parse, sep - 1)
             && cx.types(parse, names, text).is_string(&e)
         {
-            let mut lib_items: Vec<(&str, &[LibItem])> =
-                library().names().filter(|(n, _)| n.strip_prefix("string.").is_some_and(|rest| !rest.contains('.') && matches(rest))).collect();
+            let mut lib_items: Vec<(&str, &[LibItem])> = library()
+                .names()
+                .filter(|(n, _)| n.strip_prefix("string.").is_some_and(|rest| !rest.contains('.') && matches(rest)))
+                .collect();
             lib_items.sort_by_key(|(n, _)| *n);
             for (n, list) in lib_items {
                 push(&mut items, library_completion(&n["string.".len()..], list));
@@ -1062,7 +1178,9 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
             let (members, h) = cx.types(parse, names, text).member_items(&e);
             hidden = h;
             for (name, kind) in members {
-                if !matches(&name) || (colon && kind != crate::types::MemberKind::Function && kind != crate::types::MemberKind::Field) {
+                if !matches(&name)
+                    || (colon && kind != crate::types::MemberKind::Function && kind != crate::types::MemberKind::Field)
+                {
                     continue;
                 }
                 let kind = match kind {
@@ -1071,8 +1189,23 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
                     crate::types::MemberKind::Function => CompletionKind::Function,
                 };
                 // A name that is not an identifier: `'a.b.c'`.
-                let label = if crate::names::is_name(&name) || name.parse::<i64>().is_ok() { name } else { format!("'{name}'") };
-                push(&mut items, Completion { label, kind, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                let label = if crate::names::is_name(&name) || name.parse::<i64>().is_ok() {
+                    name
+                } else {
+                    format!("'{name}'")
+                };
+                push(
+                    &mut items,
+                    Completion {
+                        label,
+                        kind,
+                        detail: None,
+                        deprecated: false,
+                        replace: None,
+                        insert: None,
+                        edits: Vec::new(),
+                    },
+                );
             }
         }
         // Any expression: `GetEntityCoords(ped).`, `ESX.GetPlayerFromId(src).job.`.
@@ -1106,7 +1239,18 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
             if object == "exports" && bytes[sep - 1] == b'.' {
                 // Resources with exports (names that are Lua identifiers).
                 for r in ws.export_resources().into_iter().filter(|r| crate::names::is_name(r) && matches(r)) {
-                    push(&mut items, Completion { label: r, kind: CompletionKind::Field, detail: Some("resource".into()), deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                    push(
+                        &mut items,
+                        Completion {
+                            label: r,
+                            kind: CompletionKind::Field,
+                            detail: Some("resource".into()),
+                            deprecated: false,
+                            replace: None,
+                            insert: None,
+                            edits: Vec::new(),
+                        },
+                    );
                 }
             } else if expr.is_none() {
                 // Fields another file or resource defines (`QBCore.Functions.`, `lib.`)
@@ -1139,13 +1283,18 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
             // A slice, not bytes as chars: a name may hold non-ASCII characters.
             let n = text[at..].bytes().take_while(|&b| is_ident(b)).count();
             let field = text[at..at + n].to_string();
-            if before_ok && !field.is_empty() && at != start && matches(&field) && !field.as_bytes()[0].is_ascii_digit() {
+            if before_ok && !field.is_empty() && at != start && matches(&field) && !field.as_bytes()[0].is_ascii_digit()
+            {
                 // Written here (`x.f = v`): a field, its value's kind; only read: a word.
                 let rest = text[at + field.len()..].trim_start_matches([' ', '\t']);
                 let value = rest.strip_prefix('=').filter(|r| !r.starts_with('=')).map(str::trim_start);
                 let kind = match value {
                     Some(v) if v.starts_with("function") => CompletionKind::Function,
-                    Some(v) if v.starts_with(|c: char| c.is_ascii_digit() || c == '"' || c == '\'') || v.starts_with("true") || v.starts_with("false") => {
+                    Some(v)
+                        if v.starts_with(|c: char| c.is_ascii_digit() || c == '"' || c == '\'')
+                            || v.starts_with("true")
+                            || v.starts_with("false") =>
+                    {
                         CompletionKind::Enum
                     }
                     Some(_) => CompletionKind::Field,
@@ -1155,12 +1304,26 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
                 if colon && kind != CompletionKind::Function {
                     continue;
                 }
-                push(&mut items, Completion { label: field, kind, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                push(
+                    &mut items,
+                    Completion {
+                        label: field,
+                        kind,
+                        detail: None,
+                        deprecated: false,
+                        replace: None,
+                        insert: None,
+                        edits: Vec::new(),
+                    },
+                );
             }
         }
         items.retain(|i| !hidden.contains(&i.label));
         // A field named `'a.b'` is not also offered bare.
-        let quoted: Vec<String> = items.iter().filter_map(|i| i.label.strip_prefix('\'').and_then(|l| l.strip_suffix('\'')).map(str::to_string)).collect();
+        let quoted: Vec<String> = items
+            .iter()
+            .filter_map(|i| i.label.strip_prefix('\'').and_then(|l| l.strip_suffix('\'')).map(str::to_string))
+            .collect();
         items.retain(|i| !quoted.contains(&i.label));
         let incomplete = items.len() > MAX_ITEMS;
         items.truncate(MAX_ITEMS);
@@ -1169,17 +1332,33 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
 
     // Naming a parameter or a new local (LuaLS `checkProvideLocal`): the names
     // the function reads further on, and the documented parameter names.
-    let after_local = text[..start].trim_end().strip_suffix("local").is_some_and(|b| b.is_empty() || !is_ident(*b.as_bytes().last().unwrap_or(&b' ')));
+    let after_local = text[..start]
+        .trim_end()
+        .strip_suffix("local")
+        .is_some_and(|b| b.is_empty() || !is_ident(*b.as_bytes().last().unwrap_or(&b' ')));
     if param_list.is_some() || after_local {
         let block = token_at(&parse.syntax(), offset)
             .left_biased()
             .and_then(|t| t.parent_ancestors().find(|a| matches!(a.kind(), FUNC_BODY | SOURCE_FILE)))
             .unwrap_or_else(|| parse.syntax());
         let reach = block.text_range();
-        for r in names.refs.iter().filter(|r| r.range.start() > offset && reach.contains_range(r.range) && r.access != crate::names::Access::Write) {
+        for r in names.refs.iter().filter(|r| {
+            r.range.start() > offset && reach.contains_range(r.range) && r.access != crate::names::Access::Write
+        }) {
             let n = &text[r.range];
             if matches(n) && n != prefix {
-                push(&mut items, Completion { label: n.to_string(), kind: CompletionKind::Local, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                push(
+                    &mut items,
+                    Completion {
+                        label: n.to_string(),
+                        kind: CompletionKind::Local,
+                        detail: None,
+                        deprecated: false,
+                        replace: None,
+                        insert: None,
+                        edits: Vec::new(),
+                    },
+                );
             }
         }
         if let Some(list) = &param_list {
@@ -1188,7 +1367,18 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
             }
         }
         if after_local && matches("function") {
-            push(&mut items, Completion { label: "function".into(), kind: CompletionKind::Keyword, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+            push(
+                &mut items,
+                Completion {
+                    label: "function".into(),
+                    kind: CompletionKind::Keyword,
+                    detail: None,
+                    deprecated: false,
+                    replace: None,
+                    insert: None,
+                    edits: Vec::new(),
+                },
+            );
         }
         return (!items.is_empty()).then_some(Completions { items, incomplete: false });
     }
@@ -1206,7 +1396,18 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         } else {
             CompletionKind::Local
         };
-        push(&mut items, Completion { label: d.name.clone(), kind, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+        push(
+            &mut items,
+            Completion {
+                label: d.name.clone(),
+                kind,
+                detail: None,
+                deprecated: false,
+                replace: None,
+                insert: None,
+                edits: Vec::new(),
+            },
+        );
     }
     // Globals the file uses (its own and the resource's: `Config`, `QBCore`).
     let mut globals: Vec<&str> = names
@@ -1229,19 +1430,46 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
         {
             kind = CompletionKind::Global;
         }
-        push(&mut items, Completion { label: g.to_string(), kind, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+        push(
+            &mut items,
+            Completion {
+                label: g.to_string(),
+                kind,
+                detail: None,
+                deprecated: false,
+                replace: None,
+                insert: None,
+                edits: Vec::new(),
+            },
+        );
     }
     // `_G['a.b'] = x`: a global no name can reach, written quoted.
     if text.contains("_G[") {
         for e in root.descendants().filter(|e| e.kind() == INDEX_EXPR) {
             if e.first_child().is_some_and(|o| o.kind() == NAME_EXPR && o.text() == "_G")
-                && let Some(t) = e.children().nth(1).filter(|k| k.kind() == LITERAL_EXPR).and_then(|k| k.first_token()).filter(|t| t.kind() == STRING)
+                && let Some(t) = e
+                    .children()
+                    .nth(1)
+                    .filter(|k| k.kind() == LITERAL_EXPR)
+                    .and_then(|k| k.first_token())
+                    .filter(|t| t.kind() == STRING)
                 && !t.text_range().contains_inclusive(offset)
             {
                 let name = crate::util::lua_string(t.text());
                 let label = if crate::names::is_name(&name) { name.clone() } else { format!("'{name}'") };
                 if matches(&name) {
-                    push(&mut items, Completion { label, kind: CompletionKind::Global, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                    push(
+                        &mut items,
+                        Completion {
+                            label,
+                            kind: CompletionKind::Global,
+                            detail: None,
+                            deprecated: false,
+                            replace: None,
+                            insert: None,
+                            edits: Vec::new(),
+                        },
+                    );
                 }
             }
         }
@@ -1260,20 +1488,61 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
             if let Some(k) = f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
                 && matches(k.text())
             {
-                push(&mut items, Completion { label: k.text().to_string(), kind: CompletionKind::Property, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+                push(
+                    &mut items,
+                    Completion {
+                        label: k.text().to_string(),
+                        kind: CompletionKind::Property,
+                        detail: None,
+                        deprecated: false,
+                        replace: None,
+                        insert: None,
+                        edits: Vec::new(),
+                    },
+                );
             }
         }
     }
     // `while x d|`: the loop's `do`, nothing else (LuaLS).
     let line = &text[text[..start].rfind('\n').map_or(0, |i| i + 1)..start];
     let head = line.trim_start();
-    if matches("do") && (head.starts_with("while ") || head.starts_with("for ")) && !line.split_whitespace().any(|w| w == "do") {
-        let mut only = vec![Completion { label: "do".into(), kind: CompletionKind::Keyword, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() }];
-        only.push(Completion { label: "do .. end".into(), kind: CompletionKind::Snippet, detail: None, deprecated: false, replace: None, insert: Some("do\n\nend".into()), edits: Vec::new() });
+    if matches("do")
+        && (head.starts_with("while ") || head.starts_with("for "))
+        && !line.split_whitespace().any(|w| w == "do")
+    {
+        let mut only = vec![Completion {
+            label: "do".into(),
+            kind: CompletionKind::Keyword,
+            detail: None,
+            deprecated: false,
+            replace: None,
+            insert: None,
+            edits: Vec::new(),
+        }];
+        only.push(Completion {
+            label: "do .. end".into(),
+            kind: CompletionKind::Snippet,
+            detail: None,
+            deprecated: false,
+            replace: None,
+            insert: Some("do\n\nend".into()),
+            edits: Vec::new(),
+        });
         return Some(Completions { items: only, incomplete: false });
     }
     for k in KEYWORDS.iter().filter(|k| matches(k)) {
-        push(&mut items, Completion { label: k.to_string(), kind: CompletionKind::Keyword, detail: None, deprecated: false, replace: None, insert: None, edits: Vec::new() });
+        push(
+            &mut items,
+            Completion {
+                label: k.to_string(),
+                kind: CompletionKind::Keyword,
+                detail: None,
+                deprecated: false,
+                replace: None,
+                insert: None,
+                edits: Vec::new(),
+            },
+        );
     }
     // `continue` in a loop: `goto continue` and a `::continue::` label before
     // its `end` (LuaLS).
@@ -1305,7 +1574,13 @@ fn complete_triggered(parse: &Parse, names: &Names, text: &str, offset: TextSize
     Some(Completions { items, incomplete })
 }
 
-pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize, cx: FileCtx) -> Option<SignatureHelp> {
+pub fn signature_help(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    cx: FileCtx,
+) -> Option<SignatureHelp> {
     // From the last real token: in an unclosed `f(a, ` the whitespace after the
     // comma may belong to the next statement.
     // (`token_at`, not rowan's `token_at_offset` / `prev_token`: they recurse per
@@ -1347,7 +1622,9 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
         && let Some((ws, file)) = cx.ws
     {
         let target = match call.kind() {
-            CALL_EXPR => chain(text, names, &call.first_child()?).map(|(root, fields)| ApiTarget::Member { root, fields }),
+            CALL_EXPR => {
+                chain(text, names, &call.first_child()?).map(|(root, fields)| ApiTarget::Member { root, fields })
+            }
             METHOD_CALL_EXPR => api::method_name(&call).and_then(|m| api_target(text, names, &m)),
             _ => None,
         }?;
@@ -1363,16 +1640,21 @@ pub fn signature_help(parse: &Parse, names: &Names, text: &str, offset: TextSize
     if signatures.is_empty() {
         return None;
     }
-    let active_param = args
-        .children_with_tokens()
-        .filter(|e| e.kind() == COMMA && e.text_range().end() <= offset)
-        .count();
+    let active_param =
+        args.children_with_tokens().filter(|e| e.kind() == COMMA && e.text_range().end() <= offset).count();
     Some(SignatureHelp { signatures, active_param })
 }
 
 /// Where another file or resource defines the field, global or export at the
 /// offset: the file and the name's byte offset in it.
-pub fn api_definition(parse: &Parse, names: &Names, text: &str, offset: TextSize, ws: &Workspace, file: &Path) -> Option<(std::path::PathBuf, u32)> {
+pub fn api_definition(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    ws: &Workspace,
+    file: &Path,
+) -> Option<(std::path::PathBuf, u32)> {
     let tok = name_token(parse, offset)?;
     let target = api_target(text, names, &tok)?;
     let overlay = ws.file_overlay(file, parse, text, names);
@@ -1401,7 +1683,11 @@ mod tests {
     /// nothing), and hovers as LuaLS shows it.
     #[test]
     fn false_local_hover() {
-        for src in ["local x$ = false\n", "local x = false\nprint(x$)\n", "local x = false\nlocal function f() print(x$) end\n"] {
+        for src in [
+            "local x$ = false\n",
+            "local x = false\nprint(x$)\n",
+            "local x = false\nlocal function f() print(x$) end\n",
+        ] {
             let (t, o) = at(src);
             let p = parse(&t);
             let n = names(&p, &t);
@@ -1424,11 +1710,19 @@ mod tests {
     /// on its line, not its value's type.
     #[test]
     fn table_hover_shows_field_doc_types() {
-        let (t, o) = at("local s$ = {\n    ---@type string[]\n    a = {},\n    b = {}, ---@type table<integer, boolean>\n    c = {},\n    d = 'x', ---@type string the name\n}\n");
+        let (t, o) = at(
+            "local s$ = {\n    ---@type string[]\n    a = {},\n    b = {}, ---@type table<integer, boolean>\n    c = {},\n    d = 'x', ---@type string the name\n}\n",
+        );
         let p = parse(&t);
         let n = names(&p, &t);
         let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
-        assert!(h.contains("a: string[]") && h.contains("b: table<integer, boolean>") && h.contains("c: table") && h.contains("d: string = "), "{h}");
+        assert!(
+            h.contains("a: string[]")
+                && h.contains("b: table<integer, boolean>")
+                && h.contains("c: table")
+                && h.contains("d: string = "),
+            "{h}"
+        );
     }
 
     /// A `---@param` above a function expression in a call argument or a
@@ -1471,12 +1765,23 @@ mod tests {
         let (t, o) = at("local s = string.for$mat('%d', 1)\n");
         let p = parse(&t);
         let n = names(&p, &t);
-        assert!(hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown.contains("function string.format("));
-        let (t, o) = at("-- The speed limit.\nlocal LIMIT <const> = 5\nprint(LIM$IT)\nlocal function add(a, b) return a + b end\nprint(add)\n");
+        assert!(
+            hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown))
+                .unwrap()
+                .markdown
+                .contains("function string.format(")
+        );
+        let (t, o) = at(
+            "-- The speed limit.\nlocal LIMIT <const> = 5\nprint(LIM$IT)\nlocal function add(a, b) return a + b end\nprint(add)\n",
+        );
         let p = parse(&t);
         let n = names(&p, &t);
         let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap();
-        assert!(h.markdown.contains("local LIMIT <const>") && h.markdown.contains("The speed limit."), "{}", h.markdown);
+        assert!(
+            h.markdown.contains("local LIMIT <const>") && h.markdown.contains("The speed limit."),
+            "{}",
+            h.markdown
+        );
         let o = TextSize::from(t.rfind("add").unwrap() as u32);
         let h = hover(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().markdown;
         assert!(h.contains("function add(a: any, b: any)"), "{h}");
@@ -1484,9 +1789,13 @@ mod tests {
 
     #[test]
     fn completions() {
-        let (l, incomplete) = labels("local playerName = 1\nlocal function f(param)\n  print(pa$)\nend\n", FileSide::Unknown);
+        let (l, incomplete) =
+            labels("local playerName = 1\nlocal function f(param)\n  print(pa$)\nend\n", FileSide::Unknown);
         assert!(l.contains(&"param".to_string()) && l.contains(&"pairs".to_string()), "{l:?}");
-        assert!(!l.contains(&"playerName".to_string()) || l.iter().position(|x| x == "param") < l.iter().position(|x| x == "pairs"));
+        assert!(
+            !l.contains(&"playerName".to_string())
+                || l.iter().position(|x| x == "param") < l.iter().position(|x| x == "pairs")
+        );
         assert!(!incomplete);
         // Out of scope: a local of another function.
         // (LuaLS still offers it as a word of the file.)
@@ -1505,7 +1814,8 @@ mod tests {
         let n = names(&p, &t);
         assert!(complete(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).is_none());
         // A non-ASCII name in a comment on the same object.
-        let (l, _) = labels("-- Config.dosyasını düzenle\nConfig = {}\nConfig.x = 1\nprint(Config.$)\n", FileSide::Unknown);
+        let (l, _) =
+            labels("-- Config.dosyasını düzenle\nConfig = {}\nConfig.x = 1\nprint(Config.$)\n", FileSide::Unknown);
         assert!(l.contains(&"x".to_string()), "{l:?}");
         // Members: the library's and the fields the file uses.
         let (l, _) = labels("Config = {}\nConfig.maxPlayers = 4\nprint(string.fo$)\n", FileSide::Unknown);
@@ -1547,7 +1857,10 @@ mod tests {
         let (t, o) = at("SetEntityCoords(ped, $\nlocal x = 1\n");
         let p = parse(&t);
         let n = names(&p, &t);
-        assert_eq!(signature_help(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().active_param, 1);
+        assert_eq!(
+            signature_help(&p, &n, &t, o, FileCtx::plain(Game::Gta5, FileSide::Unknown)).unwrap().active_param,
+            1
+        );
         let (t, o) = at("SetEntityCoords(ped, 1.0, $)\n");
         let p = parse(&t);
         let n = names(&p, &t);

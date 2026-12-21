@@ -193,9 +193,10 @@ fn name_role(t: &SyntaxToken, parent: &SyntaxNode) -> Option<(TokenType, u32)> {
         LOCAL_FUNCTION_STAT => (TokenType::Function, DECLARATION),
         NUMERIC_FOR_STAT | GENERIC_FOR_STAT => (TokenType::Variable, DECLARATION),
         LOCAL_NAME => {
-            let attrib = parent.children().find(|c| c.kind() == ATTRIB).and_then(|a| {
-                a.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
-            });
+            let attrib = parent
+                .children()
+                .find(|c| c.kind() == ATTRIB)
+                .and_then(|a| a.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME));
             // A function value wins over the attribute, as in LuaLS.
             match attrib.as_ref().map(|a| a.text()) {
                 _ if local_value_is_function(parent) => (TokenType::Function, DECLARATION),
@@ -267,7 +268,10 @@ fn is_callee(index: &SyntaxNode) -> bool {
 fn is_assigned_function(index: &SyntaxNode) -> bool {
     let Some(vars) = index.parent().filter(|p| p.kind() == VAR_LIST) else { return false };
     let Some(i) = vars.children().position(|c| &c == index) else { return false };
-    let value = vars.parent().and_then(|stat| stat.children().find(|c| c.kind() == EXPR_LIST)).and_then(|l| l.children().nth(i));
+    let value = vars
+        .parent()
+        .and_then(|stat| stat.children().find(|c| c.kind() == EXPR_LIST))
+        .and_then(|l| l.children().nth(i));
     value.is_some_and(|v| v.kind() == FUNCTION_EXPR)
 }
 
@@ -425,10 +429,20 @@ mod tests {
     fn strings_comments_and_labels() {
         let t = "s = 'a\\n\\q\\65\\u{48}b' .. `h` .. [[x]]\n--- @param p any\n-- plain\n/* c */\ngoto done\n::done::";
         let all = tokens(t);
-        let strs: Vec<_> = all.iter().filter(|(_, ty, _)| *ty == TokenType::String).map(|(s, _, m)| (s.as_str(), *m)).collect();
+        let strs: Vec<_> =
+            all.iter().filter(|(_, ty, _)| *ty == TokenType::String).map(|(s, _, m)| (s.as_str(), *m)).collect();
         assert_eq!(
             strs,
-            [("'a", 0), ("\\n", MODIFICATION), ("\\q", DEPRECATED), ("\\65", MODIFICATION), ("\\u{48}", MODIFICATION), ("b'", 0), ("`h`", 0), ("[[x]]", 0)]
+            [
+                ("'a", 0),
+                ("\\n", MODIFICATION),
+                ("\\q", DEPRECATED),
+                ("\\65", MODIFICATION),
+                ("\\u{48}", MODIFICATION),
+                ("b'", 0),
+                ("`h`", 0),
+                ("[[x]]", 0)
+            ]
         );
         assert_eq!(of(t, "--- "), [(TokenType::Comment, 0)]);
         assert_eq!(of(t, "@param"), [(TokenType::Keyword, DOCUMENTATION)]);
@@ -441,8 +455,22 @@ mod tests {
     fn doc_descriptions_are_comments() {
         let t = "---@param object table QBCore's (or Qbox's) core object\n---@return boolean ok it worked\n---@field name string the name\n---@param x number\n---@param y fun(a: 'x'|'y'): string the callback\nlocal y\n";
         let all = tokens(t);
-        let comments: Vec<_> = all.iter().filter(|(_, ty, _)| *ty == TokenType::Comment).map(|(s, _, _)| s.as_str()).collect();
-        assert_eq!(comments, ["---", "QBCore's (or Qbox's) core object", "---", "it worked", "---", "the name", "---", "---", "the callback"]);
+        let comments: Vec<_> =
+            all.iter().filter(|(_, ty, _)| *ty == TokenType::Comment).map(|(s, _, _)| s.as_str()).collect();
+        assert_eq!(
+            comments,
+            [
+                "---",
+                "QBCore's (or Qbox's) core object",
+                "---",
+                "it worked",
+                "---",
+                "the name",
+                "---",
+                "---",
+                "the callback"
+            ]
+        );
         let toks = semantic_tokens(&parse(t));
         assert!(toks.windows(2).all(|w| w[0].range.end() <= w[1].range.start()));
     }

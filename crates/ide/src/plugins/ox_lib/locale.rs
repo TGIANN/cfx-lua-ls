@@ -1,8 +1,8 @@
 //! ox_lib's translations: `locale('key')` reads the resource's `locales/*.json`.
 
+use crate::fx::HashSet;
 use crate::workspace::Workspace;
 use crate::workspace::query::Cx;
-use crate::fx::HashSet;
 
 /// Every key of the resource's ox_lib locale files (`locales/*.json`,
 /// nested objects flattened with `.` as ox_lib does), or `None` when the
@@ -17,18 +17,23 @@ pub(super) fn locale_keys(ws: &Workspace, cx: &Cx) -> Option<HashSet<String>> {
         return None;
     }
     let root = ws.resource_root(id);
-    let manifest = ["fxmanifest.lua", "__resource.lua"].iter().find_map(|m| std::fs::read_to_string(root.join(m)).ok())?;
+    let manifest =
+        ["fxmanifest.lua", "__resource.lua"].iter().find_map(|m| std::fs::read_to_string(root.join(m)).ok())?;
     if manifest.contains("locales_path") {
         return None;
     }
-    if ws.defines(id, "locale") || ws.resource_paths(id).any(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("getLocale("))) {
+    if ws.defines(id, "locale")
+        || ws.resource_paths(id).any(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("getLocale(")))
+    {
         return None;
     }
     fn flatten(v: &serde_json::Value, prefix: Option<&str>, out: &mut HashSet<String>) {
         let key = |k: &str| prefix.map_or_else(|| k.to_string(), |p| format!("{p}.{k}"));
         match v {
             serde_json::Value::Object(m) => m.iter().for_each(|(k, v)| flatten(v, Some(&key(k)), out)),
-            serde_json::Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| flatten(v, Some(&key(&(i + 1).to_string())), out)),
+            serde_json::Value::Array(a) => {
+                a.iter().enumerate().for_each(|(i, v)| flatten(v, Some(&key(&(i + 1).to_string())), out))
+            }
             _ => {
                 if let Some(p) = prefix {
                     out.insert(p.to_string());

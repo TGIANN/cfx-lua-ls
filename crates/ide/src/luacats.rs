@@ -127,21 +127,62 @@ pub fn typed_after_class(tags: &[Tag]) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tag {
-    Class { name: String, generics: Vec<String>, parents: Vec<DocType>, exact: bool, partial: bool },
-    Field { visibility: Option<Visibility>, key: Key, optional: bool, ty: DocType, desc: String },
-    Param { name: String, optional: bool, ty: Option<DocType>, desc: String },
-    Return { rets: Vec<FunRet>, desc: String },
-    Type { tys: Vec<DocType> },
-    Alias { name: String, generics: Vec<String>, ty: Option<DocType> },
+    Class {
+        name: String,
+        generics: Vec<String>,
+        parents: Vec<DocType>,
+        exact: bool,
+        partial: bool,
+    },
+    Field {
+        visibility: Option<Visibility>,
+        key: Key,
+        optional: bool,
+        ty: DocType,
+        desc: String,
+    },
+    Param {
+        name: String,
+        optional: bool,
+        ty: Option<DocType>,
+        desc: String,
+    },
+    Return {
+        rets: Vec<FunRet>,
+        desc: String,
+    },
+    Type {
+        tys: Vec<DocType>,
+    },
+    Alias {
+        name: String,
+        generics: Vec<String>,
+        ty: Option<DocType>,
+    },
     /// `---| 'a' # desc`: one more member of the alias above.
-    AliasValue { ty: DocType, desc: String },
-    Enum { name: String, key: bool },
-    Generic { names: Vec<(String, Option<DocType>)> },
+    AliasValue {
+        ty: DocType,
+        desc: String,
+    },
+    Enum {
+        name: String,
+        key: bool,
+    },
+    Generic {
+        names: Vec<(String, Option<DocType>)>,
+    },
     Overload(DocType),
     Vararg(DocType),
     /// `---@cast x T`, `---@cast x +T`, `---@cast x -?`.
-    Cast { name: String, ops: Vec<(char, DocType)> },
-    Operator { op: String, param: Option<DocType>, ret: Option<DocType> },
+    Cast {
+        name: String,
+        ops: Vec<(char, DocType)>,
+    },
+    Operator {
+        op: String,
+        param: Option<DocType>,
+        ret: Option<DocType>,
+    },
     Deprecated(String),
     Nodiscard,
     Async,
@@ -561,7 +602,8 @@ impl<'a> P<'a> {
             let name = if self.eat("...") { "...".to_string() } else { self.name()? };
             let optional = self.eat("?");
             // `...: T` and the shorthand `...T`.
-            let ty = if self.eat(":") || (name == "..." && !self.sym(",") && !self.sym(")")) { self.ty() } else { None };
+            let ty =
+                if self.eat(":") || (name == "..." && !self.sym(",") && !self.sym(")")) { self.ty() } else { None };
             params.push(FunParam { name, ty, optional });
             if !self.eat(",") {
                 self.eat(")");
@@ -577,7 +619,8 @@ impl<'a> P<'a> {
                 if let (Some(Tok::Name(n)), Some(Tok::Sym(":"))) = (self.peek(), self.peek_at(1)) {
                     name = Some(n.clone());
                     self.i += 2;
-                } else if matches!(self.peek(), Some(Tok::Sym("..."))) && matches!(self.peek_at(1), Some(Tok::Sym(":"))) {
+                } else if matches!(self.peek(), Some(Tok::Sym("..."))) && matches!(self.peek_at(1), Some(Tok::Sym(":")))
+                {
                     self.i += 2;
                     name = Some("...".to_string());
                 }
@@ -616,7 +659,8 @@ impl<'a> P<'a> {
             // `(f: fun(): number)`: a field in parentheses (its type may hold `,`).
             let paren = self.eat("(");
             // `readonly x: T`; `readonly: T` names a field.
-            let readonly = matches!(self.peek(), Some(Tok::Name(n)) if n == "readonly") && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("[")));
+            let readonly = matches!(self.peek(), Some(Tok::Name(n)) if n == "readonly")
+                && matches!(self.peek_at(1), Some(Tok::Name(_) | Tok::Sym("[")));
             if readonly {
                 self.i += 1;
             }
@@ -650,7 +694,9 @@ impl<'a> P<'a> {
 pub(crate) fn open_generic_names(t: &mut DocType, gens: &[String]) {
     match t {
         DocType::Name(n) if gens.contains(n) => *n = format!("<{n}>"),
-        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => items.iter_mut().for_each(|i| open_generic_names(i, gens)),
+        DocType::Generic(_, items) | DocType::Union(items) | DocType::Tuple(items) => {
+            items.iter_mut().for_each(|i| open_generic_names(i, gens))
+        }
         DocType::Array(i) | DocType::Optional(i) => open_generic_names(i, gens),
         DocType::Table(fields) => fields.iter_mut().for_each(|f| open_generic_names(&mut f.ty, gens)),
         DocType::Fun(f) => {
@@ -683,7 +729,13 @@ fn parse_line(text: &str, at: TextSize, errors: &mut Vec<DocError>) -> Option<Do
         let rest_at = at + TextSize::from((lead + 1) as u32);
         let types = token_ranges(&p, rest_at);
         let desc = desc_range(&p, rest_at);
-        return Some(DocTag { tag: Tag::AliasValue { ty, desc: p.rest() }, range: line_range, name: None, types, desc });
+        return Some(DocTag {
+            tag: Tag::AliasValue { ty, desc: p.rest() },
+            range: line_range,
+            name: None,
+            types,
+            desc,
+        });
     }
     let rest = trimmed.strip_prefix('@')?;
     let tag_len = rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
@@ -757,7 +809,8 @@ fn parse_line(text: &str, at: TextSize, errors: &mut Vec<DocError>) -> Option<Do
                     _ => None,
                 };
                 // `---@field private T` names a field `private`.
-                if vis.is_some() && matches!(p.peek_at(1), Some(Tok::Name(_) | Tok::Sym("["))) && p.peek_at(2).is_some() {
+                if vis.is_some() && matches!(p.peek_at(1), Some(Tok::Name(_) | Tok::Sym("["))) && p.peek_at(2).is_some()
+                {
                     visibility = vis;
                     p.i += 1;
                 }
@@ -1300,7 +1353,9 @@ pub(crate) fn fivem_declarations(text: &str) -> crate::api::Declared {
         match (tag, ty) {
             ("event", DocType::Fun(f)) => out.events.push((name.to_string(), *f, name_at as u32)),
             ("state", ty) => {
-                if let Some((bag, key)) = name.split_once('.').filter(|(b, _)| matches!(*b, "player" | "entity" | "global")) {
+                if let Some((bag, key)) =
+                    name.split_once('.').filter(|(b, _)| matches!(*b, "player" | "entity" | "global"))
+                {
                     out.states.push((bag.to_string(), key.to_string(), ty));
                 }
             }
@@ -1336,8 +1391,20 @@ pub const OP_READONLY: &str = "@readonly";
 
 /// TypeScript's utility types the engine expands (`Partial<T>`); a class of
 /// the same name wins over them.
-pub const UTILITY_TYPES: &[&str] =
-    &["Partial", "Required", "Readonly", "Pick", "Omit", "Record", "Exclude", "Extract", "NonNullable", "ReturnType", "Parameters", "TypeGuard"];
+pub const UTILITY_TYPES: &[&str] = &[
+    "Partial",
+    "Required",
+    "Readonly",
+    "Pick",
+    "Omit",
+    "Record",
+    "Exclude",
+    "Extract",
+    "NonNullable",
+    "ReturnType",
+    "Parameters",
+    "TypeGuard",
+];
 
 /// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
 /// `table<K, V>`, `{ a: T }`).
@@ -1380,7 +1447,8 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
         }
         DocType::Generic(n, args) if n == OP_INDEX && args.len() == 2 => {
             // `(typeof x)['k']`: a prefix operator's operand ends before `[`.
-            let wrap = matches!(&args[0], DocType::Generic(o, _) if o == OP_KEYOF || o == OP_TYPEOF) || matches!(&args[0], DocType::Union(_) | DocType::Optional(_));
+            let wrap = matches!(&args[0], DocType::Generic(o, _) if o == OP_KEYOF || o == OP_TYPEOF)
+                || matches!(&args[0], DocType::Union(_) | DocType::Optional(_));
             if wrap {
                 s.push('(');
             }
@@ -1401,7 +1469,9 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
                 }
                 // An open generic shows bare inside `table<K, V>` (LuaLS).
                 match a {
-                    DocType::Name(g) if g.len() > 2 && g.starts_with('<') && g.ends_with('>') => s.push_str(&g[1..g.len() - 1]),
+                    DocType::Name(g) if g.len() > 2 && g.starts_with('<') && g.ends_with('>') => {
+                        s.push_str(&g[1..g.len() - 1])
+                    }
                     a => write_view(a, s, depth + 1),
                 }
             }
@@ -1526,7 +1596,11 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             s.push(']');
         }
         // `"'a'"`, a quoted literal in a string, shows as that literal.
-        DocType::Str(v, _) if v.len() >= 2 && (v.starts_with('\'') && v.ends_with('\'') || v.starts_with('"') && v.ends_with('"')) => s.push_str(v),
+        DocType::Str(v, _)
+            if v.len() >= 2 && (v.starts_with('\'') && v.ends_with('\'') || v.starts_with('"') && v.ends_with('"')) =>
+        {
+            s.push_str(v)
+        }
         DocType::Str(v, q) => {
             let c = if q.0 { '"' } else { '\'' };
             s.push(c);
@@ -1611,19 +1685,37 @@ mod tests {
         let t = tags(
             "--- Adds money.\n---@param src number the player\n---@param amount? integer\n---@param ... any\n---@return boolean ok, string? err\n---@deprecated use Pay\n---@nodiscard\n",
         );
-        assert_eq!(t[0], Tag::Param { name: "src".into(), optional: false, ty: Some(DocType::Name("number".into())), desc: "the player".into() });
+        assert_eq!(
+            t[0],
+            Tag::Param {
+                name: "src".into(),
+                optional: false,
+                ty: Some(DocType::Name("number".into())),
+                desc: "the player".into()
+            }
+        );
         assert!(matches!(&t[1], Tag::Param { optional: true, .. }));
         assert!(matches!(&t[2], Tag::Param { name, .. } if name == "..."));
         let Tag::Return { rets, .. } = &t[3] else { panic!() };
         assert_eq!(rets.len(), 2);
-        assert_eq!((rets[0].name.as_deref(), rets[1].name.as_deref(), rets[1].optional), (Some("ok"), Some("err"), true));
+        assert_eq!(
+            (rets[0].name.as_deref(), rets[1].name.as_deref(), rets[1].optional),
+            (Some("ok"), Some("err"), true)
+        );
         assert_eq!(t[4], Tag::Deprecated("use Pay".into()));
         assert_eq!(t[5], Tag::Nodiscard);
         let t = tags("---@alias Side\n---| 'client' # the client\n---| 'server'\n");
         assert!(matches!(&t[0], Tag::Alias { name, ty: None, .. } if name == "Side"));
-        assert_eq!(t[1], Tag::AliasValue { ty: DocType::Str("client".into(), Quote::default()), desc: "the client".into() });
-        let t = tags("---@field private secret string\n---@field private string\n---@generic T: table, K\n---@cast x +string\n---@operator add(vector3|number): vector3\n");
-        assert!(matches!(&t[0], Tag::Field { visibility: Some(Visibility::Private), key: Key::Name(n), .. } if n == "secret"));
+        assert_eq!(
+            t[1],
+            Tag::AliasValue { ty: DocType::Str("client".into(), Quote::default()), desc: "the client".into() }
+        );
+        let t = tags(
+            "---@field private secret string\n---@field private string\n---@generic T: table, K\n---@cast x +string\n---@operator add(vector3|number): vector3\n",
+        );
+        assert!(
+            matches!(&t[0], Tag::Field { visibility: Some(Visibility::Private), key: Key::Name(n), .. } if n == "secret")
+        );
         assert!(matches!(&t[1], Tag::Field { visibility: None, key: Key::Name(n), .. } if n == "private"));
         assert!(matches!(&t[2], Tag::Generic { names } if names.len() == 2));
         assert!(matches!(&t[3], Tag::Cast { name, ops } if name == "x" && ops[0].0 == '+'));
@@ -1632,7 +1724,9 @@ mod tests {
 
     #[test]
     fn errors_and_deep_input() {
-        let t = tags("---@param list {\n---  [1]: string,\n---  n?: integer,\n--- }\n---@return integer status, string errorData?\n---@return ...\n");
+        let t = tags(
+            "---@param list {\n---  [1]: string,\n---  n?: integer,\n--- }\n---@return integer status, string errorData?\n---@return ...\n",
+        );
         let Tag::Param { ty: Some(ty), .. } = &t[0] else { panic!("{t:?}") };
         assert_eq!(view(ty), "{ [1]: string, n?: integer }");
         let Tag::Return { rets, .. } = &t[1] else { panic!() };
@@ -1641,7 +1735,10 @@ mod tests {
         assert_eq!(rets[0].ty, DocType::Dots);
         let (t, e) = parse_block("---@param\n---@class\n---@type\n", TextSize::from(0));
         assert!(t.is_empty());
-        assert_eq!(e.iter().map(|e| e.code).collect::<Vec<_>>(), ["luadoc-miss-param-name", "luadoc-miss-class-name", "luadoc-miss-type-name"]);
+        assert_eq!(
+            e.iter().map(|e| e.code).collect::<Vec<_>>(),
+            ["luadoc-miss-param-name", "luadoc-miss-class-name", "luadoc-miss-type-name"]
+        );
         let deep = format!("---@type {}integer{}\n", "fun(): ".repeat(5_000), "");
         let _ = parse_block(&deep, TextSize::from(0));
         let deep = format!("---@type {}integer{}\n", "table<".repeat(5_000), ">".repeat(5_000));
@@ -1664,6 +1761,9 @@ mod tests {
         assert_eq!(v("{ readonly id: integer, readonly: boolean }"), "{ readonly id: integer, readonly: boolean }");
         assert!(matches!(parse_type("A & B"), Some(DocType::Generic(n, a)) if n == OP_AND && a.len() == 2));
         let (tags, _) = parse_block("---@return string [1] the name\n", TextSize::from(0));
-        assert!(tags.iter().any(|t| matches!(&t.tag, Tag::Return { rets, .. } if rets[0].ty == DocType::Name("string".into()))));
+        assert!(
+            tags.iter()
+                .any(|t| matches!(&t.tag, Tag::Return { rets, .. } if rets[0].ty == DocType::Name("string".into())))
+        );
     }
 }

@@ -9,37 +9,37 @@
 //! Every step is depth capped; what the cap or a missing rule leaves is
 //! `unknown`.
 
+use crate::fx::HashMap;
 use crate::luacats::{DocType as T, FunType, Key, Tag};
 use crate::names::{Access, DeclKind, Names, Target};
 use crate::{Parse, TextRange, TextSize};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, SyntaxToken};
 use std::cell::{Cell, RefCell};
-use crate::fx::HashMap;
 
 mod hover;
-mod view;
-mod lint_tables;
-mod lint_fields;
-mod lint_async;
-mod lint_strict;
-mod lint_nil;
-mod lint_operands;
-mod lint_assign;
-mod lint_signatures;
 mod infer;
-mod infer_flow;
+mod infer_bodies;
+mod infer_calls;
 mod infer_effects;
-mod infer_params;
-mod infer_tables;
 mod infer_exprs;
 mod infer_fields;
-mod infer_ops;
+mod infer_flow;
 mod infer_globals;
-mod infer_values;
-mod infer_calls;
 mod infer_library;
-mod infer_bodies;
+mod infer_ops;
+mod infer_params;
+mod infer_tables;
+mod infer_values;
+mod lint_assign;
+mod lint_async;
+mod lint_fields;
+mod lint_nil;
+mod lint_operands;
+mod lint_signatures;
+mod lint_strict;
+mod lint_tables;
+mod view;
 
 /// Calls that read a table without giving it keys (`pairs(M)`, `print(M)`,
 /// sending it: `json.encode(M)`, `TriggerClientEvent('x', src, M)`).
@@ -135,7 +135,11 @@ fn writes_in(e: &Effect) -> bool {
 fn truthy(t: T) -> T {
     match non_nil(t) {
         T::Union(parts) => {
-            let kept: Vec<T> = parts.into_iter().filter(|p| !matches!(p, T::Bool(false))).map(|p| if is(&p, "boolean") { T::Bool(true) } else { p }).collect();
+            let kept: Vec<T> = parts
+                .into_iter()
+                .filter(|p| !matches!(p, T::Bool(false)))
+                .map(|p| if is(&p, "boolean") { T::Bool(true) } else { p })
+                .collect();
             // Nothing left (`false|nil`): no value gets there, as `Effect::Never`.
             if kept.is_empty() { unknown() } else { union(kept) }
         }
@@ -152,7 +156,8 @@ fn truthy(t: T) -> T {
 /// and `false`, `boolean` kept (LuaLS shows `true`, which the field never
 /// promised).
 fn truthy_shown(t: T) -> T {
-    let kept: Vec<T> = members_of(&non_nil(t)).into_iter().filter(|p| !matches!(p, T::Bool(false)) && !is(p, "nil")).collect();
+    let kept: Vec<T> =
+        members_of(&non_nil(t)).into_iter().filter(|p| !matches!(p, T::Bool(false)) && !is(p, "nil")).collect();
     if kept.is_empty() { unknown() } else { union(kept) }
 }
 
@@ -238,7 +243,12 @@ pub(crate) fn typeof_heads(root: &SyntaxNode) -> Vec<String> {
 
 /// Whether a table constructor sets the named field (`{ id = 1 }`).
 fn sets_field(table: &SyntaxNode, field: &str) -> bool {
-    table.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == field))
+    table.children().filter(|f| f.kind() == FIELD_NAMED).any(|f| {
+        f.children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| t.kind() == NAME)
+            .is_some_and(|t| t.text() == field)
+    })
 }
 
 /// `v as const` written with literals only, read from the syntax: a table
@@ -254,7 +264,11 @@ pub(crate) fn const_literal_shape(v: &SyntaxNode, depth: usize) -> Option<T> {
     }
     let fields: Vec<SyntaxNode> = v.children().collect();
     if !fields.is_empty() && fields.iter().all(|f| f.kind() == FIELD_POS) {
-        return fields.iter().map(|f| f.first_child().and_then(|x| const_literal_shape(&x, depth + 1))).collect::<Option<Vec<_>>>().map(T::Tuple);
+        return fields
+            .iter()
+            .map(|f| f.first_child().and_then(|x| const_literal_shape(&x, depth + 1)))
+            .collect::<Option<Vec<_>>>()
+            .map(T::Tuple);
     }
     let mut out = Vec::new();
     let mut pos = 0;
@@ -274,7 +288,11 @@ fn const_key(f: &SyntaxNode, pos: &mut i64) -> Option<Key> {
             *pos += 1;
             Some(Key::Index(T::Int(*pos)))
         }
-        FIELD_NAMED => f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| Key::Name(t.text().to_string())),
+        FIELD_NAMED => f
+            .children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| t.kind() == NAME)
+            .map(|t| Key::Name(t.text().to_string())),
         _ => None,
     }
 }
@@ -288,7 +306,9 @@ fn const_literal(v: &SyntaxNode) -> Option<T> {
             _ => None,
         };
     }
-    literal_type(v).or_else(|| (v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number")))
+    literal_type(v).or_else(|| {
+        (v.kind() == LITERAL_EXPR && v.first_token().is_some_and(|t| t.kind() == NUMBER)).then(|| name("number"))
+    })
 }
 
 /// `v --@as const`, `v --[[@as const]]`.
@@ -319,7 +339,6 @@ fn is_readonly(t: &T) -> bool {
         _ => false,
     }
 }
-
 
 /// The operator of a binary expression.
 /// A memo answer of `Infer`, for `open_memo` / `close_memo`.
@@ -376,7 +395,9 @@ impl FieldFlow<'_, '_> {
             x.target == Target::Decl(self.d)
                 && matches!(x.access, Access::Write | Access::ReadWrite)
                 && r.contains_range(x.range)
-                && crate::util::token_at(&inf.root, x.range.start()).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)) == home
+                && crate::util::token_at(&inf.root, x.range.start())
+                    .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+                    == home
         });
         if local_written {
             return None;
@@ -388,7 +409,11 @@ impl FieldFlow<'_, '_> {
             x.target == Target::Decl(self.d)
                 && r.contains_range(x.range)
                 && crate::util::token_at(&inf.root, x.range.start()).and_then(|t| t.parent()).is_some_and(|e| {
-                    e.kind() == NAME_EXPR && e.parent().is_some_and(|p| p.kind() == ARG_LIST || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(&e)))
+                    e.kind() == NAME_EXPR
+                        && e.parent().is_some_and(|p| {
+                            p.kind() == ARG_LIST
+                                || (p.kind() == METHOD_CALL_EXPR && p.first_child().as_ref() == Some(&e))
+                        })
                 })
         });
         if handed {
@@ -397,7 +422,11 @@ impl FieldFlow<'_, '_> {
         // A call here, when other code holds the table (a closure that sets
         // the field, a global): it may have set it. A write of the field
         // after its value's call (`t.f = get()`) still gives that value.
-        if self.reachable && self.calls(s) && !(s.kind() == ASSIGN_STAT && s.children().find(|c| c.kind() == VAR_LIST).is_some_and(|l| l.children().any(|v| (self.same)(&v)))) {
+        if self.reachable
+            && self.calls(s)
+            && !(s.kind() == ASSIGN_STAT
+                && s.children().find(|c| c.kind() == VAR_LIST).is_some_and(|l| l.children().any(|v| (self.same)(&v))))
+        {
             return Some(Some(Effect::Set(self.declared.clone())));
         }
         if !inf.text[r].contains(self.field) {
@@ -405,12 +434,16 @@ impl FieldFlow<'_, '_> {
         }
         match s.kind() {
             ASSIGN_STAT => {
-                let vars: Vec<SyntaxNode> = s.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let vars: Vec<SyntaxNode> =
+                    s.children().find(|c| c.kind() == VAR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 let Some(i) = vars.iter().rposition(|v| (self.same)(v)) else { return Some(None) };
-                let values: Vec<SyntaxNode> = s.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    s.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 match values.get(i) {
                     // The last value of a list fills the rest: a call's later returns.
-                    Some(v) if i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) => {
+                    Some(v)
+                        if i + 1 < values.len() || !matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR) =>
+                    {
                         // A table constructor, a value of no known type: the
                         // declared type (as a typed local keeps it).
                         if v.kind() == TABLE_EXPR {
@@ -425,11 +458,20 @@ impl FieldFlow<'_, '_> {
                         // `table` in `table<K, V>` leaves `table<K, V>`; none
                         // (the write is the mismatch) leaves it all.
                         let vals = members_of(&t);
-                        let kept: Vec<T> = inf.open_aliases(members_of(self.declared)).into_iter().filter(|m| vals.iter().any(|v| inf.cast(v, m, 0) != Some(false))).collect();
+                        let kept: Vec<T> = inf
+                            .open_aliases(members_of(self.declared))
+                            .into_iter()
+                            .filter(|m| vals.iter().any(|v| inf.cast(v, m, 0) != Some(false)))
+                            .collect();
                         Some(Some(Effect::Set(if kept.is_empty() { self.declared.clone() } else { union(kept) })))
                     }
                     Some(_) => None,
-                    None if values.last().is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) => None,
+                    None if values
+                        .last()
+                        .is_some_and(|v| matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)) =>
+                    {
+                        None
+                    }
                     None => Some(Some(Effect::Set(name("nil")))),
                 }
             }
@@ -462,7 +504,10 @@ impl FieldFlow<'_, '_> {
         let leaves = |block: &SyntaxNode| {
             block.children().last().is_some_and(|l| {
                 matches!(l.kind(), RETURN_STAT | BREAK_STAT | GOTO_STAT)
-                    || l.kind() == CALL_STAT && l.first_child().and_then(|c| c.first_child()).is_some_and(|c| matches!(inf.builtin(&c).as_ref(), "error" | "os.exit"))
+                    || l.kind() == CALL_STAT
+                        && l.first_child()
+                            .and_then(|c| c.first_child())
+                            .is_some_and(|c| matches!(inf.builtin(&c).as_ref(), "error" | "os.exit"))
             })
         };
         let block_of = |c: &SyntaxNode| c.children().find(|b| b.kind() == BLOCK);
@@ -522,7 +567,10 @@ enum Weighed {
 }
 
 fn bin_op(e: &SyntaxNode) -> Option<cfx_lua_syntax::SyntaxKind> {
-    e.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT)).map(|t| t.kind())
+    e.children_with_tokens()
+        .filter_map(|x| x.into_token())
+        .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))
+        .map(|t| t.kind())
 }
 
 /// The parts `and` joins in `cond`, through parentheses (`(a and b) and c`:
@@ -533,7 +581,9 @@ fn conjuncts(cond: &SyntaxNode, out: &mut Vec<SyntaxNode>) {
     while let Some(c) = stack.pop() {
         match c.kind() {
             PAREN_EXPR if let Some(inner) = c.first_child() => stack.push(inner),
-            BINARY_EXPR if bin_op(&c) == Some(AND_KW) => stack.extend(c.children().collect::<Vec<_>>().into_iter().rev()),
+            BINARY_EXPR if bin_op(&c) == Some(AND_KW) => {
+                stack.extend(c.children().collect::<Vec<_>>().into_iter().rev())
+            }
             _ => out.push(c),
         }
     }
@@ -595,7 +645,10 @@ fn union(parts: Vec<T>) -> T {
     if out.iter().any(|p| is(p, "boolean")) {
         out.retain(|p| !matches!(p, T::Bool(_)));
     }
-    if optional && out.len() == 2 && let Some(i) = out.iter().position(|t| is(t, "nil")) {
+    if optional
+        && out.len() == 2
+        && let Some(i) = out.iter().position(|t| is(t, "nil"))
+    {
         out.remove(i);
         return T::Optional(Box::new(out.remove(0)));
     }
@@ -824,7 +877,13 @@ pub type InferredParam = (String, String, bool);
 /// the file shows: each parameter from the calls of it in the file (the
 /// union of what they pass, `any` when not known or wider than three
 /// types), its returns from its `return` statements. `self` is left out.
-pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: TextSize, cx: &crate::FileCtx) -> Option<(Vec<InferredParam>, Vec<String>)> {
+pub fn inferred_signature(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    body_start: TextSize,
+    cx: &crate::FileCtx,
+) -> Option<(Vec<InferredParam>, Vec<String>)> {
     let root = parse.syntax();
     let body = root.descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == body_start)?;
     let (params, rets) = cx.typed(FileTypes::from_root(root, names, text)).inferred_signature(&body);
@@ -835,15 +894,22 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
     // function's first line in a copy of the text.
     // Anything that does not line up keeps the first reading.
     let again = || -> Option<Vec<String>> {
-        let stat = body.ancestors().find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
-        let first = stat.descendants_with_tokens().filter_map(|e| e.into_token()).find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
+        let stat = body
+            .ancestors()
+            .find(|a| matches!(a.kind(), FUNCTION_STAT | LOCAL_FUNCTION_STAT | LOCAL_STAT | ASSIGN_STAT))?;
+        let first = stat
+            .descendants_with_tokens()
+            .filter_map(|e| e.into_token())
+            .find(|t| !matches!(t.kind(), COMMENT | WHITESPACE))?;
         let at = text[..usize::from(first.text_range().start())].rfind('\n').map_or(0, |i| i + 1);
-        let doc: String = params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
+        let doc: String =
+            params.iter().map(|(p, t, opt)| format!("---@param {p}{} {t}\n", if *opt { "?" } else { "" })).collect();
         let copy = format!("{}{doc}{}", &text[..at], &text[at..]);
         let parse2 = crate::parse(&copy);
         let names2 = crate::names(&parse2, &copy);
         let start2 = body_start + TextSize::from(doc.len() as u32);
-        let body2 = parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
+        let body2 =
+            parse2.syntax().descendants().find(|n| n.kind() == FUNC_BODY && n.text_range().start() == start2)?;
         let (_, rets2) = cx.typed(FileTypes::from_root(parse2.syntax(), &names2, &copy)).inferred_signature(&body2);
         (rets2.len() == rets.len()).then_some(rets2)
     };
@@ -857,7 +923,13 @@ pub fn inferred_signature(parse: &Parse, names: &Names, text: &str, body_start: 
 /// The named fields of the table constructor at `table_start`, each with the
 /// type its value shows for a `---@field` line (`'a'` as `string`), `any`
 /// where it cannot be told or is too long to write.
-pub fn constructor_fields(parse: &Parse, names: &Names, text: &str, table_start: TextSize, cx: &crate::FileCtx) -> Option<Vec<(String, String)>> {
+pub fn constructor_fields(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    table_start: TextSize,
+    cx: &crate::FileCtx,
+) -> Option<Vec<(String, String)>> {
     let root = parse.syntax();
     let table = root.descendants().find(|n| n.kind() == TABLE_EXPR && n.text_range().start() == table_start)?;
     let ft = cx.typed(FileTypes::from_root(root, names, text));
@@ -880,7 +952,11 @@ impl FileTypes<'_> {
     pub(crate) fn written_view(&self, v: &SyntaxNode) -> String {
         let t = widen_deep(&self.inf.expr_type(v));
         let view = crate::luacats::view(&t);
-        if has_unknown(&t) || mentions_any(&t) || view == "nil" || view.contains('\n') || view.len() > 60 { "any".to_string() } else { view }
+        if has_unknown(&t) || mentions_any(&t) || view == "nil" || view.contains('\n') || view.len() > 60 {
+            "any".to_string()
+        } else {
+            view
+        }
     }
 }
 
@@ -911,7 +987,13 @@ impl Default for TypeSettings {
 }
 
 /// `type_at` with LuaLS's settings.
-pub fn type_at_with(parse: &Parse, names: &Names, text: &str, offset: TextSize, settings: &TypeSettings) -> Option<String> {
+pub fn type_at_with(
+    parse: &Parse,
+    names: &Names,
+    text: &str,
+    offset: TextSize,
+    settings: &TypeSettings,
+) -> Option<String> {
     FileTypes::new(parse, names, text).type_view_at(offset, settings)
 }
 
@@ -920,7 +1002,6 @@ impl FileTypes<'_> {
     pub(crate) fn type_view_at(&self, offset: TextSize, settings: &TypeSettings) -> Option<String> {
         type_view_with(&self.inf, offset, settings)
     }
-
 }
 
 fn type_view_with(inf: &Infer, offset: TextSize, settings: &TypeSettings) -> Option<String> {
@@ -1044,7 +1125,8 @@ pub(crate) fn infer_view(t: &T, limit: usize) -> String {
     };
     views.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.cmp(b)));
     let max = views.len();
-    let mut view = if max > limit { format!("{}...(+{})", views[..limit].join("|"), max - limit) } else { views.join("|") };
+    let mut view =
+        if max > limit { format!("{}...(+{})", views[..limit].join("|"), max - limit) } else { views.join("|") };
     if optional {
         view = if max > 1 { format!("({view})?") } else { format!("{view}?") };
     }
@@ -1110,7 +1192,12 @@ impl Shape {
         let raw: Vec<String> = self
             .entries
             .iter()
-            .filter_map(|(k, _)| k.strip_prefix("['").or_else(|| k.strip_prefix("[\"")).and_then(|r| r.get(..r.len().checked_sub(2)?)).map(str::to_string))
+            .filter_map(|(k, _)| {
+                k.strip_prefix("['")
+                    .or_else(|| k.strip_prefix("[\""))
+                    .and_then(|r| r.get(..r.len().checked_sub(2)?))
+                    .map(str::to_string)
+            })
             .collect();
         let mut entries = self.entries;
         entries.retain(|(k, _)| !raw.contains(k));
@@ -1136,10 +1223,14 @@ impl Shape {
             rows.push((key, ft.hover_view(&ty), literal));
         }
         let rank = |k: &str| (if k.starts_with('_') { 10 } else { 0 }) + i32::from(k.starts_with('['));
-        let numbers: Option<Vec<f64>> = rows.iter().map(|r| r.2.as_deref().and_then(|l| l.parse::<f64>().ok())).collect();
+        let numbers: Option<Vec<f64>> =
+            rows.iter().map(|r| r.2.as_deref().and_then(|l| l.parse::<f64>().ok())).collect();
         match numbers {
             Some(_) => rows.sort_by(|a, b| {
-                let (x, y): (f64, f64) = (a.2.as_deref().unwrap_or("0").parse().unwrap_or(0.0), b.2.as_deref().unwrap_or("0").parse().unwrap_or(0.0));
+                let (x, y): (f64, f64) = (
+                    a.2.as_deref().unwrap_or("0").parse().unwrap_or(0.0),
+                    b.2.as_deref().unwrap_or("0").parse().unwrap_or(0.0),
+                );
                 x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
             }),
             None => rows.sort_by(|a, b| rank(&a.0).cmp(&rank(&b.0)).then_with(|| a.0.cmp(&b.0))),
@@ -1182,7 +1273,6 @@ pub struct FileTypes<'a> {
     /// (class, field) another file writes on the class's own table.
     ext_table_fields: crate::fx::HashSet<(String, String)>,
 }
-
 
 /// A `---@param`'s type with the `---| "a"` lines under it.
 /// Whether a documented return is truthy: None when not known.
@@ -1271,11 +1361,29 @@ type ClassWrites = HashMap<String, HashMap<String, Vec<(bool, Option<SyntaxNode>
 
 impl<'a> FileTypes<'a> {
     pub fn new(parse: &Parse, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(parse.syntax(), names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), ext_class_tables: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes {
+            inf: Infer::new(parse.syntax(), names, text),
+            globals: Default::default(),
+            written: Default::default(),
+            class_writes: Default::default(),
+            closed: Default::default(),
+            ext_class_tables: HashMap::default(),
+            ext_table_fields: Default::default(),
+            weigh_inferred: false,
+        }
     }
 
     pub(crate) fn from_root(root: SyntaxNode, names: &'a Names, text: &'a str) -> FileTypes<'a> {
-        FileTypes { inf: Infer::new(root, names, text), globals: Default::default(), written: Default::default(), class_writes: Default::default(), closed: Default::default(), ext_class_tables: HashMap::default(), ext_table_fields: Default::default(), weigh_inferred: false }
+        FileTypes {
+            inf: Infer::new(root, names, text),
+            globals: Default::default(),
+            written: Default::default(),
+            class_writes: Default::default(),
+            closed: Default::default(),
+            ext_class_tables: HashMap::default(),
+            ext_table_fields: Default::default(),
+            weigh_inferred: false,
+        }
     }
 
     /// The type-check settings: nil checked against declared types, a local
@@ -1426,13 +1534,24 @@ fn enum_aliases(root: &SyntaxNode, text: &str) -> HashMap<String, T> {
         }) else {
             continue;
         };
-        let Some(table) = stat.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()).filter(|t| t.kind() == TABLE_EXPR) else { continue };
+        let Some(table) = stat
+            .children()
+            .find(|c| c.kind() == EXPR_LIST)
+            .and_then(|l| l.first_child())
+            .filter(|t| t.kind() == TABLE_EXPR)
+        else {
+            continue;
+        };
         let mut members = Vec::new();
         let mut known = true;
         for field in table.children() {
             let m = if key {
                 match field.kind() {
-                    FIELD_NAMED => field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| T::Str(t.text().to_string(), Default::default())),
+                    FIELD_NAMED => field
+                        .children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .find(|t| t.kind() == NAME)
+                        .map(|t| T::Str(t.text().to_string(), Default::default())),
                     FIELD_INDEXED => field.first_child().and_then(|k| literal_type(&k)),
                     _ => None,
                 }
@@ -1472,7 +1591,13 @@ fn given_fields(table: &SyntaxNode) -> Option<Vec<String>> {
     let mut pos = 0;
     for field in table.children() {
         match field.kind() {
-            FIELD_NAMED => given.extend(field.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())),
+            FIELD_NAMED => given.extend(
+                field
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| t.kind() == NAME)
+                    .map(|t| t.text().to_string()),
+            ),
             FIELD_POS => {
                 pos += 1;
                 given.push(format!("[{pos}]"));
@@ -1560,7 +1685,12 @@ fn setmetatable_index(inf: &Infer, call: &SyntaxNode) -> Option<SyntaxNode> {
     }
     meta.children()
         .filter(|f| f.kind() == FIELD_NAMED)
-        .find(|f| f.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).is_some_and(|t| t.text() == "__index"))?
+        .find(|f| {
+            f.children_with_tokens()
+                .filter_map(|x| x.into_token())
+                .find(|t| t.kind() == NAME)
+                .is_some_and(|t| t.text() == "__index")
+        })?
         .first_child()
 }
 
@@ -1586,12 +1716,21 @@ fn global_field_path(text: &str, names: &Names, e: &SyntaxNode) -> Option<String
 /// uses without a declared type (`globals`), for `Workspace::ext_global_fields`;
 /// a global typed by a class name too (`---@class M` / `M = {}` in another
 /// file): fields other files write on it need not be in the class.
-pub(crate) fn global_field_reads(parse: &Parse, text: &str, names: &Names, used: &[String], globals: &[(String, T)]) -> Vec<String> {
+pub(crate) fn global_field_reads(
+    parse: &Parse,
+    text: &str,
+    names: &Names,
+    used: &[String],
+    globals: &[(String, T)],
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for e in parse.syntax().descendants().filter(|n| n.kind() == INDEX_EXPR) {
         let Some(p) = global_field_path(text, names, &e) else { continue };
         let root = p.split('.').next().unwrap_or_default();
-        if used.iter().any(|u| u == root) && !globals.iter().any(|(g, t)| g == root && !matches!(t, T::Name(_))) && !out.contains(&p) {
+        if used.iter().any(|u| u == root)
+            && !globals.iter().any(|(g, t)| g == root && !matches!(t, T::Name(_)))
+            && !out.contains(&p)
+        {
             out.push(p);
             if out.len() >= 4096 {
                 break;
@@ -1608,7 +1747,9 @@ fn literal_type(e: &SyntaxNode) -> Option<T> {
     let t = e.first_token()?;
     match t.kind() {
         NUMBER => t.text().parse::<i64>().ok().map(T::Int),
-        STRING => crate::util::unquote(t.text()).filter(|_| !t.text().contains('\\')).map(|s| T::Str(s.to_string(), Default::default())),
+        STRING => crate::util::unquote(t.text())
+            .filter(|_| !t.text().contains('\\'))
+            .map(|s| T::Str(s.to_string(), Default::default())),
         TRUE_KW => Some(T::Bool(true)),
         FALSE_KW => Some(T::Bool(false)),
         _ => None,
@@ -1626,7 +1767,10 @@ fn fractional_literal(e: &SyntaxNode) -> bool {
     e.kind() == LITERAL_EXPR
         && e.first_token().is_some_and(|t| {
             let s = t.text();
-            t.kind() == NUMBER && !s.starts_with("0x") && !s.starts_with("0X") && s.parse::<f64>().is_ok_and(|v| v.fract() != 0.0)
+            t.kind() == NUMBER
+                && !s.starts_with("0x")
+                && !s.starts_with("0X")
+                && s.parse::<f64>().is_ok_and(|v| v.fract() != 0.0)
         })
 }
 
@@ -1733,7 +1877,9 @@ fn stat_tags(text: &str, n: &SyntaxNode) -> Vec<Tag> {
                 }
             }
             // A blank line: the comments above it are not this statement's (LuaLS).
-            rowan::NodeOrToken::Token(t) if t.kind() == WHITESPACE && t.text().matches('\n').count() > 1 => lines.clear(),
+            rowan::NodeOrToken::Token(t) if t.kind() == WHITESPACE && t.text().matches('\n').count() > 1 => {
+                lines.clear()
+            }
             rowan::NodeOrToken::Token(t) if t.kind() == WHITESPACE => {}
             _ => break,
         }
@@ -1827,7 +1973,20 @@ fn fun_rets(f: &FunType) -> Vec<T> {
 fn open_names(t: &T, out: &mut Vec<String>, inf: &Infer) {
     match t {
         T::Name(n) => {
-            let builtin = matches!(n.as_str(), "nil" | "any" | "unknown" | "boolean" | "number" | "integer" | "string" | "table" | "function" | "thread" | "userdata");
+            let builtin = matches!(
+                n.as_str(),
+                "nil"
+                    | "any"
+                    | "unknown"
+                    | "boolean"
+                    | "number"
+                    | "integer"
+                    | "string"
+                    | "table"
+                    | "function"
+                    | "thread"
+                    | "userdata"
+            );
             if !builtin && inf.class_def(n).is_none() && !inf.aliases.contains_key(n) && !out.contains(n) {
                 out.push(n.clone());
             }
@@ -1890,7 +2049,8 @@ fn has_unknown(t: &T) -> bool {
 }
 
 /// The types `cast` compares by name (`true` / `false` are `boolean`).
-const BASIC: &[&str] = &["nil", "boolean", "number", "integer", "string", "table", "function", "thread", "userdata", "lightuserdata"];
+const BASIC: &[&str] =
+    &["nil", "boolean", "number", "integer", "string", "table", "function", "thread", "userdata", "lightuserdata"];
 
 enum Kind {
     Basic(&'static str),
@@ -1917,7 +2077,14 @@ fn type_kind(m: &T) -> Option<&str> {
         T::Int(_) => Some("integer"),
         T::Table(_) | T::Array(_) | T::Tuple(_) => Some("table"),
         T::Generic(g, _) if g == "table" => Some("table"),
-        T::Name(n) if matches!(n.as_str(), "string" | "number" | "integer" | "boolean" | "table" | "function" | "nil" | "thread" | "userdata") => Some(n),
+        T::Name(n)
+            if matches!(
+                n.as_str(),
+                "string" | "number" | "integer" | "boolean" | "table" | "function" | "nil" | "thread" | "userdata"
+            ) =>
+        {
+            Some(n)
+        }
         _ => None,
     }
 }
@@ -1934,7 +2101,8 @@ pub(crate) fn lone_local(names: &Names, d: usize) -> bool {
 /// Local `d` is never written after its declaration, though another local
 /// of the file has its name: a call through it is keyed by its name and `#d`.
 fn set_once_local(names: &Names, d: usize) -> bool {
-    names.decls[d].kind == DeclKind::Local && !names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write)
+    names.decls[d].kind == DeclKind::Local
+        && !names.refs.iter().any(|r| r.target == Target::Decl(d) && r.access == Access::Write)
 }
 
 /// Whether the call key `key` may stand for the callee rooted at local `d`:
@@ -1962,7 +2130,12 @@ fn key_of(text: &str, names: &Names, callee: &SyntaxNode, method: Option<&str>) 
     let mut key: String = text[callee.text_range()].split_whitespace().collect();
     // Names, fields and string keys (`exports['my-res']`), and the running
     // resource's name as an `exports` key (`exports[GetCurrentResourceName()]`).
-    if !key.replace("[GetCurrentResourceName()]", "").chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-')) || key.is_empty() {
+    if !key
+        .replace("[GetCurrentResourceName()]", "")
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"' | '-'))
+        || key.is_empty()
+    {
         return None;
     }
     if let Some(m) = method {
@@ -2003,7 +2176,11 @@ pub(crate) fn pcall_target(text: &str, call: &SyntaxNode) -> Option<(SyntaxNode,
         "xpcall" => 2,
         _ => return None,
     };
-    let f = call.children().find(|c| c.kind() == ARG_LIST)?.first_child().filter(|f| matches!(f.kind(), NAME_EXPR | INDEX_EXPR))?;
+    let f = call
+        .children()
+        .find(|c| c.kind() == ARG_LIST)?
+        .first_child()
+        .filter(|f| matches!(f.kind(), NAME_EXPR | INDEX_EXPR))?;
     let key: String = text[f.text_range()].split_whitespace().collect();
     if key.is_empty() || !key.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
         return None;
@@ -2057,7 +2234,12 @@ fn agreed(mut ts: impl Iterator<Item = Option<T>>) -> Option<T> {
 
 fn fun_info(t: &T) -> Option<Callee> {
     match t {
-        T::Fun(f) => Some(Callee { params: f.params.iter().map(fun_param_type).collect(), rets: fun_rets(f), generics: Vec::new(), self_param: None }),
+        T::Fun(f) => Some(Callee {
+            params: f.params.iter().map(fun_param_type).collect(),
+            rets: fun_rets(f),
+            generics: Vec::new(),
+            self_param: None,
+        }),
         T::Optional(inner) => fun_info(inner),
         _ => None,
     }
@@ -2212,7 +2394,10 @@ fn subst(t: &T, map: &HashMap<String, T>, gens: &[String], top: bool) -> T {
 /// bitwise, `..`, `<` / `<=` / `>` / `>=`, unary `-` / `~` and `#` (not `==`,
 /// `~=`, `and`, `or`, `not`).
 fn nil_fails_operand(op: &SyntaxNode) -> bool {
-    has_op(op, &[PLUS, MINUS, STAR, SLASH, SLASH2, PERCENT, CARET, AMP, TILDE, PIPE, SHL, SHR, DOT2, LT, LTEQ, GT, GTEQ, HASH])
+    has_op(
+        op,
+        &[PLUS, MINUS, STAR, SLASH, SLASH2, PERCENT, CARET, AMP, TILDE, PIPE, SHL, SHR, DOT2, LT, LTEQ, GT, GTEQ, HASH],
+    )
 }
 
 /// A binary expression whose operator is one of `ops`.

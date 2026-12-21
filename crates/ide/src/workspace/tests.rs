@@ -18,7 +18,13 @@ fn global_constructor_another_file_writes_is_not_read_as_a_local_one() {
     let path = root.join("app/items.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let codes = |ws: &Workspace| -> Vec<String> { lint_file(ws, &path, &p, text, &n, &LintConfig { strict: true, ..LintConfig::default() }).into_iter().map(|l| l.code.to_string()).filter(|c| c == "type/bad-operand").collect() };
+    let codes = |ws: &Workspace| -> Vec<String> {
+        lint_file(ws, &path, &p, text, &n, &LintConfig { strict: true, ..LintConfig::default() })
+            .into_iter()
+            .map(|l| l.code.to_string())
+            .filter(|c| c == "type/bad-operand")
+            .collect()
+    };
     write(&root, "app/more.lua", "print(Items)\n");
     assert_eq!(codes(&Workspace::scan(std::slice::from_ref(&root))), ["type/bad-operand"]);
     write(&root, "app/more.lua", "Items.water = 5\n");
@@ -70,7 +76,13 @@ fn coded(root: &Path, rel: &str, codes: &[&str]) -> Vec<(usize, String, String)>
     lint_file(&ws, &path, &p, &text, &n, &config)
         .into_iter()
         .filter(|l| codes.contains(&l.code))
-        .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code.to_string(), text[l.range].to_string()))
+        .map(|l| {
+            (
+                text[..usize::from(l.range.start())].matches('\n').count() + 1,
+                l.code.to_string(),
+                text[l.range].to_string(),
+            )
+        })
         .collect()
 }
 
@@ -78,18 +90,27 @@ fn coded(root: &Path, rel: &str, codes: &[&str]) -> Vec<(usize, String, String)>
 fn field_written_on_a_class_global_elsewhere_is_no_injection() {
     let root = std::env::temp_dir().join(format!("cfx-ws-clsglobal-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_script 'player.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'player.lua'\nclient_script 'client.lua'\nserver_script 'server.lua'\n",
+    );
     write(&root, "app/player.lua", "Framework = {}\n---@class Player\nFramework.Player = { Name = '' }\n");
     write(&root, "app/client.lua", "Framework.Player.Identifier = 'x'\n");
     // `Identifier` is written on `Framework.Player` (the class's own table)
     // in another file: defined, as LuaLS says; `source` is not.
-    let text = "---@param p Player\nlocal function fill(p)\n    p.Identifier = 'y'\n    p.source = 1\nend\nreturn fill\n";
+    let text =
+        "---@param p Player\nlocal function fill(p)\n    p.Identifier = 'y'\n    p.source = 1\nend\nreturn fill\n";
     write(&root, "app/server.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("app/server.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| &text[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code == "inject-field")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(found, ["source"], "{found:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -140,7 +161,11 @@ fn need_check_nil_on_each_local_of_a_list() {
     let path = root.join("app/a.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "need-check-nil").map(|l| &text[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code == "need-check-nil")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(found, ["r", "l"], "{found:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -154,8 +179,16 @@ fn method_returning_a_local_without_return_doc() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "server_scripts { 'c.lua', 'm.lua', 'u.lua' }\n");
     write(&root, "app/c.lua", "---@class Shelf\nShelf = {}\n");
-    write(&root, "app/m.lua", "---@param kind string\nfunction Shelf:stock(kind)\n    local count = #kind\n    return count\nend\n\n---@param kind string\nfunction Shelf:show(kind)\n    print(kind)\nend\n");
-    write(&root, "app/u.lua", "---@param n number\n---@return number\nlocal function take(n) return n end\n\n---@type Shelf\nlocal q = Shelf\ntake(q:stock('a'))\ntake(q:show('a'))\n");
+    write(
+        &root,
+        "app/m.lua",
+        "---@param kind string\nfunction Shelf:stock(kind)\n    local count = #kind\n    return count\nend\n\n---@param kind string\nfunction Shelf:show(kind)\n    print(kind)\nend\n",
+    );
+    write(
+        &root,
+        "app/u.lua",
+        "---@param n number\n---@return number\nlocal function take(n) return n end\n\n---@type Shelf\nlocal q = Shelf\ntake(q:stock('a'))\ntake(q:show('a'))\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let mut config = LintConfig { strict: true, ..LintConfig::default() };
     config.make_strict(false);
@@ -164,7 +197,11 @@ fn method_returning_a_local_without_return_doc() {
     let p = crate::parse(&text);
     let n = crate::names(&p, &text);
     let config = config.for_file();
-    let found: Vec<String> = lint_file(&ws, &path, &p, &text, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| text[l.range].to_string()).collect();
+    let found: Vec<String> = lint_file(&ws, &path, &p, &text, &n, &config)
+        .into_iter()
+        .filter(|l| l.code == "param-type-mismatch")
+        .map(|l| text[l.range].to_string())
+        .collect();
     assert_eq!(found, ["q:show('a')"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -228,8 +265,13 @@ fn another_files_overload_is_picked_by_documented_parameters() {
     let root = std::env::temp_dir().join(format!("cfx-ws-ext-overload-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "server_scripts { 'a.lua', 'b.lua' }\n");
-    write(&root, "app/a.lua", "---@overload fun(s: string): string[]\n---@param s string\n---@param id integer\n---@return integer?\nfunction Find22(s, id)\n    if id then return id end\n    return { s }\nend\n");
-    let text = "---@type string[]\nlocal all = Find22('x')\n---@type integer?\nlocal one = Find22('x', 1)\nprint(all, one)\n";
+    write(
+        &root,
+        "app/a.lua",
+        "---@overload fun(s: string): string[]\n---@param s string\n---@param id integer\n---@return integer?\nfunction Find22(s, id)\n    if id then return id end\n    return { s }\nend\n",
+    );
+    let text =
+        "---@type string[]\nlocal all = Find22('x')\n---@type integer?\nlocal one = Find22('x', 1)\nprint(all, one)\n";
     write(&root, "app/b.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("app/b.lua");
@@ -237,7 +279,10 @@ fn another_files_overload_is_picked_by_documented_parameters() {
     let n = crate::names(&p, text);
     let mut config = LintConfig { strict: true, ..LintConfig::default() };
     config.make_strict(false);
-    let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| format!("{} {}", l.code, &text[l.range])).collect();
+    let found: Vec<String> = lint_file(&ws, &path, &p, text, &n, &config)
+        .into_iter()
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect();
     assert!(found.is_empty(), "{found:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -256,7 +301,11 @@ fn exact_class_is_not_structural() {
     let n = crate::names(&p, text);
     let config = LintConfig::default();
     let config = config.for_file();
-    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &text[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &config)
+        .into_iter()
+        .filter(|l| l.code == "param-type-mismatch")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(found, ["t"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -266,14 +315,38 @@ fn exact_class_is_not_structural() {
 fn files_are_walked_in_name_order() {
     let root = std::env::temp_dir().join(format!("cfx-ws-walk-order-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    for f in ["r/B.lua", "r/a_b.lua", "r/sub/x.lua", "r/ab.lua", "r/fxmanifest.lua", "r/a.lua", "r/sub-a/y.lua", "r/straße.lua", "r/strasse2.lua"] {
+    for f in [
+        "r/B.lua",
+        "r/a_b.lua",
+        "r/sub/x.lua",
+        "r/ab.lua",
+        "r/fxmanifest.lua",
+        "r/a.lua",
+        "r/sub-a/y.lua",
+        "r/straße.lua",
+        "r/strasse2.lua",
+    ] {
         write(&root, f, "");
     }
     let (mut manifests, mut lua, mut sql, mut pages) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     walk(&root, &mut manifests, &mut lua, &mut sql, &mut pages);
-    let got: Vec<String> = lua.iter().map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/")).collect();
+    let got: Vec<String> =
+        lua.iter().map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/")).collect();
     // `ß` has no one-letter upper case: it stays, after the ASCII letters.
-    assert_eq!(got, ["r/a.lua", "r/ab.lua", "r/a_b.lua", "r/B.lua", "r/fxmanifest.lua", "r/strasse2.lua", "r/straße.lua", "r/sub/x.lua", "r/sub-a/y.lua"]);
+    assert_eq!(
+        got,
+        [
+            "r/a.lua",
+            "r/ab.lua",
+            "r/a_b.lua",
+            "r/B.lua",
+            "r/fxmanifest.lua",
+            "r/strasse2.lua",
+            "r/straße.lua",
+            "r/sub/x.lua",
+            "r/sub-a/y.lua"
+        ]
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -287,8 +360,16 @@ fn global_set_from_a_call_in_another_file() {
     let root = std::env::temp_dir().join(format!("cfx-ws-call-global-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "lib/fxmanifest.lua", "server_scripts { 's.lua' }\n");
-    write(&root, "lib/s.lua", "---@class SocialApi\n---@field count integer\nlocal api = { count = 1 }\n---@return SocialApi\nlocal function Social() return api end\nexports('Social', Social)\n");
-    write(&root, "app/fxmanifest.lua", "dependency 'lib'\nserver_scripts { 'a.lua', 'c.lua', 'b.lua', 'e.lua', 'f.lua' }\n");
+    write(
+        &root,
+        "lib/s.lua",
+        "---@class SocialApi\n---@field count integer\nlocal api = { count = 1 }\n---@return SocialApi\nlocal function Social() return api end\nexports('Social', Social)\n",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "dependency 'lib'\nserver_scripts { 'a.lua', 'c.lua', 'b.lua', 'e.lua', 'f.lua' }\n",
+    );
     write(
         &root,
         "app/a.lua",
@@ -304,20 +385,39 @@ fn global_set_from_a_call_in_another_file() {
     let got: Vec<String> = lint_file(&ws, &path, &p, b, &n, &LintConfig::default())
         .into_iter()
         .filter(|l| l.code == "undefined-field")
-        .map(|l| b[..usize::from(l.range.start())].rsplit(['(', ' ']).next().unwrap_or_default().trim_end_matches('.').to_string())
+        .map(|l| {
+            b[..usize::from(l.range.start())]
+                .rsplit(['(', ' '])
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('.')
+                .to_string()
+        })
         .collect();
     // `Mixed` is `SocialApi|integer`: no field on either.
     assert_eq!(got, ["G5", "Social3", "Social", "Mixed"]);
     let overlay = crate::api::file_api(&p, b, &n);
     // `Open` and `Unknown` have one write that gives no class (a table,
     // an unknown export): untyped.
-    let globals = ws.ext_globals(&path, None, &overlay, &["G5".to_string(), "Mixed".to_string(), "Lib".to_string(), "Open".to_string(), "Unknown".to_string()]);
+    let globals = ws.ext_globals(
+        &path,
+        None,
+        &overlay,
+        &["G5".to_string(), "Mixed".to_string(), "Lib".to_string(), "Open".to_string(), "Unknown".to_string()],
+    );
     let view: Vec<(String, String)> = globals.iter().map(|(g, t)| (g.clone(), crate::luacats::view(t))).collect();
-    assert_eq!(view, [("G5".to_string(), "SocialApi".to_string()), ("Mixed".to_string(), "SocialApi|integer".to_string())]);
+    assert_eq!(
+        view,
+        [("G5".to_string(), "SocialApi".to_string()), ("Mixed".to_string(), "SocialApi|integer".to_string())]
+    );
     // A file that writes the global itself reads its own value (one
     // bridge file of several loaded at run time): no other file's call
     // joins it, under `cfx.strict` either.
-    write(&root, "app/f.lua", "---@class BrB\n---@field items table\nlocal BrB = {}\n---@return BrB\nfunction BrB.new() return setmetatable({}, { __index = BrB }) end\nActive = BrB.new()\n");
+    write(
+        &root,
+        "app/f.lua",
+        "---@class BrB\n---@field items table\nlocal BrB = {}\n---@return BrB\nfunction BrB.new() return setmetatable({}, { __index = BrB }) end\nActive = BrB.new()\n",
+    );
     let e = "---@class BrA\n---@field inventories table\nlocal BrA = {}\n---@return BrA\nfunction BrA.new() return setmetatable({}, { __index = BrA }) end\nActive = BrA.new()\nRegisterNetEvent('x', function() Active.inventories.x = 1 end)\n";
     write(&root, "app/e.lua", e);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -325,7 +425,11 @@ fn global_set_from_a_call_in_another_file() {
     let p = crate::parse(e);
     let n = crate::names(&p, e);
     let strict = LintConfig { strict: true, ..LintConfig::default() };
-    let got: Vec<String> = lint_file(&ws, &path, &p, e, &n, &strict).into_iter().filter(|l| l.code == "undefined-field").map(|l| l.message).collect();
+    let got: Vec<String> = lint_file(&ws, &path, &p, e, &n, &strict)
+        .into_iter()
+        .filter(|l| l.code == "undefined-field")
+        .map(|l| l.message)
+        .collect();
     assert!(got.is_empty(), "{got:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -344,10 +448,17 @@ fn inject_field_on_a_union_of_classes() {
     let path = root.join("app/a.lua");
     let p = crate::parse(src);
     let n = crate::names(&p, src);
-    let got: Vec<(String, String)> = lint_file(&ws, &path, &p, src, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field").map(|l| (src[l.range].to_string(), l.message)).collect();
+    let got: Vec<(String, String)> = lint_file(&ws, &path, &p, src, &n, &LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code == "inject-field")
+        .map(|l| (src[l.range].to_string(), l.message))
+        .collect();
     let names: Vec<&str> = got.iter().map(|(f, _)| f.as_str()).collect();
     assert_eq!(names, ["za", "zs", "zn"], "{got:?}");
-    assert_eq!(got[0].1, "Fields cannot be injected into the reference of `A1|L1` for `za`. To do so, use `---@class` for `a`.");
+    assert_eq!(
+        got[0].1,
+        "Fields cannot be injected into the reference of `A1|L1` for `za`. To do so, use `---@class` for `a`."
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -374,7 +485,11 @@ fn protected_field_on_path_class_tables() {
         let path = root.join("app").join(file);
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "invisible").map(|l| text[l.range].to_string()).collect()
+        lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+            .into_iter()
+            .filter(|l| l.code == "invisible")
+            .map(|l| text[l.range].to_string())
+            .collect()
     };
     assert_eq!(found("cls.lua", cls), Vec::<String>::new());
     assert_eq!(found("foo.lua", foo), ["__name"]);
@@ -388,14 +503,22 @@ fn dot_functions_of_a_class_of_another_file() {
     let root = std::env::temp_dir().join(format!("cfx-ws-dot-class-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "server_script 'a.lua'\nserver_script 'b.lua'\n");
-    write(&root, "app/a.lua", "---@class C\nlocal C = {}\n---@return number\nfunction C.get() return 1 end\n---@return number\nfunction C:name() return 2 end\nreturn C\n");
+    write(
+        &root,
+        "app/a.lua",
+        "---@class C\nlocal C = {}\n---@return number\nfunction C.get() return 1 end\n---@return number\nfunction C:name() return 2 end\nreturn C\n",
+    );
     let text = "---@param x C\nlocal function f(x)\n    ---@type string\n    local s = x.get()\n    ---@type string\n    local t = x:name()\n    print(s, t)\nend\nprint(f)\n";
     write(&root, "app/b.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("app/b.lua");
     let p = crate::parse(text);
     let n = crate::names(&p, text);
-    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| &text[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code == "assign-type-mismatch")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(found.len(), 2, "{found:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -406,7 +529,11 @@ fn dot_functions_of_a_class_of_another_file() {
 fn global_fields_follow_the_files_that_define_them() {
     let root = std::env::temp_dir().join(format!("cfx-ws-owners-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_script 'a.lua'\nshared_script 'b.lua'\nshared_script 'c.lua'\nshared_script 'd.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'a.lua'\nshared_script 'b.lua'\nshared_script 'c.lua'\nshared_script 'd.lua'\n",
+    );
     write(&root, "app/a.lua", "Shop = {}\nfunction Shop.buy() return 1 end\n");
     write(&root, "app/b.lua", "function Shop.sell() return 2 end\n");
     write(&root, "app/c.lua", "print(Shop)\n");
@@ -439,7 +566,11 @@ fn inject_field_on_a_returned_shape() {
     let read = "local ok, orgs = pcall(GetOrgs)\nif ok then\n    for _, org in ipairs(orgs) do\n        org.circles = 1\n    end\nend\nlocal t = { id = 'a' }\nt.circles = 1\n";
     write(&root, "org/b.lua", read);
     let own = read.replace("circles", "rings").replace("GetOrgs", "getOrgs");
-    write(&root, "org/c.lua", &format!("---@return {{ id: string }}[]\nlocal function getOrgs() return {{}} end\n{own}"));
+    write(
+        &root,
+        "org/c.lua",
+        &format!("---@return {{ id: string }}[]\nlocal function getOrgs() return {{}} end\n{own}"),
+    );
     let codes = ["inject-field"];
     let at = |l: usize, c: &str, s: &str| (l, c.to_string(), s.to_string());
     assert_eq!(coded(&root, "org/b.lua", &codes), [at(4, "inject-field", "circles")]);
@@ -480,7 +611,11 @@ fn class_fields_across_files() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "r/fxmanifest.lua", "server_scripts { 'type.lua', 'class.lua', 'use.lua', 'set.lua' }\n");
     write(&root, "r/type.lua", "---@class Rec\n---@field gen integer\n---@class Other\n---@field gen integer\n");
-    write(&root, "r/class.lua", "---@class Game\nGame = {}\nfunction Game:leave()\n    self.emptySince = os.time()\nend\n");
+    write(
+        &root,
+        "r/class.lua",
+        "---@class Game\nGame = {}\nfunction Game:leave()\n    self.emptySince = os.time()\nend\n",
+    );
     write(
         &root,
         "r/use.lua",
@@ -490,7 +625,11 @@ fn class_fields_across_files() {
              rec.gen = 'new'\n\
              local t = {}\nt[1] = {}\nend\nreturn f\n",
     );
-    write(&root, "r/set.lua", "---@param rec Rec\nlocal function h(rec, k)\n    rec[k] = 1\n    print(rec.any)\nend\nreturn h\n");
+    write(
+        &root,
+        "r/set.lua",
+        "---@param rec Rec\nlocal function h(rec, k)\n    rec[k] = 1\n    print(rec.any)\nend\nreturn h\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let found = |rel: &str| {
         let path = root.join(rel);
@@ -500,7 +639,9 @@ fn class_fields_across_files() {
         lint_file(&ws, &path, &p, &text, &n, &LintConfig::default())
             .iter()
             .filter(|l| matches!(l.code, "undefined-field" | "assign-type-mismatch"))
-            .map(|l| (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code, text[l.range].to_string()))
+            .map(|l| {
+                (text[..usize::from(l.range.start())].matches('\n').count() + 1, l.code, text[l.range].to_string())
+            })
             .collect::<Vec<_>>()
     };
     assert_eq!(found("r/set.lua"), []);
@@ -530,11 +671,23 @@ fn branches_of_a_shared_file_read_their_side() {
     // function after an early `return` on the server.
     let root = std::env::temp_dir().join(format!("cfx-ws-branch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "r/fxmanifest.lua", "shared_scripts { 'import.lua', 'sh.lua' }\nclient_scripts { 'c_types.lua', 'c_notif.lua' }\nserver_scripts { 's_types.lua' }\n");
+    write(
+        &root,
+        "r/fxmanifest.lua",
+        "shared_scripts { 'import.lua', 'sh.lua' }\nclient_scripts { 'c_types.lua', 'c_notif.lua' }\nserver_scripts { 's_types.lua' }\n",
+    );
     write(&root, "r/import.lua", "---@class Api\nApi = {}\n");
     write(&root, "r/c_types.lua", "---@class Api\n---@field get fun(): string?\n");
-    write(&root, "r/c_notif.lua", "---@param msg string\n---@param kind? string\n---@param time? number\nApi.notif = function(msg, kind, time) print(msg, kind, time) end\n");
-    write(&root, "r/s_types.lua", "---@class Player\n\n---@class Api\n---@field notif fun(player: Player|integer, text: string, kind?: string, time?: integer)\n");
+    write(
+        &root,
+        "r/c_notif.lua",
+        "---@param msg string\n---@param kind? string\n---@param time? number\nApi.notif = function(msg, kind, time) print(msg, kind, time) end\n",
+    );
+    write(
+        &root,
+        "r/s_types.lua",
+        "---@class Player\n\n---@class Api\n---@field notif fun(player: Player|integer, text: string, kind?: string, time?: integer)\n",
+    );
     let text = "if not IsDuplicityVersion() then\n    ---@param msg string\n    ---@param kind? string\n    ---@param time? integer\n    function Notify(msg, kind, time)\n        Api.notif(msg, kind, time)\n    end\nelse\n    ---@param src integer\n    ---@param msg string\n    function NotifyPlayer(src, msg)\n        Api.notif(src, msg)\n    end\nend\n\nlocal function wrong()\n    if IsDuplicityVersion() then return end\n    Api.notif(1, 'x')\nend\nreturn wrong\n";
     write(&root, "r/sh.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -561,9 +714,17 @@ fn class_fields_follow_the_side() {
     let root = std::env::temp_dir().join(format!("cfx-ws-side-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "r/fxmanifest.lua", "client_scripts { 'c_types.lua', 'c.lua' }\nserver_scripts { 's_types.lua' }\n");
-    write(&root, "r/s_types.lua", "---@class Api\n---@field notif fun(player: integer, text: string)\n---@class Def\n---@field x integer\n");
+    write(
+        &root,
+        "r/s_types.lua",
+        "---@class Api\n---@field notif fun(player: integer, text: string)\n---@class Def\n---@field x integer\n",
+    );
     write(&root, "r/c_types.lua", "---@class Api\n---@field get fun(): integer\n");
-    write(&root, "r/c.lua", "---@param a Api\n---@param d Def\nlocal function f(a, d)\n    ---@param msg string\n    a.notif = function(msg) print(msg) end\n    print(d.x, d.y)\nend\nreturn f\n");
+    write(
+        &root,
+        "r/c.lua",
+        "---@param a Api\n---@param d Def\nlocal function f(a, d)\n    ---@param msg string\n    a.notif = function(msg) print(msg) end\n    print(d.x, d.y)\nend\nreturn f\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let path = root.join("r/c.lua");
     let text = std::fs::read_to_string(&path).unwrap();
@@ -593,7 +754,11 @@ fn load_order_admin_lib_side_modules_wait_for_define() {
     );
     write(&root, "tgiann-lib/adminPanel/shared/main.lua", "AdminShared = {}\n");
     write(&root, "tgiann-lib/adminPanel/server/budget.lua", "AdminBudget = {}\n");
-    write(&root, "app/fxmanifest.lua", "shared_scripts { '@tgiann-lib/adminPanel/init.lua', 'early.lua', 'schema.lua' }\nserver_script 'server.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { '@tgiann-lib/adminPanel/init.lua', 'early.lua', 'schema.lua' }\nserver_script 'server.lua'\n",
+    );
     write(&root, "app/early.lua", "print(AdminShared.a, AdminBudget.b)\n");
     write(&root, "app/schema.lua", "print(AdminBudget.c)\nAdminPanel.Define({})\nprint(AdminBudget.d)\n");
     write(&root, "app/server.lua", "print(AdminBudget.e)\n");
@@ -604,7 +769,10 @@ fn load_order_admin_lib_side_modules_wait_for_define() {
     let at = |rel: &str| {
         let path = root.join(rel);
         let text = std::fs::read_to_string(&path).unwrap();
-        ws.load_order_lints(&path).into_iter().map(|(r, m)| (text[..r.start().into()].lines().count().max(1), text[r].to_string(), m)).collect::<Vec<_>>()
+        ws.load_order_lints(&path)
+            .into_iter()
+            .map(|(r, m)| (text[..r.start().into()].lines().count().max(1), text[r].to_string(), m))
+            .collect::<Vec<_>>()
     };
     let early = at("app/early.lua");
     assert_eq!(early.iter().map(|(_, n, _)| n.as_str()).collect::<Vec<_>>(), ["AdminBudget"], "{early:?}");
@@ -626,14 +794,26 @@ fn load_order_reports_globals_defined_later() {
         "shared_scripts { 'fields.lua', 'tabs/*.lua', 'main.lua' }\nclient_script 'client.lua'\nserver_scripts { 'server/b.lua', 'server/a.lua' }\n",
     );
     // fields.lua: a helper that, through a local function, reads `t`.
-    write(&root, "app/fields.lua", "Fields = {}\nlocal A = Fields\nlocal function unit(k) return t(k) end\nfunction A.number(k) return { unit = unit(k) } end\nfunction A.later() return t('x') end\n");
+    write(
+        &root,
+        "app/fields.lua",
+        "Fields = {}\nlocal A = Fields\nlocal function unit(k) return t(k) end\nfunction A.number(k) return { unit = unit(k) } end\nfunction A.later() return t('x') end\n",
+    );
     // A tab file calls it while loading: `t` (main.lua) is not there yet.
-    write(&root, "app/tabs/one.lua", "local A = Fields\nTabs = Tabs or {}\nTabs.one = { A.number('k') }\nCreateThread(function() print(t('y')) end)\nif Main then Main.go() end\n");
+    write(
+        &root,
+        "app/tabs/one.lua",
+        "local A = Fields\nTabs = Tabs or {}\nTabs.one = { A.number('k') }\nCreateThread(function() print(t('y')) end)\nif Main then Main.go() end\n",
+    );
     write(&root, "app/main.lua", "function t(k) return k end\nMain = {}\n");
     write(&root, "app/client.lua", "print(t('ok'), A_LATER)\n");
     // server/b.lua loads before server/a.lua (manifest order, not names).
     write(&root, "app/server/b.lua", "ServerA.run()\nEarly()\nfunction Early() end\n");
-    write(&root, "app/server/a.lua", "ServerA = { run = function() end }\nlocal function load() Save() end\nfunction Save() end\nload()\n");
+    write(
+        &root,
+        "app/server/a.lua",
+        "ServerA = { run = function() end }\nlocal function load() Save() end\nfunction Save() end\nload()\n",
+    );
     let mut ws = Workspace::scan(std::slice::from_ref(&root));
     let at = |rel: &str| {
         let path = root.join(rel);
@@ -644,7 +824,13 @@ fn load_order_reports_globals_defined_later() {
     // Reported once, at the read inside the local function, naming the tab file; `A.later` is never called.
     assert_eq!(fields.len(), 1, "{fields:?}");
     assert_eq!(fields[0].0, "t");
-    assert!(fields[0].1.contains("tabs/one.lua") && fields[0].1.contains("Fields.number") && fields[0].1.contains("main.lua"), "{}", fields[0].1);
+    assert!(
+        fields[0].1.contains("tabs/one.lua")
+            && fields[0].1.contains("Fields.number")
+            && fields[0].1.contains("main.lua"),
+        "{}",
+        fields[0].1
+    );
     // Guarded, run later, or defined earlier in the file: silent.
     assert!(at("app/tabs/one.lua").is_empty(), "{:?}", at("app/tabs/one.lua"));
     assert!(at("app/client.lua").is_empty());
@@ -654,15 +840,21 @@ fn load_order_reports_globals_defined_later() {
     assert!(at("app/server/a.lua").is_empty(), "{:?}", at("app/server/a.lua"));
     // Moving code does not change other files' findings; a new call does.
     let main = root.join("app/main.lua");
-    assert!(!ws.update(&main, "
+    assert!(!ws.update(
+        &main,
+        "
 
 function t(k) return k end
 Main = {}
-"));
-    assert!(ws.update(&main, "function t(k) return k end
+"
+    ));
+    assert!(ws.update(
+        &main,
+        "function t(k) return k end
 Main = {}
 Fields.number('z')
-"));
+"
+    ));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -675,7 +867,11 @@ fn class_fields_of_several_imported_resources_merge() {
     write(&root, "liba/fxmanifest.lua", "shared_script 'init.lua'\n");
     write(&root, "liba/init.lua", "---@class Lib\nLib = {}\n");
     write(&root, "libb/fxmanifest.lua", "shared_script 'x.lua'\n");
-    write(&root, "libb/x.lua", "---@class Lib\n---@field Tools ToolsApi\n\n---@class ToolsApi\n---@field Round fun(): integer\n");
+    write(
+        &root,
+        "libb/x.lua",
+        "---@class Lib\n---@field Tools ToolsApi\n\n---@class ToolsApi\n---@field Round fun(): integer\n",
+    );
     write(&root, "app/fxmanifest.lua", "shared_scripts { '@liba/init.lua', '@libb/x.lua' }\nclient_script 'c.lua'\n");
     let text = "---@type string\nlocal s = Lib.Tools.Round()\nprint(s)\n";
     write(&root, "app/c.lua", text);
@@ -685,7 +881,8 @@ fn class_fields_of_several_imported_resources_merge() {
     let n = crate::names(&p, text);
     let base = LintConfig::default();
     let config = base.for_file();
-    let found: Vec<(&str, &str)> = lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, &text[l.range])).collect();
+    let found: Vec<(&str, &str)> =
+        lint_file(&ws, &path, &p, text, &n, &config).into_iter().map(|l| (l.code, &text[l.range])).collect();
     assert_eq!(found, [("assign-type-mismatch", "s")]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -703,10 +900,26 @@ fn tgiann_admin_lib_modules_are_seen() {
         "tgiann-lib/adminPanel/init.lua",
         "AdminPanel = {}\nlocal MODULES = {\n    shared = { \"shared/main.lua\" },\n    server = {\n        \"server/main.lua\",\n    },\n    client = { \"client/tools.lua\" },\n}\nprint(MODULES)\n",
     );
-    write(&root, "tgiann-lib/adminPanel/shared/main.lua", "---@return integer\nfunction AdminPanel.Count() return 1 end\n");
-    write(&root, "tgiann-lib/adminPanel/server/main.lua", "---@return integer\nfunction AdminPanel.ServerCount() return 1 end\n");
-    write(&root, "tgiann-lib/adminPanel/client/tools.lua", "---@return integer\nfunction AdminPanel.ClientCount() return 1 end\n");
-    write(&root, "app/fxmanifest.lua", "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "tgiann-lib/adminPanel/shared/main.lua",
+        "---@return integer\nfunction AdminPanel.Count() return 1 end\n",
+    );
+    write(
+        &root,
+        "tgiann-lib/adminPanel/server/main.lua",
+        "---@return integer\nfunction AdminPanel.ServerCount() return 1 end\n",
+    );
+    write(
+        &root,
+        "tgiann-lib/adminPanel/client/tools.lua",
+        "---@return integer\nfunction AdminPanel.ClientCount() return 1 end\n",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n",
+    );
     let body = "---@type string\nlocal a = AdminPanel.Count()\n---@type string\nlocal b = AdminPanel.ServerCount()\n---@type string\nlocal c = AdminPanel.ClientCount()\nprint(a, b, c)\n";
     write(&root, "app/server.lua", body);
     write(&root, "app/client.lua", body);
@@ -718,7 +931,11 @@ fn tgiann_admin_lib_modules_are_seen() {
         let mut config = LintConfig { strict: true, ..LintConfig::default() };
         config.make_strict(false);
         let config = config.for_file();
-        lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "assign-type-mismatch").map(|l| body[l.range].to_string()).collect()
+        lint_file(&ws, &path, &p, body, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "assign-type-mismatch")
+            .map(|l| body[l.range].to_string())
+            .collect()
     };
     assert_eq!(found("app/server.lua"), ["a", "b"]);
     assert_eq!(found("app/client.lua"), ["a", "c"]);
@@ -733,14 +950,34 @@ fn tgiann_admin_lib_modules_are_seen() {
 fn ox_lib_module_of_the_other_side_is_not_a_definition() {
     let root = std::env::temp_dir().join(format!("cfx-ws-ox-side-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "ox_lib/fxmanifest.lua", "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua', 'imports/**/shared.lua' }\n");
+    write(
+        &root,
+        "ox_lib/fxmanifest.lua",
+        "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua', 'imports/**/shared.lua' }\n",
+    );
     write(&root, "ox_lib/init.lua", "lib = {}\n");
     // Its own `lib.x = fn` is also exported (`__newindex`), so an importer's
     // `lib.x` reaches its state's definitions.
-    write(&root, "ox_lib/resource/init.lua", "lib = { context = IsDuplicityVersion() and 'server' or 'client' }\nlib = setmetatable(lib, {\n    __newindex = function(self, key, fn)\n        rawset(self, key, fn)\n        AddEventHandler(('__cfx_export_ox_lib_%s'):format(key), function(setCB) setCB(fn) end)\n    end,\n    __index = function(self, key)\n        local chunk = LoadResourceFile(GetCurrentResourceName(), ('imports/%s/%s.lua'):format(key, self.context))\n        return chunk and load(chunk)()\n    end,\n})\n");
-    write(&root, "ox_lib/imports/near/client.lua", "---@param x number\n---@param mine? boolean\n---@return { id: number }[]\nfunction lib.near(x, mine) return {} end\n\nreturn lib.near\n");
-    write(&root, "ox_lib/imports/near/server.lua", "---@param x number\n---@return { id: number }[]\nfunction lib.near(x) return {} end\n\nreturn lib.near\n");
-    write(&root, "app/fxmanifest.lua", "shared_script '@ox_lib/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "ox_lib/resource/init.lua",
+        "lib = { context = IsDuplicityVersion() and 'server' or 'client' }\nlib = setmetatable(lib, {\n    __newindex = function(self, key, fn)\n        rawset(self, key, fn)\n        AddEventHandler(('__cfx_export_ox_lib_%s'):format(key), function(setCB) setCB(fn) end)\n    end,\n    __index = function(self, key)\n        local chunk = LoadResourceFile(GetCurrentResourceName(), ('imports/%s/%s.lua'):format(key, self.context))\n        return chunk and load(chunk)()\n    end,\n})\n",
+    );
+    write(
+        &root,
+        "ox_lib/imports/near/client.lua",
+        "---@param x number\n---@param mine? boolean\n---@return { id: number }[]\nfunction lib.near(x, mine) return {} end\n\nreturn lib.near\n",
+    );
+    write(
+        &root,
+        "ox_lib/imports/near/server.lua",
+        "---@param x number\n---@return { id: number }[]\nfunction lib.near(x) return {} end\n\nreturn lib.near\n",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script '@ox_lib/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n",
+    );
     let found = |file: &str, body: &str| -> Vec<String> {
         write(&root, file, body);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -751,7 +988,11 @@ fn ox_lib_module_of_the_other_side_is_not_a_definition() {
         config.make_strict(false);
         config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
         let config = config.for_file();
-        lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| body[l.range].to_string()).collect()
+        lint_file(&ws, &path, &p, body, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "no-unknown")
+            .map(|l| body[l.range].to_string())
+            .collect()
     };
     let body = "local list = lib.near(1)\nfor _, v in ipairs(list) do print(v.id) end\n";
     assert_eq!(found("app/server.lua", body), Vec::<String>::new());
@@ -765,10 +1006,18 @@ fn ox_lib_module_of_the_other_side_is_not_a_definition() {
 fn ox_lib_raycast_hit_is_an_integer() {
     let root = std::env::temp_dir().join(format!("cfx-ws-ox-raycast-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "ox_lib/fxmanifest.lua", "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua' }\n");
+    write(
+        &root,
+        "ox_lib/fxmanifest.lua",
+        "shared_script 'resource/init.lua'\nfiles { 'init.lua', 'imports/**/client.lua' }\n",
+    );
     write(&root, "ox_lib/init.lua", "lib = {}\n");
     write(&root, "ox_lib/resource/init.lua", "lib = {}\n");
-    write(&root, "ox_lib/imports/raycast/client.lua", "lib.raycast = {}\n---@param coords vector3\n---@param destination vector3\n---@return boolean hit\n---@return number entityHit\nfunction lib.raycast.fromCoords(coords, destination)\n    local _, hit, _, _, entity = GetShapeTestResult(1)\n    return hit, entity\nend\n\nreturn lib.raycast\n");
+    write(
+        &root,
+        "ox_lib/imports/raycast/client.lua",
+        "lib.raycast = {}\n---@param coords vector3\n---@param destination vector3\n---@return boolean hit\n---@return number entityHit\nfunction lib.raycast.fromCoords(coords, destination)\n    local _, hit, _, _, entity = GetShapeTestResult(1)\n    return hit, entity\nend\n\nreturn lib.raycast\n",
+    );
     write(&root, "app/fxmanifest.lua", "shared_script '@ox_lib/init.lua'\nclient_script 'client.lua'\n");
     let body = "local hit = lib.raycast.fromCoords(vector3(0, 0, 0), vector3(1, 1, 1))\nprint(hit == 1, hit == true)\n";
     write(&root, "app/client.lua", body);
@@ -776,7 +1025,11 @@ fn ox_lib_raycast_hit_is_an_integer() {
     let path = root.join("app/client.lua");
     let p = crate::parse(body);
     let n = crate::names(&p, body);
-    let found: Vec<String> = lint_file(&ws, &path, &p, body, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "type/no-overlap").map(|l| body[l.range].to_string()).collect();
+    let found: Vec<String> = lint_file(&ws, &path, &p, body, &n, &LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code == "type/no-overlap")
+        .map(|l| body[l.range].to_string())
+        .collect();
     assert_eq!(found, ["hit == true"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -795,7 +1048,11 @@ fn tgiann_admin_lib_module_globals_are_defined() {
     );
     write(&root, "tgiann-lib/adminPanel/shared/main.lua", "AdminShared = 1\n");
     write(&root, "tgiann-lib/adminPanel/server/budget.lua", "AdminBudget = {}\n");
-    write(&root, "app/fxmanifest.lua", "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script '@tgiann-lib/adminPanel/init.lua'\nserver_script 'server.lua'\nclient_script 'client.lua'\n",
+    );
     let body = "print(AdminShared, AdminBudget)\n";
     write(&root, "app/server.lua", body);
     write(&root, "app/client.lua", body);
@@ -806,7 +1063,11 @@ fn tgiann_admin_lib_module_globals_are_defined() {
         let n = crate::names(&p, body);
         let config = LintConfig::default();
         let config = config.for_file();
-        lint_file(&ws, &path, &p, body, &n, &config).into_iter().filter(|l| l.code == "undefined-global").map(|l| body[l.range].to_string()).collect()
+        lint_file(&ws, &path, &p, body, &n, &config)
+            .into_iter()
+            .filter(|l| l.code == "undefined-global")
+            .map(|l| body[l.range].to_string())
+            .collect()
     };
     assert!(found("app/server.lua").is_empty(), "{:?}", found("app/server.lua"));
     assert_eq!(found("app/client.lua"), ["AdminBudget"]);
@@ -817,11 +1078,23 @@ fn tgiann_admin_lib_module_globals_are_defined() {
 fn ox_lib_startup_modules_define_globals() {
     let root = std::env::temp_dir().join(format!("cfx-ws-ox-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "ox_lib/fxmanifest.lua", "shared_script 'init.lua'\nfiles { 'init.lua', 'require.lua', 'imports/**', 'modules/*.lua' }\n");
-    write(&root, "ox_lib/init.lua", "lib = {}\nload(LoadResourceFile('ox_lib', 'require.lua'), '@@ox_lib/require.lua')()\n");
+    write(
+        &root,
+        "ox_lib/fxmanifest.lua",
+        "shared_script 'init.lua'\nfiles { 'init.lua', 'require.lua', 'imports/**', 'modules/*.lua' }\n",
+    );
+    write(
+        &root,
+        "ox_lib/init.lua",
+        "lib = {}\nload(LoadResourceFile('ox_lib', 'require.lua'), '@@ox_lib/require.lua')()\n",
+    );
     write(&root, "ox_lib/imports/array/shared.lua", "lib.array = Class('Array')\n");
     write(&root, "ox_lib/require.lua", "-- require 'Ox.Commented'\nrequire 'Ox.Class'\nreturn require\n");
-    write(&root, "ox_lib/modules/Class.lua", "local function Class(name) return {} end\n_ENV.Class = Class\nreturn Class\n");
+    write(
+        &root,
+        "ox_lib/modules/Class.lua",
+        "local function Class(name) return {} end\n_ENV.Class = Class\nreturn Class\n",
+    );
     write(&root, "ox_lib/modules/Other.lua", "Other = 1\n");
     write(&root, "app/fxmanifest.lua", "shared_script '@ox_lib/init.lua'\nclient_script 'client.lua'\n");
     write(&root, "app/client.lua", "local Thing = Class('Thing')\nprint(Thing, Other)\n");
@@ -858,7 +1131,10 @@ fn sides_globals_and_imports() {
     let client = root.join("app/client.lua");
     let server = root.join("app/server.lua");
     let info = ws.info(&client);
-    assert_eq!((info.side, ws.active_plugins(&client).has("ox_lib"), info.globals_unknown), (FileSide::Client, true, false));
+    assert_eq!(
+        (info.side, ws.active_plugins(&client).has("ox_lib"), info.globals_unknown),
+        (FileSide::Client, true, false)
+    );
     assert_eq!(info.resource.as_deref(), Some("app"));
     assert!(ws.defined_elsewhere(&client, "Config"));
     assert!(ws.defined_elsewhere(&client, "Shared"));
@@ -913,11 +1189,19 @@ fn global_from_a_file_no_script_list_loads() {
     // The unloaded file itself is not checked against the manifest.
     assert_eq!(ws.unloaded_definer(&root.join("app/lib/helpers.lua"), "Both"), None);
     // Code read from another resource does not load the resource's own files...
-    write(&root, "app/shared/other.lua", "local c = LoadResourceFile('other_res', 'init.lua')\nlocal f = c and load(c)\n");
+    write(
+        &root,
+        "app/shared/other.lua",
+        "local c = LoadResourceFile('other_res', 'init.lua')\nlocal f = c and load(c)\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     assert_eq!(ws.unloaded_definer(&server, "IsReady").as_deref(), Some("lib/helpers.lua"));
     // ...code read from its own folder may.
-    write(&root, "app/shared/other.lua", "local c = LoadResourceFile(GetCurrentResourceName(), 'lib/helpers.lua')\nlocal f = c and load(c)\n");
+    write(
+        &root,
+        "app/shared/other.lua",
+        "local c = LoadResourceFile(GetCurrentResourceName(), 'lib/helpers.lua')\nlocal f = c and load(c)\n",
+    );
     let ws = Workspace::scan(std::slice::from_ref(&root));
     assert_eq!(ws.unloaded_definer(&server, "IsReady"), None);
     std::fs::remove_dir_all(&root).unwrap();
@@ -937,13 +1221,21 @@ fn returns_of_other_files() {
     );
     // Escrow files: its classes may hold anything.
     write(&root, "locked/fxmanifest.lua", "server_scripts { 'server.lua', 'x.lua' }\n");
-    write(&root, "locked/server.lua", "---@class Thing\n---@field a integer\n---@return Thing\nlocal function getThing() return { a = 1 } end\nexports('getThing', getThing)\n");
+    write(
+        &root,
+        "locked/server.lua",
+        "---@class Thing\n---@field a integer\n---@return Thing\nlocal function getThing() return { a = 1 } end\nexports('getThing', getThing)\n",
+    );
     write(&root, "locked/x.lua", "FXAP\u{1}\u{2}");
     std::fs::write(root.join("locked/.fxap"), "x").unwrap();
     // A global function of another file, and one a second file sets to a
     // value not followed: what that one returns is not known.
     write(&root, "app/fxmanifest.lua", "server_scripts { 'shared.lua', 'other.lua', 'main.lua' }\n");
-    write(&root, "app/shared.lua", "---@class AppCfg\n---@field debug boolean\n---@return AppCfg\nfunction GetCfg() return { debug = false } end\n---@return AppCfg\nfunction GetMixed() return { debug = true } end\n");
+    write(
+        &root,
+        "app/shared.lua",
+        "---@class AppCfg\n---@field debug boolean\n---@return AppCfg\nfunction GetCfg() return { debug = false } end\n---@return AppCfg\nfunction GetMixed() return { debug = true } end\n",
+    );
     write(&root, "app/other.lua", "GetMixed = SomeFramework.Get\n");
     let text = "local it = exports.lib:getItem()\nprint(it.nme)\nlocal e = exports.lib:echo(5)\nprint(e.zz)\nlocal o = exports.lib:odd()\nprint(o.zz)\nlocal c = GetCfg()\nprint(c.debugg)\nlocal l = exports.locked:getThing()\nprint(l.zz)\nlocal m = GetMixed()\nprint(m.zz, it.name)\n";
     write(&root, "app/main.lua", text);
@@ -968,7 +1260,11 @@ fn returns_of_global_table_functions() {
     // table whose constructor sets the field to a value not followed: what
     // it returns is not known. A generic one through `pcall` gives `any`.
     write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nclient_script 'main.lua'\n");
-    write(&root, "app/shared.lua", "Meter = {}\n---@return number\nfunction Meter.level() return 4 end\n---@param n number\n---@return number\nfunction Meter.twice(n) return n * 2 end\nGauge = { level = SomeFramework.Get }\n---@return number\nfunction Gauge.level() return 4 end\n---@generic T\n---@param cb fun(): T?\n---@return T\nfunction Meter.waitFor(cb) return cb() end\n");
+    write(
+        &root,
+        "app/shared.lua",
+        "Meter = {}\n---@return number\nfunction Meter.level() return 4 end\n---@param n number\n---@return number\nfunction Meter.twice(n) return n * 2 end\nGauge = { level = SomeFramework.Get }\n---@return number\nfunction Gauge.level() return 4 end\n---@generic T\n---@param cb fun(): T?\n---@return T\nfunction Meter.waitFor(cb) return cb() end\n",
+    );
     let text = "local a = Meter.level()\nlocal b = Meter.twice(2)\nlocal c = Gauge.level()\nlocal ok, d = pcall(Meter.waitFor, function() return 1 end)\nprint(a, b, c, ok, d)\n";
     write(&root, "app/main.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -976,7 +1272,11 @@ fn returns_of_global_table_functions() {
     let n = crate::names(&p, text);
     let mut config = LintConfig::default();
     config.severity.insert("no-unknown".into(), Some(crate::lint::Severity::Information));
-    let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config).into_iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &root.join("app/main.lua"), &p, text, &n, &config)
+        .into_iter()
+        .filter(|l| l.code == "no-unknown")
+        .map(|l| &text[l.range])
+        .collect();
     assert_eq!(found, ["c"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -1070,7 +1370,11 @@ fn class_field_functions_of_a_table_another_file_or_resource_fills() {
     // A library whose table is filled at run time: its functions are only
     // `---@field`s, one name typed differently on each side.
     write(&root, "lib/fxmanifest.lua", "shared_script 'shared.lua'\nserver_script 'sv.lua'\nclient_script 'cl.lua'\n");
-    write(&root, "lib/shared.lua", "---@class Api\n---@field label fun(id: integer): string\n---@field obj fun(self: Api, n: integer): boolean\nApi = {}\nexports('get', function() return Api end)\n");
+    write(
+        &root,
+        "lib/shared.lua",
+        "---@class Api\n---@field label fun(id: integer): string\n---@field obj fun(self: Api, n: integer): boolean\nApi = {}\nexports('get', function() return Api end)\n",
+    );
     write(&root, "lib/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n");
     write(&root, "lib/cl.lua", "---@class Api\n---@field job fun(): boolean\n");
     // A script holding the library's table under its own global.
@@ -1090,12 +1394,21 @@ fn class_field_functions_of_a_table_another_file_or_resource_fills() {
     let sv = "local a = L.job(1)\nlocal b = L.label(2)\nlocal c = L:obj(3)\nlocal bad = L:obj('x')\nlocal n = a + b\nprint(c, bad, n)\n";
     assert_eq!(
         lint("app/sv.lua", sv),
-        [pair("param-type-mismatch", "'x'"), pair("no-unknown", "n"), pair("type/bad-operand", "a"), pair("type/bad-operand", "b")]
+        [
+            pair("param-type-mismatch", "'x'"),
+            pair("no-unknown", "n"),
+            pair("type/bad-operand", "a"),
+            pair("type/bad-operand", "b")
+        ]
     );
     let cl = "local a = L.job()\nlocal n = a + 1\nprint(n)\n";
     assert_eq!(lint("app/cl.lua", cl), [pair("no-unknown", "n"), pair("type/bad-operand", "a")]);
     // Completion on each side: that side's fields and the shared ones.
-    write(&root, "lib/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n---@field pay fun(player: integer)\n");
+    write(
+        &root,
+        "lib/sv.lua",
+        "---@class Api\n---@field job fun(player: integer): string\n---@field pay fun(player: integer)\n",
+    );
     write(&root, "lib/cl.lua", "---@class Api\n---@field job fun(): boolean\n---@field hud fun()\n");
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let complete = |file: &str| {
@@ -1125,13 +1438,33 @@ fn a_shared_file_calls_a_function_each_side_types_apart() {
     // The client defines the function; the server has only a `---@field`
     // with another first parameter. The script imports the library's table
     // under the library's own name.
-    write(&root, "lib/fxmanifest.lua", "shared_script 'shared.lua'\nserver_script 'classes/sv.lua'\nclient_scripts { 'classes/cl.lua', 'cl.lua' }\nfiles { 'init.lua' }\n");
-    write(&root, "lib/shared.lua", "---@class Api\nApi = {}\n---@return table?\nlocal function get() return next(Api) and Api or nil end\nexports('get', get)\n");
+    write(
+        &root,
+        "lib/fxmanifest.lua",
+        "shared_script 'shared.lua'\nserver_script 'classes/sv.lua'\nclient_scripts { 'classes/cl.lua', 'cl.lua' }\nfiles { 'init.lua' }\n",
+    );
+    write(
+        &root,
+        "lib/shared.lua",
+        "---@class Api\nApi = {}\n---@return table?\nlocal function get() return next(Api) and Api or nil end\nexports('get', get)\n",
+    );
     write(&root, "lib/classes/cl.lua", "---@class Api\n---@field job fun(): boolean\n");
-    write(&root, "lib/classes/sv.lua", "---@class Api\n---@field job fun(player: integer): string\n---@field say fun(player: integer, msg: string, kind?: string)\n");
-    write(&root, "lib/cl.lua", "---@param msg string\n---@param kind? 'info'|'error'\n---@param ms? number\nApi.say = function(msg, kind, ms)\n    print(msg, kind, ms)\nend\n");
+    write(
+        &root,
+        "lib/classes/sv.lua",
+        "---@class Api\n---@field job fun(player: integer): string\n---@field say fun(player: integer, msg: string, kind?: string)\n",
+    );
+    write(
+        &root,
+        "lib/cl.lua",
+        "---@param msg string\n---@param kind? 'info'|'error'\n---@param ms? number\nApi.say = function(msg, kind, ms)\n    print(msg, kind, ms)\nend\n",
+    );
     write(&root, "lib/init.lua", "Api = exports['lib']:get()\n");
-    write(&root, "app/fxmanifest.lua", "shared_scripts { '@lib/init.lua', 'sh.lua' }\nclient_script 'cl.lua'\nserver_script 'sv.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { '@lib/init.lua', 'sh.lua' }\nclient_script 'cl.lua'\nserver_script 'sv.lua'\n",
+    );
     let lint = |file: &str, text: &str| {
         write(&root, file, text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1152,7 +1485,11 @@ fn a_shared_file_calls_a_function_each_side_types_apart() {
 fn a_module_the_resource_loads_has_its_shared_imports() {
     let root = std::env::temp_dir().join(format!("cfx-wsmodimport-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_scripts { '@ox_lib/init.lua' }\nclient_script 'client/main.lua'\nfiles { 'client/api.lua' }\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { '@ox_lib/init.lua' }\nclient_script 'client/main.lua'\nfiles { 'client/api.lua' }\n",
+    );
     write(&root, "app/client/main.lua", "local api = lib.load('client.api')\nprint(api)\n");
     let text = "if Zones then print(Zones[1]) end\nreturn {}\n";
     write(&root, "app/client/api.lua", text);
@@ -1175,8 +1512,16 @@ fn inject_field_follows_the_flow_of_a_typed_global() {
     // (b1) is reported: LuaLS 3.19.2 gives no stable answer there.
     let root = std::env::temp_dir().join(format!("cfx-ws-globalflow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "app/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua', 'n.lua', 'o.lua' }\n");
-    write(&root, "app/a.lua", "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { 'a.lua', 'b.lua', 'c.lua', 'd.lua', 'e.lua', 'f.lua', 'g.lua', 'h.lua', 'i.lua', 'j.lua', 'k.lua', 'l.lua', 'm.lua', 'n.lua', 'o.lua' }\n",
+    );
+    write(
+        &root,
+        "app/a.lua",
+        "---@class State\n---@field count integer\n\n---@type State\nTyped = { count = 0 }\n\nA1, B1 = 1, {} --[[@as State]]\n---@alias Al State\n\n---@type Al\nAli = { count = 0 }\n",
+    );
     let files = [
         ("b.lua", "Typed = Typed or {}\nTyped.b1 = 1\n"),
         ("c.lua", "B1.c1 = 1\n"),
@@ -1184,11 +1529,20 @@ fn inject_field_follows_the_flow_of_a_typed_global() {
         ("e.lua", "Typed = {}\nTyped.e1 = 1\nif Typed then Typed.e2 = 1 end\n"),
         ("f.lua", "function F()\n    Typed.f1 = 1\nend\nTyped = {}\n"),
         ("g.lua", "if X then Typed = {} end\nTyped.g1 = 1\n"),
-        ("h.lua", "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n"),
+        (
+            "h.lua",
+            "Typed = {}\nRegisterNetEvent('e', function() Typed.h1 = 1 end)\nlocal function f() Typed.h2 = 1 end\n",
+        ),
         ("i.lua", "Typed = {}\nTyped = require 'x'\nTyped.i1 = 1\nTyped = nil\nTyped.i2 = 1\n"),
         ("j.lua", "Ali.j1 = 1\nrepeat Typed = {} until Typed.j2\ndo Typed = {} end\nTyped.j3 = 1\n"),
-        ("k.lua", "if X then Typed = {} elseif Y then error('y') else Typed = {} end\nTyped.k1 = 1\nif X then Typed = nil else Typed = {} end\nTyped.k2 = 1\n"),
-        ("l.lua", "Typed = {}\nif X then Typed = require 'x' end\nTyped.l1 = 1\nlocal function f()\n    if X then Typed = {} end\n    Typed.l2 = 1\nend\n"),
+        (
+            "k.lua",
+            "if X then Typed = {} elseif Y then error('y') else Typed = {} end\nTyped.k1 = 1\nif X then Typed = nil else Typed = {} end\nTyped.k2 = 1\n",
+        ),
+        (
+            "l.lua",
+            "Typed = {}\nif X then Typed = require 'x' end\nTyped.l1 = 1\nlocal function f()\n    if X then Typed = {} end\n    Typed.l2 = 1\nend\n",
+        ),
         // An alias of the class types its reads too.
         ("m.lua", "---@type string\nlocal m1 = Ali.count\nprint(m1)\n"),
         ("n.lua", "for _ = 1, 3 do Typed = {} end\nTyped.n1 = 1\n"),
@@ -1203,7 +1557,12 @@ fn inject_field_follows_the_flow_of_a_typed_global() {
         let path = root.join("app").join(f);
         let p = crate::parse(text);
         let n = crate::names(&p, text);
-        found.extend(lint_file(&ws, &path, &p, text, &n, &LintConfig::default()).into_iter().filter(|l| l.code == "inject-field" || l.code == "assign-type-mismatch").map(|l| text[l.range].to_string()));
+        found.extend(
+            lint_file(&ws, &path, &p, text, &n, &LintConfig::default())
+                .into_iter()
+                .filter(|l| l.code == "inject-field" || l.code == "assign-type-mismatch")
+                .map(|l| text[l.range].to_string()),
+        );
     }
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(found, ["b1", "c1", "d1", "f1", "g1", "i2", "j1", "k2", "m1", "o1"]);
@@ -1225,7 +1584,11 @@ fn unknown_callee_returns_unknown_past_the_first() {
     let n = crate::names(&p, a);
     let mut config = LintConfig::default();
     config.make_strict(false);
-    let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config).into_iter().filter(|l| l.code == "param-type-mismatch").map(|l| &a[l.range]).collect();
+    let found: Vec<&str> = lint_file(&ws, &path, &p, a, &n, &config)
+        .into_iter()
+        .filter(|l| l.code == "param-type-mismatch")
+        .map(|l| &a[l.range])
+        .collect();
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(found, ["k", "L.multi"]);
 }
@@ -1264,9 +1627,21 @@ fn declared_types_of_other_files_globals() {
     let _ = std::fs::remove_dir_all(&root);
     // Globals another file of the resource declares with `---@type`; one
     // only the server sees; one only another resource declares.
-    write(&root, "app/fxmanifest.lua", "shared_script 'shared.lua'\nserver_scripts { 'server.lua', 'srv.lua' }\nclient_script 'main.lua'\n");
-    write(&root, "app/shared.lua", "---@class AppSettings\n---@field debug boolean\n\n---@type AppSettings\nSettings = LoadSettings()\n---@type table<string, boolean>\nSpeaking = {}\n");
-    write(&root, "app/server.lua", "---@type AppSettings\nServerOnly = LoadSettings()\n---@param s string\nfunction SetPicked(s) Picked = s end\nPicked = nil\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_script 'shared.lua'\nserver_scripts { 'server.lua', 'srv.lua' }\nclient_script 'main.lua'\n",
+    );
+    write(
+        &root,
+        "app/shared.lua",
+        "---@class AppSettings\n---@field debug boolean\n\n---@type AppSettings\nSettings = LoadSettings()\n---@type table<string, boolean>\nSpeaking = {}\n",
+    );
+    write(
+        &root,
+        "app/server.lua",
+        "---@type AppSettings\nServerOnly = LoadSettings()\n---@param s string\nfunction SetPicked(s) Picked = s end\nPicked = nil\n",
+    );
     write(&root, "other/fxmanifest.lua", "client_script 'c.lua'\n");
     write(&root, "other/c.lua", "---@type AppSettings\nForeign = LoadSettings()\n");
     // A read, a misspelled field, a local of the same name, and a write
@@ -1293,7 +1668,11 @@ fn declared_types_of_other_files_globals() {
     assert_eq!(lints.iter().filter(|l| l.code == "no-unknown").map(|l| &text[l.range]).collect::<Vec<_>>(), ["p"]);
     // A resource with escrow files: its classes may hold anything.
     write(&root, "locked/fxmanifest.lua", "shared_scripts { 'shared.lua', 'x.lua' }\nclient_script 'main.lua'\n");
-    write(&root, "locked/shared.lua", "---@class LockedCfg\n---@field debug boolean\n\n---@type LockedCfg\nLockedSettings = LoadSettings()\n");
+    write(
+        &root,
+        "locked/shared.lua",
+        "---@class LockedCfg\n---@field debug boolean\n\n---@type LockedCfg\nLockedSettings = LoadSettings()\n",
+    );
     write(&root, "locked/x.lua", "FXAP\u{1}\u{2}");
     std::fs::write(root.join("locked/.fxap"), "x").unwrap();
     let text = "print(LockedSettings.debugg)\n";
@@ -1326,7 +1705,12 @@ fn callback_result_functions() {
         .filter(|l| l.code == "undefined-field")
         .map(|l| &text[l.range])
         .collect();
-    let s_api = ws.files.values().find(|f| f.path.ends_with("s.lua")).map(|f| format!("{:?}", f.api.callback_sent)).unwrap_or_default();
+    let s_api = ws
+        .files
+        .values()
+        .find(|f| f.path.ends_with("s.lua"))
+        .map(|f| format!("{:?}", f.api.callback_sent))
+        .unwrap_or_default();
     assert_eq!(found, ["nmae", "plaet", "levle", "totl"], "{s_api}");
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -1352,7 +1736,9 @@ fn callback_results_and_arguments() {
     let n = crate::names(&p, text);
     let found: Vec<(&str, &str)> = lint_file(&ws, &root.join("shop/c.lua"), &p, text, &n, &LintConfig::default())
         .into_iter()
-        .filter(|l| l.code == "undefined-field" || l.code == "param-type-mismatch" || l.code.starts_with("fivem/event-argument"))
+        .filter(|l| {
+            l.code == "undefined-field" || l.code == "param-type-mismatch" || l.code.starts_with("fivem/event-argument")
+        })
         .map(|l| (l.code, &text[l.range]))
         .collect();
     let want = [
@@ -1383,10 +1769,18 @@ fn misspelt_table_fields() {
     // flagged with the fix. Not a field set elsewhere, through a string key,
     // on a global also set from a call, a local set again, nor far names.
     write(&root, "app/fxmanifest.lua", "shared_scripts { 'config.lua', 'other.lua', 'main.lua' }\n");
-    write(&root, "app/config.lua", "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\nA = { water = 1 }\nB = { water = 1 }\nC = { water = 1 }\nD = { water = 1 }\nE = { water = 1 }\nfunction E:put(k, v) self[k] = v end\nF = { water = 1 }\nfunction F:put(k, v) rawset(self, k, v) end\nH = { water = 1 }\n");
+    write(
+        &root,
+        "app/config.lua",
+        "Config = {}\nConfig.Items = { water = 1 }\nConfig.Locale = 'en'\nConfig.Language = { idrr = 'a', err = 'b' }\nPlayer = { job = 1 }\ncache = {}\nfunction cache:set(k, v) self[k] = v end\nA = { water = 1 }\nB = { water = 1 }\nC = { water = 1 }\nD = { water = 1 }\nE = { water = 1 }\nfunction E:put(k, v) self[k] = v end\nF = { water = 1 }\nfunction F:put(k, v) rawset(self, k, v) end\nH = { water = 1 }\n",
+    );
     // Filled some other way: a computed key, a metatable, a function given
     // it, a computed key through a local, or through `self` in a method.
-    write(&root, "app/other.lua", "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\nfor k, v in pairs(GetData()) do A[k] = v end\nsetmetatable(B, mt)\nMerge(C, GetData())\nlocal d = D\nd[GetKey()] = 1\nlocal o = setmetatable({}, H)\nprint(o)\n");
+    write(
+        &root,
+        "app/other.lua",
+        "Config.Extra = 1\nPlayer = GetIt()\ncache:set('seat', 1)\nfor k, v in pairs(GetData()) do A[k] = v end\nsetmetatable(B, mt)\nMerge(C, GetData())\nlocal d = D\nd[GetKey()] = 1\nlocal o = setmetatable({}, H)\nprint(o)\n",
+    );
     let text = "print(Config.Itmes, Config.Language.iderr, Config.Items.watr, Config.Extr)\nprint(Config.Extra, Config.Other, Player.jobs, cache.seat)\nprint(A.watr, B.watr, C.watr, D.watr, E.watr, F.watr, cache.sat, H.watr)\nlocal t = {}\nt = GetT()\nt.speed = 1\nprint(t.sped)\n";
     write(&root, "app/main.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1413,7 +1807,11 @@ fn classes_of_other_files() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "lib/fxmanifest.lua", "shared_script 'types.lua'\n");
     write(&root, "lib/types.lua", "---@class Theme\n---@field color string\n---@class Opts\n---@field other number\n");
-    write(&root, "app/fxmanifest.lua", "dependency 'lib'\nshared_scripts { 'shared/type.lua', 'shared/more.lua' }\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "dependency 'lib'\nshared_scripts { 'shared/type.lua', 'shared/more.lua' }\nclient_script 'client.lua'\n",
+    );
     write(
         &root,
         "app/shared/type.lua",
@@ -1429,18 +1827,37 @@ fn classes_of_other_files() {
     let n = crate::names(&p, text);
     let all = lint_file(&ws, &path, &p, text, &n, &LintConfig::default());
     let line = |l: &crate::lint::Lint| text[..usize::from(l.range.start())].matches('\n').count() + 1;
-    let found: Vec<(usize, &str)> = all.iter().filter(|l| !matches!(l.code, "unused-local" | "lowercase-global")).map(|l| (line(l), l.code)).collect();
+    let found: Vec<(usize, &str)> = all
+        .iter()
+        .filter(|l| !matches!(l.code, "unused-local" | "lowercase-global"))
+        .map(|l| (line(l), l.code))
+        .collect();
     // The resource's own `Opts` wins over lib's; lib's `Theme` is known too;
     // `a.later` (written here) is not undefined, but injected into `Opts`
     // (LuaLS says so too: `a` is a reference, not the class's own table);
     // `a.method`, which no declaration of `Opts` has and no file writes, is undefined.
-    assert_eq!(found, [(4, "missing-fields"), (6, "assign-type-mismatch"), (10, "assign-type-mismatch"), (12, "missing-fields"), (13, "inject-field"), (14, "undefined-field")], "{found:?}");
+    assert_eq!(
+        found,
+        [
+            (4, "missing-fields"),
+            (6, "assign-type-mismatch"),
+            (10, "assign-type-mismatch"),
+            (12, "missing-fields"),
+            (13, "inject-field"),
+            (14, "undefined-field")
+        ],
+        "{found:?}"
+    );
     let b = all.iter().find(|l| line(l) == 4).map(|l| l.message.as_str()).unwrap_or_default();
     assert!(b.contains("`name`") && b.contains("`inner`") && !b.contains("`other`"), "{b}");
     // A field of a class another file declares: undefined unless a file of
     // the resource (or one it names) writes it; `assert(type(x) == ...)`
     // narrows.
-    write(&root, "app/shared/more.lua", "---@class Opts\n---@field name string\nOpts = {}\nfunction Opts:added() end\n---@class Cfg\nCfg = { debug = true }\n");
+    write(
+        &root,
+        "app/shared/more.lua",
+        "---@class Opts\n---@field name string\nOpts = {}\nfunction Opts:added() end\n---@class Cfg\nCfg = { debug = true }\n",
+    );
     let text = "---@param o Opts\nlocal function f(o)\n    print(o.name, o:added(), o.nope, o.other)\n    assert(type(o) == 'string')\n    return o:upper()\nend\n---@param o Opts\nlocal function g(o)\n    assert(type(o) == 'table')\n    return o.name, o.gone\nend\n---@type Cfg\nlocal c = Cfg\nprint(f, g, c.debug)\n";
     write(&root, "app/client.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1486,7 +1903,13 @@ fn calls_to_functions_of_other_files() {
     let found: Vec<(usize, &str)> = all.iter().map(|l| (line(l), l.code)).collect();
     assert_eq!(
         found,
-        [(1, "missing-fields"), (2, "assign-type-mismatch"), (3, "param-type-mismatch"), (6, "missing-fields"), (7, "param-type-mismatch")],
+        [
+            (1, "missing-fields"),
+            (2, "assign-type-mismatch"),
+            (3, "param-type-mismatch"),
+            (6, "missing-fields"),
+            (7, "param-type-mismatch")
+        ],
         "{all:?}"
     );
     std::fs::remove_dir_all(&root).unwrap();
@@ -1496,10 +1919,14 @@ fn calls_to_functions_of_other_files() {
 fn calls_through_an_exports_alias() {
     let root = std::env::temp_dir().join(format!("cfx-wsexp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    write(&root, "core/fxmanifest.lua", "shared_script 'import.lua'
+    write(
+        &root,
+        "core/fxmanifest.lua",
+        "shared_script 'import.lua'
 client_script 'client.lua'
 server_script 'server.lua'
-");
+",
+    );
     write(
         &root,
         "core/import.lua",
@@ -1513,40 +1940,71 @@ local function thing(n) return n end
 exports('Thing', thing)
 ",
     );
-    write(&root, "core/client.lua", "---@param msg string
+    write(
+        &root,
+        "core/client.lua",
+        "---@param msg string
 Core.notif = function(msg) print(msg) end
-");
-    write(&root, "core/server.lua", "---@param src number
+",
+    );
+    write(
+        &root,
+        "core/server.lua",
+        "---@param src number
 ---@param msg string
 Core.notif = function(src, msg) print(src, msg) end
-");
-    write(&root, "app/fxmanifest.lua", "dependency 'core'
+",
+    );
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "dependency 'core'
 shared_script 'config.lua'
 client_script 'c.lua'
 server_script 's.lua'
-");
-    write(&root, "app/config.lua", "CoreExports = exports['core']
-");
+",
+    );
+    write(
+        &root,
+        "app/config.lua",
+        "CoreExports = exports['core']
+",
+    );
     let lints = |file: &str, text: &str| {
         write(&root, &format!("app/{file}"), text);
         let ws = Workspace::scan(std::slice::from_ref(&root));
         let p = crate::parse(text);
         let n = crate::names(&p, text);
         let all = lint_file(&ws, &root.join("app").join(file), &p, text, &n, &LintConfig::default());
-        all.iter().filter(|l| l.code == "param-type-mismatch").map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1).collect::<Vec<_>>()
+        all.iter()
+            .filter(|l| l.code == "param-type-mismatch")
+            .map(|l| text[..usize::from(l.range.start())].matches('\n').count() + 1)
+            .collect::<Vec<_>>()
     };
     // The `:` of an export call passes the proxy, not a parameter; a shared
     // file's export returns the caller's side of `Core`.
-    assert_eq!(lints("c.lua", "Core = CoreExports:getCore()
+    assert_eq!(
+        lints(
+            "c.lua",
+            "Core = CoreExports:getCore()
 Core.notif(1)
 Core.notif('a')
 CoreExports:Thing('x')
 CoreExports:Thing(2)
-"), [2, 4]);
-    assert_eq!(lints("s.lua", "Core = CoreExports:getCore()
+"
+        ),
+        [2, 4]
+    );
+    assert_eq!(
+        lints(
+            "s.lua",
+            "Core = CoreExports:getCore()
 Core.notif(1, 2)
 Core.notif(1, 'a')
-"), [2]);
+"
+        ),
+        [2]
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -1556,8 +2014,16 @@ fn calls_through_a_lone_local_and_repeated_definitions() {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "app/fxmanifest.lua", "client_scripts { 'a.lua', 'b.lua', 'main.lua' }\n");
     // `Twice` twice with one signature; `Apart` with two.
-    write(&root, "app/a.lua", "---@param n integer\nfunction Twice(n) end\n---@param n integer\nfunction Apart(n) end\n");
-    write(&root, "app/b.lua", "---@param n integer\nfunction Twice(n) end\n---@param s string\nfunction Apart(s) end\n");
+    write(
+        &root,
+        "app/a.lua",
+        "---@param n integer\nfunction Twice(n) end\n---@param n integer\nfunction Apart(n) end\n",
+    );
+    write(
+        &root,
+        "app/b.lua",
+        "---@param n integer\nfunction Twice(n) end\n---@param s string\nfunction Apart(s) end\n",
+    );
     let text = "Twice('x')\nApart('x')\nlocal send = Twice\nsend('y')\nlocal function f()\n    local g = Twice\n    g('z')\nend\nlocal function h()\n    local g = Apart\n    g('w')\nend\nprint(f, h)\n";
     write(&root, "app/main.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -1566,7 +2032,8 @@ fn calls_through_a_lone_local_and_repeated_definitions() {
     let n = crate::names(&p, text);
     let all = lint_file(&ws, &path, &p, text, &n, &LintConfig::default());
     let line = |l: &crate::lint::Lint| text[..usize::from(l.range.start())].matches('\n').count() + 1;
-    let found: Vec<(usize, &str)> = all.iter().filter(|l| l.code == "param-type-mismatch").map(|l| (line(l), l.code)).collect();
+    let found: Vec<(usize, &str)> =
+        all.iter().filter(|l| l.code == "param-type-mismatch").map(|l| (line(l), l.code)).collect();
     // `g` is declared twice in the file: each call is keyed by its own
     // declaration; `Apart`'s two signatures disagree, so none is used.
     assert_eq!(found, [(1, "param-type-mismatch"), (4, "param-type-mismatch"), (7, "param-type-mismatch")], "{all:?}");
@@ -1579,11 +2046,23 @@ fn calls_to_other_files_keep_their_own_names() {
     let _ = std::fs::remove_dir_all(&root);
     // `Opts` of lib is not the app's `Opts`.
     write(&root, "lib/fxmanifest.lua", "shared_script 'types.lua'\n");
-    write(&root, "lib/types.lua", "---@class Opts\n---@field other number\n---@param o Opts\nfunction LibSend(o) end\n");
+    write(
+        &root,
+        "lib/types.lua",
+        "---@class Opts\n---@field other number\n---@param o Opts\nfunction LibSend(o) end\n",
+    );
     // The file runs in app too (`@lib/types.lua`).
-    write(&root, "app/fxmanifest.lua", "shared_scripts { '@lib/types.lua', 'shared.lua' }\nclient_script 'client.lua'\n");
+    write(
+        &root,
+        "app/fxmanifest.lua",
+        "shared_scripts { '@lib/types.lua', 'shared.lua' }\nclient_script 'client.lua'\n",
+    );
     // A doc block above a blank line is not the function's.
-    write(&root, "app/shared.lua", "---@class Opts\n---@field id integer\n---@param a string\n\nfunction Loose(a) end\n---@param n integer\nfunction Num(n) end\n");
+    write(
+        &root,
+        "app/shared.lua",
+        "---@class Opts\n---@field id integer\n---@param a string\n\nfunction Loose(a) end\n---@param n integer\nfunction Num(n) end\n",
+    );
     let text = "LibSend({ other = 1 })\nLoose(1)\nlocal function f(Num) Num('x') end\nf(print)\nNum('y')\n";
     write(&root, "app/client.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));

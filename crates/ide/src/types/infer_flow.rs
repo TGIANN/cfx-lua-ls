@@ -40,24 +40,39 @@ impl<'a> Infer<'a> {
                     }
                     let Some(owner) = parent.parent() else { break self.decl_type(d) };
                     match owner.kind() {
-                        IF_STAT | ELSEIF_CLAUSE if owner.first_child().is_some_and(|c| self.contradicts(&c, d)) => effects.push(Effect::Never),
-                        IF_STAT | ELSEIF_CLAUSE if let Some(f) = owner.first_child().and_then(|c| self.field_effect(&c, d, true)) => effects.push(f),
+                        IF_STAT | ELSEIF_CLAUSE if owner.first_child().is_some_and(|c| self.contradicts(&c, d)) => {
+                            effects.push(Effect::Never)
+                        }
+                        IF_STAT | ELSEIF_CLAUSE
+                            if let Some(f) = owner.first_child().and_then(|c| self.field_effect(&c, d, true)) =>
+                        {
+                            effects.push(f)
+                        }
                         ELSE_CLAUSE
-                            if let Some(i) = owner.parent().filter(|i| !i.children().any(|c| c.kind() == ELSEIF_CLAUSE))
+                            if let Some(i) =
+                                owner.parent().filter(|i| !i.children().any(|c| c.kind() == ELSEIF_CLAUSE))
                                 && let Some(f) = i.first_child().and_then(|c| self.field_effect(&c, d, false)) =>
                         {
                             effects.push(f)
                         }
-                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT if let Some(t) = owner.first_child().and_then(|c| self.type_check(&c, d)) => {
+                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT
+                            if let Some(t) = owner.first_child().and_then(|c| self.type_check(&c, d)) =>
+                        {
                             effects.push(Effect::Narrow(t))
                         }
-                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT if let Some(f) = owner.first_child().and_then(|c| self.type_effect(&c, d, true)) => {
+                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT
+                            if let Some(f) = owner.first_child().and_then(|c| self.type_effect(&c, d, true)) =>
+                        {
                             effects.push(f)
                         }
-                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT if let Some(c) = owner.first_child().filter(|c| self.checks(c, d) == Some(true)) => {
+                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT
+                            if let Some(c) = owner.first_child().filter(|c| self.checks(c, d) == Some(true)) =>
+                        {
                             effects.push(self.guard(&c, d))
                         }
-                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT if let Some(f) = owner.first_child().and_then(|c| self.falsy_when(&c, d, true)) => {
+                        IF_STAT | ELSEIF_CLAUSE | WHILE_STAT
+                            if let Some(f) = owner.first_child().and_then(|c| self.falsy_when(&c, d, true)) =>
+                        {
                             effects.push(f)
                         }
                         ELSE_CLAUSE => {
@@ -65,14 +80,19 @@ impl<'a> Infer<'a> {
                                 .parent()
                                 .into_iter()
                                 .flat_map(|i| {
-                                    std::iter::once(i.first_child()).chain(i.children().filter(|c| c.kind() == ELSEIF_CLAUSE).map(|c| c.first_child()))
+                                    std::iter::once(i.first_child()).chain(
+                                        i.children().filter(|c| c.kind() == ELSEIF_CLAUSE).map(|c| c.first_child()),
+                                    )
                                 })
                                 .flatten()
                                 .collect();
                             effects.extend(self.all_false(&conds, d));
                         }
-                        FUNC_BODY if self.names.decls[d].range.start() >= owner.text_range().start() && owner.text_range().contains_range(self.names.decls[d].range) => {
-                            break self.decl_type(d)
+                        FUNC_BODY
+                            if self.names.decls[d].range.start() >= owner.text_range().start()
+                                && owner.text_range().contains_range(self.names.decls[d].range) =>
+                        {
+                            break self.decl_type(d);
                         }
                         FUNC_BODY => {
                             closure = true;
@@ -83,7 +103,11 @@ impl<'a> Infer<'a> {
                     }
                 }
                 BINARY_EXPR => {
-                    let op = parent.children_with_tokens().filter_map(|x| x.into_token()).find(|t| matches!(t.kind(), AND_KW | OR_KW)).map(|t| t.kind());
+                    let op = parent
+                        .children_with_tokens()
+                        .filter_map(|x| x.into_token())
+                        .find(|t| matches!(t.kind(), AND_KW | OR_KW))
+                        .map(|t| t.kind());
                     let left = parent.first_child();
                     // `if n ---@cast n table and n.type` (the cast on its own line
                     // between the operands).
@@ -92,10 +116,15 @@ impl<'a> Infer<'a> {
                             .children_with_tokens()
                             .filter_map(|x| x.into_token())
                             .filter(|t| t.kind() == COMMENT && t.text_range().end() <= node.text_range().start())
-                            .filter_map(|t| self.text[t.text_range()].strip_prefix("--").map(|rest| (t.text_range().start() + TextSize::from(2), rest)))
+                            .filter_map(|t| {
+                                self.text[t.text_range()]
+                                    .strip_prefix("--")
+                                    .map(|rest| (t.text_range().start() + TextSize::from(2), rest))
+                            })
                             .collect();
                         if lines.iter().any(|(_, l)| l.contains("@cast"))
-                            && let Some(c) = self.cast_in(crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect(), d)
+                            && let Some(c) = self
+                                .cast_in(crate::luacats::parse_lines(lines).0.into_iter().map(|t| t.tag).collect(), d)
                         {
                             effects.push(c);
                         }
@@ -111,9 +140,16 @@ impl<'a> Infer<'a> {
                             // truthy, the `or` side runs only when its test was false.
                             (Some(OR_KW), _) if let Some(f) = self.and_test_false(&l, d) => effects.push(f),
                             // `type(x) == 'string' and x`.
-                            (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => effects.push(Effect::Narrow(t)),
+                            (Some(AND_KW), _) if let Some(t) = self.type_check(&l, d) => {
+                                effects.push(Effect::Narrow(t))
+                            }
                             // `type(x) ~= 'table' or #x`.
-                            (Some(OR_KW), _) if let Some(f) = self.type_effect(&l, d, false).filter(|f| matches!(f, Effect::Narrow(_))) => effects.push(f),
+                            (Some(OR_KW), _)
+                                if let Some(f) =
+                                    self.type_effect(&l, d, false).filter(|f| matches!(f, Effect::Narrow(_))) =>
+                            {
+                                effects.push(f)
+                            }
                             // `not ok or not res or res.x` (`cfx.strict`): what the test
                             // says beyond nil too (`ok` of `pcall` leaves no error text).
                             (Some(AND_KW), Some(true)) | (Some(OR_KW), Some(false)) => {
@@ -137,8 +173,11 @@ impl<'a> Infer<'a> {
                 ELSEIF_CLAUSE => {
                     let earlier = parent.parent().into_iter().flat_map(|i| {
                         let before = parent.text_range().start();
-                        std::iter::once(i.first_child())
-                            .chain(i.children().filter(move |c| c.kind() == ELSEIF_CLAUSE && c.text_range().start() < before).map(|c| c.first_child()))
+                        std::iter::once(i.first_child()).chain(
+                            i.children()
+                                .filter(move |c| c.kind() == ELSEIF_CLAUSE && c.text_range().start() < before)
+                                .map(|c| c.first_child()),
+                        )
                     });
                     let earlier: Vec<SyntaxNode> = earlier.flatten().collect();
                     effects.extend(self.all_false(&earlier, d));
@@ -173,7 +212,9 @@ impl<'a> Infer<'a> {
             t = self.apply_effect(t, x);
         }
         if false_init {
-            t = union(members_of(&t).into_iter().map(|m| if m == T::Bool(false) { name("boolean") } else { m }).collect());
+            t = union(
+                members_of(&t).into_iter().map(|m| if m == T::Bool(false) { name("boolean") } else { m }).collect(),
+            );
         }
         if is(&t, UNSET) { unknown() } else { t }
     }
@@ -185,7 +226,12 @@ impl<'a> Infer<'a> {
             return false;
         }
         let Some(stat) = self.decl_stat(d).filter(|s| s.kind() == LOCAL_STAT) else { return false };
-        let locals: Vec<TextRange> = stat.children().filter(|c| c.kind() == LOCAL_NAME).filter_map(|c| c.first_token()).map(|t| t.text_range()).collect();
+        let locals: Vec<TextRange> = stat
+            .children()
+            .filter(|c| c.kind() == LOCAL_NAME)
+            .filter_map(|c| c.first_token())
+            .map(|t| t.text_range())
+            .collect();
         let Some(i) = locals.iter().position(|r| *r == decl.range) else { return false };
         stat.children()
             .find(|c| c.kind() == EXPR_LIST)
@@ -205,11 +251,14 @@ impl<'a> Infer<'a> {
             Effect::Nil => falsy(t, true),
             Effect::Also(v) => union(std::iter::once(t).chain(v).filter(|t| !is(t, UNSET)).collect()),
             Effect::Drop(c) => {
-                let parts: Vec<T> = members_of(&t).iter().flat_map(|m| members_of(&self.expand(m))).filter(|m| *m != c).collect();
+                let parts: Vec<T> =
+                    members_of(&t).iter().flat_map(|m| members_of(&self.expand(m))).filter(|m| *m != c).collect();
                 if parts.is_empty() { t } else { union(parts) }
             }
             Effect::Split => match t {
-                T::Optional(inner) => union(members_of(&inner).into_iter().chain(std::iter::once(name("nil"))).collect()),
+                T::Optional(inner) => {
+                    union(members_of(&inner).into_iter().chain(std::iter::once(name("nil"))).collect())
+                }
                 // `local x` with nothing in it: the `== nil` branch is nil, the
                 // other has nothing left (LuaLS: `unknown|nil`).
                 t if is(&t, UNSET) => T::Union(vec![unknown(), name("nil")]),
@@ -221,7 +270,11 @@ impl<'a> Infer<'a> {
                 let all: Vec<T> = xs.into_iter().map(|x| self.apply_effect(t.clone(), x)).collect();
                 // A `local x` no branch set counts for nothing next to one a
                 // branch set, as `Also` leaves it out.
-                if all.iter().any(|t| !is(t, UNSET)) { union(all.into_iter().filter(|t| !is(t, UNSET)).collect()) } else { union(all) }
+                if all.iter().any(|t| !is(t, UNSET)) {
+                    union(all.into_iter().filter(|t| !is(t, UNSET)).collect())
+                } else {
+                    union(all)
+                }
             }
             Effect::Fill(v) => union(std::iter::once(non_nil(t)).chain(v).filter(|t| !is(t, UNSET)).collect()),
             // `x == 'a' or x == 'b'` on `'a'|'b'|'c'`: the literals tested; a
@@ -233,13 +286,19 @@ impl<'a> Infer<'a> {
                     .into_iter()
                     .filter(|m| match m {
                         T::Str(..) | T::Int(_) | T::Bool(_) => lits.contains(m),
-                        _ => lits.iter().any(|l| type_kind(l).is_some_and(|k| type_kind(m) == Some(k) || (k == "integer" && type_kind(m) == Some("number")))),
+                        _ => lits.iter().any(|l| {
+                            type_kind(l).is_some_and(|k| {
+                                type_kind(m) == Some(k) || (k == "integer" && type_kind(m) == Some("number"))
+                            })
+                        }),
                     })
                     .collect();
                 if kept.is_empty() { union(lits.iter().map(widen).collect()) } else { union(kept) }
             }
             // `type(x) == 'table' or type(x) == 'string'`: each test keeps its own.
-            Effect::Narrow(T::Union(ns)) => union(ns.into_iter().map(|n| self.apply_effect(t.clone(), Effect::Narrow(n))).collect()),
+            Effect::Narrow(T::Union(ns)) => {
+                union(ns.into_iter().map(|n| self.apply_effect(t.clone(), Effect::Narrow(n))).collect())
+            }
             Effect::Narrow(n) => {
                 // The members of the known type that the check keeps.
                 let fits = |m: &T| {
@@ -254,7 +313,9 @@ impl<'a> Infer<'a> {
                         T::Name(c) if self.table_class(c) => Some("table"),
                         _ => None,
                     };
-                    *m == n || is(&n, "number") && numeric(m).is_some() || kind.is_some_and(|k| is(&n, k) || (k == "integer" && is(&n, "number")))
+                    *m == n
+                        || is(&n, "number") && numeric(m).is_some()
+                        || kind.is_some_and(|k| is(&n, k) || (k == "integer" && is(&n, "number")))
                 };
                 let parts: Vec<T> = match non_nil(t.clone()) {
                     T::Union(ps) => ps,
@@ -275,7 +336,8 @@ impl<'a> Infer<'a> {
                 let parts = self.open_aliases(members_of(&non_nil(t.clone())));
                 let count = parts.len();
                 // A member of no known kind stays: it may be any of the values.
-                let kept: Vec<T> = parts.into_iter().filter(|m| self.value_kind(m).is_none_or(|k| kinds.contains(&k))).collect();
+                let kept: Vec<T> =
+                    parts.into_iter().filter(|m| self.value_kind(m).is_none_or(|k| kinds.contains(&k))).collect();
                 if (kept.len() == count && (nil || !nil_able(&t))) || kept.is_empty() && !nil {
                     return t;
                 }
@@ -331,7 +393,9 @@ impl<'a> Infer<'a> {
                 t
             }
             Effect::Set(t) => t,
-            Effect::Either(f, v) => union(std::iter::once(self.apply_effect(t, *f)).chain(v).filter(|t| !is(t, UNSET)).collect()),
+            Effect::Either(f, v) => {
+                union(std::iter::once(self.apply_effect(t, *f)).chain(v).filter(|t| !is(t, UNSET)).collect())
+            }
         }
     }
 
@@ -344,7 +408,9 @@ impl<'a> Infer<'a> {
     pub(super) fn unseen_writes(&self, d: usize, at: TextRange) -> Option<T> {
         // `local items ---@type Item[]`: the declared type holds everywhere.
         let declared = self.names.decls[d].kind != DeclKind::Local
-            || self.decl_stat(d).is_some_and(|st| stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })));
+            || self.decl_stat(d).is_some_and(|st| {
+                stat_tags(self.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. }))
+            });
         if declared {
             return None;
         }
@@ -361,7 +427,11 @@ impl<'a> Infer<'a> {
     }
 
     pub(super) fn unseen_writes_inner(&self, d: usize, at: TextRange) -> Option<T> {
-        let home = |pos: TextSize| crate::util::token_at(&self.root, pos).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY)).map(|b| b.text_range());
+        let home = |pos: TextSize| {
+            crate::util::token_at(&self.root, pos)
+                .and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+                .map(|b| b.text_range())
+        };
         let decl_home = home(self.names.decls[d].range.start());
         let mut found = Vec::new();
         for w in self.names.refs.iter().filter(|r| r.target == Target::Decl(d) && r.access == Access::Write) {
@@ -383,8 +453,12 @@ impl<'a> Infer<'a> {
 
     pub(super) fn first_write(&self, d: usize) -> T {
         let decl = self.names.decls[d].range;
-        let home = |at: TextSize| crate::util::token_at(&self.root, at).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY));
-        let Some(w) = self.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.access == Access::Write) else { return unknown() };
+        let home = |at: TextSize| {
+            crate::util::token_at(&self.root, at).and_then(|t| t.parent_ancestors().find(|a| a.kind() == FUNC_BODY))
+        };
+        let Some(w) = self.names.refs.iter().find(|r| r.target == Target::Decl(d) && r.access == Access::Write) else {
+            return unknown();
+        };
         if home(w.range.start()) != home(decl.start()) {
             return unknown();
         }
@@ -399,13 +473,18 @@ impl<'a> Infer<'a> {
     /// `x ~= nil`, `x and ...`) or nil (`Some(false)`: `not x`, `x == nil`).
     pub(super) fn checks(&self, cond: &SyntaxNode, d: usize) -> Option<bool> {
         let is_d = |n: &SyntaxNode| {
-            n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+            n.kind() == NAME_EXPR
+                && n.first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Decl(d))
         };
         match cond.kind() {
             PAREN_EXPR => self.checks(&cond.first_child()?, d),
             NAME_EXPR if is_d(cond) => Some(true),
             NAME_EXPR => self.checks(&self.condition_alias(cond, d)?, d),
-            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.checks(&cond.first_child()?, d).map(|b| !b),
+            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => {
+                self.checks(&cond.first_child()?, d).map(|b| !b)
+            }
             // `x?.f` / `x?:m()` true: `x` is set (as `x and x.f`).
             INDEX_EXPR | METHOD_CALL_EXPR if cond.children_with_tokens().any(|c| c.kind() == QUESTION) => {
                 self.checks(&cond.first_child()?, d).filter(|&b| b)
@@ -413,8 +492,14 @@ impl<'a> Infer<'a> {
             BINARY_EXPR => {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);
-                let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
-                let nil_side = |a: &SyntaxNode, b: &SyntaxNode| is_d(a) && b.kind() == LITERAL_EXPR && b.first_token().is_some_and(|t| t.kind() == NIL_KW);
+                let op = cond
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+                    .kind();
+                let nil_side = |a: &SyntaxNode, b: &SyntaxNode| {
+                    is_d(a) && b.kind() == LITERAL_EXPR && b.first_token().is_some_and(|t| t.kind() == NIL_KW)
+                };
                 match op {
                     AND_KW => match (self.checks(&l, d), self.checks(&r, d)) {
                         (Some(true), _) | (_, Some(true)) => Some(true),
@@ -444,7 +529,8 @@ impl<'a> Infer<'a> {
     /// function rules out (see `index_tested`): a map read with
     /// `cfx.noUncheckedIndexedAccess`, a first row with `cfx.strict`.
     pub(super) fn index_may_miss(&self, e: &SyntaxNode) -> bool {
-        (self.unchecked_index.get() && self.map_read(e) && !self.index_tested(e, TextSize::from(0), false)) || self.rows_index(e)
+        (self.unchecked_index.get() && self.map_read(e) && !self.index_tested(e, TextSize::from(0), false))
+            || self.rows_index(e)
     }
 
     /// Whether code of `e`'s function between `from` and `e` tests the index
@@ -470,7 +556,11 @@ impl<'a> Infer<'a> {
         // in a comparison (`#rows == 0`, `(#rows) > 0`), guarded from there.
         let guarded = |n: &SyntaxNode, value: bool| {
             let top = if value {
-                match self.length_value(n).parent().filter(|p| p.kind() == BINARY_EXPR && has_op(p, &[EQ2, NEQ, LT, LTEQ, GT, GTEQ])) {
+                match self
+                    .length_value(n)
+                    .parent()
+                    .filter(|p| p.kind() == BINARY_EXPR && has_op(p, &[EQ2, NEQ, LT, LTEQ, GT, GTEQ]))
+                {
                     Some(cmp) => cmp,
                     None => return false,
                 }
@@ -493,7 +583,9 @@ impl<'a> Infer<'a> {
                 cond || joined || not || assert || written
             })
         };
-        let is_len = |n: &SyntaxNode| n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| same(&c));
+        let is_len = |n: &SyntaxNode| {
+            n.first_token().is_some_and(|t| t.kind() == HASH) && n.first_child().is_some_and(|c| same(&c))
+        };
         // Locals set to the length (`local n = #rows`).
         let mut lens: Vec<usize> = Vec::new();
         let mut walk = home.preorder();
@@ -508,7 +600,11 @@ impl<'a> Infer<'a> {
                 continue;
             }
             let (hit, value) = match n.kind() {
-                INDEX_EXPR => (self.text[r].split_whitespace().collect::<String>() == me && n.first_child().is_some_and(|c| same(&c)), false),
+                INDEX_EXPR => (
+                    self.text[r].split_whitespace().collect::<String>() == me
+                        && n.first_child().is_some_and(|c| same(&c)),
+                    false,
+                ),
                 UNARY_EXPR if list && is_len(&n) => {
                     if let Some(d) = self.length_local(&n) {
                         lens.push(d);
@@ -529,7 +625,10 @@ impl<'a> Infer<'a> {
                     });
                     (held, true)
                 }
-                CALL_EXPR if list => (n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| same(&a)), false),
+                CALL_EXPR if list => (
+                    n.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()).is_some_and(|a| same(&a)),
+                    false,
+                ),
                 _ => (false, false),
             };
             if hit && guarded(&n, value) {
@@ -543,7 +642,9 @@ impl<'a> Infer<'a> {
     /// nil when the list is missing): through `(...)`, `x and #rows`,
     /// `#rows or e` (a number is never false) and `(x and #rows) or 0`.
     pub(super) fn length_value(&self, len: &SyntaxNode) -> SyntaxNode {
-        let zero = |e: Option<SyntaxNode>| e.is_some_and(|e| e.kind() == LITERAL_EXPR && self.text[e.text_range()].trim() == "0");
+        let zero = |e: Option<SyntaxNode>| {
+            e.is_some_and(|e| e.kind() == LITERAL_EXPR && self.text[e.text_range()].trim() == "0")
+        };
         let (mut v, mut pure) = (len.clone(), true);
         while let Some(p) = v.parent() {
             let first = p.first_child().as_ref() == Some(&v);
@@ -585,24 +686,31 @@ impl<'a> Infer<'a> {
         if key.kind() != LITERAL_EXPR || key.first_token().is_none_or(|t| t.kind() != NUMBER) {
             return false;
         }
-        let call = match object.kind() {
-            // `MySQL.query.await(q)[1]`: straight from the call.
-            CALL_EXPR => object,
-            NAME_EXPR => {
-                let Some(Target::Decl(d)) = object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
-                // An upvalue: the code between the call and this function's calls is
-                // not followed (as `need-check-nil`). Written again: another value.
-                let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
-                if home.is_some_and(|b| !b.contains_range(self.names.decls[d].range))
-                    || self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite))
-                {
-                    return false;
+        let call =
+            match object.kind() {
+                // `MySQL.query.await(q)[1]`: straight from the call.
+                CALL_EXPR => object,
+                NAME_EXPR => {
+                    let Some(Target::Decl(d)) =
+                        object.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target)
+                    else {
+                        return false;
+                    };
+                    // An upvalue: the code between the call and this function's calls is
+                    // not followed (as `need-check-nil`). Written again: another value.
+                    let home = e.ancestors().find(|a| a.kind() == FUNC_BODY).map(|b| b.text_range());
+                    if home.is_some_and(|b| !b.contains_range(self.names.decls[d].range))
+                        || self.names.refs.iter().any(|r| {
+                            r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite)
+                        })
+                    {
+                        return false;
+                    }
+                    let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
+                    call
                 }
-                let Some(call) = call_of(self, d).filter(|c| c.kind() == CALL_EXPR) else { return false };
-                call
-            }
-            _ => return false,
-        };
+                _ => return false,
+            };
         let Some(callee) = call.first_child().filter(|c| c.kind() == INDEX_EXPR) else { return false };
         // The system's own table, not a local of the same name.
         let root = callee.first_token().and_then(|t| self.ref_at(t.text_range()));
@@ -641,22 +749,39 @@ impl<'a> Infer<'a> {
         if key.kind() != NAME_EXPR {
             return false;
         }
-        let Some(Target::Decl(d)) = key.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target) else { return false };
+        let Some(Target::Decl(d)) = key.first_token().and_then(|t| self.ref_at(t.text_range())).map(|r| r.target)
+        else {
+            return false;
+        };
         let decl = &self.names.decls[d];
         let Some(tok) = crate::util::token_at(&self.root, decl.range.start()) else { return false };
         let Some(lp) = tok.parent_ancestors().find(|a| a.kind() == GENERIC_FOR_STAT) else { return false };
         // The first name of the loop.
-        if lp.descendants_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME).map(|t| t.text_range()) != Some(decl.range) {
+        if lp
+            .descendants_with_tokens()
+            .filter_map(|x| x.into_token())
+            .find(|t| t.kind() == NAME)
+            .map(|t| t.text_range())
+            != Some(decl.range)
+        {
             return false;
         }
-        let Some(iter) = lp.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else { return false };
+        let Some(iter) = lp.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.first_child()) else {
+            return false;
+        };
         let Some(callee) = iter.first_child().filter(|_| iter.kind() == CALL_EXPR) else { return false };
         if !matches!(self.builtin(&callee).as_ref(), "pairs" | "ipairs") {
             return false;
         }
-        let Some(over) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else { return false };
+        let Some(over) = iter.children().find(|c| c.kind() == ARG_LIST).and_then(|a| a.first_child()) else {
+            return false;
+        };
         let text = |n: &SyntaxNode| self.text[n.text_range()].split_whitespace().collect::<String>();
-        let written = self.names.refs.iter().any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
+        let written = self
+            .names
+            .refs
+            .iter()
+            .any(|r| r.target == Target::Decl(d) && matches!(r.access, Access::Write | Access::ReadWrite));
         text(&over) == text(object) && !written
     }
 
@@ -688,25 +813,38 @@ impl<'a> Infer<'a> {
             return false;
         }
         let t = self.expr_type(e);
-        !has_unknown(&t) && !mentions_any(&t) && members_of(&t).iter().all(|m| !is(m, "nil") && !is(m, "boolean") && !matches!(m, T::Bool(false)))
+        !has_unknown(&t)
+            && !mentions_any(&t)
+            && members_of(&t).iter().all(|m| !is(m, "nil") && !is(m, "boolean") && !matches!(m, T::Bool(false)))
     }
 
     /// What `cond` having the value `truth` says of local `d` being falsy:
     /// `Falsy` (`x` false, `not x` true), `Nil` (`x == nil` true).
     pub(super) fn falsy_when(&self, cond: &SyntaxNode, d: usize, truth: bool) -> Option<Effect> {
         let is_d = |n: &SyntaxNode| {
-            n.kind() == NAME_EXPR && n.first_token().and_then(|t| self.ref_at(t.text_range())).is_some_and(|r| r.target == Target::Decl(d))
+            n.kind() == NAME_EXPR
+                && n.first_token()
+                    .and_then(|t| self.ref_at(t.text_range()))
+                    .is_some_and(|r| r.target == Target::Decl(d))
         };
         match cond.kind() {
             PAREN_EXPR => self.falsy_when(&cond.first_child()?, d, truth),
             NAME_EXPR if is_d(cond) => (!truth).then_some(Effect::Falsy),
             NAME_EXPR => self.falsy_when(&self.condition_alias(cond, d)?, d, truth),
-            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => self.falsy_when(&cond.first_child()?, d, !truth),
+            UNARY_EXPR if cond.first_token().is_some_and(|t| t.kind() == NOT_KW) => {
+                self.falsy_when(&cond.first_child()?, d, !truth)
+            }
             BINARY_EXPR => {
                 let mut kids = cond.children();
                 let (l, r) = (kids.next()?, kids.next()?);
-                let op = cond.children_with_tokens().filter_map(|x| x.into_token()).find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?.kind();
-                let nil_side = |a: &SyntaxNode, b: &SyntaxNode| is_d(a) && b.kind() == LITERAL_EXPR && b.first_token().is_some_and(|t| t.kind() == NIL_KW);
+                let op = cond
+                    .children_with_tokens()
+                    .filter_map(|x| x.into_token())
+                    .find(|t| !matches!(t.kind(), WHITESPACE | COMMENT))?
+                    .kind();
+                let nil_side = |a: &SyntaxNode, b: &SyntaxNode| {
+                    is_d(a) && b.kind() == LITERAL_EXPR && b.first_token().is_some_and(|t| t.kind() == NIL_KW)
+                };
                 match op {
                     // Both sides true, or both false.
                     AND_KW if truth => self.falsy_when(&l, d, true).or_else(|| self.falsy_when(&r, d, true)),

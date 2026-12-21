@@ -150,7 +150,9 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     d.lint.disable.extend(strings("disable"));
     d.lint.globals.extend(strings("globals"));
     let doc = |key: &str| -> Option<Vec<String>> {
-        get(v, "doc", key).and_then(Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+        get(v, "doc", key)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
     };
     if let Some(names) = doc("privateName") {
         d.lint.private_names = names;
@@ -198,7 +200,8 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     }
     if let Some(s) = get(v, "runtime", "version").and_then(Value::as_str) {
         // LuaLS's values; this server reads CfxLua 5.4 or Lua 5.5.
-        d.lint.lua_version = if s == "Lua 5.5" { cfx_lua_ide::LuaVersion::Lua55 } else { cfx_lua_ide::LuaVersion::Lua54 };
+        d.lint.lua_version =
+            if s == "Lua 5.5" { cfx_lua_ide::LuaVersion::Lua55 } else { cfx_lua_ide::LuaVersion::Lua54 };
     }
     if let Some(m) = get(v, "runtime", "special").and_then(Value::as_object) {
         d.lint.special = m.iter().filter_map(|(k, b)| Some((k.clone(), b.as_str()?.to_string()))).collect();
@@ -427,9 +430,8 @@ fn plugin_paths(v: &Value, base: Option<&Path>, out: &mut Vec<PathBuf>) {
 /// or above it.
 pub(crate) fn load_for(path: &Path) -> Diagnostics {
     let start = if path.is_dir() { Some(path) } else { path.parent() };
-    let folder = start.and_then(|s| {
-        s.ancestors().find(|d| d.join(".luarc.json").is_file() || d.join(".luarc.jsonc").is_file())
-    });
+    let folder =
+        start.and_then(|s| s.ancestors().find(|d| d.join(".luarc.json").is_file() || d.join(".luarc.jsonc").is_file()));
     load(&folder.map(|f| vec![f.to_path_buf()]).unwrap_or_default(), None)
 }
 
@@ -508,7 +510,10 @@ mod tests {
         assert_eq!(d.lint.special, [("xx.assert".to_string(), "assert".to_string())]);
         // `cfx.strict` turns on what no other setting gives.
         let mut d = Diagnostics::default();
-        apply(&mut d, &serde_json::json!({ "cfx.strict": true, "type.checkTableShape": false, "diagnostics.severity": { "no-unknown": "Hint" } }));
+        apply(
+            &mut d,
+            &serde_json::json!({ "cfx.strict": true, "type.checkTableShape": false, "diagnostics.severity": { "no-unknown": "Hint" } }),
+        );
         assert!(d.lint.strict_nil() && !d.lint.check_table_shape && d.lint.strict && !d.lint.unchecked_index);
         apply(&mut d, &serde_json::json!({ "cfx.noUncheckedIndexedAccess": true }));
         assert!(d.lint.unchecked_index);
@@ -529,7 +534,10 @@ mod tests {
         assert_eq!(d.lint.severity["deprecated"], Some(Severity::Error));
         let v = serde_json::json!({ "doc": { "privateName": ["m_*"] }, "doc.protectedName": ["_*"] });
         apply(&mut d, &v);
-        assert_eq!((d.lint.private_names.as_slice(), d.lint.protected_names.as_slice()), (&["m_*".to_string()][..], &["_*".to_string()][..]));
+        assert_eq!(
+            (d.lint.private_names.as_slice(), d.lint.protected_names.as_slice()),
+            (&["m_*".to_string()][..], &["_*".to_string()][..])
+        );
         assert!(!d.lint.lua_name_patterns);
         apply(&mut d, &serde_json::json!({ "doc.regengine": "lua" }));
         assert!(d.lint.lua_name_patterns);
@@ -540,7 +548,11 @@ mod tests {
         let base = std::env::temp_dir().join("srv");
         let other = std::env::temp_dir().join("other.json");
         let mut out = Vec::new();
-        plugin_paths(&serde_json::json!({ "cfx.plugins": ["plugins/mine.json", other.to_str().unwrap()] }), Some(&base), &mut out);
+        plugin_paths(
+            &serde_json::json!({ "cfx.plugins": ["plugins/mine.json", other.to_str().unwrap()] }),
+            Some(&base),
+            &mut out,
+        );
         plugin_paths(&serde_json::json!({ "cfx": { "plugins": ["plugins/mine.json"] } }), Some(&base), &mut out);
         assert_eq!(out, [base.join("plugins/mine.json"), other]);
     }

@@ -130,7 +130,11 @@ mod tests {
     /// G6: every offset of a file has a token, next to an empty node too.
     #[test]
     fn a_token_at_every_offset() {
-        for text in ["function f() end\nlocal t = {}\nif x then else end\n", "while true do end for i = 1, 2 do end repeat until x\n", "local function f(a,) end\n"] {
+        for text in [
+            "function f() end\nlocal t = {}\nif x then else end\n",
+            "while true do end for i = 1, 2 do end repeat until x\n",
+            "local function f(a,) end\n",
+        ] {
             let p = crate::parse(text);
             let root = p.syntax();
             for at in 0..=text.len() {
@@ -139,7 +143,10 @@ mod tests {
                 // The token holds the offset or ends or starts there.
                 for t in found {
                     let r = t.text_range();
-                    assert!(r.start() <= TextSize::from(at as u32) && TextSize::from(at as u32) <= r.end(), "{text:?} at {at}: {t:?}");
+                    assert!(
+                        r.start() <= TextSize::from(at as u32) && TextSize::from(at as u32) <= r.end(),
+                        "{text:?} at {at}: {t:?}"
+                    );
                 }
             }
             // `prev_token` / `next_token` step over empty nodes (rowan's stop there).
@@ -155,7 +162,14 @@ mod tests {
     fn grows_from_the_token_to_the_file() {
         assert_eq!(
             steps("local x = 1\nlocal y = a.b|c + 2\n"),
-            ["bc", "a.bc", "a.bc + 2", "local y = a.bc + 2", "local x = 1\nlocal y = a.bc + 2", "local x = 1\nlocal y = a.bc + 2\n"]
+            [
+                "bc",
+                "a.bc",
+                "a.bc + 2",
+                "local y = a.bc + 2",
+                "local x = 1\nlocal y = a.bc + 2",
+                "local x = 1\nlocal y = a.bc + 2\n"
+            ]
         );
     }
 
@@ -192,4 +206,3 @@ mod tests {
         assert_eq!(*s.last().unwrap(), parse.syntax().text_range());
     }
 }
-

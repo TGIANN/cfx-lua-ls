@@ -21,12 +21,12 @@
 //!
 //! Prints the failures, the counts and the time each feature took (parsing excluded).
 
-use cfx_lua_ide::{
-    DeclKind, DocumentSymbol, Target, TextRange, TextSize, complete, document_symbols, field_references, folding_ranges, hover, is_escrow,
-    names, selection_ranges, semantic_tokens, signature_help, FileCtx,
-};
 use cfx_lua_ide::library::Game;
 use cfx_lua_ide::manifest::FileSide;
+use cfx_lua_ide::{
+    DeclKind, DocumentSymbol, FileCtx, Target, TextRange, TextSize, complete, document_symbols, field_references,
+    folding_ranges, hover, is_escrow, names, selection_ranges, semantic_tokens, signature_help,
+};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -90,14 +90,17 @@ fn main() {
     let (mut highlights, mut hl_spent) = (0, Duration::ZERO);
     let (mut refs, mut names_spent) = (0, Duration::ZERO);
     let (mut assists, mut assist_spent) = (0, Duration::ZERO);
-    let (mut field_calls, mut field_spent, mut field_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
+    let (mut field_calls, mut field_spent, mut field_slowest) =
+        (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
     // Workspace-backed features (framework objects, `lib`, exports) at every
     // 20th `.` / `:`: the slowest call is reported.
     let roots: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
     let ws = cfx_lua_ide::workspace::Workspace::scan(&roots);
-    let (mut ws_calls, mut ws_spent, mut ws_slowest, mut ws_hits) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()), 0usize);
+    let (mut ws_calls, mut ws_spent, mut ws_slowest, mut ws_hits) =
+        (0usize, Duration::ZERO, (Duration::ZERO, String::new()), 0usize);
     let mut ws_top: Vec<(Duration, PathBuf, usize)> = Vec::new();
-    let (mut inlay_count, mut inlay_spent, mut inlay_slowest) = (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
+    let (mut inlay_count, mut inlay_spent, mut inlay_slowest) =
+        (0usize, Duration::ZERO, (Duration::ZERO, String::new()));
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
         if is_escrow(&text) {
@@ -169,7 +172,9 @@ fn main() {
                 break;
             }
         }
-        if let Some(d) = n.decls.iter().find(|d| d.kind != DeclKind::SelfParam && (!is_name(d.range) || text[d.range] != d.name)) {
+        if let Some(d) =
+            n.decls.iter().find(|d| d.kind != DeclKind::SelfParam && (!is_name(d.range) || text[d.range] != d.name))
+        {
             bad.push(format!("{}: declaration {:?}", path.display(), d.range));
         }
 
@@ -192,7 +197,8 @@ fn main() {
             let mut set: Vec<TextRange> = sites.iter().map(|s| s.0).collect();
             set.sort_by_key(|r| (r.start(), r.end()));
             for (r, _) in sites.iter().take(3) {
-                let mut back: Vec<TextRange> = field_references(&p, &n, r.start()).unwrap_or_default().into_iter().map(|s| s.0).collect();
+                let mut back: Vec<TextRange> =
+                    field_references(&p, &n, r.start()).unwrap_or_default().into_iter().map(|s| s.0).collect();
                 back.sort_by_key(|r| (r.start(), r.end()));
                 if back != set {
                     bad.push(format!("{}: field references at {at:?} and {:?} differ", path.display(), r.start()));
@@ -264,12 +270,17 @@ fn main() {
             if e > inlay_slowest.0 {
                 inlay_slowest = (e, format!("{}:{start}", path.display()));
             }
-            if hints.windows(2).any(|w| w[0].offset > w[1].offset) || hints.iter().any(|h| h.offset > len || h.label.is_empty()) {
+            if hints.windows(2).any(|w| w[0].offset > w[1].offset)
+                || hints.iter().any(|h| h.offset > len || h.label.is_empty())
+            {
                 bad.push(format!("{}: inlay hints at {start}", path.display()));
             }
         }
     }
-    println!("workspace features: {ws_calls} positions in {ws_spent:?}, {ws_hits} hovers from other files, slowest {:?} at {}", ws_slowest.0, ws_slowest.1);
+    println!(
+        "workspace features: {ws_calls} positions in {ws_spent:?}, {ws_hits} hovers from other files, slowest {:?} at {}",
+        ws_slowest.0, ws_slowest.1
+    );
     let mut warm = (Duration::ZERO, String::new());
     for (_, path, i) in &ws_top {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
@@ -293,9 +304,18 @@ fn main() {
             warm = (times[2], format!("{}:{i}", path.display()));
         }
     }
-    println!("workspace features warm: the ten slowest asked again, highest median {:?} at {} (the gate: under 100 ms)", warm.0, warm.1);
-    println!("field references: {field_calls} positions in {field_spent:?}, slowest {:?} at {}", field_slowest.0, field_slowest.1);
-    println!("inlay hints: {inlay_count} in {inlay_spent:?}, slowest 4 KB window {:?} at {}", inlay_slowest.0, inlay_slowest.1);
+    println!(
+        "workspace features warm: the ten slowest asked again, highest median {:?} at {} (the gate: under 100 ms)",
+        warm.0, warm.1
+    );
+    println!(
+        "field references: {field_calls} positions in {field_spent:?}, slowest {:?} at {}",
+        field_slowest.0, field_slowest.1
+    );
+    println!(
+        "inlay hints: {inlay_count} in {inlay_spent:?}, slowest 4 KB window {:?} at {}",
+        inlay_slowest.0, inlay_slowest.1
+    );
     for b in bad.iter().take(30) {
         println!("{b}");
     }

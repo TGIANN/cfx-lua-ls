@@ -17,11 +17,11 @@
 //! later and are skipped too.
 
 use super::{FileEntry, Resource, Workspace, key};
+use crate::fx::{HashMap, HashSet};
 use crate::manifest::FileSide;
 use crate::names::{Access, DeclKind, Names, Target};
 use cfx_lua_syntax::SyntaxKind::*;
 use cfx_lua_syntax::{SyntaxNode, TextRange};
-use crate::fx::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// A global read that raises when the global is nil.
@@ -124,8 +124,16 @@ impl Facts {
                     walk.skip_subtree();
                 }
                 ASSIGN_STAT => {
-                    let targets: Vec<_> = n.children().filter(|c| c.kind() == VAR_LIST).flat_map(|l| l.children().collect::<Vec<_>>()).collect();
-                    let values: Vec<_> = n.children().filter(|c| c.kind() == EXPR_LIST).flat_map(|l| l.children().collect::<Vec<_>>()).collect();
+                    let targets: Vec<_> = n
+                        .children()
+                        .filter(|c| c.kind() == VAR_LIST)
+                        .flat_map(|l| l.children().collect::<Vec<_>>())
+                        .collect();
+                    let values: Vec<_> = n
+                        .children()
+                        .filter(|c| c.kind() == EXPR_LIST)
+                        .flat_map(|l| l.children().collect::<Vec<_>>())
+                        .collect();
                     if targets.len() == 1
                         && values.len() == 1
                         && values[0].kind() == FUNCTION_EXPR
@@ -148,7 +156,13 @@ impl Facts {
 
 impl<'a> Reader<'a> {
     fn new(root: &SyntaxNode, text: &'a str, names: &'a Names) -> Reader<'a> {
-        let mut r = Reader { text, names, refs: HashMap::default(), aliases: HashMap::default(), local_fns: HashMap::default() };
+        let mut r = Reader {
+            text,
+            names,
+            refs: HashMap::default(),
+            aliases: HashMap::default(),
+            local_fns: HashMap::default(),
+        };
         for (i, nr) in names.refs.iter().enumerate() {
             r.refs.entry(nr.range).or_insert(i);
         }
@@ -158,11 +172,16 @@ impl<'a> Reader<'a> {
                 LOCAL_STAT => {
                     // `local A = G`: one name, one global value.
                     let locals: Vec<_> = node.children().filter(|c| c.kind() == LOCAL_NAME).collect();
-                    let values: Vec<_> = node.children().filter(|c| c.kind() == EXPR_LIST).flat_map(|l| l.children().collect::<Vec<_>>()).collect();
+                    let values: Vec<_> = node
+                        .children()
+                        .filter(|c| c.kind() == EXPR_LIST)
+                        .flat_map(|l| l.children().collect::<Vec<_>>())
+                        .collect();
                     if locals.len() == 1
                         && values.len() == 1
                         && values[0].kind() == NAME_EXPR
-                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(name) =
+                            locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
                         && let Some(d) = decl_at(name.text_range())
                         && r.global_at(values[0].text_range())
                     {
@@ -172,7 +191,8 @@ impl<'a> Reader<'a> {
                     if locals.len() == 1
                         && values.len() == 1
                         && values[0].kind() == FUNCTION_EXPR
-                        && let Some(name) = locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(name) =
+                            locals[0].children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
                         && let Some(d) = decl_at(name.text_range())
                         && let Some(body) = values[0].children().find(|c| c.kind() == FUNC_BODY)
                     {
@@ -180,8 +200,12 @@ impl<'a> Reader<'a> {
                     }
                 }
                 LOCAL_FUNCTION_STAT => {
-                    if let Some(name) = node.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
-                        && let Some(d) = names.decls.iter().position(|d| d.range == name.text_range() && d.kind == DeclKind::LocalFunction)
+                    if let Some(name) =
+                        node.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME)
+                        && let Some(d) = names
+                            .decls
+                            .iter()
+                            .position(|d| d.range == name.text_range() && d.kind == DeclKind::LocalFunction)
                         && let Some(body) = node.children().find(|c| c.kind() == FUNC_BODY)
                     {
                         r.local_fns.insert(d, body);
@@ -192,7 +216,6 @@ impl<'a> Reader<'a> {
         }
         r
     }
-
 }
 
 impl Reader<'_> {
@@ -243,7 +266,11 @@ impl Reader<'_> {
             return;
         }
         // Per statement directly under the scope's block: names read bare there.
-        let block = if scope.kind() == BLOCK { scope.clone() } else { scope.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| scope.clone()) };
+        let block = if scope.kind() == BLOCK {
+            scope.clone()
+        } else {
+            scope.children().find(|c| c.kind() == BLOCK).unwrap_or_else(|| scope.clone())
+        };
         for stat in block.children() {
             let mut bare: HashSet<String> = HashSet::default();
             let mut reads: Vec<Read> = Vec::new();
@@ -265,7 +292,11 @@ impl Reader<'_> {
                                 let name = self.text[nr.range].to_string();
                                 let raises = first && matches!(kind, Some(CALL_EXPR | INDEX_EXPR | METHOD_CALL_EXPR));
                                 if raises {
-                                    reads.push(Read { name, range: nr.range, at: at.unwrap_or(nr.range.start().into()) });
+                                    reads.push(Read {
+                                        name,
+                                        range: nr.range,
+                                        at: at.unwrap_or(nr.range.start().into()),
+                                    });
                                 } else if nr.access != Access::Write {
                                     bare.insert(name);
                                 }
@@ -290,7 +321,10 @@ impl Reader<'_> {
                         } else if let Some(c) = callee.filter(|c| c.kind() == NAME_EXPR)
                             && self.global_at(c.text_range())
                         {
-                            out.calls.push((self.text[c.text_range()].to_string(), at.unwrap_or(n.text_range().start().into())));
+                            out.calls.push((
+                                self.text[c.text_range()].to_string(),
+                                at.unwrap_or(n.text_range().start().into()),
+                            ));
                         }
                     }
                     _ => {}
@@ -302,10 +336,17 @@ impl Reader<'_> {
                     .children()
                     .find(|c| c.kind() == FUNC_NAME)
                     .and_then(|f| f.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME))
-                && stat.children().find(|c| c.kind() == FUNC_NAME).is_some_and(|f| f.children_with_tokens().any(|e| matches!(e.kind(), DOT | COLON)))
+                && stat
+                    .children()
+                    .find(|c| c.kind() == FUNC_NAME)
+                    .is_some_and(|f| f.children_with_tokens().any(|e| matches!(e.kind(), DOT | COLON)))
                 && self.global_at(first.text_range())
             {
-                reads.push(Read { name: first.text().to_string(), range: first.text_range(), at: at.unwrap_or(first.text_range().start().into()) });
+                reads.push(Read {
+                    name: first.text().to_string(),
+                    range: first.text_range(),
+                    at: at.unwrap_or(first.text_range().start().into()),
+                });
             }
             out.reads.extend(reads.into_iter().filter(|r| !bare.contains(&r.name)));
             for (d, call) in local_calls {
@@ -478,10 +519,17 @@ impl Workspace {
         // when no file calls it while loading (it may run from elsewhere).
         let mut loaded_by: HashMap<String, &'static str> = HashMap::default();
         for (call, later, at) in deferred {
-            let first = order
-                .iter()
-                .filter(|(_, p)| *p >= at)
-                .find_map(|&(f, p)| self.files[f].load.top.calls.iter().filter(|(c, _)| c == call).map(|&(_, off)| off).min().map(|off| (p, off)));
+            let first = order.iter().filter(|(_, p)| *p >= at).find_map(|&(f, p)| {
+                self.files[f]
+                    .load
+                    .top
+                    .calls
+                    .iter()
+                    .filter(|(c, _)| c == call)
+                    .map(|&(_, off)| off)
+                    .min()
+                    .map(|off| (p, off))
+            });
             for g in later {
                 if first.is_some() {
                     loaded_by.insert(g.clone(), call);
@@ -519,9 +567,17 @@ impl Workspace {
             for read in &facts.top.reads {
                 if let Some(dp) = nil_at(&read.name, (p, read.at)) {
                     let msg = if let Some(call) = loaded_by.get(&read.name) {
-                        format!("`{}` is nil here: `{call}` loads it, and `{}` calls that later. Use `{}` only after that call.", read.name, def_file(dp), read.name)
+                        format!(
+                            "`{}` is nil here: `{call}` loads it, and `{}` calls that later. Use `{}` only after that call.",
+                            read.name,
+                            def_file(dp),
+                            read.name
+                        )
                     } else if dp == p {
-                        format!("`{}` is nil here: this file defines it further down, after its top-level code uses it.", read.name)
+                        format!(
+                            "`{}` is nil here: this file defines it further down, after its top-level code uses it.",
+                            read.name
+                        )
                     } else {
                         format!(
                             "`{}` is nil here: fxmanifest.lua loads `{}`, which defines it, after this file. Load that file first, or use `{}` only once loading is done.",
@@ -587,5 +643,4 @@ impl Workspace {
 }
 
 #[cfg(test)]
-mod tests {
-}
+mod tests {}

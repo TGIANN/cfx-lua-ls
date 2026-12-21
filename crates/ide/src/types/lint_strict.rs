@@ -31,10 +31,13 @@ impl<'a> FileTypes<'a> {
             .descendants()
             .filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body))
             .any(|r| {
-                let values: Vec<SyntaxNode> = r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
+                let values: Vec<SyntaxNode> =
+                    r.children().find(|c| c.kind() == EXPR_LIST).map(|l| l.children().collect()).unwrap_or_default();
                 match values.as_slice() {
                     [] => false,
-                    [v] if matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) => !inf.call_returns(v).iter().all(|t| is(t, "nil")),
+                    [v] if matches!(v.kind(), CALL_EXPR | METHOD_CALL_EXPR) => {
+                        !inf.call_returns(v).iter().all(|t| is(t, "nil"))
+                    }
                     _ => true,
                 }
             });
@@ -44,7 +47,11 @@ impl<'a> FileTypes<'a> {
         if crate::docbind::function_tags(&inf.root, inf.text, body).iter().any(|t| matches!(t, Tag::Return { .. })) {
             return false;
         }
-        if inf.doc_stat_of(body).is_some_and(|s| stat_tags(inf.text, &s).iter().any(|t| matches!(t, Tag::Return { .. } | Tag::Overload(..) | Tag::Type { .. }))) {
+        if inf.doc_stat_of(body).is_some_and(|s| {
+            stat_tags(inf.text, &s)
+                .iter()
+                .any(|t| matches!(t, Tag::Return { .. } | Tag::Overload(..) | Tag::Type { .. }))
+        }) {
             return false;
         }
         let Some(holder) = body.parent() else { return false };
@@ -65,9 +72,18 @@ impl<'a> FileTypes<'a> {
         if rets.is_empty() || self.inf.exhausted.get() {
             return None;
         }
-        let own_returns = || body.descendants().filter(|r| r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body));
+        let own_returns = || {
+            body.descendants().filter(|r| {
+                r.kind() == RETURN_STAT && r.ancestors().find(|a| a.kind() == FUNC_BODY).as_ref() == Some(body)
+            })
+        };
         // `return ...` passes on any number of values: `): ...` by hand.
-        if own_returns().any(|r| r.children().find(|c| c.kind() == EXPR_LIST).and_then(|l| l.last_child()).is_some_and(|v| v.kind() == VARARG_EXPR)) {
+        if own_returns().any(|r| {
+            r.children()
+                .find(|c| c.kind() == EXPR_LIST)
+                .and_then(|l| l.last_child())
+                .is_some_and(|v| v.kind() == VARARG_EXPR)
+        }) {
             return None;
         }
         // The end of the body returns nothing: every value may be nil.

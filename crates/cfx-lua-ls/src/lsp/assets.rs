@@ -19,7 +19,12 @@ impl Server<'_> {
             && super::format::file_path(uri).is_none_or(|p| self.ws.info(&p).game != cfx_lua_ide::library::Game::Rdr3)
     }
 
-    pub(super) fn asset_completion(&self, doc: &Document, a: &AssetAt, offset: cfx_lua_ide::TextSize) -> lsp_types::CompletionResponse {
+    pub(super) fn asset_completion(
+        &self,
+        doc: &Document,
+        a: &AssetAt,
+        offset: cfx_lua_ide::TextSize,
+    ) -> lsp_types::CompletionResponse {
         if let AssetRole::Ref(kind) = a.role {
             return self.reference_completion(doc, a, kind, offset);
         }
@@ -31,11 +36,15 @@ impl Server<'_> {
         match a.role {
             AssetRole::Model | AssetRole::Dict => {
                 let dicts = a.role == AssetRole::Dict;
-                let mut stream: Vec<(&str, usize)> = self.ws.stream_names(dicts).into_iter().filter(|(n, _)| matches(n)).collect();
+                let mut stream: Vec<(&str, usize)> =
+                    self.ws.stream_names(dicts).into_iter().filter(|(n, _)| matches(n)).collect();
                 stream.sort();
                 for (n, count) in stream {
                     seen.insert(n.to_string());
-                    items.push((n.to_string(), if count == 1 { "stream file".into() } else { format!("{count} stream files") }));
+                    items.push((
+                        n.to_string(),
+                        if count == 1 { "stream file".into() } else { format!("{count} stream files") },
+                    ));
                 }
                 let g = game();
                 if dicts {
@@ -212,7 +221,8 @@ impl Server<'_> {
             }
             // The name is the file's own text: only a plain one goes into markdown.
             let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-            return (a.checked && plain).then(|| format!("{} `{name}`\n\n- not in the FiveM docs' list\n- {docs}", kind.noun()));
+            return (a.checked && plain)
+                .then(|| format!("{} `{name}`\n\n- not in the FiveM docs' list\n- {docs}", kind.noun()));
         };
         let cols: Vec<&str> = row.split('\t').collect();
         let col = |i: usize| cols.get(i).copied().filter(|c| !c.is_empty());
@@ -550,7 +560,8 @@ impl Server<'_> {
     pub(super) fn stream_audit(&mut self) -> Result<serde_json::Value, super::Error> {
         use lsp_types::notification::{Notification as _, PublishDiagnostics};
         let report = cfx_lua_ide::stream_audit::audit(&self.ws);
-        let mut by_file: std::collections::BTreeMap<String, (lsp_types::Uri, Vec<lsp_types::Diagnostic>)> = Default::default();
+        let mut by_file: std::collections::BTreeMap<String, (lsp_types::Uri, Vec<lsp_types::Diagnostic>)> =
+            Default::default();
         for f in &report.findings {
             let Some(uri) = super::format::file_uri(&f.path) else { continue };
             let severity = match f.severity {
@@ -559,20 +570,25 @@ impl Server<'_> {
                 Severity::Information => lsp_types::DiagnosticSeverity::INFORMATION,
                 Severity::Hint => lsp_types::DiagnosticSeverity::HINT,
             };
-            by_file.entry(uri.as_str().to_string()).or_insert_with(|| (uri, Vec::new())).1.push(lsp_types::Diagnostic {
-                severity: Some(severity),
-                code: Some(lsp_types::NumberOrString::String(f.code.into())),
-                source: Some(super::LINT_SOURCE.into()),
-                message: f.message.clone(),
-                ..Default::default()
-            });
+            by_file.entry(uri.as_str().to_string()).or_insert_with(|| (uri, Vec::new())).1.push(
+                lsp_types::Diagnostic {
+                    severity: Some(severity),
+                    code: Some(lsp_types::NumberOrString::String(f.code.into())),
+                    source: Some(super::LINT_SOURCE.into()),
+                    message: f.message.clone(),
+                    ..Default::default()
+                },
+            );
         }
         let now: Vec<lsp_types::Uri> = by_file.values().map(|(u, _)| u.clone()).collect();
         let cleared: Vec<lsp_types::Uri> = self.audited.iter().filter(|u| !now.contains(u)).cloned().collect();
         let empty = cleared.into_iter().map(|u| (u, Vec::new()));
         for (uri, diagnostics) in by_file.into_values().chain(empty) {
             let params = lsp_types::PublishDiagnosticsParams { uri, diagnostics, version: None };
-            self.connection.sender.send(lsp_server::Message::Notification(lsp_server::Notification::new(PublishDiagnostics::METHOD.into(), params)))?;
+            self.connection.sender.send(lsp_server::Message::Notification(lsp_server::Notification::new(
+                PublishDiagnostics::METHOD.into(),
+                params,
+            )))?;
         }
         self.audited = now;
         let count = |s: Severity| report.findings.iter().filter(|f| f.severity == s).count();

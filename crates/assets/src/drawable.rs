@@ -121,7 +121,9 @@ pub fn ydd(r: &Resource) -> Option<Vec<(u32, Drawable)>> {
         return None;
     }
     let mut budget = r.system.len();
-    (0..count as u64).map(|i| Some((r.u32(hashes + i * 4)?, drawable_in(r, r.u64(list + i * 8)?, &mut budget)?))).collect()
+    (0..count as u64)
+        .map(|i| Some((r.u32(hashes + i * 4)?, drawable_in(r, r.u64(list + i * 8)?, &mut budget)?)))
+        .collect()
 }
 
 /// The drawable of a `.yft` (the whole body; broken-off parts are not read).

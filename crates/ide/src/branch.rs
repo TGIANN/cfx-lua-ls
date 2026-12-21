@@ -17,7 +17,8 @@ pub(crate) fn side_regions(text: &str, root: &SyntaxNode) -> Vec<(TextRange, Fil
     }
     for stat in root.descendants().filter(|n| n.kind() == IF_STAT) {
         let Some(server) = stat.first_child().and_then(|c| condition(text, &c)) else { continue };
-        let (then_side, else_side) = if server { (FileSide::Server, FileSide::Client) } else { (FileSide::Client, FileSide::Server) };
+        let (then_side, else_side) =
+            if server { (FileSide::Server, FileSide::Client) } else { (FileSide::Client, FileSide::Server) };
         let Some(block) = stat.children().find(|c| c.kind() == BLOCK) else { continue };
         out.push((block.text_range(), then_side));
         if stat.children().any(|c| c.kind() == ELSEIF_CLAUSE) {
@@ -53,7 +54,10 @@ fn condition(text: &str, cond: &SyntaxNode) -> Option<bool> {
     }
     let callee = call.first_child()?;
     let args = call.children().find(|c| c.kind() == ARG_LIST)?;
-    (callee.kind() == NAME_EXPR && text[callee.text_range()].trim() == "IsDuplicityVersion" && args.children().next().is_none()).then_some(server)
+    (callee.kind() == NAME_EXPR
+        && text[callee.text_range()].trim() == "IsDuplicityVersion"
+        && args.children().next().is_none())
+    .then_some(server)
 }
 
 fn strip_parens(mut n: SyntaxNode) -> SyntaxNode {
@@ -84,7 +88,10 @@ mod tests {
     fn branches_give_their_side() {
         let src = "top()\nif not IsDuplicityVersion() then\n  c1()\nend\nif IsDuplicityVersion() then\n  s1()\nelse\n  c2()\nend\nif (IsDuplicityVersion()) then s2() elseif x then e1() else e2() end\n";
         use FileSide::*;
-        assert_eq!(sides(src, &["top", "c1", "s1", "c2", "s2", "e1", "e2"]), [None, Some(Client), Some(Server), Some(Client), Some(Server), None, None]);
+        assert_eq!(
+            sides(src, &["top", "c1", "s1", "c2", "s2", "e1", "e2"]),
+            [None, Some(Client), Some(Server), Some(Client), Some(Server), None, None]
+        );
     }
 
     #[test]

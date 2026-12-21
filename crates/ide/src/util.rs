@@ -45,7 +45,9 @@ fn word_before_on_line(t: &SyntaxToken) -> bool {
 /// A loop can be left: a `break` of its own (not of a loop inside it, nor in
 /// a function in it), or a `goto` in it whose label is outside it.
 fn leaves(lp: &SyntaxNode) -> bool {
-    let name = |n: &SyntaxNode| n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string());
+    let name = |n: &SyntaxNode| {
+        n.children_with_tokens().filter_map(|e| e.into_token()).find(|t| t.kind() == NAME).map(|t| t.text().to_string())
+    };
     lp.descendants().any(|n| match n.kind() {
         BREAK_STAT => n
             .ancestors()
@@ -125,7 +127,10 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
         match t.kind() {
             WHITESPACE if !t.text().contains('\n') => {}
             COMMA | SEMICOLON if field && !separator => separator = true,
-            COMMENT => return (t.text().starts_with("---") && t.text().contains("@type") && word_before_on_line(&t)).then_some(t),
+            COMMENT => {
+                return (t.text().starts_with("---") && t.text().contains("@type") && word_before_on_line(&t))
+                    .then_some(t);
+            }
             _ => return None,
         }
         at = t.next_sibling_or_token();
@@ -138,7 +143,6 @@ pub(crate) fn trailing_type_comment(n: &SyntaxNode) -> Option<SyntaxToken> {
 pub(crate) fn multi_value(e: &SyntaxNode) -> bool {
     matches!(e.kind(), CALL_EXPR | METHOD_CALL_EXPR | VARARG_EXPR)
 }
-
 
 /// From the first to the last non-trivia token: a statement's node starts at the
 /// comments above it, and a node can end in trivia before an empty child node
@@ -266,7 +270,9 @@ pub(crate) fn lua_string(lit: &str) -> String {
             }
             b'0'..=b'9' => {
                 let mut d = String::from(char::from(e));
-                while d.len() < 3 && let Some(n) = it.next_if(u8::is_ascii_digit) {
+                while d.len() < 3
+                    && let Some(n) = it.next_if(u8::is_ascii_digit)
+                {
                     d.push(char::from(n));
                 }
                 bytes.push(d.parse::<u16>().ok().and_then(|n| u8::try_from(n).ok()).unwrap_or(0));
@@ -276,7 +282,11 @@ pub(crate) fn lua_string(lit: &str) -> String {
     }
     match String::from_utf8(bytes) {
         Ok(s) => s,
-        Err(e) => e.into_bytes().iter().map(|&b| if b < 0x80 { char::from(b).to_string() } else { format!("\\{b}") }).collect(),
+        Err(e) => e
+            .into_bytes()
+            .iter()
+            .map(|&b| if b < 0x80 { char::from(b).to_string() } else { format!("\\{b}") })
+            .collect(),
     }
 }
 
