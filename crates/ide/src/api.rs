@@ -224,32 +224,32 @@ pub struct ExportCall {
 
 /// One `TriggerServerEvent('e', ...)`: per value sent, the named fields of a
 /// table constructor (None: another value, or a computed key); `spread` when
-/// the last value is a call or `...` (any number of values).
+/// the last value is a call or `...` (any number of values); `to` is the side
+/// a net trigger reaches (`TriggerServerEvent`: server), None for one that
+/// stays on its own side or travels as a callback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EventSend {
     pub name: String,
     pub args: Vec<Option<Vec<String>>>,
     pub spread: bool,
+    pub to: Option<crate::manifest::FileSide>,
 }
 
 /// The FiveM declaration tags of a file (`---@event`, `---@state`,
 /// `---@export`): types only, for the whole workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Declared {
-    /// `declare event 'name'(a: T)`: the name, its parameters, where the
-    /// name's string starts.
+    /// `---@event name fun(a: T)`: the name, its parameters, where the
+    /// name starts.
     pub events: Vec<(String, crate::luacats::FunType, u32)>,
-    /// `declare state player.key: T`: the bag (`player`, `entity`, `global`),
+    /// `---@state player.key T`: the bag (`player`, `entity`, `global`),
     /// the key, its type.
     pub states: Vec<(String, String, DocType)>,
-    /// `declare export 'res'.name(a: T): R`: the resource, the name, the
+    /// `---@export res.name fun(a: T): R`: the resource, the name, the
     /// signature.
     pub exports: Vec<(String, String, crate::luacats::FunType)>,
-    /// `declare global name: T`: the name, its type, where the name starts.
-    /// Seen by the files of the declaring file's resource only (one Lua state).
-    pub globals: Vec<(String, DocType, u32)>,
     /// What is declared twice with different types (`event shop:buy`): left
-    /// out of the lists above.
+    /// out of the lists above, `declaration-conflict` at each tag.
     pub conflicts: Vec<String>,
     /// The NUI callbacks the resource's page requests, as the handler's
     /// signature (`function(data: D, cb: fun(reply: R))`): set for a client
@@ -259,7 +259,7 @@ pub struct Declared {
 
 impl Declared {
     pub fn is_empty(&self) -> bool {
-        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty() && self.globals.is_empty()
+        self.events.is_empty() && self.states.is_empty() && self.exports.is_empty()
     }
 }
 

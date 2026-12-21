@@ -278,8 +278,10 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &
     };
     // The library's own hooks only: imported from it (when the plugin says
     // so), and not a listener of the same name from another package.
-    let sources: Vec<&str> =
-        texts.iter().filter_map(|(_, t)| imported_from(t, &page.listen)).filter(|s| !local(s, aliases)).collect();
+    let sources: Vec<&str> = texts
+        .iter()
+        .filter_map(|(p, t)| imported_from(t, &page.listen).filter(|s| !local(texts, aliases, p, s)))
+        .collect();
     if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
         || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
     {
@@ -367,14 +369,16 @@ pub(super) enum Decl {
     Alias(String),
 }
 
-/// An import source inside the page (relative, `@/`, `~/`, absolute or a
-/// path alias of its `tsconfig`).
-fn local(src: &str, aliases: &[Alias]) -> bool {
+/// An import source inside the page (relative, `@/`, `~/`, absolute, or a
+/// path alias of its `tsconfig` that names one of its files: TypeScript falls
+/// back to the package when the alias's target does not exist, as with a
+/// catch-all `"*"`).
+fn local(texts: &[(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> bool {
     src.starts_with('.')
         || src.starts_with("@/")
         || src.starts_with("~/")
         || src.starts_with('/')
-        || aliases.iter().any(|a| a.apply(src).is_some())
+        || (aliases.iter().any(|a| a.apply(src).is_some()) && resolve(texts, aliases, from, src).is_some())
 }
 
 /// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to

@@ -1325,37 +1325,12 @@ pub fn parse_block(text: &str, start: TextSize) -> (Vec<DocTag>, Vec<DocError>) 
 /// A name may be quoted (`---@event 'shop:buy' fun()`).
 pub(crate) fn fivem_declarations(text: &str) -> crate::api::Declared {
     let mut out = crate::api::Declared::default();
-    let mut offset = 0usize;
-    for line in text.split_inclusive('\n') {
-        let line_at = offset;
-        offset += line.len();
-        let indent = line.len() - line.trim_start().len();
-        let Some(rest) = line[indent..].strip_prefix("---@") else { continue };
-        let tag_len = rest.find(char::is_whitespace).unwrap_or(rest.len());
-        let tag = &rest[..tag_len];
-        if !matches!(tag, "event" | "state" | "export") {
-            continue;
-        }
-        let after = &rest[tag_len..];
-        let body = after.trim_start();
-        let body_at = line_at + indent + 4 + tag_len + (after.len() - body.len());
-        let (name, ty, name_at) = match body.chars().next() {
-            Some(q @ ('\'' | '"')) => match body[1..].find(q) {
-                Some(end) => (&body[1..1 + end], &body[end + 2..], body_at + 1),
-                None => continue,
-            },
-            _ => {
-                let (n, t) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
-                (n, t, body_at)
-            }
-        };
+    for (tag, name, ty, name_at) in declaration_tags(text) {
         let Some(ty) = parse_type(ty.trim()) else { continue };
         match (tag, ty) {
             ("event", DocType::Fun(f)) => out.events.push((name.to_string(), *f, name_at as u32)),
             ("state", ty) => {
-                if let Some((bag, key)) =
-                    name.split_once('.').filter(|(b, _)| matches!(*b, "player" | "entity" | "global"))
-                {
+                if let Some((bag, key)) = state_name(name) {
                     out.states.push((bag.to_string(), key.to_string(), ty));
                 }
             }
@@ -1368,6 +1343,59 @@ pub(crate) fn fivem_declarations(text: &str) -> crate::api::Declared {
         }
     }
     out
+}
+
+/// Each declaration tag of a file as its key in `Declared::conflicts`
+/// (`event shop:buy`, `state player.job`, `export res.name`) and the range
+/// of its name.
+pub(crate) fn fivem_declaration_keys(text: &str) -> Vec<(String, crate::TextRange)> {
+    declaration_tags(text)
+        .filter_map(|(tag, name, _, at)| {
+            let key = match tag {
+                "event" => format!("event {name}"),
+                "state" => state_name(name).map(|(b, k)| format!("state {b}.{k}"))?,
+                _ => name.rsplit_once('.').map(|(r, e)| format!("export {r}.{e}"))?,
+            };
+            let start = TextSize::from(at as u32);
+            Some((key, crate::TextRange::at(start, TextSize::from(name.len() as u32))))
+        })
+        .collect()
+}
+
+/// `player.job`: the bag (`player`, `entity`, `global`) and the key.
+fn state_name(name: &str) -> Option<(&str, &str)> {
+    name.split_once('.').filter(|(b, _)| matches!(*b, "player" | "entity" | "global"))
+}
+
+/// The `---@event` / `---@state` / `---@export` lines: the tag, the name
+/// (unquoted), the type's text and where the name starts.
+fn declaration_tags(text: &str) -> impl Iterator<Item = (&str, &str, &str, usize)> {
+    let mut offset = 0usize;
+    text.split_inclusive('\n').filter_map(move |line| {
+        let line_at = offset;
+        offset += line.len();
+        let indent = line.len() - line.trim_start().len();
+        let rest = line[indent..].strip_prefix("---@")?;
+        let tag_len = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let tag = &rest[..tag_len];
+        if !matches!(tag, "event" | "state" | "export") {
+            return None;
+        }
+        let after = &rest[tag_len..];
+        let body = after.trim_start();
+        let body_at = line_at + indent + 4 + tag_len + (after.len() - body.len());
+        let (name, ty, name_at) = match body.chars().next() {
+            Some(q @ ('\'' | '"')) => {
+                let end = body[1..].find(q)?;
+                (&body[1..1 + end], &body[end + 2..], body_at + 1)
+            }
+            _ => {
+                let (n, t) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+                (n, t, body_at)
+            }
+        };
+        Some((tag, name, ty, name_at))
+    })
 }
 
 /// A type written as in a `---@type` tag.

@@ -187,6 +187,7 @@ local d = { a = 1 }
 TriggerServerEvent('myres:other', d)
 TriggerServerEvent('free:buy', { item = 'x' })
 TriggerServerEvent('myres:spread', { a = 1 }, table.unpack({}))
+TriggerServerEvent('myres:signal', { to = 'a', type = 'offer' })
 CreateThread(function()
     local r = lib.callback.await('myres:shop', false, { item = 'x', amout = 1 })
     lib.callback.await('myres:shop', false, { item = 'y', amout = 2 })
@@ -215,6 +216,10 @@ lib.callback.register('myres:other2', function(source, data) return data.a end)
 lib.callback.register('myres:wrapped', function(source, data) return data.b end)
 local ESX = exports.es_extended:getSharedObject()
 ESX.RegisterServerCallback('myres:esx', function(source, cb, data) cb(data.b) end)
+RegisterNetEvent('myres:signal', function(data)
+    print(data.to, data.tpye)
+    TriggerClientEvent('myres:signal', -1, { from = 'b', type = data.type })
+end)
 ";
     write(&root, "myres/s.lua", text);
     let ws = Workspace::scan(std::slice::from_ref(&root));
@@ -235,6 +240,8 @@ ESX.RegisterServerCallback('myres:esx', function(source, cb, data) cb(data.b) en
             "b | The triggers of `myres:spread` send `a` here: no `b`.",
             "amount | The waits of `myres:shop` send `amout`, `item` here: no `amount`. Did you mean `amout`?",
             "b | The waits of `myres:esx` send `a` here: no `b`.",
+            // The relay back to the clients under the same name is not a trigger of this handler.
+            "tpye | The triggers of `myres:signal` send `to`, `type` here: no `tpye`. Did you mean `type`?",
         ],
         "{got:#?}"
     );
@@ -1525,6 +1532,17 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         ["fivem/nui-message-unhandled 'opne'", "fivem/nui-callback-field idd", "fivem/nui-callback-uncalled 'clsoe'"],
         "{found:?}"
     );
+    // A catch-all `tsconfig` alias whose target has no such file: the hooks
+    // still come from the package (TypeScript falls back to it).
+    write(&root, "app/ui/tsconfig.json", "{ \"compilerOptions\": { \"paths\": { \"*\": [\"src/types/*\"] } } }\n");
+    let ws = Workspace::scan(std::slice::from_ref(&root));
+    let again: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code.starts_with("fivem/nui-"))
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect();
+    assert_eq!(again, found);
+    std::fs::remove_file(root.join("app/ui/tsconfig.json")).unwrap();
     // Without the import, the page is not the library's: nothing is read.
     write(
         &root,

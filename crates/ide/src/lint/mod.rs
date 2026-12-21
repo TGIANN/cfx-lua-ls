@@ -111,6 +111,7 @@ const CORE_RULES: &[(&str, Option<Severity>)] = &[
     ("table-shape", None),
     ("flow-budget", Some(Severity::Information)),
     ("undeclared-event", Some(Severity::Error)),
+    ("declaration-conflict", Some(Severity::Error)),
     ("unknown-operator", Some(Severity::Warning)),
     ("duplicate-doc-alias", Some(Severity::Warning)),
     ("undefined-doc-class", Some(Severity::Warning)),
@@ -527,7 +528,6 @@ impl Default for Context<'_> {
             events: Vec::new(),
             states: Vec::new(),
             exports: Vec::new(),
-            globals: Vec::new(),
             conflicts: Vec::new(),
             nui_callbacks: Vec::new(),
         };
@@ -847,6 +847,17 @@ pub fn lint(parse: &Parse, text: &str, names: &Names, ctx: &Context) -> Vec<Lint
     luals::names(&mut l);
     flow::unused_functions(&mut l);
     flow::duplicate_set_fields(&mut l);
+    if !ctx.declared.conflicts.is_empty() && l.enabled("declaration-conflict") {
+        for (key, range) in crate::luacats::fivem_declaration_keys(text) {
+            if l.ctx.declared.conflicts.contains(&key) {
+                l.push(
+                    "declaration-conflict",
+                    range,
+                    format!("`{key}` is declared again elsewhere with another type: neither declaration is used."),
+                );
+            }
+        }
+    }
     luadoc::run(&mut l);
     signature::run(&mut l);
     if parse.errors_in(ctx.config.lua_version).is_empty() {

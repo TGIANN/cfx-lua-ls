@@ -672,14 +672,30 @@ impl Workspace {
         let (shown, name) = (name, event);
         let senders = if callback.is_some() { "waits" } else { "triggers" };
         // Every trigger, this file's as it is now (a callback's: every wait,
-        // and no other function reaching it).
+        // and no other function reaching it). A net trigger bound for the
+        // other side (`TriggerClientEvent` of a name a server handler also
+        // takes) never reaches this handler.
+        let away = match cx.side {
+            FileSide::Server => Some(FileSide::Client),
+            FileSide::Client => Some(FileSide::Server),
+            _ => None,
+        };
         let mut sends: Vec<&api::EventSend> = Vec::new();
         for (path, e) in &self.files {
             let api = if path.as_str() == k { overlay } else { &e.api };
             let triggers = api.events_triggered.iter().filter(|(n, _)| *n == name).count();
             let before = sends.len();
-            sends.extend(api.event_sends.iter().filter(|s| s.name == name));
-            if (callback.is_none() && sends.len() - before != triggers) || (callback.is_some() && triggers > 0) {
+            let mut skipped = 0;
+            for s in api.event_sends.iter().filter(|s| s.name == name) {
+                if away.is_some() && s.to == away {
+                    skipped += 1;
+                } else {
+                    sends.push(s);
+                }
+            }
+            if (callback.is_none() && sends.len() - before + skipped != triggers)
+                || (callback.is_some() && triggers > 0)
+            {
                 return out;
             }
         }

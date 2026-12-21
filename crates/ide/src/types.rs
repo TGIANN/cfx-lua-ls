@@ -730,8 +730,6 @@ struct Infer<'a> {
     /// gives `fn` (`Declared::nui_callbacks`).
     decl_nui: HashMap<String, FunType>,
     decl_states: HashMap<(String, String), T>,
-    /// `declare global name: T` in the file's resource.
-    decl_globals: HashMap<String, T>,
     /// The types other files declare for globals (`---@type Cfg` above
     /// `Config = ...`): a global's type wherever it is set, as in LuaLS.
     ext_globals: HashMap<String, T>,
@@ -1445,13 +1443,12 @@ impl<'a> FileTypes<'a> {
         self
     }
 
-    /// The workspace's `declare event` and `declare state` (`declare export`
+    /// The workspace's `---@event` and `---@state` (`---@export`
     /// reaches the engine as a call signature, `with_calls`).
     pub(crate) fn with_declared(mut self, d: &crate::api::Declared) -> FileTypes<'a> {
         self.inf.decl_events.extend(d.events.iter().map(|(n, f, _)| (n.clone(), f.clone())));
         self.inf.decl_nui.extend(d.nui_callbacks.iter().cloned());
         self.inf.decl_states.extend(d.states.iter().map(|(b, k, t)| ((b.clone(), k.clone()), t.clone())));
-        self.inf.decl_globals.extend(d.globals.iter().map(|(n, t, _)| (n.clone(), t.clone())));
         self
     }
 

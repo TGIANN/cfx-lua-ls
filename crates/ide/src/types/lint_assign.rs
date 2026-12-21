@@ -464,19 +464,6 @@ impl<'a> FileTypes<'a> {
             match var.kind() {
                 NAME_EXPR => {
                     let target = var.first_token().and_then(|t| inf.ref_at(t.text_range())).map(|r| r.target);
-                    // `G = v` with `declare global G: T`.
-                    if target == Some(Target::Global)
-                        && let Some(want) = inf.decl_globals.get(&inf.text[var.text_range()])
-                    {
-                        if let Some((got, want)) = mismatch(value, want, false) {
-                            out.push((
-                                var.text_range(),
-                                "assign-type-mismatch",
-                                format!("Cannot assign `{got}` to `{want}`."),
-                            ));
-                        }
-                        continue;
-                    }
                     let Some(Target::Decl(d)) = target else { continue };
                     // Only a local whose type a doc comment declares: one typed by its
                     // first value is reused freely (`local found = false`, then

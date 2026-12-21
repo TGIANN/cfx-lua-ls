@@ -118,7 +118,16 @@ impl Builder<'_> {
                                 _ => None,
                             })
                             .collect();
-                        self.api.event_sends.push(EventSend { name: name.clone(), args, spread });
+                        let to = match callee_text {
+                            "TriggerServerEvent" | "TriggerLatentServerEvent" => {
+                                Some(crate::manifest::FileSide::Server)
+                            }
+                            "TriggerClientEvent" | "TriggerLatentClientEvent" => {
+                                Some(crate::manifest::FileSide::Client)
+                            }
+                            _ => None,
+                        };
+                        self.api.event_sends.push(EventSend { name: name.clone(), args, spread, to });
                         self.api.events_triggered.push((name, first_offset));
                     }
                 }
@@ -190,7 +199,7 @@ impl Builder<'_> {
             {
                 self.inner.insert(d, Ref::Callback(event.clone()));
             }
-            self.api.event_sends.push(EventSend { name: event, args, spread });
+            self.api.event_sends.push(EventSend { name: event, args, spread, to: None });
         }
         // A system's event functions (`aiLib.onClientEvent`); a callback
         // travels as the net event `<callback prefix><name>`.

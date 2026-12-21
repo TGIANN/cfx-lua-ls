@@ -186,6 +186,10 @@ const CORE_RULE_DOCS: &[(&str, &str)] = &[
         "Strict profile: a local made from a table constructor with no type gets a field the constructor does not list, or an element / computed key when it lists none (`local t = {}` then `t.x = 1`, `t[#t + 1] = v`, `table.insert(t, v)`). The table's type is fixed where it is made, as a TypeScript object literal's: list the field or type the local (`---@type Item[]` above `local t = {}`); the fix writes the type the writes give. `function t.f()` stays allowed.",
     ),
     (
+        "declaration-conflict",
+        "A `---@event`, `---@state` or `---@export` whose name another tag in the workspace gives another type, reported at each. Neither is used: that event, state or export is checked as if undeclared.",
+    ),
+    (
         "undeclared-event",
         "Strict profile: an event sent or handled (`TriggerServerEvent`, `RegisterNetEvent`, ...) whose name starts `ns:` where the workspace declares events of `ns` (`---@event ns:x fun(...)`) but not this one, with the closest declared name. A namespace with no declaration and a name without `:` (`playerDropped`) are not checked.",
     ),

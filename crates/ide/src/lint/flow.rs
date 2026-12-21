@@ -495,7 +495,7 @@ fn undeclared_event(l: &mut Linter, call: &SyntaxNode) {
     let prefix = format!("{ns}:");
     let declared: Vec<&str> =
         l.ctx.declared.events.iter().map(|(n, ..)| n.as_str()).filter(|n| n.starts_with(&prefix)).collect();
-    // A name declared twice is reported there (`declaration-conflict`).
+    // A name declared twice is reported at its tags (`declaration-conflict`).
     if declared.is_empty()
         || declared.contains(&name.as_str())
         || l.ctx.declared.conflicts.contains(&format!("event {name}"))

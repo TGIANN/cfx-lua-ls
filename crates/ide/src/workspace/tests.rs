@@ -2076,3 +2076,38 @@ fn calls_to_other_files_keep_their_own_names() {
     assert_eq!(found, [(5, "param-type-mismatch")], "{all:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// declaration-conflict: a `---@event` / `---@state` / `---@export` another
+/// tag gives another type is reported at each; the same type twice is fine.
+#[test]
+fn declaration_tags_with_two_types_conflict() {
+    let root = std::env::temp_dir().join(format!("cfx-ws-declconflict-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    write(&root, "shop/fxmanifest.lua", "shared_scripts { 'a.lua', 'b.lua' }\n");
+    write(
+        &root,
+        "shop/a.lua",
+        "---@event shop:buy fun(item: string)\n---@event shop:sell fun(item: string)\n---@state player.job string\n---@export shop.price fun(item: string): integer\n",
+    );
+    write(
+        &root,
+        "shop/b.lua",
+        "---@event 'shop:buy' fun(item: integer)\n---@event shop:sell fun(item: string)\n---@state player.job integer\n---@export shop.price fun(item: string): integer\n",
+    );
+    let codes = ["declaration-conflict"];
+    assert_eq!(
+        coded(&root, "shop/a.lua", &codes),
+        [
+            (1, "declaration-conflict".to_string(), "shop:buy".to_string()),
+            (3, "declaration-conflict".to_string(), "player.job".to_string()),
+        ]
+    );
+    assert_eq!(
+        coded(&root, "shop/b.lua", &codes),
+        [
+            (1, "declaration-conflict".to_string(), "shop:buy".to_string()),
+            (3, "declaration-conflict".to_string(), "player.job".to_string()),
+        ]
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}

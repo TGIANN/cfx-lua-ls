@@ -75,7 +75,6 @@ impl<'a> Infer<'a> {
             decl_events: HashMap::default(),
             decl_nui: HashMap::default(),
             decl_states: HashMap::default(),
-            decl_globals: HashMap::default(),
             ext_globals: HashMap::default(),
             declared_fields: Default::default(),
             globals_only_here: Default::default(),
