@@ -1,3 +1,6 @@
+//! A file's syntax and compile-time errors (parser and `validate`), capped at
+//! `MAX_DIAGNOSTICS`. The rules beyond syntax are in `lint`.
+
 use crate::{LuaVersion, Parse, TextRange};
 
 /// A broken or non-Lua file (a JSON file named `.lua`, a pasted diff) can have

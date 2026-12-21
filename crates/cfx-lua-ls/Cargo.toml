@@ -4,6 +4,7 @@ description = "Language server and checker for FiveM Lua (CfxLua)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cfx-lua-syntax.workspace = true

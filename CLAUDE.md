@@ -25,6 +25,36 @@ Running CodeWalker locally as a tool is fine: to generate the game name lists an
 to compare our output with its. No game or paid asset goes into the repo; test
 fixtures are built in code.
 
+## Code map
+
+Every source file (not the tests, not generated `library/files.rs`) starts with a `//!` line saying what it holds: `grep -m1 '^//!' -r crates`
+lists them. Big `impl` blocks are split over child modules by topic (`use super::*;`,
+methods `pub(super)`), so read the one child, not the parent:
+
+| Where | What |
+|---|---|
+| `crates/syntax` | lexer, grammar, lossless tree (`kind.rs` has every kind), `validate.rs` (compile-time errors) |
+| `crates/fmt` | the formatter (EmmyLuaCodeStyle port), `.editorconfig` |
+| `crates/assets` | GTA V stream files (`ydr`, `yft`, `ytd`, `ycd`) |
+| `crates/cfx-lua-ls/src` | the binary: `main.rs` commands, `check.rs`, `mcp.rs`, `format_cmd.rs`, `config.rs` (`.luarc.json`), `lsp/` (server, `lsp/tests.rs` end to end) |
+| `ide/src/names.rs` | one file's locals, scopes and references |
+| `ide/src/luacats.rs` | doc comments: tags, `DocType`, `view()`, `---@event/@state/@export` |
+| `ide/src/api.rs` (+ `api/`) | what a file gives other files: globals, functions, classes, exports, events (`api/statements.rs`, `locals.rs`, `calls.rs` build it) |
+| `ide/src/types.rs` (+ `types/`) | one file's type inference. `Infer` methods: `types/infer*.rs` (`infer_flow` narrowing, `infer_effects` tests and statements, `infer_params` parameters and overloads, `infer_calls` call returns, ...). Type checks of `FileTypes`: `types/lint_*.rs` (`lint_assign`, `lint_signatures`, `lint_fields`, `lint_nil`, `lint_strict`, ...); hover / completion views: `types/view.rs`, `types/hover.rs` |
+| `ide/src/workspace.rs` (+ `workspace/`) | resources and files: `files.rs` loading and updates, `lookup.rs` questions about loaded files, `load_order.rs`, `nui.rs`, `ts.rs`, `items.rs`, `locale.rs` |
+| `ide/src/workspace/query.rs` (+ `query/`) | following references across files: `resolve`, `classes`, `members`, `items`, `exports` (the `Q` walker); cross-file lints `lint_api`, `lint_resource`, `lint_events`; `globals`; the queries LSP / MCP ask: `public.rs` |
+| `ide/src/lint/` | rules: `mod.rs` (`RULES`), `docs.rs` (`RULE_DOCS`), one file per family, `tests.rs` |
+| `ide/src/plugin.rs`, `plugins/<lib>/` | what the server knows of a library or framework (ox_lib, ESX, QB, Qbox, tgiann-core, inventories, oxmysql) |
+| `ide/src/library/` | the embedded Lua / FiveM library (generated: change `tools/gen_library.lua`'s `EDITS`) |
+| `ide/src/assist.rs`, `inlay.rs`, `semantic.rs`, `symbols.rs`, `folding.rs`, `selection.rs`, `doc_complete.rs` | editor features |
+
+Adding: a lint rule, see "Lint" below; a check that needs types goes into a
+`types/lint_*.rs` of its topic and is called from `FileTypes` where the others
+are; a cross-file check into `workspace/query/lint_*.rs`; a new LSP request in
+`lsp/mod.rs` with a test in `lsp/tests.rs`; an MCP tool in `mcp.rs` (its
+description is what the agent reads). A file past ~1,500 lines is split the same
+way before it grows further.
+
 ## Rules
 
 - Speed comes first (owner, 2026-12-20: "maximum speed"). A slowdown found while

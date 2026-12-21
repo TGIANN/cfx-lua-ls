@@ -1264,8 +1264,6 @@ pub fn parse_block(text: &str, start: TextSize) -> (Vec<DocTag>, Vec<DocError>) 
     parse_lines(lines)
 }
 
-/// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
-/// `table<K, V>`, `{ a: T }`).
 /// The FiveM declaration tags of a `.lua` file, anywhere in it: types only,
 /// for the whole workspace.
 /// `---@event shop:buy fun(item: string, amount: integer)`,
@@ -1335,18 +1333,14 @@ pub const OP_INDEX: &str = "@index";
 /// A `readonly` field's type: the type itself to every reader, a write is
 /// reported.
 pub const OP_READONLY: &str = "@readonly";
-/// `v is T`: the index of the parameter, then `T`. A `boolean` to
-/// every reader; a test of a call narrows the argument.
-pub const OP_IS: &str = "@is";
-/// `asserts v is T`: as `OP_IS`, of a function that returns when `v`
-/// is a `T` (and returns nothing).
-pub const OP_ASSERTS: &str = "@asserts";
 
 /// TypeScript's utility types the engine expands (`Partial<T>`); a class of
 /// the same name wins over them.
 pub const UTILITY_TYPES: &[&str] =
     &["Partial", "Required", "Readonly", "Pick", "Omit", "Record", "Exclude", "Extract", "NonNullable", "ReturnType", "Parameters", "TypeGuard"];
 
+/// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
+/// `table<K, V>`, `{ a: T }`).
 pub fn view(t: &DocType) -> String {
     let mut s = String::new();
     write_view(t, &mut s, 0);
@@ -1376,17 +1370,6 @@ fn write_view(t: &DocType, s: &mut String, depth: usize) {
             }
         }
         DocType::Generic(n, args) if n == OP_READONLY && args.len() == 1 => write_view(&args[0], s, depth + 1),
-        DocType::Generic(n, args) if n == OP_ASSERTS => s.push_str("nil"),
-        // EmmyLua's spelling, of the first parameter; `boolean` of another.
-        DocType::Generic(n, args) if n == OP_IS && args.len() == 2 => {
-            if args[0] == DocType::Int(0) {
-                s.push_str("TypeGuard<");
-                write_view(&args[1], s, depth + 1);
-                s.push('>');
-            } else {
-                s.push_str("boolean");
-            }
-        }
         DocType::Generic(n, args) if n == OP_TYPEOF && args.len() == 1 => {
             s.push_str("typeof ");
             write_view(&args[0], s, depth + 1);
