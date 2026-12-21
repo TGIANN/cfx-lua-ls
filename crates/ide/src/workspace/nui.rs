@@ -382,7 +382,9 @@ pub(super) enum Decl {
 /// (a catch-all `"*"` matches every name, a named one may override a NUI
 /// library's, `packages`), the source is the page's only when the alias
 /// names one of its files: TypeScript falls back to the package when the
-/// target does not exist.
+/// target does not exist. Only the files the walk read count (the disk is
+/// never searched, a `tsconfig` may point anywhere): a catch-all into a
+/// folder outside them reads as a package.
 fn local(texts: &[(PathBuf, String)], aliases: &[Alias], packages: &[&str], from: &Path, src: &str) -> bool {
     if src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/') {
         return true;
