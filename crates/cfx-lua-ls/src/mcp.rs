@@ -785,6 +785,9 @@ fn context_of(path: &Path, ws: &mut Workspace) -> Result<Value, String> {
     ws.ensure(path);
     let text =
         String::from_utf8_lossy(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?).into_owned();
+    if cfx_lua_ide::is_escrow(&text) {
+        return Err(format!("{} is an escrow (encrypted) file: it is never read", path.display()));
+    }
     let info = ws.info(path);
     let Some((root, name, m)) = ws.resource(path).map(|(r, n, m)| (r.to_path_buf(), n.to_string(), m.clone())) else {
         return Err(format!("{} is not inside a resource (no fxmanifest.lua above it)", path.display()));
@@ -974,6 +977,18 @@ mod tests {
             .collect();
         assert!(found.contains(&("stream/unreadable", "error", "app/stream/empty.ydr")), "{r}");
         assert!(found.contains(&("stream/duplicate", "warning", "app/stream/shared.ytd")), "{r}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn context_refuses_an_escrow_file() {
+        let root = std::env::temp_dir().join(format!("cfx-mcp-escrow-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("fxmanifest.lua"), "client_script 'c.lua'\n").unwrap();
+        std::fs::write(root.join("c.lua"), b"FXAP\x01\x02").unwrap();
+        let r = call("context", json!({ "path": root.join("c.lua").to_string_lossy() }));
+        assert_eq!(r["isError"], true, "{r}");
+        assert!(r.to_string().contains("escrow"), "{r}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
