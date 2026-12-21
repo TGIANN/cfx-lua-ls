@@ -2088,12 +2088,12 @@ fn declaration_tags_with_two_types_conflict() {
     write(
         &root,
         "shop/a.lua",
-        "---@event shop:buy fun(item: string)\n---@event shop:sell fun(item: string)\n---@state player.job string\n---@export shop.price fun(item: string): integer\n---@state player.rank integer?\n",
+        "---@event shop:buy fun(item: string)\n---@event shop:sell fun(item: string)\n---@state player.job string\n---@export shop.price fun(item: string): integer\n---@state player.rank integer?\n---@export shop.find fun(a?: integer): string?\n---@export shop.all fun(): string\n",
     );
     write(
         &root,
         "shop/b.lua",
-        "---@event 'shop:buy' fun(item: integer)\n---@event shop:sell fun(name: string)\n---@state player.job integer\n---@export shop.price fun(id: string): integer\n---@state player.rank nil|integer\n",
+        "---@event 'shop:buy' fun(item: integer)\n---@event shop:sell fun(name: string)\n---@state player.job integer\n---@export shop.price fun(id: string): integer\n---@state player.rank nil|integer\n---@export shop.find fun(a: integer?): nil|string\n---@export shop.all fun(): ...: string\n",
     );
     let codes = ["declaration-conflict"];
     assert_eq!(
@@ -2101,6 +2101,7 @@ fn declaration_tags_with_two_types_conflict() {
         [
             (1, "declaration-conflict".to_string(), "shop:buy".to_string()),
             (3, "declaration-conflict".to_string(), "player.job".to_string()),
+            (7, "declaration-conflict".to_string(), "shop.all".to_string()),
         ]
     );
     assert_eq!(
@@ -2108,6 +2109,7 @@ fn declaration_tags_with_two_types_conflict() {
         [
             (1, "declaration-conflict".to_string(), "shop:buy".to_string()),
             (3, "declaration-conflict".to_string(), "player.job".to_string()),
+            (7, "declaration-conflict".to_string(), "shop.all".to_string()),
         ]
     );
     std::fs::remove_dir_all(&root).unwrap();

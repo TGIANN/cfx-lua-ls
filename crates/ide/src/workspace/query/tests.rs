@@ -1532,9 +1532,10 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         ["fivem/nui-message-unhandled 'opne'", "fivem/nui-callback-field idd", "fivem/nui-callback-uncalled 'clsoe'"],
         "{found:?}"
     );
-    // A catch-all `tsconfig` alias whose target has no such file: the hooks
-    // still come from the package (TypeScript falls back to it).
+    // A catch-all `tsconfig` alias whose target has no such file, or only a
+    // `.d.ts` typing the package: the hooks still come from the package.
     write(&root, "app/ui/tsconfig.json", "{ \"compilerOptions\": { \"paths\": { \"*\": [\"src/types/*\"] } } }\n");
+    write(&root, "app/ui/src/types/fivem-nui-react-lib.d.ts", "declare module 'fivem-nui-react-lib';\n");
     let ws = Workspace::scan(std::slice::from_ref(&root));
     let again: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
         .into_iter()
@@ -1542,6 +1543,7 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     assert_eq!(again, found);
+    std::fs::remove_file(root.join("app/ui/src/types/fivem-nui-react-lib.d.ts")).unwrap();
     // The page's own wrapper through an alias, imported by its ESM `.js`
     // name: a file of the page, not another package.
     write(

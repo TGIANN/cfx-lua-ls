@@ -1417,13 +1417,27 @@ fn canonical_fun(f: &FunType) -> FunType {
             .iter()
             .map(|p| FunParam {
                 name: if p.name == "..." { p.name.clone() } else { String::new() },
-                ty: p.ty.as_ref().map(canonical),
-                optional: p.optional,
+                // `a?: T` is `a: T?`, which is `a: T|nil`.
+                ty: p.ty.as_ref().map(|t| optional(t, p.optional)),
+                optional: p.optional && p.ty.is_none(),
             })
             .collect(),
-        rets: f.rets.iter().map(|r| FunRet { ty: canonical(&r.ty), name: None, optional: r.optional }).collect(),
+        rets: f
+            .rets
+            .iter()
+            .map(|r| FunRet {
+                ty: optional(&r.ty, r.optional),
+                name: r.name.clone().filter(|n| n == "..."),
+                optional: false,
+            })
+            .collect(),
         is_async: f.is_async,
     }
+}
+
+/// `canonical` of `T`, or of `T|nil` when `optional`.
+fn optional(t: &DocType, optional: bool) -> DocType {
+    if optional { canonical(&DocType::Optional(Box::new(t.clone()))) } else { canonical(t) }
 }
 
 fn canonical(t: &DocType) -> DocType {
