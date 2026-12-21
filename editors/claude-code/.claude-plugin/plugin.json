@@ -1,10 +1,10 @@
 {
   "name": "cfx-lua-ls",
-  "description": "FiveM Lua (CfxLua) and typed .tlua for Claude Code: the cfx-lua-ls language server (diagnostics after every edit, definitions, references), its MCP tools (context, check, native, exports, events) and a writing guide.",
+  "description": "FiveM Lua (CfxLua) for Claude Code: the cfx-lua-ls language server (diagnostics after every edit, definitions, references), its MCP tools (context, check, native, exports, events), formatting of the lines an edit wrote and a writing guide.",
   "version": "1.20.0",
   "author": { "name": "TGIANN" },
   "homepage": "https://github.com/TGIANN/cfx-lua-ls",
   "repository": "https://github.com/TGIANN/cfx-lua-ls",
   "license": "MIT",
-  "keywords": ["fivem", "lua", "cfxlua", "tlua", "language-server"]
+  "keywords": ["fivem", "lua", "cfxlua", "language-server"]
 }

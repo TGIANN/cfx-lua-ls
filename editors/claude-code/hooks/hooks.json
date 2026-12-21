@@ -1,0 +1,11 @@
+{
+  "description": "Formats the Lua lines an edit wrote with the project's style (cfx-lua-ls format --hook).",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [{ "type": "command", "command": "cfx-lua-ls format --hook", "timeout": 10 }]
+      }
+    ]
+  }
+}

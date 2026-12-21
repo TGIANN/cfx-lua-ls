@@ -5,8 +5,7 @@
       "lsp"
     ],
     "extensionToLanguage": {
-      ".lua": "lua",
-      ".tlua": "tlua"
+      ".lua": "lua"
     },
     "restartOnCrash": true
   }
