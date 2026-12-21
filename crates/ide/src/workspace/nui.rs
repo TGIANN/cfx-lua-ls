@@ -370,15 +370,33 @@ pub(super) enum Decl {
 }
 
 /// An import source inside the page (relative, `@/`, `~/`, absolute, or a
-/// path alias of its `tsconfig` that names one of its files: TypeScript falls
-/// back to the package when the alias's target does not exist, as with a
-/// catch-all `"*"`).
+/// path alias of its `tsconfig` whose target exists: TypeScript falls back
+/// to the package when it does not, as with a catch-all `"*"`).
 fn local(texts: &[(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> bool {
     src.starts_with('.')
         || src.starts_with("@/")
         || src.starts_with("~/")
         || src.starts_with('/')
-        || (aliases.iter().any(|a| a.apply(src).is_some()) && resolve(texts, aliases, from, src).is_some())
+        || (aliases.iter().any(|a| a.apply(src).is_some())
+            && (resolve(texts, aliases, from, src).is_some() || alias_target_exists(aliases, src)))
+}
+
+/// A file on disk an alias of `src` names, as TypeScript looks for it: the
+/// path itself, with a source extension, as a folder's `index`, and an ESM
+/// `.js` name for its `.ts` source. For a page file the walk did not read
+/// (outside `src`, a skipped folder, `.mts`).
+fn alias_target_exists(aliases: &[Alias], src: &str) -> bool {
+    const ENDS: [&str; 8] = [".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs"];
+    aliases.iter().filter_map(|a| a.apply(src)).flatten().any(|base| {
+        let text = base.to_string_lossy().to_string();
+        let stem = [".js", ".jsx", ".mjs", ".cjs"].iter().find_map(|e| text.strip_suffix(e));
+        base.is_file()
+            || ENDS.iter().any(|e| {
+                Path::new(&format!("{text}{e}")).is_file()
+                    || base.join(format!("index{e}")).is_file()
+                    || stem.is_some_and(|s| Path::new(&format!("{s}{e}")).is_file())
+            })
+    })
 }
 
 /// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to

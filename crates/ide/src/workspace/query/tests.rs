@@ -1542,6 +1542,28 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     assert_eq!(again, found);
+    // The page's own wrapper through an alias, imported by its ESM `.js`
+    // name: a file of the page, not another package.
+    write(
+        &root,
+        "app/ui/tsconfig.json",
+        "{ \"compilerOptions\": { \"paths\": { \"@hooks/*\": [\"./src/hooks/*\"] } } }\n",
+    );
+    write(&root, "app/ui/src/hooks/useNuiEvent.ts", "export { useNuiEvent } from 'fivem-nui-react-lib';\n");
+    write(
+        &root,
+        "app/ui/src/Other.jsx",
+        "import { useNuiEvent } from '@hooks/useNuiEvent.js';\nuseNuiEvent('app-main', 'open', (d) => {});\n",
+    );
+    let ws = Workspace::scan(std::slice::from_ref(&root));
+    let again: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code.starts_with("fivem/nui-"))
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect();
+    assert_eq!(again, found);
+    std::fs::remove_file(root.join("app/ui/src/Other.jsx")).unwrap();
+    std::fs::remove_file(root.join("app/ui/src/hooks/useNuiEvent.ts")).unwrap();
     std::fs::remove_file(root.join("app/ui/tsconfig.json")).unwrap();
     // Without the import, the page is not the library's: nothing is read.
     write(
@@ -3862,6 +3884,15 @@ fn class_on_global_assignment() {
     let of = |e: &str| ws.members_of_expression(&file, &text, e).unwrap_or_default();
     assert_eq!(names(&of("A1")), ["a"]);
     assert_eq!(names(&of("A2")), ["a", "side"]);
+    // An escrow file's text is never parsed: its locals are not seen, the
+    // workspace's globals still are.
+    let local = "local t = { b = 1 }\n";
+    assert_eq!(names(&ws.members_of_expression(&file, local, "t").unwrap_or_default()), ["b"]);
+    let escrow = format!("FXAP\u{1}{local}");
+    assert!(ws.members_of_expression(&file, &escrow, "t").is_none());
+    assert_eq!(names(&ws.members_of_expression(&file, &escrow, "A1").unwrap_or_default()), ["a"]);
+    let overview = ws.globals_overview(&file, &escrow, &["A1".to_string()]);
+    assert_eq!(names(&overview[0].1), ["a"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
 

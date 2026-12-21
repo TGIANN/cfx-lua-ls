@@ -2078,7 +2078,8 @@ fn calls_to_other_files_keep_their_own_names() {
 }
 
 /// declaration-conflict: a `---@event` / `---@state` / `---@export` another
-/// tag gives another type is reported at each; the same type twice is fine.
+/// tag gives another type is reported at each; the same type twice (other
+/// parameter names, `T?` against `nil|T`) is fine.
 #[test]
 fn declaration_tags_with_two_types_conflict() {
     let root = std::env::temp_dir().join(format!("cfx-ws-declconflict-{}", std::process::id()));
@@ -2087,12 +2088,12 @@ fn declaration_tags_with_two_types_conflict() {
     write(
         &root,
         "shop/a.lua",
-        "---@event shop:buy fun(item: string)\n---@event shop:sell fun(item: string)\n---@state player.job string\n---@export shop.price fun(item: string): integer\n",
+        "---@event shop:buy fun(item: string)\n---@event shop:sell fun(item: string)\n---@state player.job string\n---@export shop.price fun(item: string): integer\n---@state player.rank integer?\n",
     );
     write(
         &root,
         "shop/b.lua",
-        "---@event 'shop:buy' fun(item: integer)\n---@event shop:sell fun(item: string)\n---@state player.job integer\n---@export shop.price fun(item: string): integer\n",
+        "---@event 'shop:buy' fun(item: integer)\n---@event shop:sell fun(name: string)\n---@state player.job integer\n---@export shop.price fun(id: string): integer\n---@state player.rank nil|integer\n",
     );
     let codes = ["declaration-conflict"];
     assert_eq!(

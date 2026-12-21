@@ -1398,6 +1398,76 @@ fn declaration_tags(text: &str) -> impl Iterator<Item = (&str, &str, &str, usize
     })
 }
 
+/// Whether two written types say the same: parameter and return names, the
+/// order of a union's members, `T?` against `T|nil` and the order of a
+/// table's fields do not count.
+pub(crate) fn same_type(a: &DocType, b: &DocType) -> bool {
+    canonical(a) == canonical(b)
+}
+
+/// `same_type` for two function types.
+pub(crate) fn same_fun(a: &FunType, b: &FunType) -> bool {
+    canonical_fun(a) == canonical_fun(b)
+}
+
+fn canonical_fun(f: &FunType) -> FunType {
+    FunType {
+        params: f
+            .params
+            .iter()
+            .map(|p| FunParam {
+                name: if p.name == "..." { p.name.clone() } else { String::new() },
+                ty: p.ty.as_ref().map(canonical),
+                optional: p.optional,
+            })
+            .collect(),
+        rets: f.rets.iter().map(|r| FunRet { ty: canonical(&r.ty), name: None, optional: r.optional }).collect(),
+        is_async: f.is_async,
+    }
+}
+
+fn canonical(t: &DocType) -> DocType {
+    match t {
+        DocType::Union(_) | DocType::Optional(_) => {
+            let mut members = Vec::new();
+            let mut todo = vec![t];
+            while let Some(m) = todo.pop() {
+                match m {
+                    DocType::Union(list) => todo.extend(list),
+                    DocType::Optional(inner) => {
+                        todo.push(inner);
+                        members.push(DocType::Name("nil".to_string()));
+                    }
+                    other => members.push(canonical(other)),
+                }
+            }
+            members.sort_by_cached_key(|m| format!("{m:?}"));
+            members.dedup();
+            if members.len() == 1 { members.pop().unwrap() } else { DocType::Union(members) }
+        }
+        DocType::Generic(n, args) => DocType::Generic(n.clone(), args.iter().map(canonical).collect()),
+        DocType::Array(e) => DocType::Array(Box::new(canonical(e))),
+        DocType::Fun(f) => DocType::Fun(Box::new(canonical_fun(f))),
+        DocType::Table(fields) => {
+            let mut fields: Vec<TableField> = fields
+                .iter()
+                .map(|f| TableField {
+                    key: match &f.key {
+                        Key::Index(k) => Key::Index(canonical(k)),
+                        k => k.clone(),
+                    },
+                    ty: canonical(&f.ty),
+                    optional: f.optional,
+                })
+                .collect();
+            fields.sort_by_cached_key(|f| format!("{:?}", f.key));
+            DocType::Table(fields)
+        }
+        DocType::Tuple(list) => DocType::Tuple(list.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
 /// A type written as in a `---@type` tag.
 pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
     let (tags, _) = parse_block(&format!("---@type {ty}"), TextSize::from(0));

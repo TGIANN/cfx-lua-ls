@@ -186,6 +186,8 @@ impl Workspace {
     /// `None`: the expression does not parse or resolves to nothing known.
     pub fn members_of_expression(&self, file: &Path, file_text: &str, expression: &str) -> Option<Vec<ApiItem>> {
         const NAME: &str = "__cfx_lua_ls_query";
+        // An escrow file is never parsed: only the workspace answers.
+        let file_text = if crate::is_escrow(file_text) { "" } else { file_text };
         let expression = expression.trim().trim_end_matches(['.', ':']);
         if expression.is_empty() || expression.contains('\n') {
             return None;
@@ -211,6 +213,7 @@ impl Workspace {
         globals: &[String],
     ) -> Vec<(Option<ApiItem>, Vec<ApiItem>)> {
         const NAME: &str = "__cfx_lua_ls_q";
+        let file_text = if crate::is_escrow(file_text) { "" } else { file_text };
         // `local all = { G = G, ... }`: its members are the globals as items.
         let fields: Vec<String> = globals.iter().map(|g| format!("{g} = {g}")).collect();
         let mut text = format!("{file_text}\nlocal {NAME} = {{ {} }}\n", fields.join(", "));

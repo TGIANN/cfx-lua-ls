@@ -262,21 +262,21 @@ impl Workspace {
         for d in all {
             for (n, f, at) in &d.events {
                 match out.events.iter().find(|(o, ..)| o == n) {
-                    Some((_, g, _)) if g != f => events_off.push(n.clone()),
+                    Some((_, g, _)) if !crate::luacats::same_fun(g, f) => events_off.push(n.clone()),
                     Some(_) => {}
                     None => out.events.push((n.clone(), f.clone(), *at)),
                 }
             }
             for (b, n, t) in &d.states {
                 match out.states.iter().find(|(ob, o, _)| ob == b && o == n) {
-                    Some((.., u)) if u != t => states_off.push((b.clone(), n.clone())),
+                    Some((.., u)) if !crate::luacats::same_type(u, t) => states_off.push((b.clone(), n.clone())),
                     Some(_) => {}
                     None => out.states.push((b.clone(), n.clone(), t.clone())),
                 }
             }
             for (r, n, f) in &d.exports {
                 match out.exports.iter().find(|(or, o, _)| or == r && o == n) {
-                    Some((.., g)) if g != f => exports_off.push((r.clone(), n.clone())),
+                    Some((.., g)) if !crate::luacats::same_fun(g, f) => exports_off.push((r.clone(), n.clone())),
                     Some(_) => {}
                     None => out.exports.push((r.clone(), n.clone(), f.clone())),
                 }
