@@ -1543,6 +1543,17 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     assert_eq!(again, found);
+    // Through the catch-all, a listener of the same name from another
+    // package is still another package's: the page is not trusted.
+    write(
+        &root,
+        "app/ui/src/Other.jsx",
+        "import { useNuiEvent } from 'other-hooks';\nuseNuiEvent('app-main', 'x', (d) => {});\n",
+    );
+    let ws = Workspace::scan(std::slice::from_ref(&root));
+    let mixed = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default());
+    assert!(!mixed.iter().any(|l| l.code.starts_with("fivem/nui-")), "{mixed:?}");
+    std::fs::remove_file(root.join("app/ui/src/Other.jsx")).unwrap();
     std::fs::remove_file(root.join("app/ui/src/types/fivem-nui-react-lib.d.ts")).unwrap();
     // An alias of the library's own name to a folder the page does not
     // read (a typings override, `node_modules`): still the library.

@@ -378,19 +378,21 @@ pub(super) enum Decl {
 }
 
 /// An import source inside the page (relative, `@/`, `~/`, absolute, or a
-/// path alias of its `tsconfig`). A NUI library's name (`packages`, or a
-/// path in one) that an alias also matches (a catch-all `"*"`, a typings
-/// override) is the page's only when the alias names one of its files:
-/// TypeScript falls back to the package when the target does not exist.
+/// path alias of its `tsconfig`). Where an alias may also stand for a package
+/// (a catch-all `"*"` matches every name, a named one may override a NUI
+/// library's, `packages`), the source is the page's only when the alias
+/// names one of its files: TypeScript falls back to the package when the
+/// target does not exist.
 fn local(texts: &[(PathBuf, String)], aliases: &[Alias], packages: &[&str], from: &Path, src: &str) -> bool {
     if src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/') {
         return true;
     }
-    if !aliases.iter().any(|a| a.apply(src).is_some()) {
-        return false;
-    }
     let library = packages.iter().any(|p| src == *p || src.strip_prefix(p).is_some_and(|r| r.starts_with('/')));
-    !library || resolve(texts, aliases, from, src).is_some()
+    let named = aliases.iter().any(|a| !a.pattern.starts_with('*') && a.apply(src).is_some());
+    if named && !library {
+        return true;
+    }
+    aliases.iter().any(|a| a.apply(src).is_some()) && resolve(texts, aliases, from, src).is_some()
 }
 
 /// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to
