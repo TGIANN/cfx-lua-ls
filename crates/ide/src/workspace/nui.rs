@@ -182,9 +182,10 @@ pub(crate) fn index(root: &Path, pages: &[NuiPage]) -> NuiIndex {
         .filter_map(|f| super::read_capped(&f, 4 << 20).map(|b| (f, String::from_utf8_lossy(&b).into_owned())))
         .collect();
     let aliases = path_aliases(root);
+    let packages: Vec<&str> = pages.iter().filter_map(|p| p.package.as_deref()).collect();
     let mut found: Vec<NuiIndex> = pages
         .iter()
-        .map(|p| index_by(root, &texts, &aliases, p, unread))
+        .map(|p| index_by(root, &texts, &aliases, &packages, p, unread))
         .filter(|i| !i.handlers.is_empty() || !i.requests.is_empty())
         .collect();
     let mut out = match found.len() {
@@ -267,7 +268,14 @@ fn contract(decls: &HashMap<String, Decl>, page: &NuiPage) -> Contract {
     (callbacks, messages.into_iter().map(|(n, t)| (n, if vague(&t) { any() } else { t })).collect(), open)
 }
 
-fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &NuiPage, unread: bool) -> NuiIndex {
+fn index_by(
+    root: &Path,
+    texts: &[(PathBuf, String)],
+    aliases: &[Alias],
+    packages: &[&str],
+    page: &NuiPage,
+    unread: bool,
+) -> NuiIndex {
     let mut out = NuiIndex {
         root: root.to_path_buf(),
         page: Some(page.clone()),
@@ -280,7 +288,7 @@ fn index_by(root: &Path, texts: &[(PathBuf, String)], aliases: &[Alias], page: &
     // so), and not a listener of the same name from another package.
     let sources: Vec<&str> = texts
         .iter()
-        .filter_map(|(p, t)| imported_from(t, &page.listen).filter(|s| !local(texts, aliases, p, s)))
+        .filter_map(|(p, t)| imported_from(t, &page.listen).filter(|s| !local(texts, aliases, packages, p, s)))
         .collect();
     if (page.imported && !sources.iter().any(|s| Some(*s) == page.package.as_deref()))
         || (page.package.is_some() && sources.iter().any(|s| Some(*s) != page.package.as_deref()))
@@ -370,16 +378,19 @@ pub(super) enum Decl {
 }
 
 /// An import source inside the page (relative, `@/`, `~/`, absolute, or a
-/// path alias of its `tsconfig`). A catch-all alias (`"*"`, `"*.js"`) matches
-/// every package too: through it the source is the page's only when it
-/// names one of its files, as TypeScript falls back to the package.
-fn local(texts: &[(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> bool {
-    src.starts_with('.')
-        || src.starts_with("@/")
-        || src.starts_with("~/")
-        || src.starts_with('/')
-        || aliases.iter().any(|a| !a.pattern.starts_with('*') && a.apply(src).is_some())
-        || (aliases.iter().any(|a| a.apply(src).is_some()) && resolve(texts, aliases, from, src).is_some())
+/// path alias of its `tsconfig`). A NUI library's name (`packages`, or a
+/// path in one) that an alias also matches (a catch-all `"*"`, a typings
+/// override) is the page's only when the alias names one of its files:
+/// TypeScript falls back to the package when the target does not exist.
+fn local(texts: &[(PathBuf, String)], aliases: &[Alias], packages: &[&str], from: &Path, src: &str) -> bool {
+    if src.starts_with('.') || src.starts_with("@/") || src.starts_with("~/") || src.starts_with('/') {
+        return true;
+    }
+    if !aliases.iter().any(|a| a.apply(src).is_some()) {
+        return false;
+    }
+    let library = packages.iter().any(|p| src == *p || src.strip_prefix(p).is_some_and(|r| r.starts_with('/')));
+    !library || resolve(texts, aliases, from, src).is_some()
 }
 
 /// A `compilerOptions.paths` entry of the page's `tsconfig`: `@mock/*` to

@@ -1544,6 +1544,20 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .collect();
     assert_eq!(again, found);
     std::fs::remove_file(root.join("app/ui/src/types/fivem-nui-react-lib.d.ts")).unwrap();
+    // An alias of the library's own name to a folder the page does not
+    // read (a typings override, `node_modules`): still the library.
+    write(
+        &root,
+        "app/ui/tsconfig.json",
+        "{ \"compilerOptions\": { \"paths\": { \"fivem-nui-react-lib\": [\"node_modules/fivem-nui-react-lib\"] } } }\n",
+    );
+    let ws = Workspace::scan(std::slice::from_ref(&root));
+    let again: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code.starts_with("fivem/nui-"))
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect();
+    assert_eq!(again, found);
     // The page's own wrapper through an alias, imported by its ESM `.js`
     // name: a file of the page, not another package.
     write(
