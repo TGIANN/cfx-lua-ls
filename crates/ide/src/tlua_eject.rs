@@ -33,6 +33,55 @@ fn line_of(text: &str, at: usize) -> (usize, Option<String>) {
     (line, before.chars().all(|c| c == ' ' || c == '\t').then(|| before.to_string()))
 }
 
+/// The added lines end in `\n`: a file mostly in `\r\n` gets it everywhere.
+fn one_line_ending(text: &str) -> String {
+    let crlf = text.matches("\r\n").count();
+    if crlf * 2 <= text.matches('\n').count() {
+        return text.replace("\r\n", "\n");
+    }
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+/// A callback moved to a line of its own (its tags above it) whose `end` is
+/// still indented as the call was: its lines after `function` move right to
+/// line up with it, as a formatter puts them. Lines inside a long string or
+/// comment stay.
+fn indent_callbacks(text: &str) -> String {
+    let parse = cfx_lua_syntax::parse(text);
+    let root = parse.syntax();
+    let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).filter(|&s| s < text.len()).collect();
+    let line_no = |at: usize| starts.partition_point(|&s| s <= at) - 1;
+    let mut shift = vec![0usize; starts.len()];
+    for f in root.descendants().filter(|n| n.kind() == FUNCTION_EXPR) {
+        let Some(kw) = first_token(&f) else { continue };
+        let Some(end) = f.last_token() else { continue };
+        let (Some(kw_indent), (_, Some(end_indent))) = (line_of(text, usize::from(kw.text_range().start())).1, line_of(text, usize::from(end.text_range().start()))) else {
+            continue;
+        };
+        if end_indent.len() >= kw_indent.len() {
+            continue;
+        }
+        let by = kw_indent.len() - end_indent.len();
+        for s in &mut shift[line_no(usize::from(kw.text_range().start())) + 1..=line_no(usize::from(end.text_range().start()))] {
+            *s += by;
+        }
+    }
+    if shift.iter().all(|&s| s == 0) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len() + 1024);
+    for (i, &s) in starts.iter().enumerate() {
+        let e = starts.get(i + 1).copied().unwrap_or(text.len());
+        let line = &text[s..e];
+        let inside = crate::util::token_at(&root, cfx_lua_syntax::TextSize::from(s as u32)).is_some_and(|t| usize::from(t.text_range().start()) < s && t.kind() != WHITESPACE);
+        if shift[i] > 0 && !inside && !line.trim().is_empty() {
+            out.extend(std::iter::repeat_n(' ', shift[i]));
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 /// `at` moved back over the spaces before it.
 fn back_over_spaces(text: &str, at: usize) -> usize {
     at - (text[..at].len() - text[..at].trim_end_matches([' ', '\t']).len())
@@ -415,7 +464,7 @@ pub fn eject(text: &str) -> Result<Ejected, String> {
         pos = *e;
     }
     out.push_str(&text[pos..]);
-    let out = tidy_blank_lines(&out);
+    let out = one_line_ending(&tidy_blank_lines(&indent_callbacks(&out)));
     let check = cfx_lua_syntax::parse(&out);
     if let Some(e) = check.errors().first() {
         let at = usize::from(e.range.start()).min(out.len());
@@ -468,6 +517,11 @@ end
 
 RegisterNetEvent('shop:buy', function(item: string, amount: integer)
     print(item!, amount)
+    local s = [[
+keep]]
+    CreateThread(function(n: integer)
+        print(n, s)
+    end)
 end)
 ";
         let e = eject(src).unwrap();
@@ -510,8 +564,15 @@ RegisterNetEvent('shop:buy',
     ---@param item string
     ---@param amount integer
     function(item, amount)
-    print(item, amount)
-end)
+        print(item, amount)
+        local s = [[
+keep]]
+        CreateThread(
+            ---@param n integer
+            function(n)
+                print(n, s)
+            end)
+    end)
 "
         );
         assert_eq!(e.exported, vec!["TAX", "Store", "config", "buy"]);
