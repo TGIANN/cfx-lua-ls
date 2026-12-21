@@ -68,6 +68,7 @@ way before it grows further.
 - Every global / class / alias is keyed by (resource, name) from the first index on.
 - Quality rules ship enabled by default (owner request).
 - Escrow files (`FXAP` header) are never parsed.
+- `cargo fmt --all` before every commit (CI checks it); never format code by hand.
 - The core knows FiveM and Lua only. Anything about a library, framework, core or
   inventory lives in its plugin (`crates/ide/src/plugins/<system>/`) behind a
   `Plugin` hook (`docs/PLUGINS.md`); `crates/ide/tests/plugin_boundary.rs` fails when a
