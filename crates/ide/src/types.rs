@@ -2368,8 +2368,12 @@ impl<'a> FileTypes<'a> {
         if inf.exhausted.get() || inf.nui_reply_value(table) {
             return None;
         }
-        // `{} --[[@as T]]` asks for a T like `---@type T` does (LuaLS).
-        let want = non_nil(cast_after(table).or_else(|| inf.expected_type(table))?);
+        // `{} --@as T` is an assertion, as TypeScript's `{} as T`: the table
+        // is filled later (`function T.f()`), so its fields are not checked.
+        if cast_after(table).is_some() {
+            return None;
+        }
+        let want = non_nil(inf.expected_type(table)?);
         // `cfx.strict`: a `{ a: T }` shape (or an alias of one), as TypeScript
         // checks an object literal; LuaLS does not. Not an empty `{}`: Lua
         // code gives one for "none" and fills one later.
@@ -5322,6 +5326,12 @@ impl<'a> FileTypes<'a> {
             && members.iter().all(|m| !table_like(m) && !matches!(m, T::Fun(_) | T::Tuple(_)) && !matches!(m, T::Name(n) if matches!(n.as_str(), "nil" | "table" | "function" | "userdata" | "thread")))
     }
 
+    /// A local whose statement carries `---@type` or `---@class`.
+    pub(crate) fn local_doc_typed(&self, d: usize) -> bool {
+        let inf = &self.inf;
+        inf.decl_stat(d).is_some_and(|st| stat_tags(inf.text, &st).iter().any(|t| matches!(t, Tag::Type { .. } | Tag::Class { .. })))
+    }
+
     fn declared_local(&self, d: usize) -> Option<T> {
         let inf = &self.inf;
         let decl = &inf.names.decls[d];
@@ -6630,18 +6640,20 @@ fn field_doc_type(text: &str, field: &SyntaxNode) -> Option<T> {
     })
 }
 
-/// `expr --[[@as T]]`.
+/// `expr --[[@as T]]`, or `expr --@as T` ending the line.
 pub(crate) fn cast_after(e: &SyntaxNode) -> Option<T> {
     let mut t = cfx_lua_syntax::next_token(&e.last_token()?);
+    let mut newline = false;
     while let Some(tok) = &t {
         if tok.kind() != WHITESPACE {
             break;
         }
+        newline |= tok.text().contains('\n');
         t = cfx_lua_syntax::next_token(tok);
     }
-    let tok = t.filter(|t| t.kind() == BLOCK_COMMENT)?;
-    let inner = tok.text().strip_prefix("--[[")?.strip_suffix("]]")?.trim().strip_prefix("@as")?;
-    let (tags, _) = crate::luacats::parse_block(&format!("---@type {}", inner.trim()), TextSize::from(0));
+    let tok = t.filter(|t| t.kind() == BLOCK_COMMENT || (t.kind() == COMMENT && !newline))?;
+    let (inner, _) = crate::luacats::as_comment(tok.text())?;
+    let (tags, _) = crate::luacats::parse_block(&format!("---@type {inner}"), TextSize::from(0));
     tags.into_iter().find_map(|t| match t.tag {
         Tag::Type { tys } => tys.into_iter().next(),
         _ => None,

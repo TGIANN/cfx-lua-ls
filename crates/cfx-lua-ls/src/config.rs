@@ -250,7 +250,12 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     // `cfx.strict`: the checks TypeScript's `strict` stands for, where no other
     // setting gives them: `no-unknown` (`noImplicitAny`), `incomplete-signature-doc`,
     // nil checked against declared types, table shapes field by field.
-    if get(v, "cfx", "strict").and_then(Value::as_bool) == Some(true) {
+    // `"full"`: also the strict profile (`LintConfig::for_file`): every
+    // parameter, return, table and global typed, the type checks errors.
+    let strict = get(v, "cfx", "strict");
+    let full = strict.and_then(Value::as_str) == Some("full");
+    if full || strict.and_then(Value::as_bool) == Some(true) {
+        d.lint.full_strict = full;
         for code in ["no-unknown", "incomplete-signature-doc"] {
             if !d.lint.disable.contains(code) {
                 let level = cfx_lua_ide::lint::enabled_severity(code);

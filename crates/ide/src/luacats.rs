@@ -1041,15 +1041,40 @@ fn token_ranges(p: &P, at: TextSize) -> Vec<TextRange> {
         .collect()
 }
 
-/// The type names of an inline cast comment (`--[[@as A]]`, its text at `at`).
-pub fn inline_as_types(comment: &str, at: TextSize) -> Vec<TextRange> {
-    let Some(inner) = comment.strip_prefix("--[[").and_then(|c| c.strip_suffix("]]")) else { return Vec::new() };
+/// A long comment's text between its brackets, and the length of its
+/// opening (`--[[`, `--[=[` for a type that holds `]]`: `--[=[@as T[]]=]`).
+pub(crate) fn long_comment_body(comment: &str) -> Option<(&str, usize)> {
+    let rest = comment.strip_prefix("--[")?;
+    let level = rest.len() - rest.trim_start_matches('=').len();
+    let rest = rest[level..].strip_prefix('[')?;
+    let close = format!("]{}]", "=".repeat(level));
+    Some((rest.strip_suffix(close.as_str())?, 4 + level))
+}
+
+/// A cast comment's type text and where it starts in the comment: the
+/// block form `--[[@as T]]` (`--[=[@as T[]]=]`), anywhere after a value, or
+/// the line form `--@as T` at the end of the value's line.
+pub(crate) fn as_comment(comment: &str) -> Option<(&str, usize)> {
+    let (inner, open) = match comment.strip_prefix("--@as") {
+        Some(_) => (&comment[2..], 2),
+        None => long_comment_body(comment)?,
+    };
     let lead = inner.len() - inner.trim_start().len();
-    let Some(body) = inner.trim_start().strip_prefix("@as") else { return Vec::new() };
+    let body = inner.trim_start().strip_prefix("@as")?;
+    if !body.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let pad = body.len() - body.trim_start().len();
+    Some((body.trim(), open + lead + 3 + pad))
+}
+
+/// The type names of an inline cast comment (`--[[@as A]]`, `--@as A`, its text at `at`).
+pub fn inline_as_types(comment: &str, at: TextSize) -> Vec<TextRange> {
+    let Some((body, start)) = as_comment(comment) else { return Vec::new() };
     let lexed = lex(body);
     let mut p = P { toks: &lexed.toks, i: 0, depth: 0, line: body, types: Vec::new() };
     p.ty();
-    token_ranges(&p, at + TextSize::from((4 + lead + 3) as u32))
+    token_ranges(&p, at + TextSize::from(start as u32))
 }
 
 /// The tags of a run of doc lines: each `(offset of the text after "--", text)`.
@@ -1180,6 +1205,57 @@ pub fn parse_block(text: &str, start: TextSize) -> (Vec<DocTag>, Vec<DocError>) 
 
 /// `DocType` back to text, LuaLS style (`integer?`, `fun(a: T): R`,
 /// `table<K, V>`, `{ a: T }`).
+/// The FiveM declaration tags of a `.lua` file, anywhere in it: types only,
+/// for the whole workspace, as `.tlua`'s `declare` statements were.
+/// `---@event shop:buy fun(item: string, amount: integer)`,
+/// `---@state player.job { name: string, grade: integer }` (bag `player`,
+/// `entity` or `global`), `---@export tgiann-shop.getPrice fun(item: string): number`.
+/// A name may be quoted (`---@event 'shop:buy' fun()`).
+pub(crate) fn fivem_declarations(text: &str) -> crate::api::Declared {
+    let mut out = crate::api::Declared::default();
+    let mut offset = 0usize;
+    for line in text.split_inclusive('\n') {
+        let line_at = offset;
+        offset += line.len();
+        let indent = line.len() - line.trim_start().len();
+        let Some(rest) = line[indent..].strip_prefix("---@") else { continue };
+        let tag_len = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let tag = &rest[..tag_len];
+        if !matches!(tag, "event" | "state" | "export") {
+            continue;
+        }
+        let after = &rest[tag_len..];
+        let body = after.trim_start();
+        let body_at = line_at + indent + 4 + tag_len + (after.len() - body.len());
+        let (name, ty, name_at) = match body.chars().next() {
+            Some(q @ ('\'' | '"')) => match body[1..].find(q) {
+                Some(end) => (&body[1..1 + end], &body[end + 2..], body_at + 1),
+                None => continue,
+            },
+            _ => {
+                let (n, t) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+                (n, t, body_at)
+            }
+        };
+        let Some(ty) = parse_type(ty.trim()) else { continue };
+        match (tag, ty) {
+            ("event", DocType::Fun(f)) => out.events.push((name.to_string(), *f, name_at as u32)),
+            ("state", ty) => {
+                if let Some((bag, key)) = name.split_once('.').filter(|(b, _)| matches!(*b, "player" | "entity" | "global")) {
+                    out.states.push((bag.to_string(), key.to_string(), ty));
+                }
+            }
+            ("export", DocType::Fun(f)) => {
+                if let Some((res, export)) = name.rsplit_once('.') {
+                    out.exports.push((res.to_string(), export.to_string(), *f));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// A type written as in a `---@type` tag.
 pub(crate) fn parse_type(ty: &str) -> Option<DocType> {
     let (tags, _) = parse_block(&format!("---@type {ty}"), TextSize::from(0));

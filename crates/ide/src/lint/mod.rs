@@ -351,6 +351,8 @@ pub struct LintConfig {
     pub strict: bool,
     /// `tlua.strict: false`: `.tlua` files are checked as `.lua` files.
     pub tlua_nostrict: bool,
+    /// `cfx.strict: "full"`: every file under the strict profile.
+    pub full_strict: bool,
     /// The `.tlua` strict profile is on for this file (`for_file`).
     pub tlua_profile: bool,
     /// `diagnostics.unusedLocalExclude`: globs of locals never unused.
@@ -449,7 +451,8 @@ impl LintConfig {
     /// (`docs/TLUA.md`) for a `.tlua` file unless `tlua.strict: false` or
     /// `---@tlua nostrict` turns it off, this one otherwise.
     pub fn for_file(&self, parse: &Parse, text: &str) -> std::borrow::Cow<'_, LintConfig> {
-        if !parse.is_tlua() || self.tlua_nostrict || tlua_nostrict(text) {
+        let tlua = parse.is_tlua() && !self.tlua_nostrict && !tlua_nostrict(text);
+        if !tlua && !self.full_strict {
             return std::borrow::Cow::Borrowed(self);
         }
         let mut c = self.clone();

@@ -32,6 +32,7 @@ mod sql_schema;
 pub mod stream_audit;
 mod symbols;
 mod tlua;
+pub mod tlua_eject;
 pub mod tlua_meta;
 pub mod tlua_migrate;
 pub mod tlua_modules;

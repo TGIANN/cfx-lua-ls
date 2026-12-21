@@ -171,7 +171,7 @@ fn doc_name_sites(parse: &crate::Parse, text: &str, name: &str) -> Vec<(TextRang
     for tok in root
         .descendants_with_tokens()
         .filter_map(|e| e.into_token())
-        .filter(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && t.text().starts_with("--[["))
+        .filter(|t| matches!(t.kind(), COMMENT | BLOCK_COMMENT) && (t.text().starts_with("--[") || t.text().starts_with("--@as")))
     {
         for r in crate::luacats::inline_as_types(tok.text(), tok.text_range().start()) {
             if text.get(std::ops::Range::<usize>::from(r)) == Some(name) {

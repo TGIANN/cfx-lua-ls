@@ -607,6 +607,8 @@ struct Builder<'a> {
     returns: Vec<(TextSize, Ref)>,
     wrappers: Vec<(TextSize, Wrapper)>,
     nui_senders: Vec<(TextSize, Vec<(String, u8)>)>,
+    /// The file is `.tlua`.
+    tlua: bool,
     /// Locals with a declared type (`---@type`, `---@param`).
     typed: HashMap<u32, DocType>,
     /// Locals a `---@class` comment names.
@@ -2334,6 +2336,7 @@ fn build<'a>(parse: &Parse, text: &'a str, names: &'a Names, all: bool) -> Build
         returns: Vec::new(),
         wrappers: Vec::new(),
         nui_senders: Vec::new(),
+        tlua: parse.is_tlua(),
     };
     let mut event_like: Vec<(u32, String)> = Vec::new();
     let mut name_seen = crate::fx::HashSet::default();
@@ -2450,8 +2453,12 @@ fn finish(mut b: Builder) -> FileApi {
     }
     b.api.aliases = crate::types::file_aliases(&b.root, b.text);
     // `.tlua` `declare`: a declared state key counts as set.
-    if b.text.contains("declare") {
-        b.api.declared = crate::tlua::declarations(&b.root);
+    // `.lua`: `---@event`, `---@state`, `---@export` tags.
+
+    let tlua = b.tlua;
+    let tags = !tlua && (b.text.contains("---@event") || b.text.contains("---@state") || b.text.contains("---@export"));
+    if (tlua && b.text.contains("declare")) || tags {
+        b.api.declared = if tags { crate::luacats::fivem_declarations(b.text) } else { crate::tlua::declarations(&b.root) };
         for (_, key, _) in &b.api.declared.states {
             if !b.api.state_keys.contains(key) {
                 b.api.state_keys.push(key.clone());

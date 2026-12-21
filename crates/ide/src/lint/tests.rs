@@ -1196,14 +1196,19 @@ shop()
 
 #[test]
 fn missing_fields_under_a_cast() {
-    // `--[[@as T]]` on a constructor asks for T's fields like `---@type T` (LuaLS), the empty `{}` too.
+    // A cast is an assertion, as TypeScript's `{} as T`: the table is filled
+    // later, so its fields are not checked (LuaLS checks them like `---@type T`).
     let f = codes("---@class State
 ---@field n integer
 local s = {} --[[@as State]]
 local t = { n = 1 } --[[@as State]]
 local u = f({}) --[[@as State]]
-print(s, t, u)
+local v = {} --@as State
+---@type State
+local w = {}
+print(s, t, u, v, w)
 ");
+    // Only `w`, typed by `---@type`.
     assert_eq!(only(&f, "missing-fields"), ["{}"], "{f:?}");
 }
 
@@ -4076,4 +4081,13 @@ print(t, o, list, m, arr, typed, M, unknown)
     // Off without the profile, and in `.lua`.
     assert!(codes_of(&checked_as("a.tlua", &format!("---@tlua nostrict\n{src}"), &base, FileSide::Shared), "table-shape").is_empty());
     assert!(codes_of(&checked_as("a.lua", "local t = {}\nt.x = 1\nprint(t)\n", &base, FileSide::Shared), "table-shape").is_empty());
+}
+
+#[test]
+fn line_cast_comment_casts_the_value_before_it() {
+    // `--@as T` ending a line casts the value before it, as `--[[@as T]]` does;
+    // on the next line it casts nothing.
+    let text = "---@param v any\nlocal function f(v)\n    local a = v --@as integer\n    local b = v --[=[@as string]=]\n    local c = v\n    --@as integer\n    ---@type boolean\n    local x = a\n    ---@type boolean\n    local y = b\n    return x, y, c\nend\nreturn f\n";
+    let found: Vec<String> = codes(text).into_iter().filter(|(c, _)| *c == "assign-type-mismatch").map(|(_, m)| m).collect();
+    assert_eq!(found, ["x", "y"]);
 }

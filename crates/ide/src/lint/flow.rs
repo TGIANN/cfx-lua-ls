@@ -41,6 +41,34 @@ fn local_list(l: &mut Linter, n: &SyntaxNode) {
     }
 }
 
+/// Where the line holding `stat` starts, and its indentation.
+fn line_start(text: &str, stat: &SyntaxNode) -> (crate::TextSize, String) {
+    let start = usize::from(stat.text_range().start());
+    let line = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    let indent: String = text[line..start].chars().take_while(|c| c.is_whitespace()).collect();
+    ((line as u32).into(), indent)
+}
+
+/// `A, fun(a: B, c: D): E, F` -> `A`, `fun(a: B, c: D): E`, `F`: commas outside brackets.
+fn split_top(list: &str) -> Vec<String> {
+    let (mut out, mut depth, mut cur) = (Vec::new(), 0i32, String::new());
+    for c in list.chars() {
+        match c {
+            '(' | '<' | '{' | '[' => depth += 1,
+            ')' | '>' | '}' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(cur.trim().to_string());
+                cur.clear();
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
 /// table-shape: a `.tlua` local made from a table constructor with no type
 /// has the constructor's shape, as a TypeScript object literal: a field it
 /// does not list, or an element / computed key when it lists none, is not
@@ -66,6 +94,10 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         }
         let Some(name) = local.children_with_tokens().filter_map(|x| x.into_token()).find(|t| t.kind() == NAME) else { continue };
         let Some(d) = l.names.decls.iter().position(|x| x.range == name.text_range()) else { continue };
+        // `.lua`: `---@type T` / `---@class T` above the statement types it.
+        if !l.tlua && l.types().local_doc_typed(d) {
+            continue;
+        }
         // `local list = {}` only appended to: `E[]`, as TypeScript's evolving array.
         if l.types().evolving_array(d) {
             continue;
@@ -143,13 +175,24 @@ fn table_shape(l: &mut Linter, stat: &SyntaxNode) {
         }
         let ty = if functions || !first_untyped { None } else { shape_text(l, &fields, &writes, found.len()) };
         let made = if fields.is_empty() { "`{}`".to_string() } else { "a constructor that does not list it".to_string() };
-        let mut fix = ty.as_ref().map(|t| Fix { title: format!("Type `{}` as `{t}`", name.text()), edits: vec![(TextRange::empty(name.text_range().end()), format!(": {t}"))] });
+        // `.lua`: the type goes on a `---@type` line above a one-local statement.
+        let lua_line = (!l.tlua && i == 0 && stat.children().filter(|c| c.kind() == LOCAL_NAME).count() == 1).then(|| line_start(l.text, stat));
+        let mut fix = ty.as_ref().and_then(|t| {
+            let edit = if l.tlua {
+                (TextRange::empty(name.text_range().end()), format!(": {t}"))
+            } else {
+                let (at, indent) = lua_line.clone()?;
+                (TextRange::empty(at), format!("{indent}---@type {t}\n"))
+            };
+            Some(Fix { title: format!("Type `{}` as `{t}`", name.text()), edits: vec![edit] })
+        });
         for (range, what) in found {
+            let example = ty.as_ref().map(|t| if l.tlua { format!(" (`local {}: {t} = ...`)", name.text()) } else { format!(" (`---@type {t}` above it)") });
             let msg = format!(
-                "`{}` is made from {made}: a `.tlua` table gets its type where it is made, so {what} is not added later. List it in the constructor or give `{}` a type{}.",
+                "`{}` is made from {made}: a table gets its type where it is made, so {what} is not added later. List it in the constructor or give `{}` a type{}.",
                 name.text(),
                 name.text(),
-                ty.as_ref().map(|t| format!(" (`local {}: {t} = ...`)", name.text())).unwrap_or_default()
+                example.unwrap_or_default()
             );
             match fix.take() {
                 Some(f) => l.push_fix("table-shape", range, msg, f),
@@ -219,7 +262,12 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         RETURN_STAT => redundant_return(l, n),
         PARAM if l.ctx.config.tlua_profile && l.enabled("implicit-any") && l.types().implicit_any(n) => {
             let name = n.first_token().map(|t| t.text().to_string()).unwrap_or_default();
-            l.push("implicit-any", n.text_range(), format!("Parameter `{name}` has no type: write one (`{name}: any` to take anything)."));
+            let msg = if l.tlua {
+                format!("Parameter `{name}` has no type: write one (`{name}: any` to take anything).")
+            } else {
+                format!("Parameter `{name}` has no type: write `---@param {name} T` above the function (`any` to take anything).")
+            };
+            l.push("implicit-any", n.text_range(), msg);
         }
         FUNC_BODY if l.ctx.config.tlua_profile && l.enabled("missing-return-type") && l.types().missing_return_type(n) => {
             let holder = n.parent();
@@ -247,17 +295,30 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
                 };
                 Some((kw, text.trim().to_string()))
             });
+            let how = if l.tlua { "write `): T` after its parameters (`): any` to return anything)" } else { "write `---@return T` above it (`any` to return anything)" };
             let (range, msg) = match name {
-                Some((range, name)) => (range, format!("Function `{name}` returns a value but has no return type: write `): T` after its parameters (`): any` to return anything).")),
+                Some((range, name)) => (range, format!("Function `{name}` returns a value but has no return type: {how}.")),
                 None => {
                     let kw = holder.as_ref().and_then(|h| h.children_with_tokens().find(|e| e.kind() == FUNCTION_KW)).map_or(n.text_range(), |e| e.text_range());
-                    (kw, "This function returns a value but has no return type: write `): T` after its parameters, or pass it where a `fun(...)` type is expected.".to_string())
+                    (kw, format!("This function returns a value but has no return type: {how}, or pass it where a `fun(...)` type is expected."))
                 }
             };
-            let params_end = n.children().find(|c| c.kind() == PARAM_LIST).map(|p| p.text_range().end());
-            match (params_end, l.types().inferred_return_text(n)) {
-                (Some(at), Some(t)) => {
-                    let fix = super::Fix { title: format!("Add the inferred return type `{t}`"), edits: vec![(TextRange::empty(at), format!(": {t}"))] };
+            let edit = if l.tlua {
+                n.children().find(|c| c.kind() == PARAM_LIST).map(|p| (p.text_range().end(), None))
+            } else {
+                // The statement the function is written in: `---@return` lines go above it.
+                holder.as_ref().and_then(|h| match h.kind() {
+                    FUNCTION_STAT | LOCAL_FUNCTION_STAT => Some(h.clone()),
+                    _ => h.parent().filter(|p| p.kind() == EXPR_LIST).and_then(|p| p.parent()).filter(|s| matches!(s.kind(), LOCAL_STAT | ASSIGN_STAT)),
+                }).map(|stat| { let (at, indent) = line_start(l.text, &stat); (at, Some(indent)) })
+            };
+            match (edit, l.types().inferred_return_text(n)) {
+                (Some((at, indent)), Some(t)) => {
+                    let text = match indent {
+                        None => format!(": {t}"),
+                        Some(indent) => split_top(&t).iter().map(|r| format!("{indent}---@return {r}\n")).collect(),
+                    };
+                    let fix = super::Fix { title: format!("Add the inferred return type `{t}`"), edits: vec![(TextRange::empty(at), text)] };
                     l.push_fix("missing-return-type", range, msg, fix);
                 }
                 _ => l.push("missing-return-type", range, msg),
@@ -334,9 +395,9 @@ pub(super) fn node(l: &mut Linter, n: &SyntaxNode) {
         LOCAL_STAT => {
             if l.tlua {
                 local_list(l, n);
-                if l.ctx.config.tlua_profile && l.enabled("table-shape") {
-                    table_shape(l, n);
-                }
+            }
+            if l.ctx.config.tlua_profile && l.enabled("table-shape") {
+                table_shape(l, n);
             }
             close_non_object(l, n);
             for (range, got, want) in l.types().local_mismatches(n) {

@@ -84,6 +84,7 @@ fn almost_same(input: &str, other: &str) -> bool {
 const DOC_TAGS: &[&str] = &[
     "class", "type", "alias", "param", "return", "field", "generic", "vararg", "overload", "deprecated", "meta", "version", "see",
     "diagnostic", "module", "async", "nodiscard", "cast", "operator", "source", "enum", "package", "private", "protected",
+    "event", "state", "export",
 ];
 
 const DIAGNOSTIC_MODES: &[&str] = &["disable-next-line", "disable-line", "disable", "enable", "expect-error"];
