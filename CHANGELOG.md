@@ -1,5 +1,72 @@
 # Changelog
 
+## [2.0.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.20.0...v2.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove .tlua; plain Lua with "cfx.strict": "full" replaces it
+
+### New Features
+
+* **build:** a project's built manifest lists globbed scripts as files, modules before their importers ([d2e1302](https://github.com/TGIANN/cfx-lua-ls/commit/d2e1302746ec857abb4ff7a8e431b32b0b312941))
+* cfx.strict full, ---@event/@state/[@export](https://github.com/export) tags, --[@as](https://github.com/as) line casts, tlua eject command ([e08412f](https://github.com/TGIANN/cfx-lua-ls/commit/e08412f8f05bd9042ba8c6055a4a9b961fe0bc9a))
+* Claude Code plugin (language server, MCP, fivem-lua skill) and an agents command that writes the same guide into AGENTS.md ([c3c1502](https://github.com/TGIANN/cfx-lua-ls/commit/c3c15020ecbc434ccf14e2e4f5dbb5f79e686243))
+* **cli:** --format agent and MCP check format agent, short diagnostics with source line and fix for AI agents ([a3e167e](https://github.com/TGIANN/cfx-lua-ls/commit/a3e167e177abeea18e2db4dd738c468e7a49e8ce))
+* format command, and a Claude Code hook that formats the Lua lines an edit wrote ([c887abc](https://github.com/TGIANN/cfx-lua-ls/commit/c887abc987f0f5a3c750d6856383b6066b676702))
+* **lint:** undefined-global names the closest global with a quick fix that --fix never applies ([642ff41](https://github.com/TGIANN/cfx-lua-ls/commit/642ff41d7caa9fa9ef827a5c7d8573fe1269abb5))
+* **lsp:** build a saved .tlua and the files whose build reads it ([355437c](https://github.com/TGIANN/cfx-lua-ls/commit/355437cbe48cd2d68aeb23f17a9befb66f7ad11b))
+* **mcp:** context tool, what a file can use (side, other files' globals with members and signatures, exports, events) in one call ([8da56c6](https://github.com/TGIANN/cfx-lua-ls/commit/8da56c6be46d4c708785328acbe4ee1a3d5b68ca))
+* remove .tlua; plain Lua with "cfx.strict": "full" replaces it ([7c5a3e9](https://github.com/TGIANN/cfx-lua-ls/commit/7c5a3e94da46ef8f23341f4d2436856a751331e3))
+* **semantic:** colour the type text of a doc line piece by piece, not through the editor grammar ([76f02fa](https://github.com/TGIANN/cfx-lua-ls/commit/76f02fa798c9b2ae21a2c9ccea48ce0039ba2ef9))
+* **syntax:** read !=, &&, || and ! as Lua's operators with one error that names them ([7ca710f](https://github.com/TGIANN/cfx-lua-ls/commit/7ca710f66517c4fa1901ba3746557a9cc228bc01))
+* **tlua:** a .tlua file sets no globals (module-global); declare global names one other code reads ([40eae57](https://github.com/TGIANN/cfx-lua-ls/commit/40eae57d139cdf0bd108336467e2ee46a980d30e))
+* **tlua:** a project keeps its sources in src and builds into the resource; migrate --project moves one ([6e15051](https://github.com/TGIANN/cfx-lua-ls/commit/6e15051eed4667bcc407d9f85a9a66b7bfb9d292))
+* **tlua:** a table local's type is fixed where it is made (table-shape); its fix and migrate --tlua write the type ([8779346](https://github.com/TGIANN/cfx-lua-ls/commit/8779346b30169558179926ca0104c840830f69dd))
+* **types:** a .tlua local made from {} and only given elements is an evolving array; table-shape reads a field under a comment and takes function values ([41b5a18](https://github.com/TGIANN/cfx-lua-ls/commit/41b5a188e1925aeffd5d48806da735ebd981016d))
+* **vscode:** restart the server when the program at server.path is replaced; tools/dev-server.sh installs a local build there ([0b21413](https://github.com/TGIANN/cfx-lua-ls/commit/0b21413dd5292d3caade1d7b4c22d6b706a8fedb))
+
+
+### Bug Fixes
+
+* a page alias import resolves its ESM .js name to the .ts source instead of a disk lookup; T? and a?: T compare as T|nil, a ...: T return stays distinct ([61c6b80](https://github.com/TGIANN/cfx-lua-ls/commit/61c6b8035fb224a9a65840f20263295d363abcf8))
+* declaration-conflict back for ---@event/@state/[@export](https://github.com/export) tags; event-argument-field skips triggers bound for the other side; a tsconfig alias is a page import only when it names a page file ([88e5ed5](https://github.com/TGIANN/cfx-lua-ls/commit/88e5ed526d5184054f4998aad210ec06600bf32d))
+* declarations conflict only on a different type (parameter names, union order and T? do not count); public queries never parse an escrow file; an alias target found on disk keeps an import local ([e5e62e4](https://github.com/TGIANN/cfx-lua-ls/commit/e5e62e46946b1ee78030640b5a899f67dabe348a))
+* **eject:** indent a callback moved to its own line, one line ending per file ([063004d](https://github.com/TGIANN/cfx-lua-ls/commit/063004d1cde4a1dcc5cf732679c308db60f5fde7))
+* **lsp:** a .lua built from the .tlua next to it reports no diagnostics ([0199d3c](https://github.com/TGIANN/cfx-lua-ls/commit/0199d3c6344310a613189239cc720d50cd6b241a))
+* **lsp:** do not read a home folder or disk root workspace whole, read the opened file's server ([58bb53f](https://github.com/TGIANN/cfx-lua-ls/commit/58bb53fa0850904d4f01daefd400b99c6a1c45fb))
+* **mcp:** context refuses an escrow file instead of parsing it ([22a050f](https://github.com/TGIANN/cfx-lua-ls/commit/22a050f8f52f5f9cade83931e85a973051d0560f))
+* **nui:** a named tsconfig alias always marks a page import; a catch-all one only when it names a page file ([e0510f2](https://github.com/TGIANN/cfx-lua-ls/commit/e0510f27e13deb62751ba885f4ebfee96593c3a8))
+* **nui:** an alias makes an import the page's unless it names a NUI library that resolves to no page file ([690175f](https://github.com/TGIANN/cfx-lua-ls/commit/690175f86e3ab2afd3bff8591ec80add8e4a59d1))
+* **nui:** through a catch-all alias an import is the page's only when it names a page file ([e3083e7](https://github.com/TGIANN/cfx-lua-ls/commit/e3083e7ab3ce1377b9ff7bc09637e46dee8c322b))
+* **types:** follow tsconfig path aliases in NUI pages; a call may set a field of a table other code holds ([f57fac8](https://github.com/TGIANN/cfx-lua-ls/commit/f57fac84ec12f3266b182bf88f73d575da24e421))
+* **vscode:** make cfx-lua-ls the default formatter for lua and tlua ([a3f46be](https://github.com/TGIANN/cfx-lua-ls/commit/a3f46be52a81cfa0de163b0d37da815c92639872))
+* **workspace:** a project's interface members written by an importer under src count, matched by module key ([766dd4b](https://github.com/TGIANN/cfx-lua-ls/commit/766dd4b494252df5f60b0b564a57455bb8972b8a))
+
+
+### Performance
+
+* **build:** a module read through its table is kept in a local of the importer; imports end with ; only before a line starting with ( ([da8dad2](https://github.com/TGIANN/cfx-lua-ls/commit/da8dad2f873e33d9113ca232c51222a99e3208eb))
+* **build:** check and build files in parallel against one index; watch writes the saved file first ([15b9e8a](https://github.com/TGIANN/cfx-lua-ls/commit/15b9e8a46552f26fe31631a5cff6018ea15db066))
+* embed the library and spelling dictionaries once, not once per use (exe 42.8 to 22.8 MB, start 270 to 190 ms) ([3b13b8f](https://github.com/TGIANN/cfx-lua-ls/commit/3b13b8fe654341aaabc7db621d666abada4aeef2))
+* **ide:** find a class's declarations in a resource through the class index, not every file ([b919fbe](https://github.com/TGIANN/cfx-lua-ls/commit/b919fbe6c38a3eaf33ac46489319b4765cdb841d))
+* **ide:** keep importers typed while a module types the same, through syntax errors and shifted locals; FxHash maps; cache plugin entry texts ([b5bb46e](https://github.com/TGIANN/cfx-lua-ls/commit/b5bb46e24e81666f3600971ade84380214a9a31f))
+* **ide:** match a manifest entry without wildcards by comparing it, without the glob matcher ([c88a4b3](https://github.com/TGIANN/cfx-lua-ls/commit/c88a4b33e1ece10c658078bbbc8848aacf26a3c3))
+* **ide:** remember a module's importers per query and look a global's owners up by position ([c003a84](https://github.com/TGIANN/cfx-lua-ls/commit/c003a846bd3124d518d8113e3f41f950ecea1310))
+* **ide:** walk the workspace folders in parallel ([424c2f8](https://github.com/TGIANN/cfx-lua-ls/commit/424c2f81b1cf0d081cc5940110f46ba002c61fe7))
+* **lsp:** check an edit 150 ms after typing pauses ([88c1014](https://github.com/TGIANN/cfx-lua-ls/commit/88c1014f4008b9024786f304dbccef8421ce4c54))
+* **lsp:** publish an edit's diagnostics when typing pauses, not on every keystroke ([b6b01b3](https://github.com/TGIANN/cfx-lua-ls/commit/b6b01b3f3c0cf2c3fa9bbf03649ab44a99c3ecaf))
+* **lsp:** read library folders the editor's settings add into the scanned workspace instead of scanning it again ([a0a6af5](https://github.com/TGIANN/cfx-lua-ls/commit/a0a6af5f2b9483606dcdf0402654da64cd598180))
+* **lsp:** send an edit's syntax errors at once, before its check ([1f02cd3](https://github.com/TGIANN/cfx-lua-ls/commit/1f02cd3e26f644d124c313351afe1c6cd75648f6))
+* **lsp:** stop a check when the editor sends something, reuse its lints for code actions, cache load positions and module files ([d0c9abe](https://github.com/TGIANN/cfx-lua-ls/commit/d0c9abe39fb67f287625c83f18a9d37b3a8d864c))
+* **lsp:** use mimalloc as the server's allocator ([1ed96cc](https://github.com/TGIANN/cfx-lua-ls/commit/1ed96cca127ae56b87e9df0da4c1a94237af47cf))
+* **types:** work out once per file which local tables other code may reach ([a2229c5](https://github.com/TGIANN/cfx-lua-ls/commit/a2229c552d1c23e1c07c97d24cf9e8c6b8e47b8e))
+
+
+### Code Refactoring
+
+* split types, query, workspace and api into topic modules; drop dead is/asserts predicates; code map in CLAUDE.md ([7695352](https://github.com/TGIANN/cfx-lua-ls/commit/769535215301efad9e21f15c8b85be4d6e6d5736))
+
 ## [1.20.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.19.1...v1.20.0) (2026-12-18)
 
 
