@@ -860,6 +860,11 @@ while not HasModelLoaded(m) do RequestModel(m) if GetGameTimer() - t > 5000 then
 while not HasModelLoaded(n) do DisableControlAction(0, 73, true) if IsDisabledControlJustPressed(0, 73) then break end Wait(0) end
 ";
     assert_eq!(only(&run(more, &client_ox()), "ox/request-asset"), ["while"]);
+    // The helper requests with `RequestScaleformMovie` only.
+    let movie = |native: &str| format!("local s = {native}('x')\nwhile not HasScaleformMovieLoaded(s) do Wait(0) end\n");
+    assert_eq!(only(&run(&movie("RequestScaleformMovie"), &client_ox()), "ox/request-asset"), ["while"]);
+    let other = movie("RequestScaleformMovieSkipRenderWhilePaused");
+    assert!(only(&run(&other, &client_ox()), "ox/request-asset").is_empty());
     assert_eq!(only(&f, "ox/callback"), ["QBCore.Functions.TriggerCallback('x', function() end)"]);
     // Without ox_lib in the manifest: none of them.
     assert!(codes(text).iter().all(|(c, _)| !c.starts_with("ox/")));

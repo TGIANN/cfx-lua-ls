@@ -277,7 +277,7 @@ Only where the manifest loads `@ox_lib/init.lua` for the file's side.
 | `ox/cache-vehicle` | `GetVehiclePedIsIn(<own ped>, false)` (`cache.vehicle` is `false` on foot, not `0`) | I | |
 | `ox/cache-weapon` | `GetSelectedPedWeapon(<own ped>)` (`cache.weapon` is `false` when unarmed) | H | |
 | `ox/cache-resource` | `GetCurrentResourceName()` | I | `cache.resource` |
-| `ox/request-asset` | a request-and-wait loop for a model / dict / asset that only requests, waits and checks the clock (a loop that also calls anything else, a cancel key or a loading overlay, is left alone) | I | |
+| `ox/request-asset` | a request-and-wait loop for a model / dict / asset that only requests, waits and checks the clock (a loop that also calls anything else, a cancel key or a loading overlay, is left alone, and so is a scaleform movie requested with a native other than `RequestScaleformMovie`) | I | |
 | `ox/callback` | ESX / QBCore callbacks | H | |
 | `ox/notify` | native or framework notifications | H | |
 | `ox/text-ui` | per-frame help text | H | |

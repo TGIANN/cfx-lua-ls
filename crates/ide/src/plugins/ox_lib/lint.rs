@@ -269,6 +269,21 @@ fn call(l: &mut Linter, call: &SyntaxNode) {
     l.push(code, r, msg);
 }
 
+/// The block the loop is in, or the loop itself, requests a movie with a native other
+/// than `RequestScaleformMovie` (`RequestScaleformMovieInstance`, ...).
+fn other_scaleform_request(l: &mut Linter, stat: &SyntaxNode) -> bool {
+    let Some(block) = stat.parent() else { return false };
+    block
+        .children()
+        .take_while(|c| c.text_range().start() <= stat.text_range().start())
+        .flat_map(|c| c.descendants())
+        .filter(|c| c.kind() == CALL_EXPR)
+        .filter_map(|c| l.callee(&c))
+        .filter(|f| f.starts_with("RequestScaleformMovie"))
+        .last()
+        .is_some_and(|f| f != "RequestScaleformMovie")
+}
+
 /// `while not HasModelLoaded(m) do Wait(0) end` / `repeat ... until HasModelLoaded(m)`.
 fn request_loop(l: &mut Linter, stat: &SyntaxNode) {
     let cond = match stat.kind() {
@@ -288,6 +303,9 @@ fn request_loop(l: &mut Linter, stat: &SyntaxNode) {
         "HasAnimSetLoaded" => "lib.requestAnimSet",
         "HasNamedPtfxAssetLoaded" => "lib.requestNamedPtfxAsset",
         "HasStreamedTextureDictLoaded" => "lib.requestStreamedTextureDict",
+        // `lib.requestScaleformMovie` calls `RequestScaleformMovie`: a movie asked for
+        // with another request native would lose what that one does.
+        "HasScaleformMovieLoaded" if other_scaleform_request(l, stat) => return,
         "HasScaleformMovieLoaded" => "lib.requestScaleformMovie",
         "HasWeaponAssetLoaded" => "lib.requestWeaponAsset",
         _ => return,
