@@ -35,7 +35,7 @@ use lsp_types::{
 use cfx_lua_ide::lint::{Lint, Severity, Tag};
 use cfx_lua_ide::workspace::Workspace;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -78,7 +78,14 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
     };
     connection.initialize_finish(id, serde_json::to_value(result)?)?;
 
-    let workspace = workspace_folders(&params);
+    // The home folder or a disk root as the workspace (a terminal tool opened
+    // there) is not read whole: it holds every copy of every server and the
+    // editor's own data (LuaLS also skips it). The server folder of each file
+    // opened under it is read instead.
+    let (workspace, broad): (Vec<PathBuf>, Vec<PathBuf>) = workspace_folders(&params).into_iter().partition(|f| !too_broad(f));
+    for f in &broad {
+        eprintln!("cfx-lua-ls: {} is the home folder or a disk root: reading only the servers of the files opened in it", f.display());
+    }
     let started = std::time::Instant::now();
     let mut ws = Workspace::scan(&workspace);
     eprintln!("cfx-lua-ls: {} resources read in {:.2?}", ws.resource_count(), started.elapsed());
@@ -104,6 +111,7 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
         encoding,
         docs: HashMap::new(),
         workspace,
+        broad,
         format: format::Settings::default(),
         ws,
         library: Vec::new(),
@@ -169,6 +177,24 @@ const DIAGNOSTICS_DELAY: std::time::Duration = std::time::Duration::from_millis(
 fn negotiate_encoding(params: &InitializeParams) -> Encoding {
     let offered = params.capabilities.general.as_ref().and_then(|g| g.position_encodings.as_ref());
     if offered.is_some_and(|list| list.contains(&PositionEncodingKind::UTF8)) { Encoding::Utf8 } else { Encoding::Utf16 }
+}
+
+/// The home folder, a folder above it or a disk root.
+fn too_broad(folder: &Path) -> bool {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
+    folder.parent().is_none() || home.is_some_and(|h| h.starts_with(folder))
+}
+
+/// The folder read for a file opened outside the workspace: the server's
+/// `resources` folder above it, else its resource; never `broad` (the too
+/// broad folder it is in, empty for none) or above it.
+fn server_scope(file: &Path, broad: &Path) -> Option<PathBuf> {
+    let above = || file.ancestors().skip(1).take_while(|a| a.starts_with(broad) && *a != broad && !too_broad(a));
+    above()
+        .filter(|a| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("resources")))
+        .last()
+        .or_else(|| above().find(|a| a.join("fxmanifest.lua").is_file() || a.join("__resource.lua").is_file()))
+        .map(Path::to_path_buf)
 }
 
 #[allow(deprecated)] // `root_uri`: the fallback for clients without workspace folders.
@@ -260,6 +286,9 @@ struct Server<'c> {
     docs: HashMap<Uri, Document>,
     /// Workspace folders: the search for `.editorconfig` stops at them.
     workspace: Vec<PathBuf>,
+    /// Workspace folders too broad to read whole (the home folder, a disk
+    /// root): a file opened in one adds its server folder to `workspace`.
+    broad: Vec<PathBuf>,
     format: format::Settings,
     /// Resources, sides and the globals of every file, for lint.
     ws: Workspace,
@@ -283,6 +312,30 @@ struct Server<'c> {
 }
 
 impl Server<'_> {
+    /// Reads the workspace and library folders again; open documents follow
+    /// the editor, not the disk.
+    fn rescan(&mut self) {
+        let edits = self.inbox.clone();
+        self.ws = Workspace::scan_with(&self.workspace, &self.library);
+        self.ws.set_cancel(move || !edits.is_empty());
+        for (uri, doc) in &self.docs {
+            if let Some(path) = format::file_path(uri) {
+                self.ws.ensure(&path);
+                self.ws.update(&path, &doc.text);
+            }
+        }
+    }
+
+    /// A file outside the folders read, in an editor opened on a too broad
+    /// folder (a terminal tool started in the home folder, editing a server
+    /// anywhere on the disk): the folder to read for it.
+    fn scope_to_add(&self, file: &Path) -> Option<PathBuf> {
+        if self.broad.is_empty() || self.workspace.iter().any(|w| file.starts_with(w)) {
+            return None;
+        }
+        server_scope(file, self.broad.iter().find(|b| file.starts_with(b)).map_or(Path::new(""), PathBuf::as_path))
+    }
+
     fn request(&mut self, req: Request) -> Result<(), Error> {
         let response = match req.method.as_str() {
             DocumentSymbolRequest::METHOD => match serde_json::from_value::<DocumentSymbolParams>(req.params) {
@@ -1055,6 +1108,13 @@ impl Server<'_> {
         match n.method.as_str() {
             DidOpenTextDocument::METHOD => {
                 let p: lsp_types::DidOpenTextDocumentParams = serde_json::from_value(n.params)?;
+                if let Some(scope) = format::file_path(&p.text_document.uri).and_then(|f| self.scope_to_add(&f)) {
+                    eprintln!("cfx-lua-ls: reading {}", scope.display());
+                    self.workspace.push(scope);
+                    self.rescan();
+                    // The folder's own `.luarc.json` / `.cfx-lua-ls.json`.
+                    self.reload_config()?;
+                }
                 let tlua = p.text_document.uri.path().as_str().to_ascii_lowercase().ends_with(".tlua");
                 let doc = Document::new(p.text_document.text, p.text_document.version, tlua);
                 let changed = self.track(&p.text_document.uri, &doc.text);
@@ -1098,16 +1158,7 @@ impl Server<'_> {
                     }
                 } else if library != self.library {
                     self.library = library;
-                    let edits = self.inbox.clone();
-                    self.ws = Workspace::scan_with(&self.workspace, &self.library);
-                    self.ws.set_cancel(move || !edits.is_empty());
-                    // Open documents follow the editor, not the disk.
-                    for (uri, doc) in &self.docs {
-                        if let Some(path) = format::file_path(uri) {
-                            self.ws.ensure(&path);
-                            self.ws.update(&path, &doc.text);
-                        }
-                    }
+                    self.rescan();
                 }
                 self.reload_config()?;
                 // Hints turned on or off show without waiting for an edit.

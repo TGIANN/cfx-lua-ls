@@ -1644,3 +1644,26 @@ fn tlua_type_names_as_comment_ones() {
     assert_eq!(c.request("textDocument/hover", decl(TLUA))["contents"]["value"], "```lua\n(class) Rec2\n```");
     c.shutdown(handle);
 }
+
+#[test]
+fn a_too_broad_folder_reads_only_the_opened_files_server() {
+    // The home folder (a terminal tool opened there) is not read whole; a file
+    // opened anywhere reads its server's `resources` folder, else its resource.
+    assert!(super::too_broad(std::path::Path::new("/")));
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from).unwrap();
+    assert!(super::too_broad(&home));
+    assert!(!super::too_broad(&home.join("server")));
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-broad-{}", std::process::id()));
+    let res = root.join("server").join("resources").join("[cat]").join("app");
+    let lone = root.join("lone");
+    for d in [&res, &lone] {
+        std::fs::create_dir_all(d.join("client")).unwrap();
+        std::fs::write(d.join("fxmanifest.lua"), "client_script 'client/main.lua'\n").unwrap();
+    }
+    let none = std::path::Path::new("");
+    assert_eq!(super::server_scope(&res.join("client").join("main.lua"), none), Some(root.join("server").join("resources")));
+    assert_eq!(super::server_scope(&lone.join("client").join("main.lua"), none), Some(lone.clone()));
+    // Never the broad folder itself.
+    assert_eq!(super::server_scope(&root.join("x.lua"), &root), None);
+    std::fs::remove_dir_all(&root).ok();
+}
