@@ -370,14 +370,15 @@ pub(super) enum Decl {
 }
 
 /// An import source inside the page (relative, `@/`, `~/`, absolute, or a
-/// path alias of its `tsconfig` that names a source file of the page:
-/// TypeScript falls back to the package when the target does not exist, as
-/// with a catch-all `"*"`).
+/// path alias of its `tsconfig`). A catch-all alias (`"*"`, `"*.js"`) matches
+/// every package too: through it the source is the page's only when it
+/// names one of its files, as TypeScript falls back to the package.
 fn local(texts: &[(PathBuf, String)], aliases: &[Alias], from: &Path, src: &str) -> bool {
     src.starts_with('.')
         || src.starts_with("@/")
         || src.starts_with("~/")
         || src.starts_with('/')
+        || aliases.iter().any(|a| !a.pattern.starts_with('*') && a.apply(src).is_some())
         || (aliases.iter().any(|a| a.apply(src).is_some()) && resolve(texts, aliases, from, src).is_some())
 }
 

@@ -1564,6 +1564,25 @@ RegisterNUICallback('refresh', function(data, cb) cb(data.anything) end)
         .map(|l| format!("{} {}", l.code, &text[l.range]))
         .collect();
     assert_eq!(again, found);
+    // A named alias to a folder the page does not read (outside it): still
+    // the page's own import.
+    write(
+        &root,
+        "app/ui/tsconfig.json",
+        "{ \"compilerOptions\": { \"paths\": { \"@shared/*\": [\"../shared/*\"] } } }\n",
+    );
+    write(
+        &root,
+        "app/ui/src/Other.jsx",
+        "import { useNuiEvent } from '@shared/hooks';\nuseNuiEvent('app-main', 'open', (d) => {});\n",
+    );
+    let ws = Workspace::scan(std::slice::from_ref(&root));
+    let again: Vec<String> = crate::workspace::lint_file(&ws, &path, &p, text, &n, &crate::lint::LintConfig::default())
+        .into_iter()
+        .filter(|l| l.code.starts_with("fivem/nui-"))
+        .map(|l| format!("{} {}", l.code, &text[l.range]))
+        .collect();
+    assert_eq!(again, found);
     std::fs::remove_file(root.join("app/ui/src/Other.jsx")).unwrap();
     std::fs::remove_file(root.join("app/ui/src/hooks/useNuiEvent.ts")).unwrap();
     std::fs::remove_file(root.join("app/ui/tsconfig.json")).unwrap();
