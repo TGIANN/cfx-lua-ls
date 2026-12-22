@@ -861,7 +861,8 @@ while not HasModelLoaded(n) do DisableControlAction(0, 73, true) if IsDisabledCo
 ";
     assert_eq!(only(&run(more, &client_ox()), "ox/request-asset"), ["while"]);
     // The helper requests with `RequestScaleformMovie` only.
-    let movie = |native: &str| format!("local s = {native}('x')\nwhile not HasScaleformMovieLoaded(s) do Wait(0) end\n");
+    let movie =
+        |native: &str| format!("local s = {native}('x')\nwhile not HasScaleformMovieLoaded(s) do Wait(0) end\n");
     assert_eq!(only(&run(&movie("RequestScaleformMovie"), &client_ox()), "ox/request-asset"), ["while"]);
     let other = movie("RequestScaleformMovieSkipRenderWhilePaused");
     assert!(only(&run(&other, &client_ox()), "ox/request-asset").is_empty());
