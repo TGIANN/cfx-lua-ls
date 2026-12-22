@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.0...v2.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **lint:** ox/request-asset leaves a scaleform movie requested with another native alone ([befba49](https://github.com/TGIANN/cfx-lua-ls/commit/befba491d66d1ce823136497cb49cb4f5321fd03))
+
 ## [2.0.0](https://github.com/TGIANN/cfx-lua-ls/compare/v1.20.0...v2.0.0) (2026-12-21)
 
 
