@@ -15,6 +15,7 @@ Re-create with these pinned versions if missing:
 | `ref/cfxlua-vscode` | github.com/overextended/cfxlua-vscode (installer extension for the addon) | commit `13a7b16` (2026-04-25) |
 | `ref/effective-fivem-lua` | github.com/Manason/effective-fivem-lua (style and performance handbook, source of docs/RULES.md) | commit `ee23c81` (2024-05-24) |
 | `ref/cfxlua` | github.com/citizenfx/lua branch `luaglm-dev/cfx`: `llex.c/h`, `lparser.c`, `luaconf.h`, `README.md`, `EXTENDED.md` | |
+| `ref/fivem` | github.com/citizenfx/fivem (FiveM source, for reading what the runtime does) | commit `781f7aa` (2026-12-04) |
 
 Do not read Qbox Lua (qbx-editor) source for ideas: it is GPL-3, this project is MIT.
 
@@ -227,7 +228,8 @@ Baseline memory measurement (LuaLS spawns 2 processes; sum them):
   `release-please-config.json`, type `simple`; the workspace version in `Cargo.toml`
   and every workspace crate in `Cargo.lock` follow through toml extra-files; a new
   crate needs its own `Cargo.lock` entry there; the VS Code extension's `package.json`
-  and `package-lock.json` versions follow through json extra-files). A breaking
+  and `package-lock.json` versions, `editors/zed` (`extension.toml`, `Cargo.toml`)
+  and `editors/claude-code` (`plugin.json`) follow through extra-files too). A breaking
   change bumps major. When release-please would pick another version, set it with
   a `Release-As: x.y.z` commit footer.
 - release-please reads TOML with a tagged parser: a value is `{value, start, end}`,
