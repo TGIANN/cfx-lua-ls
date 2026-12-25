@@ -219,6 +219,10 @@ unconverted ("path not found"). Use a `C:/...` path or PowerShell.
 Baseline memory measurement (LuaLS spawns 2 processes; sum them):
 `ref/luals-bin/bin/lua-language-server.exe --check=<folder> --checklevel=Warning --logpath=<dir>`.
 
+`README.md` and `editors/vscode/README.md` stay short and visual (owner, 2026-12-25):
+a heading, one sentence and a GIF per feature, no long text. Detail goes to
+`docs/FEATURES.md`, `docs/CLI.md`, `docs/MCP.md`. The Marketplace takes no SVG images.
+
 ## Git and releases (same scheme as ai-core)
 
 - Commits: Conventional Commits in English, imperative, one line (`feat(syntax): ...`,
