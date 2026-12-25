@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.1...v2.0.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **vscode:** .lua files stay Lua when the Luau extension is installed ([d85c6af](https://github.com/TGIANN/cfx-lua-ls/commit/d85c6af6806ed225ff77a5cc12c77ac2ce536046))
+
 ## [2.0.1](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.0...v2.0.1) (2026-12-22)
 
 
