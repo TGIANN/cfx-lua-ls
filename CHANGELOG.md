@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.3](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.2...v2.0.3) (2026-12-25)
+
+
+### Documentation
+
+* short, visual READMEs; the details move to docs/FEATURES.md, CLI.md and MCP.md ([e10e028](https://github.com/TGIANN/cfx-lua-ls/commit/e10e0281009c21a02ceea1a0a1eb8fad7ba13c14))
+
 ## [2.0.2](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.1...v2.0.2) (2026-12-25)
 
 
