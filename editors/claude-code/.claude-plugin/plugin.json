@@ -1,7 +1,7 @@
 {
   "name": "cfx-lua-ls",
   "description": "FiveM Lua (CfxLua) for Claude Code: the cfx-lua-ls language server (diagnostics after every edit, definitions, references), its MCP tools (context, check, native, exports, events), formatting of the lines an edit wrote and a writing guide.",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "author": {
     "name": "TGIANN"
   },
