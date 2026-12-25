@@ -57,6 +57,9 @@
     "configurationDefaults": {
       "[lua]": {
         "editor.defaultFormatter": "tgiann.cfx-lua-ls"
+      },
+      "files.associations": {
+        "*.lua": "lua"
       }
     },
     "configuration": {

@@ -117,6 +117,12 @@ Settings use LuaLS's keys (`.luarc.json`, `Lua.*`), and the diagnostic codes
 and annotations are the same. Disable the Lua extension for the workspace,
 or both servers run and every problem shows twice.
 
+## With the Luau (Roblox) extension
+
+Luau Language Server claims `.lua` files too. This extension sets
+`"files.associations": { "*.lua": "lua" }` by default so they stay Lua; to open
+them as Luau in a Roblox project, set `"*.lua": "luau"` in its workspace settings.
+
 ## Settings
 
 | setting | default | |
