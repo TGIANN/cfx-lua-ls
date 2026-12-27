@@ -2114,3 +2114,13 @@ fn declaration_tags_with_two_types_conflict() {
     );
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn js_exports_under_another_name() {
+    // Literal names are known; `exports` held in a variable (a minified bundle) registers names nobody can read.
+    let known = |text: &str| (super::js_exports(text).0.len(), super::js_exports(text).1);
+    assert_eq!(known("exports('a', f); globalThis.exports(\"b\", f)"), (2, false));
+    assert_eq!(known("var e=globalThis.exports;e(`a`,f)"), (0, true));
+    assert_eq!(known("const e = global.exports\ne('a', f)"), (0, true));
+    assert_eq!(known("var e=module.exports;e.a=1"), (0, false));
+}

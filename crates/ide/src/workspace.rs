@@ -179,17 +179,20 @@ fn nui_of(
 fn js_exports(text: &str) -> (Vec<String>, bool) {
     let (mut names, mut dynamic) = (Vec::new(), text.contains("__cfx_export_"));
     let b = text.as_bytes();
-    // `t=exports` / `(exports)`: the function under another name (minified
+    // `t=exports` / `(exports)` / `t=globalThis.exports`: the function under another name (minified
     // bundles), so the names it registers are not literal `exports(` calls.
     let mut at = 0;
     while let Some(i) = text[at..].find("exports") {
         let s = at + i;
         at = s + "exports".len();
-        let word_before =
-            s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
-        let next = text[at..].trim_start().chars().next();
+        // `globalThis.exports` is the same function; `module.exports` is not.
+        let global = text[..s].ends_with("global.") || text[..s].ends_with("globalThis.");
+        let word_before = !global
+            && s > 0
+            && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
+        let next = text[at..].trim_start_matches([' ', '\t']).chars().next();
         let word_after = text[at..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-        if !word_before && !word_after && matches!(next, Some(',' | ')' | ';' | '}' | ']') | None) {
+        if !word_before && !word_after && matches!(next, Some(',' | ')' | ';' | '}' | ']' | '\r' | '\n') | None) {
             dynamic = true;
         }
     }
