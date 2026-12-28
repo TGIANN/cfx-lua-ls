@@ -60,9 +60,11 @@ impl Server {
     /// profile whose `config.json` names this server's folder.
     pub(crate) fn log(&self) -> Option<PathBuf> {
         let same = |p: &str| std::fs::canonicalize(p).ok() == std::fs::canonicalize(&self.root).ok();
-        [Some(self.root.as_path()), self.root.parent()]
-            .into_iter()
-            .flatten()
+        // The server's folder is in `txData`, is `txData`, or is next to it.
+        self.root
+            .ancestors()
+            .take(3)
+            .flat_map(|d| [d.to_path_buf(), d.join("txData")])
             .filter_map(|d| std::fs::read_dir(d).ok())
             .flatten()
             .flatten()
@@ -78,8 +80,9 @@ impl Server {
             .filter(|log| log.is_file())
     }
 
-    /// Runs a console command; the answer is what the command printed.
-    fn send(&self, command: &str) -> Result<String, String> {
+    /// Runs a console command; the answer is what the command printed, `None` when
+    /// that was too long for FXServer to send.
+    fn send(&self, command: &str) -> Result<Option<String>, String> {
         let password = match &self.settings.password {
             Some(p) if p.contains(char::is_whitespace) => {
                 return Err("rcon_password has a space in it: FXServer cannot read such a password over RCON".into());
@@ -99,7 +102,7 @@ impl Server {
             }
         };
         let port = self.port();
-        let reply = exchange(port, password, command)?;
+        let Some(reply) = exchange(port, password, command)? else { return Ok(None) };
         let text = reply.strip_prefix(HEADER).and_then(|b| b.strip_prefix(b"print ")).unwrap_or(&reply);
         let text = plain(&String::from_utf8_lossy(text));
         match text.trim() {
@@ -110,17 +113,24 @@ impl Server {
             t if t.starts_with("The server must set rcon_password") => Err(format!(
                 "the server on port {port} runs without rcon_password: restart it so it reads the cfg, or another server runs on that port"
             )),
-            t => Ok(t.to_string()),
+            t => Ok(Some(t.to_string())),
         }
     }
 }
 
-/// Sends a command and returns the packet that answers it. FXServer answers every
-/// command with one packet, an empty one included, but now and then drops a
-/// command unread (about one in eight, measured on a live server). Commands run
-/// in the order they arrive, so when an empty command sent later is answered
-/// first, this one was dropped and can be sent again without running twice.
-fn exchange(port: u16, password: &str, command: &str) -> Result<Vec<u8>, String> {
+/// Names the last command that ran (`exchange`).
+const MARK: &str = "cfx_lua_ls_rcon";
+
+/// Sends a command and returns the packet that answers it, `None` when it ran but
+/// its answer was lost. FXServer answers a command with one packet, an empty one
+/// included, but now and then drops a command unread (about one in eight, measured
+/// on a live server), and an answer of some KB never arrives. So the command sets a
+/// convar to a number of its own first; commands run in the order they arrive, and
+/// the convar asked for later tells whether this one ran. Only one that did not is
+/// sent again.
+fn exchange(port: u16, password: &str, command: &str) -> Result<Option<Vec<u8>>, String> {
+    let id = format!("{}-{:?}", std::process::id(), std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos());
+    let marked = format!("set {MARK} {id}\n{command}");
     let failed = |e: std::io::Error| format!("RCON on port {port}: {e}");
     let open = || -> std::io::Result<UdpSocket> {
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -148,10 +158,10 @@ fn exchange(port: u16, password: &str, command: &str) -> Result<Vec<u8>, String>
     let start = Instant::now();
     loop {
         let (main, probe) = (open().map_err(failed)?, open().map_err(failed)?);
-        send(&main, command).map_err(failed)?;
+        send(&main, &marked).map_err(failed)?;
         loop {
             match receive(&main) {
-                Ok(Some(reply)) => return Ok(reply),
+                Ok(Some(reply)) => return Ok(Some(reply)),
                 Ok(None) => {}
                 Err(e) if closed(&e) => {
                     return Err(format!("the server is not running: nothing listens on UDP port {port}"));
@@ -160,15 +170,16 @@ fn exchange(port: u16, password: &str, command: &str) -> Result<Vec<u8>, String>
             }
             if start.elapsed() > REPLY_TIMEOUT {
                 return Err(format!(
-                    "no answer from port {port} in {} s: the server is busy, or the answer was too long for one packet. The command may have run; read the log before sending it again.",
+                    "no answer from port {port} in {} s: the server is busy. The command may have run; read the log before sending it again.",
                     REPLY_TIMEOUT.as_secs()
                 ));
             }
-            match send(&probe, " ").and_then(|_| receive(&probe)) {
+            match send(&probe, MARK).and_then(|_| receive(&probe)) {
                 Ok(None) => {}
                 // The answer may have come between the two reads.
-                Ok(Some(_)) => match receive(&main) {
-                    Ok(Some(reply)) => return Ok(reply),
+                Ok(Some(mark)) => match receive(&main) {
+                    Ok(Some(reply)) => return Ok(Some(reply)),
+                    _ if String::from_utf8_lossy(&mark).contains(&id) => return Ok(None),
                     _ => break,
                 },
                 Err(e) if closed(&e) => return Err("the server stopped before it answered".into()),
@@ -292,8 +303,13 @@ pub(crate) fn command(path: &Path, command: &str, wait: f64) -> Result<String, S
     let known = errors.seen();
     let from = log.as_ref().and_then(|l| l.metadata().ok()).map_or(0, |m| m.len());
     let reply = server.send(command.trim())?;
-    let mut out = if reply.is_empty() { "(the command printed nothing)".to_string() } else { reply };
-    if wait == 0.0 {
+    let answered = reply.is_some();
+    let mut out = match reply {
+        Some(r) if r.is_empty() => "(the command printed nothing)".to_string(),
+        Some(r) => r,
+        None => "(the command ran; its answer was too long for FXServer to send)".to_string(),
+    };
+    if wait == 0.0 && answered {
         return Ok(out);
     }
     let Some(log) = log else {
@@ -309,11 +325,14 @@ pub(crate) fn command(path: &Path, command: &str, wait: f64) -> Result<String, S
         std::thread::sleep(Duration::from_millis(50));
     }
     let text = read_log(&log, from)?;
-    // The `rcon` channels hold the command and the answer above.
-    let after: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim().is_empty() && !l.strip_prefix('[').is_some_and(|l| l.trim_start().starts_with("rcon")))
-        .collect();
+    // The `rcon` channel holds the command, `rcon/cmd` the convar `exchange` asks
+    // for, the other `rcon/...` ones the answer: shown
+    // above, or lost and only here.
+    let repeated = |l: &str| {
+        let channel = l.strip_prefix('[').and_then(|l| l.split_once(']')).map_or("", |(c, _)| c.trim());
+        channel == "rcon" || channel == "rcon/cmd" || (answered && channel.starts_with("rcon/"))
+    };
+    let after: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty() && !repeated(l)).collect();
     if after.is_empty() {
         out += &format!("\n--- nothing else in the console log within {wait} s ---");
     } else {
@@ -426,7 +445,8 @@ mod tests {
         let env = format!("endpoint_add_udp \"0.0.0.0:{port}\"\nset rcon_password \"pw\"\n");
         std::fs::write(base.join("env.cfg"), env).unwrap();
         let out = command(&base.join("resources/app"), "ensure app", 0.1).unwrap();
-        assert_eq!(run.join().unwrap(), b"\xff\xff\xff\xffrcon pw ensure app");
+        let sent = run.join().unwrap();
+        assert!(sent.starts_with(b"\xff\xff\xff\xffrcon pw set cfx_lua_ls_rcon ") && sent.ends_with(b"\nensure app"));
         assert_eq!(
             out,
             "Started resource app a^b\n--- console log, until 0.1 s after ---\n[ script:app] SCRIPT ERROR: x"
@@ -460,9 +480,26 @@ mod tests {
                     }
                 }
             });
-            assert_eq!(exchange(port, "pw", "ensure app").unwrap(), b"\xff\xff\xff\xffprint done");
+            assert_eq!(exchange(port, "pw", "ensure app").unwrap().unwrap(), b"\xff\xff\xff\xffprint done");
             assert_eq!(run.join().unwrap(), 1);
         }
+    }
+
+    #[test]
+    fn a_command_whose_answer_is_lost_runs_once() {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = socket.local_addr().unwrap().port();
+        let run = std::thread::spawn(move || {
+            let mut buf = [0; 1024];
+            let (n, _) = socket.recv_from(&mut buf).unwrap();
+            let sent = String::from_utf8_lossy(&buf[4..n]).into_owned();
+            let id = sent.split_whitespace().nth(4).unwrap().to_string();
+            let (n, from) = socket.recv_from(&mut buf).unwrap();
+            assert!(buf[..n].ends_with(MARK.as_bytes()));
+            socket.send_to(format!("print \"{MARK}\" is \"{id}\"").as_bytes(), from).unwrap();
+        });
+        assert_eq!(exchange(port, "pw", "ensure app").unwrap(), None);
+        run.join().unwrap();
     }
 
     #[test]

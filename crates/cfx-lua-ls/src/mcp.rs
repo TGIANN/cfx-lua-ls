@@ -325,7 +325,7 @@ fn tools() -> Value {
                     "path": { "type": "string", "description": "Absolute path of a file or folder of the server." },
                     "side": { "type": "string", "enum": ["client", "server"], "description": "Default: both." },
                     "resource": { "type": "string", "description": "Only errors this resource takes part in." },
-                    "new": { "type": "boolean", "description": "Only errors that happened since the last call for this server." },
+                    "new": { "type": "boolean", "description": "Only errors that happened since the last call with the same `side` and `resource`." },
                     "limit": { "type": "integer", "description": "Most errors to return (default 20)." }
                 },
                 "required": ["path"]
@@ -350,8 +350,12 @@ fn tools() -> Value {
     ])
 }
 
-/// The servers asked about, each with the last occurrence it was told of.
-static WATCHED: Mutex<Vec<(Watcher, u64)>> = Mutex::new(Vec::new());
+/// The last occurrence told, for every `side` and `resource` asked with: an error
+/// one question leaves out is still new to the next.
+type Told = std::collections::HashMap<(Option<String>, Option<String>), u64>;
+
+/// The servers asked about.
+static WATCHED: Mutex<Vec<(Watcher, Told)>> = Mutex::new(Vec::new());
 
 fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
     let path = Path::new(args["path"].as_str().ok_or("`path` is required")?);
@@ -368,13 +372,14 @@ fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
     let i = match all.iter().position(|(w, _)| w.root() == root) {
         Some(i) => i,
         None => {
-            all.push((Watcher::new(path)?, 0));
+            all.push((Watcher::new(path)?, Told::new()));
             all.len() - 1
         }
     };
     let (watcher, told) = &mut all[i];
     watcher.read();
-    let from = if args["new"].as_bool() == Some(true) { *told } else { 0 };
+    let asked = (args["side"].as_str().map(String::from), resource.map(String::from));
+    let from = if args["new"].as_bool() == Some(true) { told.get(&asked).copied().unwrap_or(0) } else { 0 };
     let found: Vec<_> = watcher
         .errors()
         .filter(|e| e.seen > from && side.is_none_or(|s| e.side == s))
@@ -389,7 +394,10 @@ fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
             text += &format!("\n{what}");
         }
     }
-    *told = watcher.seen();
+    told.insert(asked, watcher.seen());
+    if watcher.client_elsewhere() && side != Some(LogSide::Server) {
+        text += "\nThe game client on this machine is on another server: its errors are left out.";
+    }
     Ok(json!({ "agentText": text }))
 }
 

@@ -31,15 +31,23 @@ fn key(path: &Path) -> String {
     if cfg!(windows) { s.to_lowercase() } else { s }
 }
 
+/// Whether the file or folder `path` is in one of the folders, all as `key`s.
+fn within(path: &str, folders: &[String]) -> bool {
+    folders
+        .iter()
+        .any(|f| path.strip_prefix(f.trim_end_matches('/')).is_some_and(|r| r.is_empty() || r.starts_with('/')))
+}
+
 impl Server<'_> {
     /// Follows the logs of the servers the workspace's resources are in, in
     /// place of the ones followed so far.
     pub(super) fn follow_logs(&mut self) -> Result<(), Error> {
+        let workspace: Vec<String> = self.workspace.iter().map(|w| key(w)).collect();
         let mut watchers: Vec<Watcher> = Vec::new();
         if self.diagnostics.runtime_errors {
             // Resources share few parent folders, a server has one `server.cfg`.
             let resources = self.ws.resource_roots().filter_map(|(_, r)| r.parent());
-            let inside = resources.filter(|r| self.workspace.iter().any(|w| key(r).starts_with(&key(w))));
+            let inside = resources.filter(|r| within(&key(r), &workspace));
             let folders: std::collections::BTreeSet<&Path> =
                 self.workspace.iter().map(PathBuf::as_path).chain(inside).collect();
             for folder in folders {
@@ -51,7 +59,6 @@ impl Server<'_> {
             }
         }
         let roots: Vec<PathBuf> = watchers.iter().map(|w| w.root().to_path_buf()).collect();
-        let workspace: Vec<String> = self.workspace.iter().map(|w| key(w)).collect();
         match &self.following {
             Some(f) if f.roots == roots && f.workspace == workspace => return Ok(()),
             None if roots.is_empty() => return Ok(()),
@@ -138,7 +145,7 @@ fn by_file(watchers: &[Watcher], workspace: &[String], encoding: Encoding) -> By
         for e in w.errors() {
             let Some((file, line)) = &e.file else { continue };
             let k = key(file);
-            if !workspace.iter().any(|w| k.starts_with(w)) {
+            if !within(&k, workspace) {
                 continue;
             }
             let Some(at) = range(file, *line) else { continue };

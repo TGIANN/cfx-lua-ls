@@ -6,10 +6,10 @@
 //! and `rcon.rs`.
 
 use crate::rcon::{Server, plain};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// The part of a log read when it is first opened, from its end.
 const MAX_FIRST: u64 = 8 << 20;
@@ -64,10 +64,10 @@ pub(crate) struct RuntimeError {
 impl RuntimeError {
     pub(crate) fn of_resource(&self, name: &str) -> bool {
         let named = |s: &Option<Site>| s.as_ref().is_some_and(|s| s.resource.eq_ignore_ascii_case(name));
-        let cut = self.channel.rsplit("script:").next().unwrap_or_default();
-        named(&self.site)
-            || self.calls.iter().any(|(_, s)| named(s))
-            || (self.channel.contains("script:") && !cut.is_empty() && name.starts_with(cut))
+        // FXServer cuts a channel at 20 characters: a full one may go on.
+        let cut = self.channel.split_once("script:").map_or("", |(_, r)| r);
+        let runs = if self.channel.chars().count() >= 20 { name.starts_with(cut) } else { name == cut };
+        named(&self.site) || self.calls.iter().any(|(_, s)| named(s)) || (!cut.is_empty() && runs)
     }
 
     fn same(&self, other: &RuntimeError) -> bool {
@@ -128,12 +128,27 @@ struct Log {
     errors: Vec<RuntimeError>,
     /// The error whose block is being read, and the channel or thread it is on.
     open: Option<(RuntimeError, String)>,
+    /// The resources the client was asked for last, and those of the server it joined.
+    asked: Vec<String>,
+    joined: Option<Vec<String>>,
+    /// The client is on another server than the watched one.
+    elsewhere: bool,
 }
 
 impl Log {
     fn new(side: Side, file: PathBuf) -> Log {
         let len = file.metadata().map_or(0, |m| m.len());
-        Log { side, file, offset: len.saturating_sub(MAX_FIRST), partial: Vec::new(), errors: Vec::new(), open: None }
+        Log {
+            side,
+            file,
+            offset: len.saturating_sub(MAX_FIRST),
+            partial: Vec::new(),
+            errors: Vec::new(),
+            open: None,
+            asked: Vec::new(),
+            joined: None,
+            elsewhere: false,
+        }
     }
 
     /// Reads what was added; `true` when there was something.
@@ -225,6 +240,15 @@ impl Log {
         } else if let Some(name) = body.strip_prefix("Creating script environments for ") {
             self.close();
             self.errors.retain(|e| !e.of_resource(name.trim()));
+        } else if self.side == Side::Client {
+            // The whole list comes before joining, single ones at restarts after it.
+            if let Some(names) = body.strip_prefix("Required resources: ") {
+                self.asked = names.split_whitespace().map(str::to_lowercase).collect();
+            } else if body.starts_with("Network connected, triggering initial game load") {
+                self.open = None;
+                self.errors.clear();
+                self.joined = Some(std::mem::take(&mut self.asked));
+            }
         }
     }
 
@@ -293,34 +317,42 @@ fn resource_dirs(folder: &Path, depth: usize, out: &mut HashMap<String, PathBuf>
 
 /// The logs of one server and of this machine's client.
 pub(crate) struct Watcher {
-    root: PathBuf,
+    server: Server,
     server_log: Option<PathBuf>,
     client_folder: Option<PathBuf>,
     logs: Vec<Log>,
     resources: HashMap<String, PathBuf>,
+    /// Names in the logs that are no resource of this server, forgotten now and then.
+    missing: HashSet<String>,
+    /// When a missing resource or log was looked for again.
+    looked: Instant,
     seen: u64,
 }
+
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
 impl Watcher {
     /// For the server `path` belongs to.
     pub(crate) fn new(path: &Path) -> Result<Watcher, String> {
-        Ok(Watcher::with_client(&Server::find(path)?, client_folder()))
+        Ok(Watcher::with_client(Server::find(path)?, client_folder()))
     }
 
-    fn with_client(server: &Server, client_folder: Option<PathBuf>) -> Watcher {
+    fn with_client(server: Server, client_folder: Option<PathBuf>) -> Watcher {
         Watcher {
-            root: server.root.clone(),
             server_log: server.log(),
+            server,
             client_folder,
             logs: Vec::new(),
             resources: HashMap::new(),
+            missing: HashSet::new(),
+            looked: Instant::now(),
             seen: 0,
         }
     }
 
     /// The folder of the server's `server.cfg`.
     pub(crate) fn root(&self) -> &Path {
-        &self.root
+        &self.server.root
     }
 
     /// The number of the last occurrence read: later ones have a higher `seen`.
@@ -335,6 +367,14 @@ impl Watcher {
     /// Reads what the logs gained; `true` when the errors may have changed.
     pub(crate) fn poll(&mut self) -> bool {
         let mut changed = false;
+        if self.looked.elapsed() > LOOK_AGAIN {
+            self.looked = Instant::now();
+            self.missing.clear();
+            // txAdmin may write its first log after the editor started.
+            if self.server_log.is_none() {
+                self.server_log = self.server.log();
+            }
+        }
         let client = self.client_folder.as_deref().and_then(client_log);
         for (side, file) in [(Side::Server, self.server_log.clone()), (Side::Client, client)] {
             let Some(file) = file else { continue };
@@ -351,7 +391,9 @@ impl Watcher {
             };
             changed |= self.logs[at].poll(&mut self.seen);
         }
-        self.place();
+        if changed {
+            self.place();
+        }
         // A file saved after its error: the error is of the code before.
         for log in &mut self.logs {
             let before = log.errors.len();
@@ -382,19 +424,36 @@ impl Watcher {
         };
         let unplaced = |e: &&mut RuntimeError| e.file.is_none();
         let new = self.logs.iter_mut().flat_map(|l| &mut l.errors).filter(unplaced);
-        let named = new.flat_map(|e| sites(e)).any(|s| !self.resources.contains_key(&s.resource.to_lowercase()));
-        if named {
+        let mut names: Vec<String> = new.flat_map(|e| sites(e)).map(|s| s.resource.to_lowercase()).collect();
+        names.extend(self.logs.iter().filter_map(|l| l.joined.as_ref()).flatten().cloned());
+        names.retain(|n| !self.resources.contains_key(n) && !self.missing.contains(n));
+        if !names.is_empty() {
             self.resources.clear();
-            resource_dirs(&self.root.join("resources"), 0, &mut self.resources);
+            resource_dirs(&self.server.root.join("resources"), 0, &mut self.resources);
+            names.retain(|n| !self.resources.contains_key(n));
+            self.missing.extend(names);
         }
         let resources = &self.resources;
         for e in self.logs.iter_mut().flat_map(|l| &mut l.errors).filter(unplaced) {
             e.file = sites(e).iter().find_map(|s| file_of(resources, s));
         }
+        // The client is on this server when the server has the resources it was
+        // asked for (a few come with FXServer itself).
+        for log in &mut self.logs {
+            log.elsewhere = log.joined.as_ref().is_some_and(|names| {
+                let unknown = names.iter().filter(|n| !resources.contains_key(*n)).count();
+                unknown > 5.max(names.len() / 10)
+            });
+        }
     }
 
     pub(crate) fn errors(&self) -> impl Iterator<Item = &RuntimeError> {
-        self.logs.iter().flat_map(|l| &l.errors)
+        self.logs.iter().filter(|l| !l.elsewhere).flat_map(|l| &l.errors)
+    }
+
+    /// The game client of this machine is on another server.
+    pub(crate) fn client_elsewhere(&self) -> bool {
+        self.logs.iter().any(|l| l.elsewhere)
     }
 
     pub(crate) fn file_of(&self, site: &Site) -> Option<(PathBuf, u32)> {
@@ -501,21 +560,23 @@ mod tests {
 
     #[test]
     fn repeats_and_restarts() {
-        let two = "[ script:app-long-na] SCRIPT ERROR: @app-long-name/s.lua:2: no player 12\n\
-                   [ script:app-long-na] SCRIPT ERROR: @app-long-name/s.lua:2: no player 7\n\
-                   [ script:other] SCRIPT ERROR: @app-long-name/s.lua:9: other\n";
+        let two = "[script:app-long-name] SCRIPT ERROR: @app-long-named/s.lua:2: no player 12\n\
+                   [script:app-long-name] SCRIPT ERROR: @app-long-named/s.lua:2: no player 7\n\
+                   [ script:other] SCRIPT ERROR: @app-long-named/s.lua:9: other\n";
         let e = read(Side::Server, two);
         assert_eq!(
             e.iter().map(|e| (e.count, e.message.as_str())).collect::<Vec<_>>(),
             [(2, "no player 7"), (1, "other")]
         );
-        let restart = "[rcon/citizen-scripti] Creating script environments for app-long-name\n";
+        let restart = "[rcon/citizen-scripti] Creating script environments for app-long-named\n";
         assert!(read(Side::Server, &format!("{two}{restart}")).is_empty());
         // An error raised in another resource's file belongs to the one that runs it too.
         let lib = "[ script:app] SCRIPT ERROR: @lib/x.lua:1: a\n[ x] Creating script environments for app\n";
         assert!(read(Side::Server, lib).is_empty());
         let boot = "║ TXADMIN║ ======== [1] FXServer Starting - 28.12.2026 04:03:50\n";
         assert!(read(Side::Server, &format!("{two}{boot}")).is_empty());
+        let chat = "[         script:chat] SCRIPT ERROR: x\n[ x] Creating script environments for chat-theme\n";
+        assert_eq!(read(Side::Server, chat).len(), 1);
         assert_eq!(read(Side::Server, &format!("{two}[ x] Creating script environments for app\n")).len(), 2);
     }
 
@@ -544,7 +605,7 @@ mod tests {
         std::fs::write(root.join("server.cfg"), "").unwrap();
         std::fs::write(app.join("fxmanifest.lua"), "").unwrap();
         std::fs::write(app.join("c.lua"), "local t\nprint(t.x)\n").unwrap();
-        let mut w = Watcher::with_client(&Server::find(&app).unwrap(), Some(root.join("client")));
+        let mut w = Watcher::with_client(Server::find(&app).unwrap(), Some(root.join("client")));
         w.server_log = Some(root.join("fxserver.log"));
         assert!(!w.poll());
         let log = |file: &str, text: &str| {
@@ -576,6 +637,21 @@ mod tests {
         log("client/CitizenFX_log_2026-01-02T000000.log", "[ 5] [p] MainThrd/ hello\n");
         w.read();
         assert!(w.errors().all(|e| e.side == Side::Server));
+        // On another server a file of the same name is not ours.
+        let join = "Network connected, triggering initial game load...";
+        let error = "SCRIPT ERROR: @app/c.lua:1: x";
+        let session = |resources: &str| {
+            format!(
+                "[ 6] [p] net/ Required resources: {resources} \n[ 7] [p] net/ {join}\n[ 8] [p] MainThrd/ {error}\n"
+            )
+        };
+        std::thread::sleep(Duration::from_millis(30));
+        log("client/CitizenFX_log_2026-01-02T000000.log", &session("app r1 r2 r3 r4 r5 r6 r7"));
+        w.read();
+        assert!(w.client_elsewhere() && w.errors().all(|e| e.side == Side::Server));
+        log("client/CitizenFX_log_2026-01-02T000000.log", &session("app monitor"));
+        w.read();
+        assert!(!w.client_elsewhere() && w.errors().any(|e| e.side == Side::Client));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

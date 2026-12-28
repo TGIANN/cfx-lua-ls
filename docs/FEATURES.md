@@ -303,12 +303,13 @@ While your local server runs, the script errors it logs, and the ones the FiveM
 client on your machine logs, show up in the editor as they happen: on the line
 that failed, in the Problems panel, with the call stack to click through and how
 many times it happened. An error goes away when its file is saved or its
-resource starts again.
+resource starts again. (After the editor is opened again, a server error whose
+file was saved shows until that restart: the server still runs the old code.)
 
 Nothing to set up: the server's errors come from the console log txAdmin writes
 (every five seconds, so they can be that late), the client's from
 `%LOCALAPPDATA%\FiveM\FiveM.app\logs`. Only resources in the open folder are
-shown, and only your own game client: other players' errors stay on their
+shown, and only your own game client, while it is on this server: other players' errors stay on their
 machines. Errors in escrowed files and in code run from a string have no line to
 show. `"cfx.runtimeErrors": false` in `.luarc.json` turns it off.
 
