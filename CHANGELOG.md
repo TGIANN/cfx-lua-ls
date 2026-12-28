@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.1.0](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.3...v2.1.0) (2026-12-28)
+
+
+### New Features
+
+* run console commands on the local server over RCON (MCP, CLI, VS Code) ([2ebf88f](https://github.com/TGIANN/cfx-lua-ls/commit/2ebf88f0bb0d794845624365faf040ad5fc512f1))
+* script errors of the running server and client on their lines (Problems, MCP runtime_errors) ([e54f851](https://github.com/TGIANN/cfx-lua-ls/commit/e54f851307dd24ebf1ebf927fd9fb7ae8c792181))
+
+
+### Bug Fixes
+
+* a server command whose answer is lost runs once; runtime errors only of this server's client ([f45732f](https://github.com/TGIANN/cfx-lua-ls/commit/f45732fd822924515c7c82f64eb25627064b387f))
+* commands from two clients at once, new runtime errors past the limit, exports named in JavaScript comments ([d8ecb42](https://github.com/TGIANN/cfx-lua-ls/commit/d8ecb42840f3698b6eb94452311c7b7f36115934))
+* **lint:** a comment that ends in exports does not hide a resource's unknown exports ([1690e25](https://github.com/TGIANN/cfx-lua-ls/commit/1690e254c77e893549b88c10823100e99311b5f9))
+* **lint:** exports held as globalThis.exports in a minified bundle are not unknown ([205f41d](https://github.com/TGIANN/cfx-lua-ls/commit/205f41dfa96abcbb9e54f2cea99e71d3d135f897))
+
 ## [2.0.3](https://github.com/TGIANN/cfx-lua-ls/compare/v2.0.2...v2.0.3) (2026-12-25)
 
 
