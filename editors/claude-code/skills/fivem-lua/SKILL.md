@@ -13,6 +13,8 @@ description: Writing and fixing FiveM Lua (CfxLua, Lua 5.4) checked by cfx-lua-l
 4. A "Did you mean `X`?" names the closest global that exists. Check it is what you meant before taking it.
 5. Do not format by hand: the plugin formats the lines you changed after each Edit or Write (`cfx-lua-ls format --hook`), with the project's `.editorconfig`.
 
+6. To try a change on the running server, call the MCP tool `server_command` with `ensure <resource>` (`refresh` first when fxmanifest.lua changed) and read the errors it returns. `server_log` with `query: "SCRIPT ERROR"` finds later ones.
+
 ## Lua is not JavaScript
 
 | Do not write | Write |

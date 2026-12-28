@@ -1,6 +1,6 @@
 //! cfx-lua-ls command line: `lsp` runs the language server on stdio, `check`
 //! prints diagnostics for folders, `stream` audits stream folders, `mcp` serves AI agents (Model Context Protocol), `parse` checks the parser against real resources,
-//! `format` formats files, `agents` writes the guide for AI agents.
+//! `format` formats files, `rcon` runs a console command on the local server, `agents` writes the guide for AI agents.
 
 mod agents_cmd;
 mod check;
@@ -9,6 +9,7 @@ mod format_cmd;
 mod lsp;
 mod mcp;
 mod parse_cmd;
+mod rcon;
 
 /// Checking a file allocates many small strings and vectors: mimalloc does
 /// that several times faster than the Windows heap.
@@ -43,10 +44,11 @@ fn main() {
         Some("mcp") => big_stack(mcp::run_stdio),
         Some("parse") if args.len() > 1 => parse_cmd::parse_cmd(&args[1..]),
         Some("agents") => agents_cmd::agents_cmd(&args[1..]),
+        Some("rcon") => rcon::rcon_cmd(&args[1..]),
         Some("format") => std::process::exit(format_cmd::format_cmd(&args[1..])),
         _ => {
             eprintln!(
-                "usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls agents <folder> | cfx-lua-ls format <file.lua>... | --hook"
+                "usage: cfx-lua-ls lsp | cfx-lua-ls mcp | cfx-lua-ls check <folder-or-file>... | cfx-lua-ls stream <folder>... | cfx-lua-ls parse <file-or-folder>... | cfx-lua-ls agents <folder> | cfx-lua-ls rcon <folder> <command>... | cfx-lua-ls format <file.lua>... | --hook"
             );
             std::process::exit(2);
         }

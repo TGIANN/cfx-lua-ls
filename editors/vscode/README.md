@@ -91,4 +91,6 @@ them as Luau in a Roblox project, set `"*.lua": "luau"` in its workspace setting
 | `Lua.runtime.version` | `Lua 5.4` | `Lua 5.5` reads the files as FiveM for GTA V Enhanced: `global` declarations and the other 5.5 syntax are allowed and checked, and code 5.5 cannot compile is an error. |
 | `Lua.*` | | LuaLS's settings: `Lua.diagnostics.*`, `Lua.workspace.library`, `Lua.hint.enable`, ... ([configuration](https://github.com/TGIANN/cfx-lua-ls/blob/main/docs/CONFIGURATION.md)) |
 
-Commands: **CfxLua: Restart Language Server**, **CfxLua: Check Stream Folders**.
+Commands: **CfxLua: Restart Language Server**, **CfxLua: Check Stream Folders**,
+**CfxLua: Restart This Resource on the Server**, **CfxLua: Run Server Command...**
+([RCON setup](https://github.com/TGIANN/cfx-lua-ls/blob/main/docs/FEATURES.md#your-local-server)).

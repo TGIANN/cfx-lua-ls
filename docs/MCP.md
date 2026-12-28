@@ -41,3 +41,10 @@ each with its source line and its fix, 50 at most.
 | `events` | where an event is registered and triggered, or a search over event names |
 | `asset` | where a model, animation dictionary or clip comes from (GTA V or a stream file), with LODs, textures and clip lengths |
 | `stream_audit` | unreadable, oversized and duplicate files in the stream folders |
+| `server_command` | runs a console command on the local server (`ensure my-resource`) and returns its answer with the errors logged after it |
+| `server_log` | the end of the server console log, or its last lines with a text |
+
+`server_command` is the only tool that changes anything: it is marked destructive,
+so a client that asks before such tools asks here. Allow it by name rather than
+with a wildcard over the whole server. It works once the server has
+`set rcon_password` ([setup](FEATURES.md#your-local-server)).

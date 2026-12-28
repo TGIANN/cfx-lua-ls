@@ -7,7 +7,8 @@
 //! resources: `exports` (a resource's exports), `members` (what an expression
 //! such as `QBCore.Functions` or `lib` holds), `events` (who registers and
 //! triggers an event) and `symbols` (where a global, field, export or event
-//! handler is defined). A scanned folder stays in memory between calls and is
+//! handler is defined). `server_command` and `server_log` (`rcon.rs`) talk to the
+//! running server. A scanned folder stays in memory between calls and is
 //! brought up to date from the disk's sizes and modification times.
 
 use crate::check::{self, Found};
@@ -36,7 +37,7 @@ const MAX_SCANNED: usize = 2;
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua. Types are `---@` doc comments; under `\"cfx.strict\": \"full\"` every parameter and return needs one, and `---@event` / `---@state` / `---@export` type what crosses files. The `fivem-lua` skill holds the writing rules.";
+const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua. Types are `---@` doc comments; under `\"cfx.strict\": \"full\"` every parameter and return needs one, and `---@event` / `---@state` / `---@export` type what crosses files. After a change, `server_command` restarts the resource on the local server (`ensure <resource>`) and shows the errors it logs; `server_log` reads the server console. The `fivem-lua` skill holds the writing rules.";
 
 pub(crate) fn run_stdio() {
     let stdin = std::io::stdin();
@@ -99,6 +100,8 @@ pub(crate) fn handle(line: &str) -> Option<Value> {
                 "context" => tool_context(&args),
                 "asset" => tool_asset(&args),
                 "stream_audit" => tool_stream_audit(&args),
+                "server_command" => tool_server_command(&args),
+                "server_log" => tool_server_log(&args),
                 _ => return Some(error(id, -32602, &format!("unknown tool: {name}"))),
             };
             match outcome {
@@ -294,8 +297,51 @@ fn tools() -> Value {
                 "required": ["folder"]
             },
             "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "server_command",
+            "title": "Run a server console command",
+            "description": "Runs a console command on the FXServer running on this machine, over RCON, and returns what it printed and what the console logged right after (script errors included). Use it to restart a resource after a change: `ensure <resource>`; after a change to fxmanifest.lua or for a new resource, `refresh` first. Restarting a resource stops the ones that depend on it: `ensure` those too. Commands act on the live server and its players: stop the server or change its data only when the user asked. Never put a secret in a command: the server logs it. Port and password come from the server's cfg files (`set rcon_password`).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of a file or folder of the server (server.cfg is looked for there and in the folders above)." },
+                    "command": { "type": "string", "description": "For example `ensure my-resource`." },
+                    "wait": { "type": "number", "description": "Seconds after the command whose console output is included (default 1, at most 30; 0 returns the command's answer alone, at once). txAdmin writes the log every 5 s, so the call takes up to 5 s more." }
+                },
+                "required": ["path", "command"]
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true }
+        },
+        {
+            "name": "server_log",
+            "title": "Read the server console",
+            "description": "The last lines of the server console log txAdmin writes, or the last ones containing `query` (`SCRIPT ERROR`, a resource name). The file is up to 5 s behind the server.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of a file or folder of the server." },
+                    "query": { "type": "string", "description": "Only lines containing this text (case-insensitive)." },
+                    "lines": { "type": "integer", "description": "Most lines to return (default 100)." }
+                },
+                "required": ["path"]
+            },
+            "annotations": { "readOnlyHint": true }
         }
     ])
+}
+
+fn tool_server_command(args: &Value) -> Result<Value, String> {
+    let path = args["path"].as_str().ok_or("`path` is required")?;
+    let command = args["command"].as_str().ok_or("`command` is required")?;
+    let wait = args["wait"].as_f64().unwrap_or(crate::rcon::DEFAULT_WAIT);
+    Ok(json!({ "agentText": crate::rcon::command(Path::new(path), command, wait)? }))
+}
+
+fn tool_server_log(args: &Value) -> Result<Value, String> {
+    let path = args["path"].as_str().ok_or("`path` is required")?;
+    let lines = args["lines"].as_u64().unwrap_or(100) as usize;
+    Ok(json!({ "agentText": crate::rcon::log_tail(Path::new(path), lines, args["query"].as_str())? }))
 }
 
 /// A path under `folder`, with forward slashes.
@@ -1004,7 +1050,7 @@ mod tests {
         assert_eq!(init["result"]["protocolVersion"], LATEST);
         assert!(handle(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
         let list = handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 12);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 14);
         assert_eq!(handle("{nope").unwrap()["error"]["code"], -32700);
         assert_eq!(handle(r#"{"jsonrpc":"2.0","id":3,"method":"x"}"#).unwrap()["error"]["code"], -32601);
         let bad = handle(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope"}}"#).unwrap();

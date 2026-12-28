@@ -139,6 +139,16 @@
         "command": "cfxLuaLs.streamAudit",
         "title": "Check Stream Folders",
         "category": "CfxLua"
+      },
+      {
+        "command": "cfxLuaLs.restartResource",
+        "title": "Restart This Resource on the Server",
+        "category": "CfxLua"
+      },
+      {
+        "command": "cfxLuaLs.serverCommand",
+        "title": "Run Server Command...",
+        "category": "CfxLua"
       }
     ]
   },

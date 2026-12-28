@@ -297,6 +297,30 @@ is not reported (the size of such a file is not read; its `stream/` copy's is).
 
 ![Check Stream Folders lists two texture dictionaries over 16 MiB with their largest textures, and a file streamed by two resources, in the Problems panel](images/asset-stream.gif)
 
+## Your local server
+
+**CfxLua: Restart This Resource on the Server** restarts the resource of the
+open file, and **CfxLua: Run Server Command...** sends any console command. The
+answer, and what the console logged in the second after it (script errors
+included), appear in the **FiveM Server** output. The same from a terminal is
+[`cfx-lua-ls rcon`](CLI.md#run-a-server-command); for AI agents it is the MCP
+tools [`server_command` and `server_log`](MCP.md).
+
+It needs one line in the server's `server.cfg`, or in a cfg that file `exec`s,
+and a server restart:
+
+```cfg
+set rcon_password "a-long-password"
+```
+
+Without `set`, FXServer ignores the line. The server is found from the file's
+path: the nearest `server.cfg` above it gives the password and the port
+(`endpoint_add_udp`). Commands only go to `127.0.0.1`, never to another machine,
+and the password is never shown. RCON itself answers on the server's public
+port: use a long password. The console log is the one txAdmin writes; without
+txAdmin only the command's own answer is shown. txAdmin writes that file every
+five seconds, so the log part can take that long to appear.
+
 ## Speed and memory
 
 `--check` on the same 586 Lua files (6.7 MB) of a production server's own

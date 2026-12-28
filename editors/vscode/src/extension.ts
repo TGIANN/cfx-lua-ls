@@ -2,6 +2,7 @@
 // server path setting changes, or when the program at that path is replaced (a
 // new local build: tools/dev-server.sh).
 
+import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -10,6 +11,10 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-lan
 let client: LanguageClient | undefined;
 /// The configured server file being watched for a new build.
 let watched: string | undefined;
+/// What the FiveM server answered (`cfxLuaLs.restartResource`, `cfxLuaLs.serverCommand`).
+let serverOutput: vscode.OutputChannel | undefined;
+/// The last command typed, offered again.
+let lastCommand = "";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   context.subscriptions.push(
@@ -49,6 +54,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void vscode.window.showInformationMessage(text);
       }
     }),
+    vscode.commands.registerCommand("cfxLuaLs.restartResource", async () => {
+      const file = vscode.window.activeTextEditor?.document.uri;
+      const resource = file?.scheme === "file" ? resourceOf(file.fsPath) : undefined;
+      if (!file || !resource) {
+        void vscode.window.showErrorMessage("CfxLua: the open file is not in a resource (no fxmanifest.lua above it).");
+        return;
+      }
+      await runOnServer(context, file.fsPath, `ensure "${resource}"`);
+    }),
+    vscode.commands.registerCommand("cfxLuaLs.serverCommand", async () => {
+      const file = vscode.window.activeTextEditor?.document.uri;
+      const target = file?.scheme === "file" ? file.fsPath : vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      if (!target) {
+        void vscode.window.showErrorMessage("CfxLua: open a file of the server first.");
+        return;
+      }
+      const command = await vscode.window.showInputBox({
+        title: "FiveM server console command",
+        placeHolder: "refresh",
+        value: lastCommand,
+      });
+      if (command?.trim()) {
+        lastCommand = command.trim();
+        await runOnServer(context, target, lastCommand);
+      }
+    }),
     // "Open With > CfxLua Asset Viewer" on stream files. The page has no parser:
     // the server reads the file and answers `cfx-lua-ls/assetView`.
     vscode.window.registerCustomEditorProvider("cfxLuaLs.assetViewer", new AssetViewer(context), {
@@ -71,6 +102,42 @@ export async function deactivate(): Promise<void> {
     watched = undefined;
   }
   await stop();
+}
+
+/// The name of the resource a file is in: the nearest folder with a manifest.
+function resourceOf(file: string): string | undefined {
+  for (let dir = path.dirname(file); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    if (["fxmanifest.lua", "__resource.lua"].some((name) => fs.existsSync(path.join(dir, name)))) {
+      return path.basename(dir);
+    }
+  }
+  return undefined;
+}
+
+/// Runs a console command on the FiveM server `target` belongs to (`cfx-lua-ls
+/// rcon`, a process of its own: the answer can take seconds) and shows the answer.
+async function runOnServer(context: vscode.ExtensionContext, target: string, command: string): Promise<void> {
+  const found = serverCommand(context);
+  if ("error" in found) {
+    void vscode.window.showErrorMessage(`cfx-lua-ls: ${found.error}`);
+    return;
+  }
+  if (!serverOutput) {
+    serverOutput = vscode.window.createOutputChannel("FiveM Server");
+    context.subscriptions.push(serverOutput);
+  }
+  const output = serverOutput;
+  output.appendLine(`> ${command}`);
+  output.show(true);
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `FiveM: ${command}` }, () =>
+    new Promise<void>((done) => {
+      const options = { cwd: context.extensionPath, maxBuffer: 16 << 20 };
+      execFile(found.command, ["rcon", target, command], options, (error, stdout, stderr) => {
+        output.appendLine((error ? stderr.trim() || error.message : stdout.trimEnd()) + "\n");
+        done();
+      });
+    }),
+  );
 }
 
 /// Restarts the server when the program at `cfxLuaLs.server.path` is replaced,
