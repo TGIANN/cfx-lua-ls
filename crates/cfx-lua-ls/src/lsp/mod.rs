@@ -9,6 +9,7 @@ mod assets;
 mod convert;
 mod document;
 pub(crate) mod format;
+mod runtime;
 mod semantic;
 mod view;
 
@@ -138,24 +139,35 @@ pub(crate) fn serve(connection: &Connection) -> Result<(), Error> {
         next_id: 0,
         audited: Vec::new(),
         pending: Vec::new(),
+        following: None,
+        runtime: Default::default(),
     };
+    server.follow_logs()?;
     loop {
         // An edit's diagnostics wait until typing pauses: checking a file can
         // take a second or more in a large resource, and every keystroke's
         // completion would wait behind it.
-        let message = if !server.pending.is_empty() {
-            match inbox.recv_timeout(DIAGNOSTICS_DELAY) {
-                Ok(m) => m,
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
-                    server.publish_pending()?;
-                    continue;
-                }
-                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-            }
-        } else {
-            match inbox.recv() {
+        let check = match server.pending.is_empty() {
+            true => crossbeam_channel::never(),
+            false => crossbeam_channel::after(DIAGNOSTICS_DELAY),
+        };
+        let runtime = server.following.as_ref().map_or_else(crossbeam_channel::never, |f| f.changes.clone());
+        let message = crossbeam_channel::select! {
+            recv(inbox) -> m => match m {
                 Ok(m) => m,
                 Err(_) => break,
+            },
+            recv(check) -> _ => {
+                server.publish_pending()?;
+                continue;
+            }
+            recv(runtime) -> errors => {
+                match errors {
+                    Ok(errors) => server.show_runtime(errors)?,
+                    // The thread is gone (it never ends on its own).
+                    Err(_) => server.following = None,
+                }
+                continue;
             }
         };
         match message {
@@ -323,6 +335,9 @@ struct Server<'c> {
     /// Open documents whose diagnostics are not published yet, the one edited
     /// last first.
     pending: Vec<Uri>,
+    /// The game's logs being read, and the script errors in them by file.
+    following: Option<runtime::Following>,
+    runtime: runtime::ByFile,
 }
 
 impl Server<'_> {
@@ -1400,6 +1415,7 @@ impl Server<'_> {
     fn reload_config(&mut self) -> Result<(), Error> {
         self.diagnostics = crate::config::load(&self.workspace, self.client_settings.as_ref());
         crate::config::use_plugins(&mut self.ws, &self.diagnostics);
+        self.follow_logs()?;
         self.publish_all()
     }
 
@@ -1622,8 +1638,9 @@ impl Server<'_> {
         &self,
         uri: &Uri,
         doc: Option<&Document>,
-        diagnostics: Vec<lsp_types::Diagnostic>,
+        mut diagnostics: Vec<lsp_types::Diagnostic>,
     ) -> Result<(), Error> {
+        diagnostics.extend_from_slice(self.runtime_of(uri));
         let params = PublishDiagnosticsParams { uri: uri.clone(), diagnostics, version: doc.map(|d| d.version) };
         let n = Notification::new(PublishDiagnostics::METHOD.into(), params);
         self.connection.sender.send(Message::Notification(n))?;

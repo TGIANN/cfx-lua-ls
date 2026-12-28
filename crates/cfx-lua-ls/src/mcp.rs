@@ -12,6 +12,7 @@
 //! brought up to date from the disk's sizes and modification times.
 
 use crate::check::{self, Found};
+use crate::runtime::{Side as LogSide, Watcher, report as error_report};
 use cfx_lua_ide::library::{Game, Origin, Side, library};
 use cfx_lua_ide::lint::{Context, LintConfig, RULES, Severity, describe};
 use cfx_lua_ide::manifest::FileSide;
@@ -37,7 +38,7 @@ const MAX_SCANNED: usize = 2;
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua. Types are `---@` doc comments; under `\"cfx.strict\": \"full\"` every parameter and return needs one, and `---@event` / `---@state` / `---@export` type what crosses files. After a change, `server_command` restarts the resource on the local server (`ensure <resource>`) and shows the errors it logs; `server_log` reads the server console. The `fivem-lua` skill holds the writing rules.";
+const INSTRUCTIONS: &str = "Diagnostics and API facts for FiveM Lua (CfxLua, Lua 5.4). Before writing in a file, call `context` for what it can use (its side, the globals and Config fields other files give it, exports, events). Run `check` on files you changed and fix what it reports; run `lint_snippet` on code before writing it to a file; look up a native with `native` before using it (it tells whether it is client, server or shared). Before calling another resource, ask `exports` for its exports, `members` for what a framework object holds (`QBCore.Functions`, `lib`), and `events` for who handles an event: the answers come from the server's own copies of the resources. The side of a file comes from its resource's fxmanifest.lua. Types are `---@` doc comments; under `\"cfx.strict\": \"full\"` every parameter and return needs one, and `---@event` / `---@state` / `---@export` type what crosses files. After a change, `server_command` restarts the resource on the local server (`ensure <resource>`) and shows the errors it logs; `runtime_errors` lists the script errors of the running server and of this machine's game client with their code lines; `server_log` reads the server console. The `fivem-lua` skill holds the writing rules.";
 
 pub(crate) fn run_stdio() {
     let stdin = std::io::stdin();
@@ -102,6 +103,7 @@ pub(crate) fn handle(line: &str) -> Option<Value> {
                 "stream_audit" => tool_stream_audit(&args),
                 "server_command" => tool_server_command(&args),
                 "server_log" => tool_server_log(&args),
+                "runtime_errors" => tool_runtime_errors(&args),
                 _ => return Some(error(id, -32602, &format!("unknown tool: {name}"))),
             };
             match outcome {
@@ -301,7 +303,7 @@ fn tools() -> Value {
         {
             "name": "server_command",
             "title": "Run a server console command",
-            "description": "Runs a console command on the FXServer running on this machine, over RCON, and returns what it printed and what the console logged right after (script errors included). Use it to restart a resource after a change: `ensure <resource>`; after a change to fxmanifest.lua or for a new resource, `refresh` first. Restarting a resource stops the ones that depend on it: `ensure` those too. Commands act on the live server and its players: stop the server or change its data only when the user asked. Never put a secret in a command: the server logs it. Port and password come from the server's cfg files (`set rcon_password`).",
+            "description": "Runs a console command on the FXServer running on this machine, over RCON, and returns what it printed and what the console and this machine's game client logged right after (script errors included). Use it to restart a resource after a change: `ensure <resource>`; after a change to fxmanifest.lua or for a new resource, `refresh` first. Restarting a resource stops the ones that depend on it: `ensure` those too. Commands act on the live server and its players: stop the server or change its data only when the user asked. Never put a secret in a command: the server logs it. Port and password come from the server's cfg files (`set rcon_password`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -312,6 +314,23 @@ fn tools() -> Value {
                 "required": ["path", "command"]
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": true }
+        },
+        {
+            "name": "runtime_errors",
+            "title": "Script errors of the running game",
+            "description": "The script errors the local FiveM server and the game client on this machine logged, in one list, the last first: file and line, how often and how long ago, message, call stack and the code around the line. Repeats are one entry. Errors of a resource end when it starts again, and those of a file when it is saved. After a fix: `ensure` the resource with `server_command`, use it in game, then call this with `new: true` for what came since your last call. Server errors arrive up to 5 s late.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of a file or folder of the server." },
+                    "side": { "type": "string", "enum": ["client", "server"], "description": "Default: both." },
+                    "resource": { "type": "string", "description": "Only errors this resource takes part in." },
+                    "new": { "type": "boolean", "description": "Only errors that happened since the last call for this server." },
+                    "limit": { "type": "integer", "description": "Most errors to return (default 20)." }
+                },
+                "required": ["path"]
+            },
+            "annotations": { "readOnlyHint": true }
         },
         {
             "name": "server_log",
@@ -329,6 +348,49 @@ fn tools() -> Value {
             "annotations": { "readOnlyHint": true }
         }
     ])
+}
+
+/// The servers asked about, each with the last occurrence it was told of.
+static WATCHED: Mutex<Vec<(Watcher, u64)>> = Mutex::new(Vec::new());
+
+fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
+    let path = Path::new(args["path"].as_str().ok_or("`path` is required")?);
+    let side = match args["side"].as_str() {
+        None => None,
+        Some("client") => Some(LogSide::Client),
+        Some("server") => Some(LogSide::Server),
+        Some(s) => return Err(format!("unknown side `{s}`: client or server")),
+    };
+    let resource = args["resource"].as_str();
+    let limit = args["limit"].as_u64().unwrap_or(20) as usize;
+    let root = crate::rcon::Server::find(path)?.root;
+    let mut all = WATCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let i = match all.iter().position(|(w, _)| w.root() == root) {
+        Some(i) => i,
+        None => {
+            all.push((Watcher::new(path)?, 0));
+            all.len() - 1
+        }
+    };
+    let (watcher, told) = &mut all[i];
+    watcher.read();
+    let from = if args["new"].as_bool() == Some(true) { *told } else { 0 };
+    let found: Vec<_> = watcher
+        .errors()
+        .filter(|e| e.seen > from && side.is_none_or(|s| e.side == s))
+        .filter(|e| resource.is_none_or(|r| e.of_resource(r)))
+        .collect();
+    let mut text = if found.is_empty() { "No script errors.".into() } else { error_report(watcher, &found, limit) };
+    for (s, what) in [
+        (LogSide::Server, "No txAdmin console log was found: server errors are unknown."),
+        (LogSide::Client, "No FiveM client log was found on this machine: client errors are unknown."),
+    ] {
+        if !watcher.has(s) && side.is_none_or(|asked| asked == s) {
+            text += &format!("\n{what}");
+        }
+    }
+    *told = watcher.seen();
+    Ok(json!({ "agentText": text }))
 }
 
 fn tool_server_command(args: &Value) -> Result<Value, String> {
@@ -1050,7 +1112,7 @@ mod tests {
         assert_eq!(init["result"]["protocolVersion"], LATEST);
         assert!(handle(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
         let list = handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 15);
         assert_eq!(handle("{nope").unwrap()["error"]["code"], -32700);
         assert_eq!(handle(r#"{"jsonrpc":"2.0","id":3,"method":"x"}"#).unwrap()["error"]["code"], -32601);
         let bad = handle(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope"}}"#).unwrap();

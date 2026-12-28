@@ -297,12 +297,29 @@ is not reported (the size of such a file is not read; its `stream/` copy's is).
 
 ![Check Stream Folders lists two texture dictionaries over 16 MiB with their largest textures, and a file streamed by two resources, in the Problems panel](images/asset-stream.gif)
 
+## Runtime errors on their lines
+
+While your local server runs, the script errors it logs, and the ones the FiveM
+client on your machine logs, show up in the editor as they happen: on the line
+that failed, in the Problems panel, with the call stack to click through and how
+many times it happened. An error goes away when its file is saved or its
+resource starts again.
+
+Nothing to set up: the server's errors come from the console log txAdmin writes
+(every five seconds, so they can be that late), the client's from
+`%LOCALAPPDATA%\FiveM\FiveM.app\logs`. Only resources in the open folder are
+shown, and only your own game client: other players' errors stay on their
+machines. Errors in escrowed files and in code run from a string have no line to
+show. `"cfx.runtimeErrors": false` in `.luarc.json` turns it off.
+
+AI agents get the same list from the MCP tool [`runtime_errors`](MCP.md).
+
 ## Your local server
 
 **CfxLua: Restart This Resource on the Server** restarts the resource of the
 open file, and **CfxLua: Run Server Command...** sends any console command. The
-answer, and what the console logged in the second after it (script errors
-included), appear in the **FiveM Server** output. The same from a terminal is
+answer, and what the console and your game client logged in the second after it
+(script errors included), appear in the **FiveM Server** output. The same from a terminal is
 [`cfx-lua-ls rcon`](CLI.md#run-a-server-command); for AI agents it is the MCP
 tools [`server_command` and `server_log`](MCP.md).
 

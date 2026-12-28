@@ -42,6 +42,7 @@ each with its source line and its fix, 50 at most.
 | `asset` | where a model, animation dictionary or clip comes from (GTA V or a stream file), with LODs, textures and clip lengths |
 | `stream_audit` | unreadable, oversized and duplicate files in the stream folders |
 | `server_command` | runs a console command on the local server (`ensure my-resource`) and returns its answer with the errors logged after it |
+| `runtime_errors` | the script errors of the running server and of this machine's game client: file and line, count, call stack, the code around the line; `new: true` for what came since the last call |
 | `server_log` | the end of the server console log, or its last lines with a text |
 
 `server_command` is the only tool that changes anything: it is marked destructive,

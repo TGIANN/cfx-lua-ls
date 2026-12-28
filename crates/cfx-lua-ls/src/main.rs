@@ -10,6 +10,7 @@ mod lsp;
 mod mcp;
 mod parse_cmd;
 mod rcon;
+mod runtime;
 
 /// Checking a file allocates many small strings and vectors: mimalloc does
 /// that several times faster than the Windows heap.

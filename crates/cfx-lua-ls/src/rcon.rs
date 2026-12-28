@@ -4,6 +4,7 @@
 //! path's folder or above it. Its cfg files give the password, which is never
 //! shown, and the port; packets only go to 127.0.0.1.
 
+use crate::runtime::{self, Side, Watcher};
 use serde_json::Value;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -25,9 +26,9 @@ const MAX_LOG: u64 = 4 << 20;
 const MAX_LINES: usize = 200;
 
 /// The server a path belongs to.
-struct Server {
+pub(crate) struct Server {
     /// The folder of `server.cfg`.
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     settings: Settings,
 }
 
@@ -40,7 +41,7 @@ struct Settings {
 }
 
 impl Server {
-    fn find(path: &Path) -> Result<Server, String> {
+    pub(crate) fn find(path: &Path) -> Result<Server, String> {
         let path = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let root = path
             .ancestors()
@@ -57,7 +58,7 @@ impl Server {
 
     /// The console log txAdmin writes: `<profile>/logs/fxserver.log` of the
     /// profile whose `config.json` names this server's folder.
-    fn log(&self) -> Option<PathBuf> {
+    pub(crate) fn log(&self) -> Option<PathBuf> {
         let same = |p: &str| std::fs::canonicalize(p).ok() == std::fs::canonicalize(&self.root).ok();
         [Some(self.root.as_path()), self.root.parent()]
             .into_iter()
@@ -238,7 +239,7 @@ fn commands(line: &str) -> Vec<Vec<String>> {
 
 /// Text without terminal colours (`ESC [ ... letter`), FiveM's own (`^3`) and
 /// carriage returns.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -286,6 +287,9 @@ pub(crate) fn command(path: &Path, command: &str, wait: f64) -> Result<String, S
     }
     let server = Server::find(path)?;
     let log = server.log();
+    let mut errors = Watcher::new(path)?;
+    errors.read();
+    let known = errors.seen();
     let from = log.as_ref().and_then(|l| l.metadata().ok()).map_or(0, |m| m.len());
     let reply = server.send(command.trim())?;
     let mut out = if reply.is_empty() { "(the command printed nothing)".to_string() } else { reply };
@@ -293,8 +297,9 @@ pub(crate) fn command(path: &Path, command: &str, wait: f64) -> Result<String, S
         return Ok(out);
     }
     let Some(log) = log else {
-        out += "\n--- no txAdmin console log found for this server: errors raised after the command are not shown ---";
-        return Ok(out);
+        std::thread::sleep(Duration::from_secs_f64(wait));
+        out += "\n--- no txAdmin console log found for this server: its later errors are not shown ---";
+        return Ok(out + &client_errors(&mut errors, known));
     };
     std::thread::sleep(Duration::from_secs_f64(wait));
     // What was logged so far is in the file after txAdmin's next write.
@@ -314,7 +319,17 @@ pub(crate) fn command(path: &Path, command: &str, wait: f64) -> Result<String, S
     } else {
         out += &format!("\n--- console log, until {wait} s after ---\n{}", last_lines(&after, MAX_LINES));
     }
-    Ok(out)
+    Ok(out + &client_errors(&mut errors, known))
+}
+
+/// The errors this machine's game client logged since `known`.
+fn client_errors(watcher: &mut Watcher, known: u64) -> String {
+    watcher.read();
+    let new: Vec<_> = watcher.errors().filter(|e| e.side == Side::Client && e.seen > known).collect();
+    if new.is_empty() {
+        return String::new();
+    }
+    format!("\n--- client errors since the command ---\n{}", runtime::report(watcher, &new, 20))
 }
 
 /// The end of the console log; with `query`, the lines that contain it.

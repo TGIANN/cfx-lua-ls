@@ -1774,3 +1774,56 @@ fn a_too_broad_folder_reads_only_the_opened_files_server() {
     assert_eq!(super::server_scope(&root.join("x.lua"), &root), None);
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// The running server's script errors show on their lines, in open and closed
+/// files, and go when the resource starts again.
+#[test]
+fn runtime_errors_of_the_server() {
+    let root = std::env::temp_dir().join(format!("cfx-lua-ls-runtime-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (base, logs) = (root.join("app.base"), root.join("default/logs"));
+    let res = base.join("resources/[own]/zz_rt_app");
+    std::fs::create_dir_all(&res).unwrap();
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(base.join("server.cfg"), "").unwrap();
+    std::fs::write(res.join("fxmanifest.lua"), "server_script 's.lua'\n").unwrap();
+    std::fs::write(res.join("s.lua"), "local unused = 1\n    print(nope.x)\n").unwrap();
+    let config = json!({ "server": { "dataPath": base.to_string_lossy() } });
+    std::fs::write(root.join("default/config.json"), config.to_string()).unwrap();
+    let log = logs.join("fxserver.log");
+    std::thread::sleep(Duration::from_millis(30));
+    let error = "[script:zz_rt_app] SCRIPT ERROR: @zz_rt_app/s.lua:2: nil value\n";
+    std::fs::write(&log, error).unwrap();
+    let uri = super::format::file_uri(&res.join("s.lua")).unwrap();
+    let folder = super::format::file_uri(&base.join("resources")).unwrap();
+    let (c, handle) =
+        Client::start_with(json!({ "capabilities": {}, "workspaceFolders": [{ "uri": folder, "name": "w" }] }));
+    let runtime = |d: &Value| -> Vec<Value> {
+        d["diagnostics"].as_array().unwrap().iter().filter(|x| x["code"] == "runtime-error").cloned().collect()
+    };
+    let d = c.diagnostics();
+    assert_eq!(d["uri"], json!(uri));
+    let found = runtime(&d);
+    assert_eq!(found.len(), 1, "{d}");
+    assert_eq!(found[0]["source"], "FiveM server");
+    assert_eq!(
+        found[0]["range"],
+        json!({ "start": { "line": 1, "character": 4 }, "end": { "line": 1, "character": 17 } })
+    );
+    c.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": { "uri": uri, "languageId": "lua", "version": 1, "text": "local unused = 1\n    print(nope.x)\n" } }),
+    );
+    let d = c.diagnostics();
+    assert!(runtime(&d).len() == 1 && d["diagnostics"].as_array().unwrap().len() > 1, "{d}");
+    std::fs::write(&log, format!("{error}{error}[ x] Creating script environments for zz_rt_app\n")).unwrap();
+    let d = loop {
+        let d = c.diagnostics();
+        if runtime(&d).is_empty() {
+            break d;
+        }
+    };
+    assert!(!d["diagnostics"].as_array().unwrap().is_empty(), "the lints stay: {d}");
+    c.shutdown(handle);
+    std::fs::remove_dir_all(&root).unwrap();
+}

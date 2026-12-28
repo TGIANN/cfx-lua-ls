@@ -173,6 +173,13 @@ it, a clip's length, the model a number hashes to), and `fivem/unknown-model`, `
 `fivem/unknown-anim-clip` check them. `"cfx.gameAssets": false` turns all of
 it off.
 
+## `cfx.runtimeErrors`
+
+On by default: the editor shows the script errors the local server and this
+machine's FiveM client log, on their lines
+([FEATURES.md](FEATURES.md#runtime-errors-on-their-lines)).
+`"cfx.runtimeErrors": false` turns it off.
+
 ## `cfx.stateBagStrictMode`
 
 On by default: the server is taken to run with `sv_stateBagStrictMode true`,

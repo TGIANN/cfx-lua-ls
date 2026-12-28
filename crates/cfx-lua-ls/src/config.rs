@@ -12,6 +12,8 @@ pub(crate) struct Diagnostics {
     /// `diagnostics.enable`: `false` keeps only syntax errors.
     pub(crate) enable: bool,
     pub(crate) lint: LintConfig,
+    /// `cfx.runtimeErrors`: the running game's script errors in the Problems panel.
+    pub(crate) runtime_errors: bool,
     /// `format.defaultConfig` (`codestyle-check` outside an editor: the style
     /// when no `.editorconfig` applies).
     pub(crate) format_default: std::collections::HashMap<String, String>,
@@ -35,6 +37,7 @@ impl Default for Diagnostics {
             enable: true,
             // `cfx.gameAssets` is on unless a setting turns it off.
             lint: LintConfig { game_assets: true, ..LintConfig::default() },
+            runtime_errors: true,
             format_default: Default::default(),
             folders: Vec::new(),
             group_severity: Default::default(),
@@ -188,6 +191,9 @@ pub(crate) fn apply(d: &mut Diagnostics, v: &Value) {
     }
     if let Some(b) = get(v, "cfx", "gameAssets").and_then(Value::as_bool) {
         d.lint.game_assets = b;
+    }
+    if let Some(b) = get(v, "cfx", "runtimeErrors").and_then(Value::as_bool) {
+        d.runtime_errors = b;
     }
     if let Some(b) = get(v, "cfx", "stateBagStrictMode").and_then(Value::as_bool) {
         d.lint.state_bag_strict_mode = Some(b);

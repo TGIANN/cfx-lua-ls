@@ -37,7 +37,7 @@ methods `pub(super)`), so read the one child, not the parent:
 | `crates/syntax` | lexer, grammar, lossless tree (`kind.rs` has every kind), `validate.rs` (compile-time errors) |
 | `crates/fmt` | the formatter (EmmyLuaCodeStyle port), `.editorconfig` |
 | `crates/assets` | GTA V stream files (`ydr`, `yft`, `ytd`, `ycd`) |
-| `crates/cfx-lua-ls/src` | the binary: `main.rs` commands, `check.rs`, `mcp.rs`, `rcon.rs` (commands to the local FXServer), `format_cmd.rs`, `config.rs` (`.luarc.json`), `lsp/` (server, `lsp/tests.rs` end to end) |
+| `crates/cfx-lua-ls/src` | the binary: `main.rs` commands, `check.rs`, `mcp.rs`, `rcon.rs` (commands to the local FXServer), `runtime.rs` (script errors from the server and client logs; `lsp/runtime.rs` shows them), `format_cmd.rs`, `config.rs` (`.luarc.json`), `lsp/` (server, `lsp/tests.rs` end to end) |
 | `ide/src/names.rs` | one file's locals, scopes and references |
 | `ide/src/luacats.rs` | doc comments: tags, `DocType`, `view()`, `---@event/@state/@export` |
 | `ide/src/api.rs` (+ `api/`) | what a file gives other files: globals, functions, classes, exports, events (`api/statements.rs`, `locals.rs`, `calls.rs` build it) |
