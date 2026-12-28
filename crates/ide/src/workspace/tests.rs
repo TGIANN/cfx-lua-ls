@@ -2123,4 +2123,5 @@ fn js_exports_under_another_name() {
     assert_eq!(known("var e=globalThis.exports;e(`a`,f)"), (0, true));
     assert_eq!(known("const e = global.exports\ne('a', f)"), (0, true));
     assert_eq!(known("var e=module.exports;e.a=1"), (0, false));
+    assert_eq!(known("// define __esModule on exports\nexports('a', f)"), (1, false));
 }

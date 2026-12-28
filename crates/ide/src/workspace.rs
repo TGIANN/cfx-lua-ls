@@ -192,7 +192,14 @@ fn js_exports(text: &str) -> (Vec<String>, bool) {
             && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
         let next = text[at..].trim_start_matches([' ', '\t']).chars().next();
         let word_after = text[at..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-        if !word_before && !word_after && matches!(next, Some(',' | ')' | ';' | '}' | ']' | '\r' | '\n') | None) {
+        // At the end of a line only where a value stands: `// for harmony exports` is a comment.
+        let own = text[..s].trim_end_matches("globalThis.").trim_end_matches("global.").trim_end();
+        let taken = match next {
+            Some(',' | ')' | ';' | '}' | ']') => true,
+            Some('\r' | '\n') | None => own.ends_with(['=', '(', ',', ':', '?', '|', '&', '[']),
+            _ => false,
+        };
+        if !word_before && !word_after && taken {
             dynamic = true;
         }
     }
