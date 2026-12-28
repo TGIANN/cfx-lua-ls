@@ -379,12 +379,21 @@ fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
     let (watcher, told) = &mut all[i];
     watcher.read();
     let asked = (args["side"].as_str().map(String::from), resource.map(String::from));
-    let from = if args["new"].as_bool() == Some(true) { told.get(&asked).copied().unwrap_or(0) } else { 0 };
-    let found: Vec<_> = watcher
+    let new = args["new"].as_bool() == Some(true);
+    let from = if new { told.get(&asked).copied().unwrap_or(0) } else { 0 };
+    let mut found: Vec<_> = watcher
         .errors()
         .filter(|e| e.seen > from && side.is_none_or(|s| e.side == s))
         .filter(|e| resource.is_none_or(|r| e.of_resource(r)))
         .collect();
+    // New errors past the limit are for the next call: the oldest go first.
+    let mut until = watcher.seen();
+    let left = if new { found.len().saturating_sub(limit) } else { 0 };
+    if left > 0 {
+        found.sort_by_key(|e| e.seen);
+        found.truncate(limit);
+        until = found.last().map_or(from, |e| e.seen);
+    }
     let mut text = if found.is_empty() { "No script errors.".into() } else { error_report(watcher, &found, limit) };
     for (s, what) in [
         (LogSide::Server, "No txAdmin console log was found: server errors are unknown."),
@@ -394,7 +403,10 @@ fn tool_runtime_errors(args: &Value) -> Result<Value, String> {
             text += &format!("\n{what}");
         }
     }
-    told.insert(asked, watcher.seen());
+    if left > 0 {
+        text += &format!("\n({left} more new errors: call again)");
+    }
+    told.insert(asked, until);
     if watcher.client_elsewhere() && side != Some(LogSide::Server) {
         text += "\nThe game client on this machine is on another server: its errors are left out.";
     }
@@ -1105,6 +1117,33 @@ mod tests {
         let r = call("context", json!({ "path": root.join("c.lua").to_string_lossy() }));
         assert_eq!(r["isError"], true, "{r}");
         assert!(r.to_string().contains("escrow"), "{r}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn new_runtime_errors_are_told_once() {
+        let root = std::env::temp_dir().join(format!("cfx-mcp-runtime-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("resources")).unwrap();
+        std::fs::create_dir_all(root.join("default/logs")).unwrap();
+        std::fs::write(root.join("server.cfg"), "").unwrap();
+        let config = json!({ "server": { "dataPath": root.to_string_lossy() } });
+        std::fs::write(root.join("default/config.json"), config.to_string()).unwrap();
+        let log: String = ["a", "b", "c"].map(|n| format!("[ x] SCRIPT ERROR: @{n}/x.lua:1: {n}\n")).concat();
+        std::fs::write(root.join("default/logs/fxserver.log"), log).unwrap();
+        let ask = |extra: Value| {
+            let mut args = json!({ "path": root.to_string_lossy(), "side": "server", "new": true, "limit": 2 });
+            args.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            call("runtime_errors", args)["content"][0]["text"].as_str().unwrap().to_string()
+        };
+        let first = ask(json!({}));
+        assert!(first.contains("@a/") && first.contains("@b/") && first.contains("(1 more new errors"), "{first}");
+        let second = ask(json!({}));
+        assert!(second.contains("@c/") && !second.contains("@a/"), "{second}");
+        assert_eq!(ask(json!({})), "No script errors.");
+        // What another question asks for is still new to it.
+        assert!(ask(json!({ "resource": "a" })).contains("@a/"));
+        assert!(ask(json!({ "new": false })).contains("(1 more)"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

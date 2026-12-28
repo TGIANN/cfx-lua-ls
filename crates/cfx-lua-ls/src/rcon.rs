@@ -155,6 +155,11 @@ fn exchange(port: u16, password: &str, command: &str) -> Result<Option<Vec<u8>>,
     };
     // The system reports a closed local port at once.
     let closed = |e: &std::io::Error| matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionRefused);
+    // The convar is one for the server: another process (the editor, a second agent)
+    // sends its command after this one is settled. Unlocked when closed.
+    let lock = std::env::temp_dir().join(format!("cfx-lua-ls-rcon-{port}.lock"));
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(lock).map_err(failed)?;
+    lock.lock().map_err(failed)?;
     let start = Instant::now();
     loop {
         let (main, probe) = (open().map_err(failed)?, open().map_err(failed)?);

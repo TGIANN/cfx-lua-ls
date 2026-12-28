@@ -181,9 +181,12 @@ fn js_exports(text: &str) -> (Vec<String>, bool) {
     let b = text.as_bytes();
     // `t=exports` / `(exports)` / `t=globalThis.exports`: the function under another name (minified
     // bundles), so the names it registers are not literal `exports(` calls.
-    let mut at = 0;
+    let (mut at, mut line_start) = (0, 0);
     while let Some(i) = text[at..].find("exports") {
         let s = at + i;
+        if let Some(n) = text[at..s].rfind('\n') {
+            line_start = at + n + 1;
+        }
         at = s + "exports".len();
         // `globalThis.exports` is the same function; `module.exports` is not.
         let global = text[..s].ends_with("global.") || text[..s].ends_with("globalThis.");
@@ -192,13 +195,11 @@ fn js_exports(text: &str) -> (Vec<String>, bool) {
             && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'$' || b[s - 1] == b'.');
         let next = text[at..].trim_start_matches([' ', '\t']).chars().next();
         let word_after = text[at..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-        // At the end of a line only where a value stands: `// for harmony exports` is a comment.
-        let own = text[..s].trim_end_matches("globalThis.").trim_end_matches("global.").trim_end();
-        let taken = match next {
-            Some(',' | ')' | ';' | '}' | ']') => true,
-            Some('\r' | '\n') | None => own.ends_with(['=', '(', ',', ':', '?', '|', '&', '[']),
-            _ => false,
-        };
+        let line = text[line_start..s].trim_start();
+        let comment = line.starts_with("//")
+            || line.starts_with("* ")
+            || line.strip_prefix("/*").is_some_and(|rest| !rest.contains("*/"));
+        let taken = !comment && matches!(next, Some(',' | ')' | ';' | '}' | ']' | '\r' | '\n') | None);
         if !word_before && !word_after && taken {
             dynamic = true;
         }
